@@ -1,5 +1,46 @@
 import { describe, expect, it } from "vitest";
-import { entityTypesFor, permissionDiff } from "@/lib/auth/audit-diff";
+import { auditWithoutCost, entityTypesFor, permissionDiff } from "@/lib/auth/audit-diff";
+
+describe("auditWithoutCost", () => {
+  it.each([
+    "cost",
+    "cost_price",
+    "costPrice",
+    "cost_cents",
+    "costCents",
+    "costPriceCents",
+    "unit_cost",
+    "total_cost",
+    "cogs",
+    "gross_margin",
+    "grossMargin",
+    "margin",
+    "margin_pct",
+  ])("drops %s, however deep it is", (key) => {
+    const snapshot = { prices: [{ item_id: 1, msrp_cents: 3900, [key]: 1250 }], nested: { deeper: { [key]: 7 } } };
+    expect(auditWithoutCost(snapshot)).toEqual({ prices: [{ item_id: 1, msrp_cents: 3900 }], nested: { deeper: {} } });
+  });
+
+  it("keeps what is not cost price: MSRP, shipping and courier charges, AI spend, points", () => {
+    const snapshot = {
+      msrp: 85,
+      compare_at_price: 99,
+      carrier_cost: 6.4,
+      quoted_carrier_cost: 7,
+      shipping_cost: 5,
+      max_cost_usd: 20,
+      costs: [{ at: 100, points: 500 }],
+    };
+    expect(auditWithoutCost(snapshot)).toEqual(snapshot);
+  });
+
+  it("leaves null, strings, numbers and permission lists as they are", () => {
+    expect(auditWithoutCost(null)).toBeNull();
+    expect(auditWithoutCost("cost")).toBe("cost");
+    expect(auditWithoutCost(12)).toBe(12);
+    expect(auditWithoutCost({ permissions: ["costings", "inventory"] })).toEqual({ permissions: ["costings", "inventory"] });
+  });
+});
 
 describe("permissionDiff", () => {
   it("names added and removed pages by label", () => {

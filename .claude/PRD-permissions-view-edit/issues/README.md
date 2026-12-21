@@ -27,7 +27,7 @@ Breakdown of the PRD (`../permissions-view-edit-prd.md`). Each slice ships on it
 | 07 | CRM: Results, Orders, Returns, Campaigns + Send, Email templates (refund paths excluded) | AFK | 04 | 6, 7 | **money** (RMA, payment links, holds) | todo |
 | 08 | Landing site: Page Builder, Partners, applications, commissions, Blogs, FAQ, Forms, Media | AFK | 04 | 6, 7 | **money** (commissions) | todo |
 | 09 | Cross-page needs: Review SLA, product pickers on Page FAQs and Discounts | AFK | none | 8 | code (+money for Discounts) | todo |
-| 10 | Cost price follows Costings everywhere | AFK | none (writes: 06) | 9 | **money** | todo |
+| 10 | Cost price follows Costings everywhere | AFK | none (writes: 06) | 9 | **money** | done (reviewer: done) |
 | 11 | Staging QA signoff | HITL | 03–10, 12 | all | — | todo |
 | 12 | Refund money: its own row under Orders and Returns | AFK | 01, 02 applied | 12, 13 | **money** | todo |
 
