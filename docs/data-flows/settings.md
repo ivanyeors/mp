@@ -50,6 +50,12 @@ counts and Sales over time, and the tab becomes "Sales" with no margin cards,
 Sales with no cost, or Margin by product / part. Prices paid, totals and
 refunds are unchanged.
 
+The Audit log shows a change's before and after as stored. For a role
+without `costings` it drops every cost price, cost at sale, COGS and margin
+key from them (`auditWithoutCost`, `lib/auth/audit-diff.ts`): the prices
+checked on Add from Inventory and the Costings service fees carry cost.
+MSRP, shipping and courier charges stay.
+
 ## Pages that touch inventory, prices, products and orders
 
 | Page | Calls | Writes |
