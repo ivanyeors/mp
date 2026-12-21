@@ -73,7 +73,7 @@ const mount = (row: Row, isFinal: boolean, staff: MeasuringStaff[] | null = STAF
         saving={false}
         onRefreshSuggestion={() => {}}
         measuredBy={field(row, isFinal, staff)}
-        measuredByLocked={isFinal}
+        measuredByNote={isFinal ? "Sent to the group, so it stays as sent." : null}
       />,
     ),
   );
@@ -102,7 +102,7 @@ describe("Measured by on the Result page", () => {
 
   it("is on an Mbolster's Result page too, which has no Measurements card", () => {
     const { label, trigger } = render(
-      <ResultMeasuredByCard locked={false}>{field({ measured_by_type: null, measured_by_staff_id: null }, false, STAFF)}</ResultMeasuredByCard>,
+      <ResultMeasuredByCard note={null}>{field({ measured_by_type: null, measured_by_staff_id: null }, false, STAFF)}</ResultMeasuredByCard>,
     );
     expect(label?.htmlFor).toBe("measured-by");
     expect(trigger?.textContent).toContain("Who measured?");

@@ -104,7 +104,7 @@ export function ResultMeasurementsCard({
   onRefreshSuggestion,
   onDelete,
   measuredBy,
-  measuredByLocked,
+  measuredByNote,
 }: {
   draft: MeasurementData;
   setDraft: Dispatch<SetStateAction<MeasurementData>>;
@@ -116,7 +116,7 @@ export function ResultMeasurementsCard({
   onRefreshSuggestion: () => void;
   onDelete?: () => void;
   measuredBy?: ReactNode;
-  measuredByLocked?: boolean;
+  measuredByNote?: string | null;
 }) {
   const [unit, setUnit] = useMeasurementUnit();
   const [typed, setTyped] = useState<Partial<Record<LengthKey, TypedInUnit>>>({});
@@ -207,9 +207,7 @@ export function ResultMeasurementsCard({
           {measuredBy ? (
             <Field label="Measured by" htmlFor="measured-by">
               {measuredBy}
-              {measuredByLocked ? (
-                <p className="text-xs text-muted-foreground">Sent to the group, so it stays as sent.</p>
-              ) : null}
+              {measuredByNote ? <p className="text-xs text-muted-foreground">{measuredByNote}</p> : null}
             </Field>
           ) : null}
           <Field label="Answers">

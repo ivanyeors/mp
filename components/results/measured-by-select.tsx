@@ -16,6 +16,7 @@ export function MeasuredBySelect({
   staff,
   disabled,
   invalid,
+  staffOnly,
   onChange,
   className,
 }: {
@@ -24,6 +25,7 @@ export function MeasuredBySelect({
   staff: ReadonlyArray<MeasuringStaff>;
   disabled?: boolean;
   invalid?: boolean;
+  staffOnly?: boolean;
   onChange: (value: string) => void;
   className?: string;
 }) {
@@ -43,7 +45,7 @@ export function MeasuredBySelect({
         <SelectValue placeholder="Who measured?" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="by_user">by user</SelectItem>
+        {staffOnly ? null : <SelectItem value="by_user">by user</SelectItem>}
         {groups.map((group) => (
           <Fragment key={group.key}>
             {groups.length > 1 && group.label ? <SelectGroupLabel>{group.label}</SelectGroupLabel> : null}
@@ -69,12 +71,14 @@ export function MeasuredByField({
   row,
   staff,
   disabled,
+  staffOnly,
   onChange,
 }: {
   id: string;
   row: MeasuredByRow;
   staff: ReadonlyArray<MeasuringStaff> | null;
   disabled?: boolean;
+  staffOnly?: boolean;
   onChange: (value: string) => void;
 }) {
   const field = measuredByField(row, staff);
@@ -92,6 +96,7 @@ export function MeasuredByField({
       value={measuredByValue(row)}
       staff={staff ?? []}
       disabled={disabled}
+      staffOnly={staffOnly}
       onChange={onChange}
       className="w-full min-w-0"
     />
