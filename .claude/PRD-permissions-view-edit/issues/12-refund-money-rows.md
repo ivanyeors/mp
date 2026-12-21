@@ -13,6 +13,8 @@ Sending money back to a customer becomes its own edit-only row, **Refund money**
 
 Every staff refund goes through `refundPayment` (`lib/stripe/refunds.ts:12`). Re-grep before building (`grep -rln "refundPayment\|stripe.refunds" app lib`) in case a path was added.
 
+**Found by slice 04's review (2026-12-21):** `POST /api/settings/readjustments/[id]` with `action=cancel` sends a Stripe refund through `refundCancelledReadjustment` (`lib/readjustment/refund.ts`, which calls `refundPayment`). It is on `appointments-edit` since slice 04. Decide its Refund money key here, and widen the guard test to modules that reach `refundPayment` through a helper, not only those that import it.
+
 | Path | Today | After |
 |---|---|---|
 | `POST /api/shop/orders/[id]/refund` (Order refund dialog, `orders/[id]/refund-dialog.tsx`) | `requireAdmin("orders")` (`route.ts:90`) | `requireAdmin("orders-refund")` |

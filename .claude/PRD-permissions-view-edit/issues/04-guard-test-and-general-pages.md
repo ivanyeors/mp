@@ -38,6 +38,7 @@ User stories covered: 6, 7, 11
 
 - Customers folded into `page-write-guard.test.ts` as its first row; `customers-write-guard.test.ts` removed.
 - Writes the table didn't list also moved: chat-ai PUT (General), social-inbox Meta and TikTok connect and the TikTok callback, Telegram operator preview (Users → `users-edit`), readjustments POST (Appointments). `actions.ts`, `drop-off-actions.ts` and `unsubscribe-reasons-actions.ts` hold only reads and stay on `analytics`. No Showroom row: that key was retired (`20261202100000`).
+- **Open (reviewer):** the guard test counts a guard call, not an enforced one: `requireAdmin` returns a 403 the route must return, and a dropped result or a guard after the write would pass. Every route in this slice does return it. Worth a check before slice 08.
 - **Open:** a refused write still answers `{ error: "Forbidden" }`. The PRD's read-only section wants "You don't have permission to change this". Read-only pages hide their write controls, so this is a fallback; change the shared guard's message once, after slice 08, so every page moves together.
 
 ## Blocked by
