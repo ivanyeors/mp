@@ -277,11 +277,11 @@ export function end(round: Round): Result {
   round.ended = true;
   const spawned = zero();
   for (const s of round.stars) if (s.spawnMs < r.durationMs) spawned[s.kind] += 1;
-  const catches = round.taps - round.emptyTaps - round.nearMisses;
+  const starsHit = round.hits.filter((h) => h > 0).length;
   const b = r.bonus;
   const steadyAim =
-    catches >= b.steadyMinCatches
-      ? b.steadyPer * Math.max(0, Math.floor((100 * catches) / (catches + round.emptyTaps)) - b.steadyFloorPct)
+    starsHit >= b.steadyMinCatches
+      ? b.steadyPer * Math.max(0, Math.floor((100 * starsHit) / (starsHit + round.emptyTaps)) - b.steadyFloorPct)
       : 0;
   const sweep = round.caughtBy.rainbow === r.spawn.rainbow.windows.length ? b.sweep : 0;
   return {

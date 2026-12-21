@@ -140,13 +140,11 @@ describe("simulation properties", { timeout: 120000 }, () => {
         const { live, result } = playLive(seed, field, steps);
         const caught = { star: 0, gold: 0, rainbow: 0, turquoise: 0 };
         const hits = new Map<number, number>();
-        let n = 0;
         let sum = 0;
         let empties = 0;
         let turquoiseTaps = 0;
         for (const e of live.events) {
           if (e.type === "catch") {
-            n += 1;
             sum += e.points;
             hits.set(e.star, (hits.get(e.star) ?? 0) + 1);
             if (e.hits !== hits.get(e.star)) return false;
@@ -155,7 +153,8 @@ describe("simulation properties", { timeout: 120000 }, () => {
           }
           if (e.type === "empty") empties += 1;
         }
-        const steady = n >= 20 ? 20 * Math.max(0, Math.floor((100 * n) / (n + empties)) - 60) : 0;
+        const firsts = hits.size;
+        const steady = firsts >= 20 ? 20 * Math.max(0, Math.floor((100 * firsts) / (firsts + empties)) - 60) : 0;
         const sweep = caught.rainbow === 4 ? 1000 : 0;
         return (
           b.steadyMinCatches === 20 &&

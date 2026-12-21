@@ -4,8 +4,8 @@ import { multiplier, RULES } from "../rules";
 import { advance, createRound, end, replay, tap, tapAllowed, type SimEvent } from "../round";
 import { fieldToView } from "../view";
 import golden from "./golden.json";
-import { findSeed, hitAt, posAt, Unfit, type Played } from "./helpers";
-import { mash } from "./scenarios";
+import { findSeed, hitAt, play, posAt, Unfit, type Played } from "./helpers";
+import { catchCommon, mash } from "./scenarios";
 import { done, rig, rectFor, started } from "./store-rig";
 
 type Catch = SimEvent & { type: "catch" };
@@ -242,5 +242,52 @@ describe.each(FIELD_IDS)("a turquoise star on %s", (field) => {
     expect(served!.result).toEqual(snap.local);
     expect(turquoiseTaps).toBeGreaterThan(20);
     expect(snap.local!.turquoiseTaps).toBe(turquoiseTaps);
+  });
+});
+
+describe.each(FIELD_IDS)("steady aim with turquoise stars on %s", (field) => {
+  it("counts each turquoise star once: 30 catches and 30 empty taps earn none, with or without 100 turquoise taps", () => {
+    const p = findSeed(2400, field, (q) => {
+      for (let i = 0; i < 30; i += 1) q.empty(i * RULES.combo.emptyLockMs);
+      const [a, b] = q.stars("turquoise");
+      mash(q, a, HITS, a.spawnMs + 300);
+      catchCommon(q, 15, q.at, b.spawnMs);
+      mash(q, b, HITS, b.spawnMs + 300);
+      catchCommon(q, 15, q.at);
+    });
+    const result = end(p.round);
+    const ordinary = p.round.events.filter((e) => e.type === "catch" && e.kind !== "turquoise").length;
+    expect([ordinary, result.emptyTaps, result.nearMisses, result.turquoiseTaps, result.caught.turquoise]).toEqual([30, 30, 0, 100, 2]);
+    expect(RULES.bonus).toMatchObject({ steadyMinCatches: 20, steadyPer: 20, steadyFloorPct: 60 });
+    expect(Math.floor((100 * (30 + 2)) / (30 + 2 + 30))).toBe(51);
+    expect(result.steadyAim).toBe(0);
+    expect(result.score).toBe(result.catchScore + result.sweep);
+
+    const served = replay(RULES, p.seed, field, p.taps);
+    expect(served?.result).toEqual(result);
+  });
+
+  it("taps after a turquoise star's first neither raise nor lower it", () => {
+    const build = (taps: number) => (q: Played) => {
+      for (let i = 0; i < 10; i += 1) q.empty(i * RULES.combo.emptyLockMs);
+      const [a, b] = q.stars("turquoise");
+      mash(q, a, taps, a.spawnMs + 300);
+      catchCommon(q, 15, q.at, b.spawnMs);
+      mash(q, b, taps, b.spawnMs + 300);
+      catchCommon(q, 15, q.at);
+    };
+    const mashed: Played[] = [];
+    const once = findSeed(2500, field, (q) => {
+      build(1)(q);
+      const m = play(q.seed, field);
+      build(40)(m);
+      mashed.push(m);
+    });
+    const one = end(once.round);
+    const forty = end(mashed[mashed.length - 1].round);
+    expect([one.turquoiseTaps, forty.turquoiseTaps]).toEqual([2, 80]);
+    expect(Math.floor((100 * (30 + 2)) / (30 + 2 + 10))).toBe(76);
+    expect(one.steadyAim).toBe(20 * (76 - 60));
+    expect(forty.steadyAim).toBe(one.steadyAim);
   });
 });

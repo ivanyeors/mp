@@ -6,7 +6,7 @@ import { rng } from "../prng";
 import { createRound, end, tap, type Round } from "../round";
 import { RULES } from "../rules";
 import { FAST_MASHER, HONEST_MASHER, mashPlan, mashTimes, runPlan, type Planned } from "./bots";
-import { inField } from "./helpers";
+import { d2At, inField } from "./helpers";
 
 const ROUNDS = 500;
 
@@ -72,13 +72,34 @@ const centreMasher: Mash = (r, field, star) =>
     y: starY(star, t - star.spawnMs),
   }));
 
+const OFF_CENTRE: readonly (readonly [number, number])[] = [
+  [4, 0],
+  [-4, 0],
+  [0, 4],
+  [0, -4],
+];
+
+const offCentreMasher: Mash = (r, field, star) =>
+  mashTimes(r, field, star, { ...HONEST_MASHER, most: 25 }).flatMap((t) => {
+    const sx = starX(star, t - star.spawnMs);
+    const sy = starY(star, t - star.spawnMs);
+    for (const [dx, dy] of OFF_CENTRE) {
+      const x = sx + dx;
+      const y = sy + dy;
+      if (inField(field, x, y) && d2At(star, t, x, y) > 9) return [{ t, star: star.index, x, y }];
+    }
+    return [];
+  });
+
 function rounds(aim: Aim, emptyEvery = 0, masher?: Mash) {
   const out = [];
   for (let i = 0; i < ROUNDS; i += 1) {
     const field: FieldId = i % 2 === 0 ? "wide" : "tall";
     const { round, taps } = play(1000 + i * 7919, field, aim, emptyEvery, masher);
+    const all = round.events.filter((e) => e.type === "catch");
     out.push({
       flags: plausibilityFlags(round, taps),
+      centredPctOfEveryTap: Math.floor((100 * all.filter((e) => e.d2 <= 9).length) / Math.max(1, all.length)),
       catches: round.events.filter((e) => e.type === "catch").length,
       score: round.catchScore,
       turquoiseTaps: round.turquoiseTaps,
@@ -119,6 +140,13 @@ describe("plausibility flags on synthetic rounds", () => {
     expect(all.every((r) => (r.flags & FLAG_DEAD_CENTRE) !== 0)).toBe(true);
     expect(all.every((r) => (r.flags & FLAG_METRONOME) !== 0)).toBe(false);
     expect(Math.min(...all.map((r) => r.turquoiseTaps))).toBeGreaterThan(40);
+  });
+
+  it("always flags a bot that taps every star dead centre and mashes each turquoise star 25 times about 4 px off centre", () => {
+    const all = rounds(centre, 0, offCentreMasher);
+    expect(Math.min(...all.map((r) => r.turquoiseTaps))).toBeGreaterThanOrEqual(25);
+    expect(Math.max(...all.map((r) => r.centredPctOfEveryTap))).toBeLessThan(80);
+    expect(all.filter((r) => (r.flags & FLAG_DEAD_CENTRE) === 0)).toEqual([]);
   });
 
   it("always flags a bot that taps stars faster than sight allows", () => {
