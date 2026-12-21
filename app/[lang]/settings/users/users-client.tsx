@@ -29,6 +29,8 @@ function useDirectory(initialMembers?: MemberRow[], initialRoles?: DirectoryRole
   const [grants, setGrants] = useState<RoleRow[]>(() => (initialRoles ?? []).filter(hasGrants));
   const [loading, setLoading] = useState(!initialMembers || !initialRoles);
   const skipFirstFetch = useRef(initialMembers != null && initialRoles != null);
+  const latestRoles = useRef(0);
+  const latestReload = useRef(0);
 
   const fetchDirectory = useCallback(async () => {
     const res = await fetch("/api/admin/users");
@@ -38,25 +40,34 @@ function useDirectory(initialMembers?: MemberRow[], initialRoles?: DirectoryRole
   }, []);
 
   const reload = useCallback(async () => {
+    const id = ++latestReload.current;
+    const rolesId = ++latestRoles.current;
     setLoading(true);
     try {
       const next = await fetchDirectory();
-      setMembers(next.members);
-      setRoles(next.roles);
-      setGrants(next.roles.filter(hasGrants));
+      if (id === latestReload.current) {
+        setMembers(next.members);
+        setGrants(next.roles.filter(hasGrants));
+      }
+      if (rolesId === latestRoles.current) setRoles(next.roles);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't load members.");
+      if (id === latestReload.current) toast.error(e instanceof Error ? e.message : "Couldn't load members.");
     } finally {
-      setLoading(false);
+      if (id === latestReload.current) setLoading(false);
     }
   }, [fetchDirectory]);
 
   const updateGrants = useCallback(
     (update: (rows: RoleRow[]) => RoleRow[]) => {
       setGrants(update);
+      const id = ++latestRoles.current;
       void fetchDirectory()
-        .then((next) => setRoles(next.roles))
-        .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Couldn't load members."));
+        .then((next) => {
+          if (id === latestRoles.current) setRoles(next.roles);
+        })
+        .catch((e: unknown) => {
+          if (id === latestRoles.current) toast.error(e instanceof Error ? e.message : "Couldn't load members.");
+        });
     },
     [fetchDirectory],
   );

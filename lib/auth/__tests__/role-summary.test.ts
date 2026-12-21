@@ -45,7 +45,12 @@ describe("role summaries: what Members, Staff profiles and Telegram get", () => 
   it("a summary carries no permissions, only the role's name and the policy's answers", () => {
     const summary = summarizeRole(ACTORS[2], ROLES[4]);
     expect(Object.keys(summary).sort()).toEqual(["assign", "grants_all", "holder", "id", "key", "name", "telegramActions"]);
-    expect(summary.assign).toEqual({ ok: false, status: 403, error: "You can't assign a role with pages you don't have: Media, Page Builder." });
+    expect(summary.assign).toEqual({ ok: false, status: 403, error: "You can't give a role with pages you don't have." });
+    expect(summarizeRole(ACTORS[3], ROLES[2]).assign).toEqual({
+      ok: false,
+      status: 403,
+      error: "You can't assign a role with pages you don't have: Users & permissions: make changes, Reply to shop reviews.",
+    });
   });
 
   it("the Telegram actions a role allows: every one for a role with every page", () => {

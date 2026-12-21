@@ -1,7 +1,6 @@
 import type { RoleRow } from "@/lib/auth/members";
-import { visibleTabs } from "@/lib/auth/page-tabs";
-import { permissionsForRoleRow, type Permission } from "@/lib/auth/permissions";
-import { roleAnswers, type PolicyActor, type RoleAnswers } from "@/lib/auth/role-policy";
+import { permissionsForRoleRow } from "@/lib/auth/permissions";
+import { roleAnswers, seesRoleGrants, type PolicyActor, type RoleAnswers } from "@/lib/auth/role-policy";
 import { TELEGRAM_ACTIONS, type TelegramAction } from "@/lib/telegram/roles";
 
 export type RoleSummary = RoleAnswers & {
@@ -15,10 +14,6 @@ export type DirectoryRole = RoleSummary | (RoleSummary & RoleRow);
 
 export function hasGrants(role: DirectoryRole): role is RoleSummary & RoleRow {
   return "permissions" in role;
-}
-
-export function seesRoleGrants(permissions: Iterable<Permission>): boolean {
-  return visibleTabs("users", permissions).some((t) => t.id === "roles");
 }
 
 export function summarizeRole(actor: PolicyActor, role: RoleRow): RoleSummary {

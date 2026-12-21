@@ -69,7 +69,7 @@ describe("Users & permissions page: in-page tabs come from the registry", () => 
     });
     expect(byId.get("r-desk")).toMatchObject({
       name: "Front desk",
-      assign: { ok: false, error: "You can't assign a role with pages you don't have: Orders." },
+      assign: { ok: false, error: "You can't give a role with pages you don't have." },
     });
     expect(byId.get("r-owner")).toMatchObject({ holder: { ok: false, error: "Only an Owner can change an Owner." } });
   });

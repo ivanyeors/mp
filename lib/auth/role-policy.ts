@@ -1,3 +1,4 @@
+import { visibleTabs } from "@/lib/auth/page-tabs";
 import {
   applyRequires,
   isPermission,
@@ -44,11 +45,23 @@ function beyondActor(actor: PolicyActor, keys: ReadonlySet<Permission>, grantsAl
   return [...keys].filter((k) => !actor.permissions.has(k));
 }
 
+export function seesRoleGrants(permissions: Iterable<Permission>): boolean {
+  return visibleTabs("users", permissions).some((t) => t.id === "roles");
+}
+
+const UNNAMED: Readonly<Record<string, string>> = {
+  assign: "You can't give a role with pages you don't have.",
+  "change a Member holding": "You can't change a Member whose role has pages you don't have.",
+};
+
 function subsetRefusal(actor: PolicyActor, role: RoleGrant, verb: string): Decision | null {
   const beyond = beyondActor(actor, permissionsForRoleRow(role), role.grants_all);
   if (beyond === "all") return refuse(403, `Only an Owner or Admin can ${verb} a role with every page.`);
-  if (beyond.length) return refuse(403, `You can't ${verb} a role with pages you don't have: ${labels(beyond)}.`);
-  return null;
+  if (!beyond.length) return null;
+  if (!seesRoleGrants(actor.permissions)) {
+    return refuse(403, UNNAMED[verb] ?? `You can't ${verb} a role with pages you don't have.`);
+  }
+  return refuse(403, `You can't ${verb} a role with pages you don't have: ${labels(beyond)}.`);
 }
 
 export function canAssignRole(actor: PolicyActor, role: PolicyRole): Decision {
