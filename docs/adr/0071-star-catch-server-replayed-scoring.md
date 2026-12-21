@@ -89,7 +89,9 @@ moves to the header (f).
   board starts again every Monday 00:00 Singapore time, flagged runs are never ranked, and Staff
   can block. If a prize is ever wanted, this record must be revisited first.
 - **Every rule change bumps `SIM_VERSION`.** Old runs are only ever recomputed with the code of
-  their own version, from git history.
+  their own version. Since version 2 (Star catch 2, 2026-12-21) the older core is kept beside the
+  current one as a frozen copy in `lib/star-catch/v<N>/`, held to the hash it shipped with, so the
+  audit replays it without git history.
 - **New tables hold game data only:** runs, blocks and hidden Customers. Runs keep no IP, user
   agent or name. Guest runs are kept 30 days. A Customer's runs are kept 35 days, then only
   their best eligible run per sim version.
