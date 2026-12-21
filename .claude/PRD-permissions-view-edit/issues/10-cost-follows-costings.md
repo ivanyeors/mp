@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: ready (owner, 2026-11-22: "Costings box" controls cost price everywhere). Reads can start now; writes move to `costings-edit` after slice 06.
-Status: built 2026-12-21 for reads and `costings` writes; waits on the `reviewer` verdict. Moving the writes to `costings-edit` stays with slice 06.
+Status: done 2026-12-21 (reads and `costings` writes; reviewer verdict: done, no findings). Moving the writes to `costings-edit` stays with slice 06.
 User stories covered: 9
 Owner review: **money**. Costings, product variant prices and margin, so it needs the `reviewer` subagent.
 
