@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { finishedMeasuredByRefusal, measuredByChange, measuredByLock, resultFinished, type MeasuredBy } from "@/lib/results/measured-by";
+import {
+  finishedMeasuredByRefusal,
+  measuredByAnswer,
+  measuredByAsk,
+  measuredByChange,
+  measuredByLock,
+  resultFinished,
+  type MeasuredBy,
+} from "@/lib/results/measured-by";
 import { answersLabel } from "@/lib/results/draft-progress";
 import { measurementServiceKey } from "@/lib/pricing/service-lines";
 
@@ -107,5 +115,31 @@ describe("measuredByLock", () => {
     expect(measuredByLock({ ...byWei, is_final: true }, true)).toMatchObject({ locked: false, staffOnly: true });
     expect(measuredByLock({ ...byCustomer, is_final: true }, true)).toMatchObject({ locked: true, staffOnly: false });
     expect(measuredByLock({ ...byCustomer, is_final: true }, true).note).toMatch(/measurement fee/);
+  });
+});
+
+describe("measuredByAsk, for a list that asks who measured before sending", () => {
+  const nobody = { measured_by_type: null, measured_by_staff_id: null };
+
+  it("a Draft takes any pick; a finished Result with nobody recorded is the customer's; one that names Staff but no profile is the Owner's or Admin's", () => {
+    expect(measuredByAsk({ ...nobody, is_final: false, status: null })).toBe("any");
+    expect(measuredByAsk({ ...nobody, ...handFinished })).toBe("customer");
+    expect(measuredByAsk({ measured_by_type: "staff", measured_by_staff_id: null, ...handFinished })).toBe("owner_or_admin");
+  });
+
+  it("never answers with a change the server refuses for a custom role", async () => {
+    const rows = [
+      { ...nobody, is_final: false, status: null },
+      { ...nobody, ...handFinished },
+      { measured_by_type: "staff", measured_by_staff_id: null, ...handFinished },
+    ];
+    for (const row of rows) {
+      for (const picked of [toJess, toCustomer]) {
+        const answer = measuredByAnswer(row, picked);
+        if (answer) expect(await finishedMeasuredByRefusal(row, answer, async () => false), JSON.stringify([row, picked])).toBeNull();
+      }
+    }
+    expect(measuredByAnswer({ ...nobody, ...handFinished }, toJess)).toEqual(toCustomer);
+    expect(measuredByAnswer({ ...nobody, is_final: false, status: null }, toJess)).toEqual(toJess);
   });
 });

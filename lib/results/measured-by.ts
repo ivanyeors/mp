@@ -106,6 +106,19 @@ export async function finishedMeasuredByRefusal(
   return { status: 403, error: OWNER_OR_ADMIN_ONCE_FINISHED };
 }
 
+export type MeasuredByAsk = "any" | "customer" | "owner_or_admin";
+
+export function measuredByAsk(row: FinishedRow): MeasuredByAsk {
+  if (!resultFinished(row)) return "any";
+  return measuredByKind(row) === "by_user" ? "customer" : "owner_or_admin";
+}
+
+export function measuredByAnswer(row: FinishedRow, picked: MeasuredBy): MeasuredBy | null {
+  const ask = measuredByAsk(row);
+  if (ask === "any") return picked;
+  return ask === "customer" ? { type: "by_user" } : null;
+}
+
 export type MeasuredByLock = { locked: boolean; staffOnly: boolean; note: string | null };
 
 export function measuredByLock(row: FinishedRow, ownerOrAdmin: boolean): MeasuredByLock {
