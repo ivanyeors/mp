@@ -12,6 +12,7 @@ import {
   notifyCompanionRemoved,
 } from "@/lib/results/pair-ending";
 import { recordResultWork } from "@/lib/results/staff-work-record";
+import { withPairedBuild } from "@/lib/results/staff-work-vocabulary";
 import { getPublicOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
@@ -118,14 +119,17 @@ export async function POST(
     entityType: "mp_config_response",
     entityId: id,
     before: { status: row.status },
-    after: {
-      status: life.status,
-      holdReleased,
-      forced: force,
-      releaseError,
-      reason: reason ?? null,
-      ...(pairedCancelled ? { pairedCancelled } : {}),
-    },
+    after: withPairedBuild(
+      {
+        status: life.status,
+        holdReleased,
+        forced: force,
+        releaseError,
+        reason: reason ?? null,
+        ...(pairedCancelled ? { pairedCancelled } : {}),
+      },
+      row.paired_build_id,
+    ),
   });
   await recordResultWork({
     ctx: actor,
@@ -133,6 +137,7 @@ export async function POST(
     action: "result.cancel",
     before: { status: plan.partner?.status ?? null },
     after: { status: "cancelled", paired_with: id, reason: reason ?? null },
+    pairedBuildId: row.paired_build_id ?? null,
   });
 
   return NextResponse.json({

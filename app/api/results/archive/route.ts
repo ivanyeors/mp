@@ -6,6 +6,7 @@ import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { resultStage } from "@/lib/results/result-stage";
 import { archiveRefusal } from "@/lib/results/archive";
+import { withPairedBuild } from "@/lib/results/staff-work-vocabulary";
 
 export const runtime = "nodejs";
 
@@ -94,7 +95,7 @@ export async function POST(req: NextRequest) {
         entityType: "mp_config_response",
         entityId: r.id,
         before: { archived_at: r.archived_at },
-        after: { archived_at: archivedAt },
+        after: withPairedBuild({ archived_at: archivedAt }, r.paired_build_id),
       }),
     ),
   );

@@ -49,8 +49,8 @@ beforeEach(() => {
     admin_roles: [{ id: ROLE, key: "fulfilment", name: "Fulfilment", grants_all: false, permissions: ["results"] }],
     admin_users: [{ id: STUDIO, email: "studio@example.com", auth_user_id: "auth-studio", is_active: true, role_id: ROLE }],
     mp_staff: [
-      { id: AMY, name: "Amy", admin_user_id: STUDIO, archived_at: null },
-      { id: BEN, name: "Ben", admin_user_id: STUDIO, archived_at: null },
+      { id: AMY, name: "Amy", admin_user_id: STUDIO, created_at: "2026-10-04T00:00:00.000Z", archived_at: null },
+      { id: BEN, name: "Ben", admin_user_id: STUDIO, created_at: "2026-10-04T00:00:00.000Z", archived_at: null },
     ],
     mp_config_responses: [
       {
@@ -119,6 +119,21 @@ describe("staffWorkSummary", () => {
     });
     expect(s.logins[0]!.profiles.find((p) => p.name === "Ben")).toMatchObject({ results: 1, counts: { measured: 1, built: 0, payment: 0, other: 0 } });
     expect(JSON.stringify(s)).not.toMatch(/secret/);
+  });
+
+  it("counts Measured by on a Result made after the first new action when no Measured by row exists for it at any time", async () => {
+    const R4 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4";
+    const R5 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5";
+    const measured = { status: "held", paired_build_id: null, reordered_from: null, measured_by_staff_id: BEN, assisted_by_admin_id: null };
+    h.db.mp_config_responses!.push(
+      { id: R4, created_at: "2026-12-10T02:00:00.000Z", ...measured },
+      { id: R5, created_at: "2026-12-11T02:00:00.000Z", ...measured },
+    );
+    h.db.admin_audit_log!.push(audit("result.measured_by_set", R5, "2027-01-03T02:00:00.000Z"));
+    const s = await staffWorkSummary({ range: RANGE, scope: "all" });
+    expect(s.recordedSince).toBe("2026-12-04");
+    expect(s.logins[0]!.profiles.find((p) => p.name === "Ben")).toMatchObject({ results: 2, counts: { measured: 2, built: 0, payment: 0, other: 0 } });
+    expect(s.totals.measuredByStaff).toBe(2);
   });
 
   it("has no recording date before any new action was written", async () => {

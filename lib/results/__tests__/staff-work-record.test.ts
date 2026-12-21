@@ -93,6 +93,25 @@ describe("recordResultWork", () => {
     expect(RESULT_WORK_ENTITY).toBe("mp_config_response");
   });
 
+  it("names the Paired build on each row of a paired Result, read from the Result or given by the caller", async () => {
+    h.db.mp_config_responses!.push({ id: "anchor", paired_build_id: "anchor" }, { id: "companion", paired_build_id: "anchor" });
+    await recordResultWork({ ctx: STAFF, resultIds: ["anchor", "companion", R1], action: "result.assign", after: { status: "held" } });
+    expect(h.db.admin_audit_log!.map((r) => [r.entity_id, r.after])).toEqual([
+      ["anchor", { status: "held", paired_build_id: "anchor" }],
+      ["companion", { status: "held", paired_build_id: "anchor" }],
+      [R1, { status: "held" }],
+    ]);
+    h.db.admin_audit_log = [];
+    await recordResultWork({ ctx: STAFF, resultIds: ["companion"], action: "result.cancel", pairedBuildId: "deleted-anchor" });
+    expect(h.db.admin_audit_log!.map((r) => [r.entity_id, r.after])).toEqual([["companion", { paired_build_id: "deleted-anchor" }]]);
+  });
+
+  it("still records the row, without the pair, when the pair can't be read", async () => {
+    h.failReads = true;
+    await recordResultWork({ ctx: STAFF, resultIds: [R1], action: "result.assign", after: { status: "held" } });
+    expect(h.db.admin_audit_log).toEqual([expect.objectContaining({ entity_id: R1, action: "result.assign", after: { status: "held" } })]);
+  });
+
   it("records nothing without a Staff session", async () => {
     await recordResultWork({ ctx: null, resultIds: [R1], action: "result.assign" });
     expect(h.db.admin_audit_log).toEqual([]);
@@ -198,6 +217,55 @@ function writtenResultActions(): Map<string, string[]> {
   }
   return found;
 }
+
+function directResultWrites(): Array<{ file: string; action: string; pairs: boolean }> {
+  const writes: Array<{ file: string; action: string; pairs: boolean }> = [];
+  const actionOf = (e: ts.Expression): string[] => {
+    if (ts.isStringLiteralLike(e)) return [e.text];
+    if (ts.isConditionalExpression(e)) return [...actionOf(e.whenTrue), ...actionOf(e.whenFalse)];
+    if (ts.isIdentifier(e) && CONSTANTS[e.text]) return [CONSTANTS[e.text]!];
+    return [];
+  };
+  for (const file of ["app", "lib"].flatMap(productFiles)) {
+    const src = readFileSync(join(process.cwd(), file), "utf8");
+    if (!/recordAdminAction|adminActionRecorded/.test(src)) continue;
+    const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const visit = (n: ts.Node) => {
+      const arg = ts.isCallExpression(n) && ts.isIdentifier(n.expression) && /^(recordAdminAction|adminActionRecorded)$/.test(n.expression.text) ? n.arguments[0] : undefined;
+      if (arg && ts.isObjectLiteralExpression(arg)) {
+        const prop = (name: string) =>
+          arg.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === name);
+        const after = prop("after")?.initializer;
+        const pairs = Boolean(after && ts.isCallExpression(after) && ts.isIdentifier(after.expression) && after.expression.text === "withPairedBuild");
+        for (const action of actionOf(prop("action")?.initializer ?? ts.factory.createNull()).filter((a) => a.startsWith("result."))) {
+          writes.push({ file, action, pairs });
+        }
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+  return writes;
+}
+
+describe("a Paired build survives in the Audit Log", () => {
+  it("every direct write of a result.* action names the Paired build of the Result it is on", () => {
+    const writes = directResultWrites();
+    expect(new Set(writes.map((w) => w.action))).toEqual(
+      new Set([
+        "result.delete",
+        "result.cancel",
+        "result.filling_mix.save",
+        "result.finish_order",
+        "result.archive",
+        "result.unarchive",
+        "result.customer_link",
+        "result.customer_unlink",
+      ]),
+    );
+    expect(writes.filter((w) => !w.pairs)).toEqual([]);
+  });
+});
 
 describe("the action vocabulary is closed", () => {
   const written = writtenResultActions();

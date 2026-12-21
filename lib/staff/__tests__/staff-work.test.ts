@@ -26,16 +26,16 @@ const LOGINS = [
 ];
 
 const PROFILES = [
-  { id: "p-amy", name: "Amy", admin_user_id: "m-studio", archived_at: null },
-  { id: "p-ben", name: "Ben", admin_user_id: "m-studio", archived_at: null },
-  { id: "p-chloe", name: "Chloe", admin_user_id: "m-studio", archived_at: null },
-  { id: "p-dana", name: "Dana", admin_user_id: "m-studio", archived_at: "2026-12-10T00:00:00Z" },
-  { id: "p-old", name: "Olive", admin_user_id: "m-studio", archived_at: "2026-11-01T00:00:00Z" },
-  { id: "p-eve", name: "Eve", admin_user_id: "m-front", archived_at: null },
-  { id: "p-finn", name: "Finn", admin_user_id: "m-front", archived_at: null },
-  { id: "p-priya", name: "Priya", admin_user_id: "m-priya", archived_at: null },
-  { id: "p-leon", name: "Leon", admin_user_id: "m-leon", archived_at: null },
-  { id: "p-gus", name: "Gus", admin_user_id: "m-gone", archived_at: null },
+  { id: "p-amy", name: "Amy", admin_user_id: "m-studio", created_at: "2026-01-01T00:00:00Z", archived_at: null },
+  { id: "p-ben", name: "Ben", admin_user_id: "m-studio", created_at: "2026-01-01T00:00:00Z", archived_at: null },
+  { id: "p-chloe", name: "Chloe", admin_user_id: "m-studio", created_at: "2026-01-01T00:00:00Z", archived_at: null },
+  { id: "p-dana", name: "Dana", admin_user_id: "m-studio", created_at: "2026-01-01T00:00:00Z", archived_at: "2026-12-10T00:00:00Z" },
+  { id: "p-old", name: "Olive", admin_user_id: "m-studio", created_at: "2026-01-01T00:00:00Z", archived_at: "2026-11-01T00:00:00Z" },
+  { id: "p-eve", name: "Eve", admin_user_id: "m-front", created_at: "2026-01-01T00:00:00Z", archived_at: null },
+  { id: "p-finn", name: "Finn", admin_user_id: "m-front", created_at: "2026-01-01T00:00:00Z", archived_at: null },
+  { id: "p-priya", name: "Priya", admin_user_id: "m-priya", created_at: "2026-01-01T00:00:00Z", archived_at: null },
+  { id: "p-leon", name: "Leon", admin_user_id: "m-leon", created_at: "2026-01-01T00:00:00Z", archived_at: null },
+  { id: "p-gus", name: "Gus", admin_user_id: "m-gone", created_at: "2026-01-01T00:00:00Z", archived_at: null },
 ];
 
 const ROLES = [
@@ -80,6 +80,7 @@ const facts = (over: Partial<StaffWorkFacts> = {}): StaffWorkFacts => ({
   recordedSince: "2026-11-20T00:00:00Z",
   audit: [],
   results: [],
+  measuredByRowIds: [],
   logins: LOGINS,
   roles: ROLES,
   profiles: PROFILES,
@@ -211,12 +212,13 @@ describe("summariseStaffWork", () => {
     });
     expect(seat(s, "front@example.com", "Nobody chosen")).toMatchObject({ profileId: null, results: 1, counts: { ...zero, payment: 1 } });
     expect(seat(s, "bare@example.com", "No Staff profile")).toMatchObject({ profileId: null, results: 1 });
-    expect(s.totals.nobodyChosen).toBe(3);
+    expect(s.totals.nobodyChosen).toBe(4);
   });
 
-  it("lands a personal login's rows on its one profile, with or without a profile on the row", () => {
+  it("lands a personal login's rows from before the release on its one profile, with or without a profile on the row", () => {
     const s = summariseStaffWork(
       facts({
+        recordedSince: sgt("2026-12-10"),
         audit: [
           row(unpicked("m-priya"), "result.cancel", "r1", sgt("2026-12-02")),
           row(by("p-priya"), "result.assign", "r2", sgt("2026-12-03")),
@@ -319,7 +321,6 @@ describe("summariseStaffWork", () => {
         result("both", { created_at: sgt("2026-12-20", "11:59:59.900"), measured_by_staff_id: "p-ben" }),
         result("same", { created_at: sgt("2026-12-20", "11:59:59.950"), measured_by_staff_id: "p-amy" }),
         result("reorder", { created_at: sgt("2026-12-07"), measured_by_staff_id: "p-chloe", reordered_from: "old" }),
-        result("after", { created_at: sgt("2026-12-21"), measured_by_staff_id: "p-chloe" }),
       ],
     });
     const s = summariseStaffWork(f, "all");
@@ -413,6 +414,157 @@ describe("summariseStaffWork", () => {
     });
     const out = JSON.stringify([summariseStaffWork(f, "all"), page(f, { memberId: "m-studio", profileId: "p-amy" }, [detail("r1")])]);
     expect(out).not.toMatch(/before|after|changed|neck/);
+  });
+});
+
+describe("a Paired build after one of its Results is deleted", () => {
+  const onPair = (r: WorkAuditRow, anchor = "anchor"): WorkAuditRow => ({ ...r, paired_build_id: anchor });
+  const amy = { memberId: "m-studio", profileId: "p-amy" };
+
+  it("deleting the unpaid Mbolster leaves one Result, built once, on one paired drill row for the anchor", () => {
+    const f = facts({
+      audit: [
+        onPair(row(by("p-amy"), "result.assign", "anchor", sgt("2026-12-02", "09:00:00.000"))),
+        onPair(row(by("p-amy"), "result.assign", "companion", sgt("2026-12-02", "09:10:00.000"))),
+        onPair(row(by("p-amy"), "result.delete", "companion", sgt("2026-12-03"))),
+      ],
+      results: [result("anchor", { paired_build_id: "anchor" })],
+    });
+    const s = summariseStaffWork(f, "all");
+    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 1, counts: { ...zero, built: 1, other: 1 } });
+    expect(s.totals).toMatchObject({ results: 1, built: 1 });
+    const p = page(f, amy, [detail("anchor", { paired_build_id: "anchor" })]);
+    expect(p.total).toBe(1);
+    expect(p.rows).toHaveLength(1);
+    expect(p.rows[0]).toMatchObject({ resultId: "anchor", exists: true, paired: true, customerName: "Customer anchor" });
+    expect(p.rows[0]!.actions.map((a) => a.label)).toEqual(["Deleted", "Saved the build", "Saved the build"]);
+  });
+
+  it("deleting the anchor, which cancels the Mbolster and clears its link, still leaves one Result", () => {
+    const f = facts({
+      audit: [
+        onPair(row(by("p-amy"), "result.assign", "anchor", sgt("2026-12-02", "09:00:00.000"))),
+        onPair(row(by("p-amy"), "result.assign", "companion", sgt("2026-12-02", "09:10:00.000"))),
+        onPair(row(by("p-amy"), "result.delete", "anchor", sgt("2026-12-03", "09:00:00.000"))),
+        { ...onPair(row(by("p-amy"), "result.cancel", "companion", sgt("2026-12-03", "09:00:00.300"))), paired_with: "anchor" },
+      ],
+      results: [result("companion", { status: "cancelled", paired_build_id: null })],
+    });
+    const s = summariseStaffWork(f, "all");
+    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 1, counts: { ...zero, built: 1, other: 1 } });
+    expect(s.totals).toMatchObject({ results: 1, built: 1 });
+    const p = page(f, amy, [detail("companion", { status: "cancelled", paired_build_id: null, customer_name: "Grace Tan" })]);
+    expect(p.rows).toHaveLength(1);
+    expect(p.rows[0]).toMatchObject({ resultId: "anchor", exists: false, status: "Deleted", paired: true, customerName: "Grace Tan" });
+  });
+
+  it("folds a cascaded cancel that names only the anchor it was cancelled with", () => {
+    const f = facts({
+      audit: [
+        row(by("p-amy"), "result.cancel", "anchor", sgt("2026-12-03", "09:00:00.000")),
+        { ...row(by("p-amy"), "result.cancel", "companion", sgt("2026-12-03", "09:00:00.300")), paired_with: "anchor" },
+      ],
+    });
+    const s = summariseStaffWork(f, "all");
+    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 1, counts: { ...zero, other: 1 } });
+    expect(page(f, amy).rows.map((r) => r.resultId)).toEqual(["anchor"]);
+  });
+});
+
+describe("work on a row that names no Staff profile", () => {
+  const DECEMBER = { from: "2026-12-01", to: "2026-12-31" };
+  const studio = (benArchivedAt: string | null, amyArchivedAt: string | null = null) => [
+    { id: "p-amy", name: "Amy", admin_user_id: "m-studio", created_at: "2026-01-01T00:00:00Z", archived_at: amyArchivedAt },
+    { id: "p-ben", name: "Ben", admin_user_id: "m-studio", created_at: "2026-01-01T00:00:00Z", archived_at: benArchivedAt },
+    ...PROFILES.filter((p) => p.admin_user_id !== "m-studio"),
+  ];
+  const asked = [row(unpicked("m-studio"), "result.request_payment", "r1", sgt("2026-12-03"))];
+
+  it("stays under the shared login's Nobody chosen after one of its two profiles is archived", () => {
+    const before = summariseStaffWork(facts({ range: DECEMBER, audit: asked, profiles: studio(null) }), "all");
+    const archived = facts({ range: DECEMBER, audit: asked, profiles: studio(sgt("2026-12-10")) });
+    const after = summariseStaffWork(archived, "all");
+    for (const s of [before, after]) {
+      expect(seat(s, "studio@example.com", "Nobody chosen")).toMatchObject({ profileId: null, results: 1, counts: { ...zero, payment: 1 } });
+      expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 0, counts: zero });
+    }
+    expect(after.totals.nobodyChosen).toBe(1);
+    expect(after.totals.nobodyChosen).toBe(before.totals.nobodyChosen);
+    const p = page(archived, { memberId: "m-studio", profileId: null }, [detail("r1")]);
+    expect(p.who).toMatchObject({ name: "Nobody chosen", profileId: null, shared: false });
+    expect(p.rows.map((r) => r.resultId)).toEqual(["r1"]);
+  });
+
+  it("names the entry No Staff profile once the login has no live profile, and still counts it", () => {
+    const s = summariseStaffWork(facts({ range: DECEMBER, audit: asked, profiles: studio(sgt("2026-12-10"), sgt("2026-12-11")) }), "all");
+    expect(seat(s, "studio@example.com", "No Staff profile")).toMatchObject({ profileId: null, results: 1 });
+    expect(s.totals.nobodyChosen).toBe(1);
+  });
+
+  it("after the release, goes to Nobody chosen even on a login with one profile", () => {
+    const s = summariseStaffWork(
+      facts({ recordedSince: sgt("2026-12-10"), audit: [row(unpicked("m-leon"), "result.archive", "r1", sgt("2026-12-10"))] }),
+      "all",
+    );
+    expect(seat(s, "leon@example.com", "Leon")).toMatchObject({ results: 0 });
+    expect(seat(s, "leon@example.com", "Nobody chosen")).toMatchObject({ profileId: null, results: 1, counts: { ...zero, other: 1 } });
+    expect(s.totals.nobodyChosen).toBe(1);
+  });
+
+  it("keeps a personal login's earlier work on its first profile after the login gains a second one", () => {
+    const quinn = { id: "p-quinn", name: "Quinn", admin_user_id: "m-priya", created_at: sgt("2026-12-15"), archived_at: null };
+    const f = facts({
+      recordedSince: sgt("2026-12-10"),
+      profiles: [...PROFILES, quinn],
+      audit: [
+        row(unpicked("m-priya"), "result.cancel", "r1", sgt("2026-12-02")),
+        row(by("p-priya"), "result.assign", "r2", sgt("2026-12-12")),
+        row(unpicked("m-priya"), "result.archive", "r3", sgt("2026-12-20")),
+      ],
+      results: [result("r4", { created_at: sgt("2026-12-05"), assisted_by_admin_id: "m-priya" })],
+    });
+    const s = summariseStaffWork(f, "all");
+    const priya = s.logins.find((l) => l.email === "priya@example.com")!;
+    expect(priya.shared).toBe(true);
+    expect(seat(s, "priya@example.com", "Priya")).toMatchObject({ results: 3, counts: { ...zero, built: 1, other: 2 } });
+    expect(seat(s, "priya@example.com", "Quinn")).toMatchObject({ results: 0 });
+    expect(seat(s, "priya@example.com", "Nobody chosen")).toMatchObject({ results: 1, counts: { ...zero, other: 1 } });
+    expect(page(f, { memberId: "m-priya", profileId: "p-priya" }).rows.map((r) => r.resultId)).toEqual(["r2", "r4", "r1"]);
+  });
+
+  it("reads a row from before the login's first profile existed as that profile's", () => {
+    const late = PROFILES.map((p) => (p.id === "p-leon" ? { ...p, created_at: sgt("2026-12-05") } : p));
+    const s = summariseStaffWork(
+      facts({ recordedSince: sgt("2026-12-10"), profiles: late, audit: [row(unpicked("m-leon"), "result.cancel", "r1", sgt("2026-12-02"))] }),
+      "all",
+    );
+    expect(seat(s, "leon@example.com", "Leon")).toMatchObject({ results: 1 });
+    expect(s.totals.nobodyChosen).toBe(0);
+  });
+});
+
+describe("Measured by on a Result with no Measured by row", () => {
+  it("counts a Result the old build made after the cut-over, once, for the column's profile, and never on top of a row", () => {
+    const f = facts({
+      recordedSince: sgt("2026-12-05"),
+      audit: [row(by("p-amy"), "result.measured_by_set", "with-row", sgt("2026-12-08", "10:00:01.000"))],
+      results: [
+        result("old-build", { created_at: sgt("2026-12-07"), measured_by_staff_id: "p-chloe" }),
+        result("with-row", { created_at: sgt("2026-12-08"), measured_by_staff_id: "p-ben" }),
+        result("row-outside", { created_at: sgt("2026-12-09"), measured_by_staff_id: "p-ben" }),
+      ],
+      measuredByRowIds: ["row-outside"],
+    });
+    const s = summariseStaffWork(f, "all");
+    expect(seat(s, "studio@example.com", "Chloe")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
+    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
+    expect(seat(s, "studio@example.com", "Ben")).toMatchObject({ results: 0 });
+    expect(s.totals.measuredByStaff).toBe(2);
+    expect(s.recordedSince).toBe("2026-12-05");
+    const chloe = page(f, { memberId: "m-studio", profileId: "p-chloe" }, [detail("old-build")]);
+    expect(chloe.rows.map((r) => [r.resultId, r.actions])).toEqual([
+      ["old-build", [{ label: "Measured", at: sgt("2026-12-07"), fromMeasuredBy: true }]],
+    ]);
   });
 });
 

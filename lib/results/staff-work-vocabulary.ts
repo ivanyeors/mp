@@ -40,3 +40,9 @@ export type ResultWorkAction = keyof typeof RESULT_WORK;
 export const isResultWorkAction = (action: string): action is ResultWorkAction => Object.hasOwn(RESULT_WORK, action);
 
 export const kindOfWork = (action: string): KindOfWork | null => (isResultWorkAction(action) ? RESULT_WORK[action] : null);
+
+export function withPairedBuild(after: unknown, pairedBuildId: string | null | undefined): unknown {
+  if (!pairedBuildId) return after;
+  if (after == null) return { paired_build_id: pairedBuildId };
+  return typeof after === "object" && !Array.isArray(after) ? { ...after, paired_build_id: pairedBuildId } : after;
+}
