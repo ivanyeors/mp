@@ -37,6 +37,6 @@ export type StarCatchFigures =
       played: { week: PlayCounts; allTime: PlayCounts };
       weekStartsAt: string;
       weekResetsAt: string;
-      capped: boolean;
+      capped: { week: boolean; allTime: boolean };
     }
   | { state: "missing" };

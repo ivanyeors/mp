@@ -132,7 +132,11 @@ function PlayedCard({ figures }: { figures: Ready }) {
             </table>
           </div>
         )}
-        {figures.capped ? <p className="pt-2 text-xs text-muted-foreground">{`Counted from the first ${n(RUNS_CAP)} rounds.`}</p> : null}
+        {figures.capped.week || figures.capped.allTime ? (
+          <p className="pt-2 text-xs text-muted-foreground">
+            {`${figures.capped.week ? "This week and All time are" : "All time is"} counted from ${n(RUNS_CAP)} of their rounds, not all of them.`}
+          </p>
+        ) : null}
       </CardContent>
     </Card>
   );

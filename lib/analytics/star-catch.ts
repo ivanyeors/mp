@@ -77,6 +77,7 @@ export async function readStaffBoard(db: Db, week: boolean, withCustomers: boole
 }
 
 export interface RunRow {
+  id: string;
   customer_id: string | null;
   guest_key_hash: string | null;
   eligible: boolean;
@@ -103,21 +104,30 @@ export function countPlay(runs: readonly RunRow[], blocked: ReadonlySet<string>,
   return { rounds: runs.length, customers: customers.size, guests: guests.size, keptOff };
 }
 
-async function readFinishedRuns(db: Db): Promise<{ runs: RunRow[]; capped: boolean }> {
+const RUN_COLUMNS = "id, customer_id, guest_key_hash, eligible, sim_version, finished_at";
+
+function finishedRuns(db: Db, since: string | null, after: string | null, limit: number) {
+  let q = db.from("star_catch_runs").select(RUN_COLUMNS).eq("status", "finished");
+  if (since !== null) q = q.gte("finished_at", since);
+  if (after !== null) q = q.gt("id", after);
+  return q.order("id", { ascending: true }).limit(limit);
+}
+
+export async function readFinishedRuns(db: Db, since: string | null): Promise<{ runs: RunRow[]; capped: boolean }> {
   const runs: RunRow[] = [];
-  for (let from = 0; from < RUNS_CAP; from += RUNS_PAGE) {
-    const { data, error } = await db
-      .from("star_catch_runs")
-      .select("customer_id, guest_key_hash, eligible, sim_version, finished_at")
-      .eq("status", "finished")
-      .order("id", { ascending: true })
-      .range(from, from + RUNS_PAGE - 1);
+  let after: string | null = null;
+  while (runs.length < RUNS_CAP) {
+    const want = Math.min(RUNS_PAGE, RUNS_CAP - runs.length);
+    const { data, error } = await finishedRuns(db, since, after, want);
     check("star_catch_runs", error);
     const page = Array.isArray(data) ? (data as RunRow[]) : [];
     runs.push(...page);
-    if (page.length < RUNS_PAGE) return { runs, capped: false };
+    if (page.length < want) return { runs, capped: false };
+    after = page[page.length - 1].id;
   }
-  return { runs, capped: true };
+  const { data, error } = await finishedRuns(db, since, after, 1);
+  check("star_catch_runs", error);
+  return { runs, capped: Array.isArray(data) && data.length > 0 };
 }
 
 async function readIds(db: Db, table: "star_catch_blocks" | "star_catch_hidden"): Promise<Set<string>> {
@@ -128,23 +138,23 @@ async function readIds(db: Db, table: "star_catch_blocks" | "star_catch_hidden")
 
 export async function readStarCatchFigures(db: Db, opts: { withCustomers: boolean; now: number }): Promise<StarCatchFigures> {
   try {
-    const [week, allTime, finished, blocked, hidden] = await Promise.all([
+    const weekStart = weekStartOf(opts.now);
+    const [week, allTime, thisWeek, finished, blocked, hidden] = await Promise.all([
       readStaffBoard(db, true, opts.withCustomers),
       readStaffBoard(db, false, opts.withCustomers),
-      readFinishedRuns(db),
+      readFinishedRuns(db, new Date(weekStart).toISOString()),
+      readFinishedRuns(db, null),
       readIds(db, "star_catch_blocks"),
       readIds(db, "star_catch_hidden"),
     ]);
-    const weekStart = weekStartOf(opts.now);
-    const thisWeek = finished.runs.filter((r) => Date.parse(r.finished_at) >= weekStart);
     return {
       state: "ready",
       week,
       allTime,
-      played: { week: countPlay(thisWeek, blocked, hidden), allTime: countPlay(finished.runs, blocked, hidden) },
+      played: { week: countPlay(thisWeek.runs, blocked, hidden), allTime: countPlay(finished.runs, blocked, hidden) },
       weekStartsAt: new Date(weekStart).toISOString(),
       weekResetsAt: weekResetsAt(opts.now),
-      capped: finished.capped,
+      capped: { week: thisWeek.capped, allTime: finished.capped },
     };
   } catch (e) {
     if (e instanceof StarCatchMissing) return { state: "missing" };

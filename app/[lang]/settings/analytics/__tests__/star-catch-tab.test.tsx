@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStarCatchDb, displayName } from "@/.claude/skills/preview/fixtures/star-catch.mjs";
-import { compareBests, countPlay, readStaffBoard, readStarCatchFigures, type BestRow, type RunRow } from "@/lib/analytics/star-catch";
+import { RUNS_CAP, compareBests, countPlay, readFinishedRuns, readStaffBoard, readStarCatchFigures, type BestRow, type RunRow } from "@/lib/analytics/star-catch";
 import type { StarCatchFigures } from "@/lib/analytics/star-catch-shape";
 import { publicName } from "@/lib/star-catch/server";
 import { BOARD_VERSIONS } from "@/lib/star-catch/version";
@@ -41,6 +41,8 @@ interface Harness {
   orders: [string, boolean][];
   limits: number[];
   fail: { code: string; message: string } | null;
+  runPages: number;
+  afterRunPage: ((page: number) => void) | null;
   db: unknown;
 }
 
@@ -55,7 +57,7 @@ function shuffled<T>(rows: T[]): T[] {
 
 function harness(customers: Customer[] = []): Harness {
   const fake = createStarCatchDb({ now: () => NOW, customers: () => customers });
-  const t: Harness = { fake, customers, reads: [], orders: [], limits: [], fail: null, db: null };
+  const t: Harness = { fake, customers, reads: [], orders: [], limits: [], fail: null, runPages: 0, afterRunPage: null, db: null };
   const settle = <T,>(make: () => { data: T; count?: number }) => ({
     then(resolve: (v: unknown) => void, reject: (e: unknown) => void) {
       try {
@@ -97,20 +99,44 @@ function harness(customers: Customer[] = []): Harness {
         }));
       };
       let filtered = () => rows();
+      const narrow = (keep: (r: Record<string, unknown>) => boolean) => {
+        const before = filtered;
+        filtered = () => before().filter(keep);
+        return builder;
+      };
+      const page = (cut: (all: Record<string, unknown>[]) => Record<string, unknown>[]) =>
+        settle(() => {
+          const data = cut(filtered());
+          if (table === "star_catch_runs") {
+            t.runPages += 1;
+            t.afterRunPage?.(t.runPages);
+          }
+          return { data };
+        });
       const builder = {
         select() {
           return builder;
         },
         eq(column: string, value: unknown) {
-          const before = filtered;
-          filtered = () => before().filter((r) => r[column] === value);
-          return builder;
+          return narrow((r) => r[column] === value);
         },
-        order() {
+        gt(column: string, value: string) {
+          return narrow((r) => String(r[column]) > value);
+        },
+        gte(column: string, value: string) {
+          return narrow((r) => Date.parse(String(r[column])) >= Date.parse(value));
+        },
+        order(column: string, opts: { ascending: boolean }) {
+          const before = filtered;
+          const sign = opts.ascending ? 1 : -1;
+          filtered = () => [...before()].sort((a, b) => (String(a[column]) < String(b[column]) ? -sign : String(a[column]) > String(b[column]) ? sign : 0));
           return builder;
         },
         range(from: number, to: number) {
-          return settle(() => ({ data: filtered().slice(from, to + 1) }));
+          return page((all) => all.slice(from, to + 1));
+        },
+        limit(n: number) {
+          return page((all) => all.slice(0, n));
         },
         then(resolve: (v: unknown) => void, reject: (e: unknown) => void) {
           return settle(() => ({ data: filtered() })).then(resolve, reject);
@@ -285,6 +311,7 @@ describe("the staff leaderboard read", () => {
 
 describe("how much it is played", () => {
   const run = (over: Partial<RunRow>): RunRow => ({
+    id: "r",
     customer_id: null,
     guest_key_hash: null,
     eligible: true,
@@ -331,7 +358,59 @@ describe("how much it is played", () => {
     expect(figures.weekResetsAt).toBe(new Date(MONDAY + 7 * 24 * HOUR).toISOString());
     expect(figures.played.week).toMatchObject({ rounds: 1, customers: 1, guests: 0 });
     expect(figures.played.allTime).toMatchObject({ rounds: 3, customers: 1, guests: 1 });
-    expect(figures.capped).toBe(false);
+    expect(figures.capped).toEqual({ week: false, allTime: false });
+  });
+
+  const bulk = (t: Harness, count: number, thisWeek: (i: number) => boolean) => {
+    for (let i = 0; i < count; i++) {
+      const runId = `${(Math.imul(i + 1, 2654435761) >>> 0).toString(16).padStart(8, "0")}-0000-4000-8000-${String(i).padStart(12, "0")}`;
+      addRun(t, runId, { guest_key_hash: String(i % 97).padStart(64, "0") }, 10, thisWeek(i) ? MONDAY + HOUR : MONDAY - HOUR);
+    }
+  };
+
+  it("counts this week exactly when all time is past the cap, and says only All time was capped", async () => {
+    const t = harness();
+    bulk(t, 60_000, (i) => i % 6 === 0);
+    const figures = await readStarCatchFigures(t.db as never, { withCustomers: false, now: NOW });
+    if (figures.state !== "ready") throw new Error("expected figures");
+    expect(figures.played.week.rounds).toBe(10_000);
+    expect(figures.played.allTime.rounds).toBe(RUNS_CAP);
+    expect(figures.capped).toEqual({ week: false, allTime: true });
+    expect(html(figures, null)).toContain("All time is counted from 50,000 of their rounds, not all of them.");
+  }, 60_000);
+
+  it("is not capped at exactly 50,000 rounds, and is past it at 50,001", async () => {
+    const t = harness();
+    bulk(t, RUNS_CAP, () => true);
+    const exact = await readFinishedRuns(t.db as never, null);
+    expect(exact.runs).toHaveLength(RUNS_CAP);
+    expect(exact.capped).toBe(false);
+    expect(new Set(exact.runs.map((r) => r.id)).size).toBe(RUNS_CAP);
+    addRun(t, "ffffffff-0000-4000-8000-000000000000", { guest_key_hash: "e".repeat(64) }, 10, MONDAY + HOUR);
+    const over = await readFinishedRuns(t.db as never, null);
+    expect(over.runs).toHaveLength(RUNS_CAP);
+    expect(over.capped).toBe(true);
+  }, 60_000);
+
+  it("counts every round once when one is swept or finishes while the pages are read", async () => {
+    const swept = harness();
+    bulk(swept, 2_500, () => true);
+    const first = [...swept.fake.runs.keys()].sort()[0];
+    swept.afterRunPage = (n) => {
+      if (n === 1) swept.fake.runs.delete(first);
+    };
+    const a = await readFinishedRuns(swept.db as never, null);
+    expect(a.runs).toHaveLength(2_500);
+    expect(new Set(a.runs.map((r) => r.id)).size).toBe(2_500);
+
+    const finishing = harness();
+    bulk(finishing, 2_500, () => true);
+    finishing.afterRunPage = (n) => {
+      if (n === 1) addRun(finishing, "00000000-0000-4000-8000-999999999999", { guest_key_hash: "d".repeat(64) }, 10, MONDAY + HOUR);
+    };
+    const b = await readFinishedRuns(finishing.db as never, null);
+    expect(new Set(b.runs.map((r) => r.id)).size).toBe(b.runs.length);
+    expect(b.runs).toHaveLength(2_500);
   });
 
   it("says the functions are missing when the database has no Star catch, and throws on any other failure", async () => {
@@ -395,7 +474,7 @@ const ready = (withIds: boolean): StarCatchFigures => ({
   },
   weekStartsAt: new Date(MONDAY).toISOString(),
   weekResetsAt: new Date(MONDAY + 7 * 24 * HOUR).toISOString(),
-  capped: false,
+  capped: { week: false, allTime: false },
 });
 
 const html = (figures: StarCatchFigures | null, customersHref: string | null) =>
