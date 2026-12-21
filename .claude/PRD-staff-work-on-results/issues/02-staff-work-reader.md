@@ -25,6 +25,12 @@ User stories covered: 1, 2, 3, 7, 9
 - [ ] Every action in slice 01's vocabulary has a label (test iterates the vocabulary).
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test lib/staff lib/auth app/[lang]/settings/users`, `pnpm checks <changed files>` pass.
 
+## Counting rules settled in review (2026-12-21)
+
+- **Paired build.** Every audit row on a paired Result records `after.paired_build_id` (the anchor), and delete and cancel pass the pre-delete value. The reader folds on the recorded anchor, then `paired_with`, then the live column. Known limit: a Mbolster later deleted whose only in-range rows were written before the pair existed (or before this recording) can still count as its own Result.
+- **No Staff profile on a row.** Credited by the profiles live on that login when the row was written: one live profile gets it; two or more, or none, go to the login's unattributed entry. `recordedSince` drives only the history callout. `nobodyChosen` counts every unattributed entry, "No Staff profile" included.
+- **Measured by.** A Result with no `result.measured_by_set` row at any time (and not a Reorder) gets a stand-in set event at its `created_at`, valued from the earliest `result.measured_by_change` row's `before`, else the column.
+
 ## Blocked by
 
 - Slice 01 (vocabulary and helper).
