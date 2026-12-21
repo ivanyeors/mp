@@ -113,6 +113,15 @@ const post = (measuredBy: Record<string, unknown>, id = ID) =>
     }),
   );
 
+const send = (body: Record<string, unknown>) =>
+  POST(
+    new Request("https://x.test/api/mp-config/responses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: ID, data: {}, ...body }),
+    }),
+  );
+
 const row = (id: string) => h.db.mp_config_responses!.find((r) => r.id === id)!;
 const result = () => row(ID);
 const work = () => h.db.admin_audit_log ?? [];
@@ -330,6 +339,35 @@ describe("on a submitted Paired build, the Owner's or Admin's pick names both bu
     expect(work().map((r) => r.entity_id)).toEqual([ID]);
   });
 
+  it("picking the profile a build already names still moves its Staff partner, recording only the partner", async () => {
+    pair();
+    row(ID).measured_by_staff_id = JESS;
+    h.ctx = OWNER;
+    expect((await post(toStaff(JESS), ID)).status).toBe(200);
+    expect(measurers()).toEqual([
+      [ID, JESS],
+      [COMPANION, JESS],
+      [OLD_COMPANION, WEI],
+    ]);
+    expect(work()).toEqual([
+      expect.objectContaining({
+        action: "result.measured_by_change",
+        entity_id: COMPANION,
+        before: { measured_by_type: "staff", measured_by_staff_id: WEI },
+        after: { measured_by_type: "staff", measured_by_staff_id: JESS },
+      }),
+    ]);
+  });
+
+  it("only an Owner or Admin repairs the partner that way", async () => {
+    pair();
+    row(ID).measured_by_staff_id = JESS;
+    h.ctx = LEAD;
+    expect((await post(toStaff(JESS), ID)).status).toBe(200);
+    expect(row(COMPANION).measured_by_staff_id).toBe(WEI);
+    expect(work()).toEqual([]);
+  });
+
   it("a custom role is refused on either build, and neither changes", async () => {
     pair();
     h.ctx = LEAD;
@@ -349,5 +387,41 @@ describe("on a submitted Paired build, the Owner's or Admin's pick names both bu
       [OLD_COMPANION, WEI],
     ]);
     expect(work().map((r) => r.entity_id)).toEqual([ID]);
+  });
+});
+
+describe("a submitted Result cannot go back to a draft, which would lift the lock", () => {
+  it.each([
+    ["Owner", OWNER],
+    ["Admin", ADMIN],
+    ["a custom role", LEAD],
+  ])("%s is refused at the first step of un-sending then switching to the customer, and nothing is written", async (_who, actor) => {
+    seed({ status: "held", order_id: null, final_amount: null });
+    h.ctx = actor;
+    const before = structuredClone(result());
+    const res = await send({ isFinal: false });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("This Result was sent, so it can't go back to a draft.");
+    expect(result()).toEqual(before);
+    expect((await send({ isFinal: true, measuredBy: toCustomer })).status).toBe(400);
+    expect(result()).toEqual(before);
+    expect(work()).toEqual([]);
+  });
+
+  it("refuses un-sending and switching in one request", async () => {
+    seed({ status: "held", order_id: null, final_amount: null });
+    h.ctx = OWNER;
+    const before = structuredClone(result());
+    expect((await send({ isFinal: false, measuredBy: toCustomer })).status).toBe(400);
+    expect(result()).toEqual(before);
+    expect(measurementServiceKey(result())).toBe("measurement_premium");
+    expect(work()).toEqual([]);
+  });
+
+  it("isFinal false on a Result not yet sent is saved as before", async () => {
+    seed({ is_final: false, status: null, order_id: null, final_amount: null });
+    h.ctx = LEAD;
+    expect((await send({ isFinal: false, measuredBy: toCustomer })).status).toBe(200);
+    expect(result()).toMatchObject({ is_final: false, measured_by_type: "by_user", measured_by_staff_id: null });
   });
 });

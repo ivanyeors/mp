@@ -20,7 +20,7 @@ import { loadSignedInCustomer } from "@/lib/customer-pillow/own";
 import { PILLOW_FOR_KEYS, answeredByStaff, changesPillowFor } from "@/lib/customer-pillow/pillow-for";
 import { LINK_MARKS, LINKED_PHONE, normaliseResultEmail } from "@/lib/results/owner";
 import { requireResultAccess } from "@/lib/results/access";
-import { measuredByChange, submittedMeasuredByRefusal } from "@/lib/results/measured-by";
+import { submittedMeasuredByRefusal } from "@/lib/results/measured-by";
 import { moveMeasuredByOfPartner } from "@/lib/results/measured-by-pair";
 import { configuratorWork, currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { clientIp, rateLimitExceeded } from "@/lib/rate-limit";
@@ -403,6 +403,9 @@ export async function POST(req: Request) {
         { status: 409 },
       );
     }
+    if (existing.is_final && parsed.data.isFinal === false) {
+      return NextResponse.json({ error: "This Result was sent, so it can't go back to a draft." }, { status: 400 });
+    }
   } else if (
     (await rateLimitExceeded({
       bucket: "mp-config-create",
@@ -457,7 +460,7 @@ export async function POST(req: Request) {
 
   const pairMovesTo =
     existing?.is_final && existing.paired_build_id && parsed.data.measuredBy?.type === "staff" &&
-    measuredByChange(existing, parsed.data.measuredBy) === "profile"
+    (await getAdminContext())?.grantsAll === true
       ? { build: { id, paired_build_id: existing.paired_build_id }, staffId: parsed.data.measuredBy.staffId }
       : null;
 
