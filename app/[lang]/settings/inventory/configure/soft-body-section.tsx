@@ -34,6 +34,7 @@ import {
   type SoftBodySettings,
 } from "@/lib/spatial-fillings/soft-body-settings";
 import { cn, getApiErrorMessage } from "@/lib/utils";
+import { useConfigureEdit } from "./configure-edit";
 
 const ROUTE = "/settings/product-builder/soft-body";
 const DIMENSIONS_ROUTE = "/settings/product-builder/dimensions";
@@ -100,6 +101,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const seconds = (steps: number) => String(Number((steps / 60).toFixed(2)));
 
 export function SoftBodySection({ settingsPath }: { settingsPath: (path: string) => string }) {
+  const canEdit = useConfigureEdit();
   const [saved, setSaved] = useState<Payload | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [draft, setDraft] = useState<SoftBodySettings>(SOFT_BODY_DEFAULTS);
@@ -198,31 +200,35 @@ export function SoftBodySection({ settingsPath }: { settingsPath: (path: string)
           <div className="min-w-0 space-y-5 rounded-lg border p-4">
             <div className="space-y-3">
               <SaveState saved={saved} dirty={dirty} />
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" disabled={!dirty || busy !== null} onClick={() => void send("POST", "Soft body settings saved")}>
-                  {busy === "save" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Save
-                </Button>
-                {dirty && (
-                  <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => setDraft(saved.settings)}>
-                    Discard changes
+              {canEdit ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" disabled={!dirty || busy !== null} onClick={() => void send("POST", "Soft body settings saved")}>
+                    {busy === "save" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Save
                   </Button>
-                )}
-                {saved.stored && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy !== null}
-                    onClick={() => void send("DELETE", "Soft body back to the defaults")}
-                  >
-                    {busy === "reset" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
-                    Reset to defaults
-                  </Button>
-                )}
-              </div>
+                  {dirty && (
+                    <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => setDraft(saved.settings)}>
+                      Discard changes
+                    </Button>
+                  )}
+                  {saved.stored && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy !== null}
+                      onClick={() => void send("DELETE", "Soft body back to the defaults")}
+                    >
+                      {busy === "reset" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+                      Reset to defaults
+                    </Button>
+                  )}
+                </div>
+              ) : null}
             </div>
-            <SoftBodyControls draft={draft} defaults={saved.defaults} set={set} />
+            <fieldset disabled={!canEdit} className="min-w-0">
+              <SoftBodyControls draft={draft} defaults={saved.defaults} set={set} />
+            </fieldset>
           </div>
           <SoftBodyPreview draft={draft} settingsPath={settingsPath} />
         </div>
@@ -448,6 +454,7 @@ function SliderRow({
   onChange: (value: number) => void;
 }) {
   const id = useId();
+  const canEdit = useConfigureEdit();
   const { min, max, step } = SOFT_BODY_RANGES[rangeKey];
   const text = display(value);
   return (
@@ -469,7 +476,7 @@ function SliderRow({
         min={min}
         max={max}
         step={step}
-        disabled={disabled}
+        disabled={disabled || !canEdit}
         onValueChange={([v]) => {
           if (v !== undefined) onChange(Number(v.toFixed(3)));
         }}

@@ -39,7 +39,7 @@ export async function GET(_req: Request, ctx: Ctx) {
 export async function PUT(req: Request, ctx: Ctx) {
   let authorId: string | null = null;
   try {
-    const admin = await requireAdminContext("rules-engine");
+    const admin = await requireAdminContext("rules-engine-edit");
     authorId = admin.userId;
   } catch (res) {
     return res as NextResponse;

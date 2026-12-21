@@ -30,6 +30,10 @@ Variant cost on Products is slice 10, not this one.
 - [ ] Preview screenshots as a View-only role.
 - [ ] `reviewer` subagent verdict recorded in the pull request.
 
+## Notes from the build (2026-12-21)
+
+- `/api/shop/shipping/settings` is a Couriers route, not a Shipping one: GET needs `shipping-couriers` and PUT `shipping-couriers-edit`, because only the Couriers Connection panel calls it (PRD line 105). The table above said `shipping-edit`; the reviewer agreed with the change.
+
 ## Blocked by
 
 - Slice 04.

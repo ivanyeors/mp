@@ -357,7 +357,7 @@ describe("siblings read product_reviews, not the missing reviews table", () => {
       params,
     );
     const del = await moderation.DELETE(new Request("http://x/api/shop/reviews/r-pending"), params);
-    expect(h.requireAdmin).toHaveBeenCalledWith("products");
+    expect(h.requireAdmin).toHaveBeenCalledWith("products-edit");
     expect([patch.status, del.status]).toEqual([200, 200]);
     expect(h.writes).toEqual([
       { op: "update", table: "product_reviews" },

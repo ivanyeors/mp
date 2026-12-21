@@ -1,5 +1,7 @@
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
+import { ConfigureEditProvider } from "./configure-edit";
 
 export default async function ConfigureLayout({
   children,
@@ -9,6 +11,6 @@ export default async function ConfigureLayout({
   params: Promise<{ lang: string }>;
 }) {
   const { lang } = await params;
-  await requireAdminPage("configure", isSupportedLocale(lang) ? lang : DEFAULT_LOCALE);
-  return children;
+  const ctx = await requireAdminPage("configure", isSupportedLocale(lang) ? lang : DEFAULT_LOCALE);
+  return <ConfigureEditProvider canEdit={hasPermission(ctx, "configure-edit")}>{children}</ConfigureEditProvider>;
 }

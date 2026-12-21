@@ -34,7 +34,7 @@ const PAGES: [string[], Permission[]][] = [
   [[`${S}/partners`, "app/api/partners", "app/api/partners-page"], ["partners"]],
   [[`${S}/partner-applications`], ["partner-applications"]],
   [[`${S}/partner-commissions`, "components/partner/milestone-rungs-actions.ts"], ["partner-commissions"]],
-  [[`${S}/product-builder/rules-engine`, "app/api/settings/rules-engine"], ["rules-engine"]],
+  [[`${S}/product-builder/rules-engine`, "app/api/settings/rules-engine"], ["rules-engine", "rules-engine-edit"]],
   [
     [
       `${S}/product-builder/mappings`,
@@ -43,9 +43,31 @@ const PAGES: [string[], Permission[]][] = [
       `${S}/product-builder/filling-visuals`,
       `${S}/inventory/configure`,
     ],
-    ["configure"],
+    ["configure", "configure-edit"],
   ],
-  [[`${S}/products`], ["products"]],
+  [[`${S}/products`], ["products", "products-edit"]],
+  [
+    [
+      "app/api/shop/products/route.ts",
+      "app/api/shop/products/[id]",
+      "app/api/shop/products/from-inventory",
+      "app/api/shop/products/listings",
+      "app/api/shop/products/resync-prices",
+      "app/api/stripe/sync",
+      "app/api/shop/reviews/[id]",
+    ],
+    ["products", "products-edit"],
+  ],
+  [["app/api/shop/products/sync-inventory"], ["products-edit", "inventory-edit"]],
+  [[`${S}/categories`, "app/api/shop/categories"], ["categories"]],
+  [
+    [`${S}/shipping`, "app/api/shop/shipping/route.ts", "app/api/shop/shipping/[id]", "app/api/shop/shipping/settings/test"],
+    ["shipping", "shipping-edit", "shipping-couriers", "shipping-couriers-edit"],
+  ],
+  [
+    [`${S}/shipping/couriers`, "app/api/settings/easyship", "app/api/shop/shipping/settings/route.ts"],
+    ["shipping-couriers", "shipping-couriers-edit"],
+  ],
   [[`${S}/costings`], ["costings"]],
   [[`${S}/page-builder`, "app/api/landing-sections"], ["page-builder"]],
   [["app/api/site-settings"], ["media"]],

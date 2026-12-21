@@ -48,6 +48,7 @@ export default async function ProductEditorPage({
             ai={ai}
             stripeMode={stripeMode()}
             canSeeCost={canSeeCost}
+            canEdit={hasPermission(ctx, "products-edit")}
         />
     );
 }

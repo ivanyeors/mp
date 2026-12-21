@@ -67,7 +67,9 @@ export function CoverageCheck({
     methods,
     environment,
     onMethodsChanged,
+    canEdit,
 }: {
+    canEdit: boolean;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     methods: ShippingMethod[];
@@ -286,7 +288,7 @@ export function CoverageCheck({
                                         </div>
                                     </div>
 
-                                    {!running && covered.length > 0 && (
+                                    {canEdit && !running && covered.length > 0 && (
                                         <div className="space-y-2 rounded-lg border p-3">
                                             {liveMethods.length === 0 ? (
                                                 <p className="text-sm text-muted-foreground">

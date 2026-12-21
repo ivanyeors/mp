@@ -52,7 +52,7 @@ const slug = () => host.querySelector("[data-slug]")?.getAttribute("data-slug");
 describe("Product editor slug", () => {
   it("keeps an existing product's slug when its title changes", async () => {
     await act(async () =>
-      root!.render(<ProductEditorClient initialData={{ product: { ok: true, row: product } }} categories={[]} stripeMode="test" />),
+      root!.render(<ProductEditorClient initialData={{ product: { ok: true, row: product } }} categories={[]} stripeMode="test" canEdit />),
     );
     expect(slug()).toBe("cloud-pillow");
     typeField(host.querySelector<HTMLInputElement>("#title-en-US")!, "Cloud Pillow Two");
@@ -61,7 +61,7 @@ describe("Product editor slug", () => {
   });
 
   it("keeps the slug the server read when the page had no product", async () => {
-    await act(async () => root!.render(<ProductEditorClient categories={[]} stripeMode="test" />));
+    await act(async () => root!.render(<ProductEditorClient categories={[]} stripeMode="test" canEdit />));
     expect(slug()).toBe("cloud-pillow");
     typeField(host.querySelector<HTMLInputElement>("#title-en-US")!, "Cloud Pillow Two");
     expect(slug()).toBe("cloud-pillow");

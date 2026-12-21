@@ -31,7 +31,7 @@ const routes = [
 ];
 for (const r of routes) {
   assert.ok(existsSync(join(ROOT, r)), `${r} exists`);
-  assert.match(read(r), /requireAdminContext\("rules-engine"\)/);
+  assert.match(read(r), /requireAdminContext\("rules-engine(-edit)?"\)/);
 }
 assert.equal(roleHasPermission("owner", "rules-engine"), true);
 assert.equal(roleHasPermission("viewer", "rules-engine"), false);

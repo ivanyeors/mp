@@ -1,5 +1,7 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
+import { canEditTab, visibleTabs } from "@/lib/auth/page-tabs";
 import { readShippingMethods } from "@/lib/shop/shipping-methods";
 import { getLocations } from "@/lib/locations";
 import { withLocale } from "@/lib/i18n/routing";
@@ -18,11 +20,12 @@ export default async function ShippingSettingsRoute({
 }) {
   const { lang } = await params;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
-  await requireAdminPage("shipping", locale);
+  const ctx = await requireAdminPage("shipping", locale);
+  const seesCouriers = visibleTabs("shipping", ctx.permissions).some((t) => t.id === "couriers");
 
   const [rows, account, ownLocations] = await Promise.all([
     readShippingMethods(true, null).catch(() => null),
-    readEasyshipConfig().catch(() => null),
+    seesCouriers ? readEasyshipConfig().catch(() => null) : null,
     getLocations({ type: "own" }),
   ]);
   const studios = ownLocations
@@ -30,18 +33,24 @@ export default async function ShippingSettingsRoute({
     .map((l) => ({ id: l.id, name: l.name }));
   const mapped = typeBoxes(account?.settings);
   const unboxed = account?.settings ? BOX_TYPES.filter((t) => !mapped[t]) : [];
-  const couriers = {
-    environment: easyshipConfig()?.environment ?? null,
-    boxes: account?.settings?.boxes.length ?? null,
-    unboxed,
-    unreadable: account ? account.settingsError ?? null : "The courier settings could not be loaded",
-    href: withLocale(`/settings/shipping/couriers${unboxed.length ? "?tab=boxes" : ""}`, locale),
-  };
+  const environment = easyshipConfig()?.environment ?? null;
+  const couriers = seesCouriers
+    ? {
+        environment,
+        boxes: account?.settings?.boxes.length ?? null,
+        unboxed,
+        unreadable: account ? account.settingsError ?? null : "The courier settings could not be loaded",
+        href: withLocale(`/settings/shipping/couriers${unboxed.length ? "?tab=boxes" : ""}`, locale),
+        canEdit: canEditTab("shipping", "couriers", ctx.permissions),
+      }
+    : null;
   return (
     <SettingsShippingPage
       initialData={rows ? { ok: true, rows } : undefined}
       couriers={couriers}
+      environment={environment}
       studios={studios}
+      canEdit={hasPermission(ctx, "shipping-edit")}
     />
   );
 }
