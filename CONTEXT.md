@@ -376,7 +376,7 @@ What a **Staff profile** did on a **Result**, as recorded in the Audit Log: one 
 _Avoid_: "activity" (vague); "audit" in UI copy; "staff member"
 
 **Kind of work**:
-The grouping **Staff work** is counted by: **Measured** (Measured by set or changed), **Built** (Save assignment, filling mix, reconfigure, finishing for the customer), **Payment** (Payment request, card request, **Pay**, **Pay in-store**, paid in-store, Mark as paid) and **Other** (everything else on the list: Send to build team, measurement and Location edits, cancel, archive, delete, Order and customer links, a cancelled Order dropping its Result).
+The grouping **Staff work** is counted by: **Measured** (the Staff profile the **Result**'s Measured by names now; Owners and Admins can change it at any time, so it is never worked out from history), **Built** (Save assignment, filling mix, reconfigure, finishing for the customer), **Payment** (Payment request, card request, **Pay**, **Pay in-store**, paid in-store, Mark as paid) and **Other** (everything else on the list: Send to build team, measurement and Location edits, cancel, archive, delete, Order and customer links, a cancelled Order dropping its Result).
 _Avoid_: counting raw audit actions in the UI
 
 **Telegram link**:
