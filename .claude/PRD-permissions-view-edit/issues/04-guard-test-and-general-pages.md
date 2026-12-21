@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: blocked by 02 applied in production
-Status: todo
+Status: done 2026-12-21 (built, reviewer passed; guard test hardened in round 2)
 User stories covered: 6, 7, 11
 
 ## What to build
