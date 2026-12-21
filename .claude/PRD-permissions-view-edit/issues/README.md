@@ -24,8 +24,8 @@ Breakdown of the PRD (`../permissions-view-edit-prd.md`). Each slice ships on it
 | 03 | Roles screen redesign: 03a access (View / Edit, tab rows, "what this unlocks", Users page on the tab registry); 03b Staff work (PRD `staff-work-on-results` 03) | AFK | 01 (03b also `staff-work-on-results` 02) | 1–4, 10 | code | done (03a and 03b) |
 | 04 | Write-guard test + General, Users, Appointments, Analytics, read-only pages | AFK | 02 | 6, 7, 11 | code | done |
 | 05 | Store: Products, Categories, Configure, Rules Engine, Shipping, Couriers | AFK | 04 | 6, 7 | **money** (variant prices) | done |
-| 06 | Inventory, Costings, Discounts | AFK | 04 | 6, 7 | **money** | todo |
-| 07 | CRM: Results, Orders, Returns, Campaigns + Send, Email templates (refund paths excluded) | AFK | 04 | 6, 7 | **money** (RMA, payment links, holds) | todo |
+| 06 | Inventory, Costings, Discounts | AFK | 04 | 6, 7 | **money** | done |
+| 07 | CRM: Results, Orders, Returns, Campaigns + Send, Email templates (refund paths excluded) | AFK | 04 | 6, 7 | **money** (RMA, payment links, holds) | done |
 | 08 | Landing site: Page Builder, Partners, applications, commissions, Blogs, FAQ, Forms, Media | AFK | 04 | 6, 7 | **money** (commissions) | todo |
 | 09 | Cross-page needs: Review SLA, product pickers on Page FAQs and Discounts | AFK | none | 8 | code (+money for Discounts) | done |
 | 10 | Cost price follows Costings everywhere | AFK | none (writes: 06) | 9 | **money** | done (reviewer: done) |
