@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: ready (owner decision 6: Review SLA moves to Results)
-Status: built on `prd/permissions-view-edit/09-cross-page-needs` (2026-12-21), waiting for review
+Status: done 2026-12-21 (reviewer: done after round 2; Funnel link and label fixed, ADR 0050 note, data-flows Results row)
 User stories covered: 8
 Owner review: code. The Discounts editor is under `app/*/settings/discounts/**`, a money path, so the `reviewer` subagent checks that part.
 
