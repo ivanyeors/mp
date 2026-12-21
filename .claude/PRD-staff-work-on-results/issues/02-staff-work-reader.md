@@ -16,6 +16,7 @@ User stories covered: 1, 2, 3, 7, 9
 2. **Server action** `app/[lang]/settings/users/staff-work-actions.ts` (`"use server"`): `loadStaffWorkSummary`, `loadStaffWorkResults`, each `requireAdmin("users-staff-work")` (existing guard name, so the regex guard tests see it). Widen the Users row of `lib/auth/__tests__/page-keys-by-route.test.ts` to accept `users-staff-work` (and the tab keys the View/Edit PRD adds) in the users folder.
 3. **No snapshots.** The reader returns plain-words actions, never audit `before`/`after`. If any snapshot ever reaches the panel, pass it through `auditWithoutCost` (`lib/auth/audit-diff.ts`) for a viewer without `costings`.
 4. **Plain-words labels** for every action in one map (e.g. `result.assign` → "Saved the build", `result.request_payment` → "Asked for payment"). The panel (slice 03) shows these.
+5. **From the slice 01 review (2026-12-21).** Count each Result once per Staff profile and Kind even when one action has two rows (two first autosaves at once can both write `result.measured_by_set`). A Staff Draft that was never submitted still counts as Measured: show it, its Result status says Draft. Paired builds write one row per Result (cancel and delete included after round 2), so pair them by the Results' pair link, not by reading `after`. `result.measurements_edit` holds only the changed key names, never answers.
 
 ## Acceptance criteria
 
