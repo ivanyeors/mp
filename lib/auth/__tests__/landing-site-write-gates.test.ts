@@ -26,6 +26,13 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT ${url}`);
   },
 }));
+vi.mock("@/lib/media-assets/drive", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/media-assets/drive")>()),
+  listSharedDrives: () => Promise.resolve([{ id: "drive-1", name: "Shared" }]),
+  listFolder: () => Promise.resolve({ items: [], nextPageToken: null }),
+  searchFiles: () => Promise.resolve({ items: [{ id: "file-1", name: "report.pdf" }], nextPageToken: null }),
+  resolveUrl: () => Promise.resolve({ id: "file-1", name: "photo.jpg" }),
+}));
 
 const landingSections = await import("@/app/api/landing-sections/route");
 const landingPublish = await import("@/app/api/landing-sections/publish/route");
@@ -47,6 +54,8 @@ const mediaApi = await import("@/app/api/media/route");
 const mediaAssets = await import("@/app/api/media-assets/route");
 const mediaFolders = await import("@/app/api/media-folders/route");
 const siteSettings = await import("@/app/api/site-settings/route");
+const driveBrowse = await import("@/app/api/media/drive/browse/route");
+const driveResolve = await import("@/app/api/media/drive/resolve/route");
 
 const ID = "00000000-0000-4000-8000-00000000a001";
 const json = (url: string, method: string, body: unknown) =>
@@ -142,6 +151,9 @@ const WRITES: Record<string, { view: Permission; edit: Permission; attempts: (()
       () => mediaFolders.POST(json("/api/media-folders", "POST", { name: "" })),
       () => siteSettings.PUT(json("/api/site-settings", "PUT", {})),
       () => siteSettings.DELETE(new Request("http://x/api/site-settings?key=landing_hero", { method: "DELETE" })),
+      () => driveBrowse.GET(new Request("http://x/api/media/drive/browse?q=report")),
+      () => driveBrowse.GET(new Request("http://x/api/media/drive/browse")),
+      () => driveResolve.GET(new Request("http://x/api/media/drive/resolve?url=https://drive.google.com/file/d/file-1/view")),
     ],
   },
 };
@@ -210,6 +222,24 @@ describe("Media View lists the library but cannot upload", () => {
     signInWith(["media"]);
     const res = await mediaApi.POST(new Request("http://x/api/media", { method: "POST", body: new FormData() }));
     expect(res.status).toBe(403);
+  });
+
+  it("Inventory and Configure with Media View are refused the connected Google Drive with 403", async () => {
+    signInWith(["inventory", "inventory-edit", "configure", "configure-edit", "media"]);
+    const search = await driveBrowse.GET(new Request("http://x/api/media/drive/browse?q=report"));
+    expect(search.status).toBe(403);
+    expect(JSON.stringify(await search.json())).not.toContain("report.pdf");
+    const resolved = await driveResolve.GET(
+      new Request("http://x/api/media/drive/resolve?url=https://drive.google.com/file/d/file-1/view"),
+    );
+    expect(resolved.status).toBe(403);
+  });
+
+  it("Media: make changes searches the connected Google Drive", async () => {
+    signInWith(["media", "media-edit"]);
+    const search = await driveBrowse.GET(new Request("http://x/api/media/drive/browse?q=report"));
+    expect(search.status).toBe(200);
+    expect(JSON.stringify(await search.json())).toContain("report.pdf");
   });
 });
 

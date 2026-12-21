@@ -11,7 +11,7 @@ import {
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  const denied = await requireAdmin("media");
+  const denied = await requireAdmin("media-edit");
   if (denied) return denied;
 
   const sp = new URL(req.url).searchParams;
