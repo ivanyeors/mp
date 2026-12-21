@@ -6,7 +6,7 @@ import { listSegments } from "@/lib/crm/segments";
 import { playbooksFound } from "@/lib/email-campaigns/starters";
 import { matchable } from "@/lib/email-campaigns/wanted-segment";
 import { keptToday } from "@/lib/email-campaigns/keep-sending";
-import { getCampaign, getCampaignStats, readCampaignResults, readWaveStats } from "@/lib/email-campaigns/store";
+import { freezeDueResults, getCampaign, getCampaignStats, readCampaignResults, readFinalResults, readWaveStats } from "@/lib/email-campaigns/store";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { campaignAiWriting } from "../ai-writing";
@@ -33,14 +33,18 @@ export default async function EmailCampaignPage({
     const admin = supabaseAdmin();
     const campaign = await getCampaign(admin, id);
     if (!campaign || campaign.archivedAt) notFound();
-    const [stats, segments, waves, points, ai, results] = await Promise.all([
+    if (campaign.completedAt) await freezeDueResults(admin, id).catch(() => 0);
+    const [liveStats, segments, waves, points, ai, liveResults, final] = await Promise.all([
         getCampaignStats(admin, id),
         listSegments().catch(() => null),
         readWaveStats(admin, id).then((w) => w.own).catch(() => []),
         campaignPointsLive(),
         campaignAiWriting(),
         campaign.lockedAt ? readCampaignResults(admin, id).catch(() => null) : Promise.resolve(null),
+        campaign.completedAt ? readFinalResults(admin, id).catch(() => null) : Promise.resolve(null),
     ]);
+    const stats = final?.stats ?? liveStats;
+    const results = final?.results ?? liveResults;
     const options = segmentOptions(segments ?? [], ctx, locale);
     if (campaign.segmentId && !options.some((s) => s.id === campaign.segmentId)) {
         options.push({ id: campaign.segmentId, name: "(archived Segment)" });
@@ -62,6 +66,7 @@ export default async function EmailCampaignPage({
             found={playbooksFound(matchable(segments ?? []))}
             segmentsUnread={!segments}
             canCreateSegments={hasPermission(ctx, "customers-edit")}
+            final={final ? { finalAt: final.finalAt, countedAt: final.countedAt } : null}
         />
     );
 }

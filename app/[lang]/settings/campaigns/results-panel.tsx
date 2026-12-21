@@ -1,5 +1,6 @@
-import { MousePointerClick, Send, ShoppingBag, ShieldAlert, UserMinus } from "lucide-react";
+import { CircleCheckBig, Hourglass, Lock, MousePointerClick, Send, ShoppingBag, ShieldAlert, UserMinus } from "lucide-react";
 import { StatTile } from "@/components/settings/stat-tile";
+import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
@@ -15,6 +16,7 @@ import {
     type StageResult,
 } from "@/lib/email-campaigns/results";
 import type { CampaignStats } from "@/lib/email-campaigns/store";
+import { resultsStateText, type Completion } from "@/lib/email-campaigns/completion";
 import { cn } from "@/lib/utils";
 
 const n = (v: number) => v.toLocaleString("en-SG");
@@ -23,26 +25,72 @@ const withRate = (count: number, of: number) => `${n(count)} (${formatRate(rate(
 const boughtLine = (r: Pick<ResultNumbers, "bought" | "people" | "boughtTotal">) =>
     `${withRate(r.bought, r.people)}${r.bought ? ` · ${formatSgd(r.boughtTotal)}` : ""}`;
 
+export function ResultsState({
+    completion,
+    now,
+    onComplete,
+    completeLabel,
+}: {
+    completion: Completion | null;
+    now: Date;
+    onComplete?: () => void;
+    completeLabel?: string;
+}) {
+    const Icon = completion?.final ? Lock : completion ? Hourglass : Send;
+    return (
+        <div
+            role="status"
+            data-results-state={completion?.final ? "final" : completion ? "measuring" : "sending"}
+            className={cn(
+                "flex flex-wrap items-start gap-2 rounded-lg border p-3 text-sm",
+                completion?.final ? "border-emerald-600/40 bg-emerald-50 dark:bg-emerald-950/30" : "bg-muted/40",
+            )}
+        >
+            <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <p className="min-w-0 flex-1" suppressHydrationWarning>
+                {resultsStateText(completion, now)}
+            </p>
+            {!completion && onComplete ? (
+                <Button type="button" variant="outline" size="sm" onClick={onComplete}>
+                    <CircleCheckBig className="mr-1 h-4 w-4" />
+                    {completeLabel ?? "Complete campaign"}
+                </Button>
+            ) : null}
+        </div>
+    );
+}
+
 export function CampaignResultsPanel({
     stats,
     results,
+    completion = null,
+    now = new Date(),
+    onComplete,
     className,
 }: {
     stats: CampaignStats | null;
     results: CampaignResults | null;
+    completion?: Completion | null;
+    now?: Date;
+    onComplete?: () => void;
     className?: string;
 }) {
     const s = stats;
+    const state = <ResultsState completion={completion} now={now} onComplete={onComplete} />;
     if (!s || (s.handed === 0 && s.heldOut === 0)) {
         return (
-            <p className={cn("rounded-lg border border-dashed p-4 text-sm text-muted-foreground", className)}>
-                Nothing has been sent yet. Results show here once a wave goes out.
-            </p>
+            <div className={cn("flex flex-col gap-4", className)}>
+                {state}
+                <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                    {completion ? "Nobody was sent it." : "Nothing has been sent yet. Results show here once a wave goes out."}
+                </p>
+            </div>
         );
     }
     const sent = s.handed;
     return (
         <div className={cn("flex flex-col gap-6", className)}>
+            {state}
             <section aria-labelledby="results-heading" className="space-y-3">
                 <div className="flex items-center gap-1.5">
                     <h2 id="results-heading" className="text-base font-semibold">
@@ -79,7 +127,7 @@ export function CampaignResultsPanel({
                 <p className="text-sm text-muted-foreground">
                     People buy for many reasons, so not every purchase here came from this email.
                     {results?.holdout ? " The holdout below measures what it added." : ""}
-                    {s.counting > 0
+                    {s.counting > 0 && !completion?.final
                         ? ` Still counting: ${n(s.counting)} of them were sent under ${RESULT_WINDOW_DAYS} days ago, so these can still rise.`
                         : ""}
                 </p>

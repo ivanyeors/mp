@@ -130,8 +130,12 @@ export function waveName(wave: string): string {
   return `Daily, ${d.toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: "UTC" })}`;
 }
 
-export function keepSendingBlocker(c: { lockedAt: string | null; archivedAt: string | null }, handed: number): string | null {
+export function keepSendingBlocker(
+  c: { lockedAt: string | null; archivedAt: string | null; completedAt?: string | null },
+  handed: number,
+): string | null {
   if (c.archivedAt) return "This campaign is archived.";
+  if (c.completedAt) return "This campaign is completed: it sends no more.";
   if (!c.lockedAt || handed < 1) return "Send a first wave before it can keep sending.";
   return null;
 }

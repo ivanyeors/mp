@@ -203,6 +203,7 @@ describe("sendCampaignBatch", () => {
     const cases: [Campaign, Partial<CampaignSenderSetup>, string[]][] = [
       [campaign({ lockedAt: null }), {}, [ANN]],
       [campaign({ archivedAt: "2026-10-21T02:00:00Z" }), {}, [ANN]],
+      [campaign({ completedAt: "2026-10-21T02:00:00Z" }), {}, [ANN]],
       [campaign(), { transport: null }, [ANN]],
       [campaign(), { transport: fakeTransport({ name: "gmail" }).transport }, [ANN]],
       [campaign(), { campaignFrom: "orders@mpillow.com" }, [ANN]],
@@ -231,6 +232,27 @@ describe("sendCampaignBatch", () => {
     const { s, sent } = setup();
     const r = await sendCampaignBatch(campaign(), { wave: "w1", customerIds: [ANN, BEA] }, s);
     expect(r.stopped).toBe("the campaign is archived");
+    expect(sent).toHaveLength(0);
+  });
+
+  it("stops at the next person when the campaign is completed mid-wave, keeping who went before (ADR 0073)", async () => {
+    world.customers.push({ id: id(9), email: "eve@x.test", first_name: "Eve", marketing_email: "subscribed" });
+    world.onClaim = (customerId) => {
+      if (customerId === BEA) world.campaigns[0].completed = true;
+    };
+    const { s, sent } = setup();
+    const r = await sendCampaignBatch(campaign(), { wave: "w1", customerIds: [ANN, BEA, id(9)] }, s);
+    expect(r.stopped).toBe("the campaign is completed: it sends no more");
+    expect(r.skipped).toEqual({ campaign_completed: 1 });
+    expect(sent.map((m) => m.to)).toEqual(["ann@x.test"]);
+    expect(world.sends.filter((x) => x.status === "sent").map((x) => x.customer_id)).toEqual([ANN]);
+  });
+
+  it("retries no failed send once the campaign is completed", async () => {
+    world.campaigns[0].completed = true;
+    const { s, sent } = setup();
+    const r = await sendCampaignBatch(campaign(), { wave: "w2", customerIds: [ANN], retryFailed: true }, s);
+    expect(r.skipped).toEqual({ campaign_completed: 1 });
     expect(sent).toHaveLength(0);
   });
 });
@@ -326,6 +348,12 @@ describe("planWave", () => {
 
     const unscreened = await planWave(campaign(), { size: 10 }, setup().s);
     expect(unscreened.customerIds).toContain(BEA);
+  });
+
+  it("plans no wave for a completed campaign", async () => {
+    await expect(planWave(campaign({ completedAt: "2026-10-22T00:00:00Z" }), { size: 10 }, setup().s)).rejects.toThrow(
+      /completed: it sends no more\. Duplicate it/,
+    );
   });
 
   it("refuses a wave size outside 1 to 1,000", async () => {

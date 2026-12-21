@@ -47,7 +47,7 @@ export interface FakeWorld {
   customers: FakeCustomer[];
   migrated: FakeMigrated[];
   sends: FakeSend[];
-  campaigns: { id: string; audience: CampaignAudience; archived?: boolean; holdout?: boolean; includeUnengaged?: boolean }[];
+  campaigns: { id: string; audience: CampaignAudience; archived?: boolean; completed?: boolean; holdout?: boolean; includeUnengaged?: boolean }[];
   claimLinks: { customer_id: string; token_hash: string; template: string }[];
   settings: Record<string, string>;
   auditLog?: { action: string; created_at: string; after: Row | null }[];
@@ -168,6 +168,7 @@ export function fakeCampaignsClient(world: FakeWorld) {
     const campaign = world.campaigns.find((c) => c.id === campaignId);
     if (!campaign) return none("unknown_campaign");
     if (campaign.archived) return none("campaign_archived");
+    if (campaign.completed) return none("campaign_completed");
     const row = candidates(world).find((r) => r.customer_id === customerId);
     if (!row) return none("not_found");
     const key = campaignLedgerKey(campaignId);

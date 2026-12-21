@@ -209,6 +209,21 @@ describe("one Wave a day (slice 10)", () => {
     expect(secondDay.sent).toBe(3);
   });
 
+  it("sends nothing for a completed campaign, even one read before it was completed (ADR 0073)", async () => {
+    const run = await runKeptSending(deps([campaign({ completedAt: "2026-10-30T00:00:00Z" })]));
+    expect(run.sent).toBe(0);
+    expect(sent).toEqual([]);
+    expect(world.sends.filter((x) => x.campaign_id === CAMPAIGN && x.wave !== "w1")).toEqual([]);
+  });
+
+  it("stops at the claim when the campaign is completed while today's Wave sends", async () => {
+    world.campaigns[0].completed = true;
+    const run = await runKeptSending(deps([campaign()]));
+    expect(run.sent).toBe(0);
+    expect(sent).toEqual([]);
+    expect(run.campaigns[0].held).toBe("the campaign is completed: it sends no more");
+  });
+
   it("sends nothing for a campaign not kept sending, or paused", async () => {
     const run = await runKeptSending(
       deps([campaign({ keepSending: KEEP_SENDING_OFF }), campaign({ id: OTHER, keepSending: keep({ pausedAt: "2026-10-30T00:00:00Z" }) })]),
@@ -343,6 +358,7 @@ describe("the daily job's list (slice 10)", () => {
       row(2, { keep_sending: false }),
       row(4, { keep_sending_paused_at: "2026-10-30T00:00:00Z" }),
       row(5, { archived_at: "2026-10-30T00:00:00Z" }),
+      row(6, { completed_at: "2026-10-30T00:00:00Z" }),
     ];
     const list = await readKeptSendingCampaigns(fakeCampaignsClient(world) as unknown as SupabaseClient);
     expect(list.map((c) => c.name)).toEqual(["C1", "C3"]);

@@ -34,6 +34,7 @@ type CampaignOpts = {
   keep?: { on: boolean; dailyCap?: number; pausedAt?: string | null; pausedReason?: string | null };
   firstSentAt?: string | null;
   subject?: string;
+  completedAt?: string | null;
 };
 
 const SUBJECT = {
@@ -53,6 +54,7 @@ const camp = (n: number, name: string, o: CampaignOpts = {}): FunnelCampaignFact
     excludeSegmentIds: (o.exclude ?? []).map(id),
     lockedAt: o.lockedAt === undefined ? "2026-11-01T02:00:00Z" : o.lockedAt,
     createdAt: o.createdAt ?? "2026-10-30T02:00:00Z",
+    completedAt: o.completedAt ?? null,
     keepSending: o.keep
       ? { on: o.keep.on, dailyCap: o.keep.dailyCap ?? 20, pausedAt: o.keep.pausedAt ?? null, pausedReason: o.keep.pausedReason ?? null, holdoutAt: null }
       : undefined,
@@ -330,6 +332,15 @@ describe("each step's state", () => {
   it("Draft, then Started", () => {
     expect(state([camp(11, "Thanks", { segment: 2, lockedAt: null, subject: SUBJECT.thanks })], "loyal", "loyal.thank_you").state).toBe("draft");
     expect(state([camp(11, "Thanks", { segment: 2, subject: SUBJECT.thanks })], "loyal", "loyal.thank_you").state).toBe("started");
+  });
+
+  it("Completed: it sends no more, and a campaign of the step still sending reads ahead of it", () => {
+    const done = camp(11, "Thanks", { segment: 2, subject: SUBJECT.thanks, completedAt: "2026-12-20T00:00:00Z" });
+    expect(state([done], "loyal", "loyal.thank_you")).toEqual({ state: "completed", label: "Completed" });
+    const later = camp(12, "Thanks again", { segment: 2, subject: SUBJECT.thanks, lockedAt: "2026-12-21T00:00:00Z" });
+    expect(state([done, later], "loyal", "loyal.thank_you").state).toBe("started");
+    const draft = camp(13, "Thanks, draft", { segment: 2, subject: SUBJECT.thanks, lockedAt: null });
+    expect(state([done, draft], "loyal", "loyal.thank_you").state).toBe("completed");
   });
 
   it("Keeps sending, n a day", () => {

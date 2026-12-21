@@ -122,6 +122,10 @@ const SENT_CAMPAIGN = "00000000-0000-4000-8000-00000000e002";
 const CHECKUP_CAMPAIGN = "00000000-0000-4000-8000-00000000e003";
 // Slice 10: *November care tips* keeps sending (three went today); *Second purchase* the daily run paused.
 const SECOND_CAMPAIGN = "00000000-0000-4000-8000-00000000e004";
+// ADR 0073: *Washing day* was completed two days ago and is measuring until 30 days after its
+// last email; *Mid-autumn open house* was completed long ago and its final results are written.
+const MEASURING_CAMPAIGN = "00000000-0000-4000-8000-00000000e0c1";
+const FINAL_CAMPAIGN = "00000000-0000-4000-8000-00000000e0c2";
 // PRD-email-funnel slice 03: the Email funnel's sample programme. Each Playbook in a state the page
 // draws: *We miss you* keeps sending, *Welcome back* paused by the daily job, *Thank you* started,
 // *Second purchase* not set up (its Segment is saved, no campaign), *How your pillow is made* waits
@@ -388,7 +392,51 @@ const fromPlaybook = (id) => ({
   body: "",
   content: PLAYBOOK_EMAILS[id].content,
 });
-const OFF = { keep_sending: false, keep_sending_daily_cap: 20, keep_sending_paused_at: null, keep_sending_paused_reason: null, keep_sending_segments: null, holdout_at: null };
+const OFF = { keep_sending: false, keep_sending_daily_cap: 20, keep_sending_paused_at: null, keep_sending_paused_reason: null, keep_sending_segments: null, holdout_at: null, completed_at: null };
+
+/** ADR 0073: *Mid-autumn open house*'s final results, as freeze_email_campaign_results() wrote them. */
+function finalSample(ago) {
+  const stages = [
+    { stage: "loyal", people: 160, clicked: 22, unsubscribed: 1, bought: 6, bought_after_click: 3, bought_total: 1500 },
+    { stage: "new", people: 140, clicked: 15, unsubscribed: 1, bought: 3, bought_after_click: 2, bought_total: 820 },
+    { stage: "at_risk", people: 112, clicked: 10, unsubscribed: 2, bought: 2, bought_after_click: 1, bought_total: 520 },
+  ];
+  const sum = (k) => stages.reduce((n, r) => n + r[k], 0);
+  return {
+    campaign_id: FINAL_CAMPAIGN,
+    final_at: ago(42),
+    counted_at: ago(41.9),
+    stats: {
+      campaign_id: FINAL_CAMPAIGN,
+      handed: sum("people"),
+      bounced: 3,
+      complained: 0,
+      failed: 1,
+      pending: 0,
+      waves: 3,
+      first_sent_at: ago(78),
+      last_sent_at: ago(72),
+      link_clicks: 0,
+      clicked: sum("clicked"),
+      clicks: 63,
+      unsubscribed: sum("unsubscribed"),
+      bought: sum("bought"),
+      bought_after_click: sum("bought_after_click"),
+      bought_total: sum("bought_total"),
+      counting: 0,
+      held_out: 0,
+      completed_at: ago(50),
+      results_final_at: ago(42),
+    },
+    stage_results: stages.map((r) => ({ campaign_id: FINAL_CAMPAIGN, cohort: "sent", complained: 0, counting: 0, ...r })),
+  };
+}
+
+function resultsFinalAt(completedAt, sends) {
+  const last = sends.filter((s) => ["sent", "bounced", "complained", "held_out", "pending"].includes(s.status)).map((s) => s.sent_at).sort().at(-1);
+  const close = last ? new Date(Date.parse(last) + 30 * 86_400_000).toISOString() : null;
+  return close && close > completedAt ? close : completedAt;
+}
 
 /** A seeded generator, so every run draws the same sample results. */
 function rng(seed) {
@@ -852,6 +900,50 @@ export default function crm({ now }) {
           keep_sending_segments: { [SEGMENT]: { filters: { bought: "premium" }, filters_version: 2 } },
         },
         {
+          id: MEASURING_CAMPAIGN,
+          name: "Washing day",
+          subject: "Your pillow's washing day",
+          preheader: "How to wash the cover and air the fill.",
+          body: "Once a season, wash the cover and air the fill: here is how, in five minutes.",
+          content: null,
+          greeting: true,
+          button_label: null,
+          button_target: null,
+          button_url: null,
+          audience: "subscribed",
+          segment_id: null,
+          exclude_segment_ids: [],
+          created_by_profile_id: null,
+          created_at: ago(22),
+          updated_at: ago(2),
+          locked_at: ago(20),
+          archived_at: null,
+          ...OFF,
+          completed_at: ago(2),
+        },
+        {
+          id: FINAL_CAMPAIGN,
+          name: "Mid-autumn open house",
+          subject: "Mooncakes and fittings at the studio",
+          preheader: "One weekend, at the studio.",
+          body: "Come by the studio for a fitting and a mooncake, one weekend only.",
+          content: null,
+          greeting: true,
+          button_label: null,
+          button_target: null,
+          button_url: null,
+          audience: "subscribed",
+          segment_id: null,
+          exclude_segment_ids: [],
+          created_by_profile_id: null,
+          created_at: ago(82),
+          updated_at: ago(50),
+          locked_at: ago(80),
+          archived_at: null,
+          ...OFF,
+          completed_at: ago(50),
+        },
+        {
           id: CHECKUP_CAMPAIGN,
           name: "Pillow check-up",
           subject: "A check-up for {your_pillow}",
@@ -1044,9 +1136,29 @@ export default function crm({ now }) {
           first_clicked_at: null,
           clicks: 0,
         })),
+        // ADR 0073: *Washing day*'s one wave, 18 days ago; Chloe clicked it.
+        ...[2, 7].map((i, n) => ({
+          id: `00000000-0000-4000-8000-00000000f3${String(n).padStart(2, "0")}`,
+          customer_id: customers[i].id,
+          template: `campaign:${MEASURING_CAMPAIGN}`,
+          campaign_id: MEASURING_CAMPAIGN,
+          wave: "w1",
+          status: "sent",
+          provider_message_id: `re_washing_${n}`,
+          sent_at: ago(18),
+          stage_at_send: ["new", "new"][n],
+          attempts: 1,
+          last_error: null,
+          bounced_at: null,
+          complained_at: null,
+          click_token_hash: String(n + 7).repeat(64),
+          first_clicked_at: n === 0 ? ago(17.5) : null,
+          clicks: n === 0 ? 1 : 0,
+        })),
         ...results.rows,
         ...funnel,
       ],
+      email_campaign_final_results: [finalSample(ago)],
       customer_consent_events: [
         {
           id: 1,
@@ -1157,6 +1269,9 @@ export default function crm({ now }) {
             bought_total: out.reduce((n, o) => n + o.spent, 0),
             counting: out.filter((o) => o.counting).length,
             held_out: sends.filter((s) => s.status === "held_out").length,
+            // ADR 0073: 30 days after its last email (a pending one too), or its completion if later.
+            completed_at: e.completed_at ?? null,
+            results_final_at: e.completed_at ? resultsFinalAt(e.completed_at, sends) : null,
           };
         }),
       // 20261031162653: by cohort and stage at send.
@@ -1278,6 +1393,8 @@ export default function crm({ now }) {
         }),
     },
     rpc: {
+      // 20261221150000_campaign_completion.sql: the sample's final results are already written.
+      freeze_email_campaign_results: () => 0,
       // 20261101081458_unsubscribe_reasons.sql: an answer for the latest unsubscribe, once.
       record_unsubscribe_reason: ({ p_customer_id, p_reason, p_text = null }, { tables }) => {
         const c = (tables.customers ?? []).find((x) => x.id === p_customer_id);

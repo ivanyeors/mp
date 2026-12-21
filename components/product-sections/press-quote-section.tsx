@@ -1,6 +1,5 @@
 "use client";
 
-import DecryptedText from "@/components/effects/DecryptedText";
 import type { PressQuoteContent } from "@/lib/product-slide-sections/types";
 
 import { ProductSlideSection } from "./product-slide-section";
@@ -15,14 +14,7 @@ export function PressQuoteSection({ content, borderTop }: PressQuoteSectionProps
     <ProductSlideSection borderTop={borderTop}>
       <figure className="mx-auto max-w-3xl space-y-3 py-6 text-center animate-in fade-in duration-700">
         <blockquote className="text-2xl font-semibold leading-relaxed tracking-tight md:text-4xl">
-          <DecryptedText
-            text={content.text}
-            animateOn="view"
-            sequential
-            speed={20}
-            loop
-            loopDelay={5000}
-          />
+          {content.text}
         </blockquote>
         {content.attribution ? (
           <figcaption className="text-sm text-muted-foreground">{content.attribution}</figcaption>
