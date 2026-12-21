@@ -31,7 +31,7 @@ Breakdown of the PRD (`../permissions-view-edit-prd.md`). Each slice ships on it
 | 10 | Cost price follows Costings everywhere | AFK | none (writes: 06) | 9 | **money** | done (reviewer: done) |
 | 11 | Staging QA signoff | HITL | 03–10, 12 | all | — | todo |
 | 12 | Refund money: its own row under Orders and Returns | AFK | 01, 02 applied | 12, 13 | **money** | done |
-| 13 | Refusal wording ("You don't have permission to change this") and guards whose result is enforced | AFK | 05–08, 12 | 6, 7 | code | todo |
+| 13 | Refusal wording ("You don't have permission to change this") and guards whose result is enforced | AFK | 05–08, 12 | 6, 7 | code | done |
 
 "Owner review" follows `scripts/pr-risk.mjs`. Every non-docs change waits for the owner unless `AUTO_MERGE_CODE` is on. **money** slices also get the `reviewer` subagent's second check (`.claude/rules/money.md`). **supabase/** slices are applied by the owner or on the owner's word.
 

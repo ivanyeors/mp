@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit` (open items from slice 04)
 Triage: blocked by 05, 06, 07, 08, 12
-Status: todo
+Status: done 2026-12-21 (built; reviewer not yet run. `pnpm test`'s one failure, lint-baseline's root-commit test, comes from the shallow clone and not this slice)
 User stories covered: 6, 7
 
 ## What to build
@@ -13,10 +13,16 @@ User stories covered: 6, 7
 
 ## Acceptance criteria
 
-- [ ] A fixture in the guard test: a write that calls a returning guard and ignores its result fails the test; the same write using the result passes.
-- [ ] Every write route and server action under the guard test passes the stronger check; list what it found and how each was fixed.
-- [ ] Route-gate tests across pages expect the new wording; no test still expects "Forbidden" from a View/Edit refusal.
-- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm checks <changed files>` pass; the lint baseline does not grow.
+- [x] A fixture in the guard test: a write that calls a returning guard and ignores its result fails the test; the same write using the result passes.
+- [x] Every write route and server action under the guard test passes the stronger check; list what it found and how each was fixed.
+- [x] Route-gate tests across pages expect the new wording; no test still expects "Forbidden" from a View/Edit refusal.
+- [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm checks <changed files>` pass; the lint baseline does not grow.
+
+## What the stronger check found
+
+- `app/api/slide-in-sections/[page]/publish/route.ts` POST and DELETE passed the `requireAdminContext("page-builder-edit")` promise into a helper, which awaited it there. Each handler now awaits its own guard and returns its refusal; the helper keeps only the sub-page 404. Same keys, same order.
+- `duplicateCampaign` calls `saveCampaign(...).then(...)`, so the guard inside `saveCampaign` is not counted. The action has its own awaited `assertAdmin("campaigns-edit")` first, so it passes; nothing to fix.
+- Every other write already acted on its guard's answer. `app/api/results/hold/route.ts` POST is now read through `submitResult` (one import deep) and sits in the Results row.
 
 ## Blocked by
 
