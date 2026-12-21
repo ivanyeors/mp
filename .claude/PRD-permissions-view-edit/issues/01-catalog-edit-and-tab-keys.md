@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: ready (owner decisions, 2026-11-22)
-Status: built on `prd/permissions-view-edit/01-catalog-keys` (2026-12-21), awaiting review
+Status: done 2026-12-21 (reviewer: done after round 4; Media requirement moved to slice 08, Staff work at depth 2 under Roles, glossary says what lands in later slices)
 User stories covered: 2, 4, 11
 
 ## What to build

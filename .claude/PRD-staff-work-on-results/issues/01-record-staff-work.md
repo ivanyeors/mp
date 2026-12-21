@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `staff-work-on-results`
 Triage: ready (owner decision 2, 2026-12-21)
-Status: todo
+Status: done 2026-12-21 (money reviewer: done after round 3; partner rows only when the cascade really ended the partner)
 User stories covered: 5, 6, 8
 Owner review: **money** (`app/api/results/*/request-payment/**`, `app/api/staff-orders/**`, `app/api/shop/orders/*/cancel/**`), so it needs the `reviewer` subagent. It only adds an audit write after each existing change.
 
