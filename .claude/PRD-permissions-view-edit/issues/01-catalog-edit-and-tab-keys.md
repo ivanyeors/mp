@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: ready (owner decisions, 2026-11-22)
-Status: todo
+Status: built on `prd/permissions-view-edit/01-catalog-keys` (2026-12-21), awaiting review
 User stories covered: 2, 4, 11
 
 ## What to build
@@ -29,22 +29,77 @@ User stories covered: 2, 4, 11
    - No page calls `resolveTab` yet; slice 03a adopts it on Users, slices 04–08 on their pages.
    - ADR `docs/adr/0073-in-page-tabs-are-declared-once.md`: a page's tabs are declared once in the registry; a tab with a key is hidden, its `?tab=` refused (falls back to the first visible tab) and its data never loaded without the key; the Roles screen reads the same registry. Amends ADR 0055's tab-row section.
 
+### Catalog drift found (item 6, 2026-12-21)
+
+Re-read `lib/auth/permissions.ts` before building. On 2026-12-21 it held 37 keys, not the PRD's 36:
+29 Admin Panel pages with an href, 4 href-less Admin Panel keys (`customers-edit`, `customer-fittings`,
+`customer-import`, `categories`) and 4 Telegram keys.
+
+| Since 2026-11-22 | Write paths in its folders | Done |
+|---|---|---|
+| Showroom (`showroom`) | key retired (`20261202100000_retire_showroom_and_shopify_link_keys.sql`) | skipped |
+| Shopify link (`shopify-link`) | key retired (same migration) | skipped |
+| Agents (`company`, `/settings/company/agents`) | `setCompanyDone` (upserts and deletes `company_done_items`), `refreshCompanyOutputs` (clears the reports cache), both `assertAdmin("company")` in `company/agents/actions.ts` | `company-edit`, "Agents: make changes" |
+| Assets (`company-assets`, `/settings/company/assets`) | `addAsset`, `renameAsset`, `removeAsset`, all `assertAdmin("company-assets")` in `company/assets/actions.ts` | `company-assets-edit`, "Assets: make changes" |
+| `customer-fittings` | already an edit-level row under Customers (requires `customers-edit`) | left as it is |
+
+Re-checked: Documentation and Audit log have no route or action under their folders (only `page.tsx`
+files calling `requireAdminPage`), so they stay View only.
+
+Owner confirmed (2026-12-21, through the coordinator): Agents and Assets each get an Edit key like
+every other page with writes (`company-edit`, `company-assets-edit`: no href, requires the page,
+"<Page>: make changes", an `unlocks` line), with no guard change in this slice; Showroom (retired
+key) leaves the view-only list; Audit log and Docs stay View only.
+
+After this slice the catalog holds 71 keys: 29 pages, 38 href-less Admin Panel keys and 4 Telegram
+keys. The 34 new keys are 26 page Edit keys, 5 tab-row keys (`users-roles`, `users-roles-edit`,
+`shipping-couriers`, `shipping-couriers-edit`, `campaigns-send`), 2 Refund money keys and
+`users-staff-work`.
+
+### Built differently from the text above (2026-12-21)
+
+- **`requires` names the page first** on the keys below a page's Edit or a tab:
+  `users-roles-edit` requires `["users", "users-roles"]`, `shipping-couriers-edit`
+  `["shipping", "shipping-couriers"]`, `campaigns-send` `["campaigns", "campaigns-edit"]`,
+  `orders-refund` `["orders", "orders-edit"]`, `returns-refund` `["returns", "returns-edit"]`. The
+  closure is the same as the PRD's, and the existing test "a key without a page is a tab reached
+  through one that has" (which reads direct `requires`) passes unchanged, as `customer-import`
+  already does. `users-staff-work` is exactly `["users-roles", "results"]`, as item 7 says.
+- **Labels.** Page Edit keys are "<Page>: make changes"; the Company pages use their sidebar names
+  ("Agents: make changes", "Assets: make changes"). Tab keys follow "Categories (Products tab)",
+  because catalog labels also appear in the Roles toasts, the Audit log's role diff and the denied
+  banner: "Roles (Users & permissions tab)", "Roles: make changes (Users & permissions tab)",
+  "Couriers (Shipping tab)", "Couriers: make changes (Shipping tab)", "Send (Email campaigns tab)".
+  The Roles screen's indented rows take the registry's label instead ("Roles", "Couriers", "Send").
+- **Both refund keys are labelled "Refund money"**, as item 2 says. In the Audit log's role diff and
+  in a toast that names the key on its own, the two read the same; slice 03a or the owner may want
+  "Refund money (Orders)" / "(Returns)" there.
+- `unlocks` is required on every catalog entry, Telegram actions included.
+- `PAGE_TABS` lists only pages with a tab row (a partial record). Shipping's entry is
+  `methods` and `couriers`; Couriers is a sub-route today, so slice 05 decides how its card and
+  route read the registry (`TabDef` has no href, as specified).
+- `permissionRows()` rows also carry `group`. Telegram actions are depth-0 single-tick rows
+  (`viewOnly`) of group Telegram. Indented rows outside the registry drop the "(… page)" suffix
+  ("Customer import", "Customers: fittings, pillow and Mbolster on record").
+- The `admin_roles` seed test now checks the SQL seed plus a modelled day-one grant against
+  `ROLE_PERMISSIONS`; slice 02 replaces that model with its migration's SQL.
+
 ## Acceptance criteria
 
-- [ ] `permissions.test.ts`: every Admin Panel key has a non-empty `unlocks`.
-- [ ] `permissions.test.ts`: every `-edit` key requires its page, and its page has an href.
-- [ ] Every page listed in the PRD with "none" in the Edit column has no `-edit` key, and every other page has one.
-- [ ] The existing "a key without a page is a tab reached through one that has" test still passes, with the new keys included.
-- [ ] `permission-matrix.test.ts`, three cases:
+- [x] `permissions.test.ts`: every Admin Panel key has a non-empty `unlocks`.
+- [x] `permissions.test.ts`: every `-edit` key requires its page, and its page has an href.
+- [x] Every page listed in the PRD with "none" in the Edit column has no `-edit` key, and every other page has one.
+- [x] The existing "a key without a page is a tab reached through one that has" test still passes, with the new keys included.
+- [x] `permission-matrix.test.ts`, three cases:
   - Ticking `orders-edit` on a role without `orders` adds `orders`, with the note.
   - Unticking `orders` removes `orders-edit`, with the note.
   - Unticking `users` removes `users-roles` and `users-roles-edit`.
   - Ticking `orders-refund` adds `orders-edit` and `orders`. Unticking `orders-edit` removes `orders-refund`.
-- [ ] Test: `permissionsForRoleRow({ grants_all: true })` contains every new key.
-- [ ] `permissions.test.ts`: `users-staff-work` is in the privileged list, requires `users-roles` and `results`, and has no `-edit`.
-- [ ] `lib/auth/__tests__/page-tabs.test.ts`: every registry `key`/`editKey` is a catalog key with no href whose `requires` closure includes the page; every catalog tab key that names a tab of a page with a registry entry appears in it; `resolveTab` falls back for an unknown id and for a tab the permissions lack; `visibleTabs` for `grants_all` is every tab.
-- [ ] `permissionRows()` tests: every `-edit` key is the Edit tick of its page's row, never a row; tab keys are indented under their page; Refund money appears under Orders and Returns as edit-only; Audit log and Docs are view-only; `users-staff-work` is a View-only row under Users & permissions.
-- [ ] Lint, typecheck and unit tests pass.
+- [x] Test: `permissionsForRoleRow({ grants_all: true })` contains every new key.
+- [x] `permissions.test.ts`: `users-staff-work` is in the privileged list, requires `users-roles` and `results`, and has no `-edit`.
+- [x] `lib/auth/__tests__/page-tabs.test.ts`: every registry `key`/`editKey` is a catalog key with no href whose `requires` closure includes the page; every catalog tab key that names a tab of a page with a registry entry appears in it; `resolveTab` falls back for an unknown id and for a tab the permissions lack; `visibleTabs` for `grants_all` is every tab.
+- [x] `permissionRows()` tests: every `-edit` key is the Edit tick of its page's row, never a row; tab keys are indented under their page; Refund money appears under Orders and Returns as edit-only; Audit log and Docs are view-only; `users-staff-work` is a View-only row under Users & permissions.
+- [x] Lint, typecheck and unit tests pass.
 
 ## Blocked by
 

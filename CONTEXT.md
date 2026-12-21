@@ -340,8 +340,28 @@ A named set of **Permissions** (`admin_roles`). **Owner** and **Admin** are buil
 _Avoid_: treating the role name as the authority — code checks **Permissions**, never role names; per-member exceptions (a one-off access pattern is a new custom role)
 
 **Permission**:
-One entry in the code catalog (`lib/auth/permissions.ts`): an **Admin Panel** page (one sidebar entry, its URL and every API behind it) or a **Telegram action**. A **Role** either has it or does not; there is no per-member override, and no view-only level except on Customers, where `customers` is seeing the page and `customers-edit` is making changes (ADR 0028 i). Some pages require another (Page Builder, Blogs, Partners and Products pick images, so they require Media); ticking one ticks its requirements.
-_Avoid_: "scope"; a key that gates several pages (the catalog is one key per page); hiding a page in the sidebar as the only protection — its URL and APIs refuse too
+One entry in the code catalog (`lib/auth/permissions.ts`): an **Admin Panel** page (one sidebar entry, its URL and every API behind it), a page's **Edit** key, a **Tab row**, or a **Telegram action**. A **Role** either has it or does not; there is no per-member override. A page's key is its **View**; a page with anything to change also has an **Edit** key (ADR 0055, generalising Customers' `customers-edit`, ADR 0028 i). Some keys require another (Page Builder, Blogs, Partners, Products and Email campaigns pick images, so they require Media; Edit requires View); ticking one ticks its requirements, and unticking a page unticks its Edit and its **Tab rows**. Each entry carries one plain line saying what it unlocks, shown on the Roles screen.
+_Avoid_: "scope"; a key that gates several pages (each page has its own View key and at most one Edit key); a level per page (None / View / Edit as one value, rejected in ADR 0055); hiding a page in the sidebar as the only protection — its URL and APIs refuse too
+
+**View**:
+Holding a page's key (`orders`): opening the page, its sidebar entry, and every read behind it. A **Tab row** has its own View key; every other tab follows its page.
+_Avoid_: "read permission" as a concept separate from the page key; a `<page>:read` key
+
+**Edit**:
+Holding a page's `-edit` key (`orders-edit`, no page of its own, requires the page): every change on that page. It always comes with **View**: ticking Edit ticks View, unticking View unticks Edit. Pages with nothing to change (Documentation, Audit log) have none. Writes move from the View key to it one page group at a time (PRD `permissions-view-edit`, slices 04–08); until a page's slice lands, its writes still check View.
+_Avoid_: Edit without View; per-button or per-field keys
+
+**Tab row**:
+A tab or sub-page with its own View and Edit keys because it is a different job or shows different data: Users & permissions › Roles (`users-roles`, `users-roles-edit`), Shipping › Couriers (`shipping-couriers`, `shipping-couriers-edit`), Email campaigns › Send (`campaigns-send`, Edit only), Products › Categories (`categories`, Edit only; its View follows Products) and Customers › Import (`customer-import`, Edit only). Every other tab follows its page. In-page tabs are declared once in `lib/auth/page-tabs.ts` (ADR 0073): without its key a tab is not shown, its `?tab=` lands on the first tab the Member can see, and its data is never loaded. The Roles screen shows a Tab row indented under its page.
+_Avoid_: a row for every tab; hiding a tab as its only protection
+
+**Read-only mode**:
+How a page looks to a Member with its **View** and not its **Edit**: the same data, inputs disabled, and the buttons that change things not shown. The server page passes `canEdit` (and `canEditTab` for a **Tab row**); a change tried anyway is refused (403, "You don't have permission to change this").
+_Avoid_: hiding data in read-only mode (that is a View question, not Edit); a client-side permissions hook
+
+**Refund money**:
+The Edit-only row under Orders (`orders-refund`) and under Returns (`returns-refund`) that lets a Member send money back to a customer through Stripe: a **Staff refund**, approving a refund request, cancelling a paid **Order** (which refunds it) and refunding a **Return**. Requires that page's **Edit**. Rejecting a refund request and cancelling an unpaid Order send nothing back, so they stay with Edit.
+_Avoid_: treating refunds as part of Edit; calling the release of an **Authorization hold** a refund (no money was taken)
 
 **Owner**:
 The built-in **Role** that can grant or remove Owner. There is always at least one active Owner; the last one cannot be demoted or deactivated. A bootstrap-allowlisted email that signs in with no **Member** row is provisioned as Owner.
