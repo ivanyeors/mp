@@ -2,7 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { orderLinesCosts } from "@/lib/ecommerce/order-line-cost";
 import type { StaffOrderQuote } from "@/lib/staff-orders/quote";
-import { lineDiscountLabel, lineTotal, payLinkExpiry, type StaffOrderLine } from "@/lib/staff-orders/shared";
+import {
+  isFreeTotal,
+  lineDiscountLabel,
+  lineTotal,
+  payLinkExpiry,
+  type StaffOrderLine,
+} from "@/lib/staff-orders/shared";
 
 export type StaffOrderActor = { userId: string; email: string };
 
@@ -197,7 +203,9 @@ export async function createStaffOrder(
   await admin.from("order_timeline").insert({
     order_id: orderId,
     event_type: "order_created",
-    message: `Staff order created by ${actor.email}. Awaiting payment through its payment link.${
+    message: `Staff order created by ${actor.email}. ${
+      isFreeTotal(quote.total) ? "It is free, so there is nothing to pay." : "Awaiting payment through its payment link."
+    }${
       discounts ? ` Line discounts: ${discounts.text}.` : ""
     }`,
     metadata: {

@@ -104,7 +104,7 @@ const { createStaffOrder } = await import("@/lib/staff-orders/create");
 const { markStaffOrderPaid } = await import("@/lib/staff-orders/mark-paid");
 const { listMatchingStripePayments, unfitReason } = await import("@/lib/staff-orders/stripe-payments");
 const { PaidHowSchema, payLinkState } = await import("@/lib/staff-orders/shared");
-const { isSaleCharge, paidOutsideStripe } = await import("@/lib/ecommerce/outside-stripe");
+const { isFreeOrder, isSaleCharge, paidOutsideStripe } = await import("@/lib/ecommerce/outside-stripe");
 
 const NOW = new Date("2026-11-23T04:00:00Z");
 const PAID_ON_STRIPE = Date.parse("2026-11-23T03:31:00Z") / 1000;
@@ -112,11 +112,11 @@ const ACTOR = { userId: "user-1", email: "staff@mpillow.test" };
 const CASH = { kind: "outside" as const, method: "cash" as const };
 const admin = () => staffOrderAdmin(h.db) as never;
 
-async function made() {
+async function made(off?: { kind: "percent"; value: number }) {
   const out = await quoteStaffOrder(admin(), {
     customer_id: CUSTOMER,
-    goods: [{ variant_id: EAR_PAD, quantity: 2 }],
-    services: [{ key: "readjustment", quantity: 1 }],
+    goods: [{ variant_id: EAR_PAD, quantity: 2, ...(off ? { discount: off } : {}) }],
+    services: [{ key: "readjustment", quantity: 1, ...(off ? { discount: off } : {}) }],
     delivery: { kind: "studio", location_id: STUDIO },
   } as Parameters<typeof quoteStaffOrder>[1]);
   if (!out.ok) throw new Error(out.error);
@@ -246,6 +246,47 @@ describe("marking a Staff order paid outside Stripe", () => {
     expect(PaidHowSchema.safeParse({ kind: "outside", method: "other" }).success).toBe(false);
     expect(PaidHowSchema.safeParse({ kind: "outside", method: "other", note: "Voucher" }).success).toBe(true);
     expect(PaidHowSchema.safeParse({ kind: "outside", method: "cheque" }).success).toBe(false);
+  });
+});
+
+describe("a free Staff order", () => {
+  const FREE = { kind: "percent" as const, value: 100 };
+
+  it("is confirmed with nothing to pay: no Stripe, no charge in the ledger, its stock taken and the customer told", async () => {
+    h.stripeDown = true;
+    const id = await made(FREE);
+    expect(order(id).total).toBe(0);
+    const out = await markStaffOrderPaid(admin(), id, { kind: "free" }, ACTOR, NOW);
+
+    expect(out).toEqual({ ok: true, paidAt: NOW.toISOString(), method: "free", warnings: [] });
+    expect(order(id)).toMatchObject({ status: "confirmed", paid_at: NOW.toISOString(), payment_method: "free", payment_reference: null });
+    expect(isFreeOrder(order(id) as never)).toBe(true);
+    expect(paidOutsideStripe(order(id) as never)).toBe(false);
+    expect(ledger(id)).toEqual([]);
+    expect(h.deduct).toHaveBeenCalledTimes(1);
+    expect(order(id).inventory_deducted_at).toBe(NOW.toISOString());
+    expect(h.emails).toHaveBeenCalledTimes(1);
+    const confirmed = h.db.order_timeline.find((t) => t.order_id === id && t.event_type === "payment_confirmed")!;
+    expect(confirmed.message).toBe(
+      "Confirmed by staff@mpillow.test with nothing to pay: the order is free, so no money moved.",
+    );
+    expect(confirmed.metadata).toMatchObject({ source: "staff_mark_paid", payment_method: "free", payment_intent: null });
+  });
+
+  it("is settled as free from its Order page too, whichever way Staff say it was paid", async () => {
+    const id = await made(FREE);
+    expect(await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW)).toMatchObject({ ok: true, method: "free" });
+    expect(ledger(id)).toEqual([]);
+  });
+
+  it("refuses to confirm an order with something to pay as free", async () => {
+    const id = await made();
+    expect(await markStaffOrderPaid(admin(), id, { kind: "free" }, ACTOR, NOW)).toEqual({
+      ok: false,
+      status: 409,
+      error: "This order has something to pay, so it can't be confirmed as free.",
+    });
+    untouched(id);
   });
 });
 

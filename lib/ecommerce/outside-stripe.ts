@@ -17,8 +17,16 @@ export function paidOutsideStripe(order: { paid_at?: string | null; payment_meth
   return Boolean(order.paid_at) && isOutsideStripeMethod(order.payment_method);
 }
 
+export const FREE_ORDER_METHOD = "free";
+export const FREE_ORDER_LABEL = "Free, nothing to pay";
+
+export function isFreeOrder(order: { paid_at?: string | null; payment_method?: string | null }): boolean {
+  return Boolean(order.paid_at) && order.payment_method === FREE_ORDER_METHOD;
+}
+
 export function paymentMethodLabel(method: string | null | undefined): string {
   if (isOutsideStripeMethod(method)) return `${OUTSIDE_STRIPE_METHOD_LABELS[method]} (outside Stripe)`;
+  if (method === FREE_ORDER_METHOD) return FREE_ORDER_LABEL;
   return method === "stripe" ? "Stripe" : (method ?? "—");
 }
 

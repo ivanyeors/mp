@@ -10,6 +10,8 @@
 //   MP-20261020-0003  link expired, still pending         /pay/5a1e5a1e-0000-4000-8000-0000000f0003
 //   MP-20261121-0004  paid: an Mpillow Premium M built with fillings Staff adjusted, and a neck support
 //                     /settings/orders/00000000-0000-4000-8000-0000005f0004
+//   MP-20261221-0005  free (ADR 0072): a neck support at 100% off, confirmed when made, no Stripe
+//                     /settings/orders/00000000-0000-4000-8000-0000005f0005
 //
 // Products are storefront.mjs's Cervical Neck Support; the studio is
 // partner-locations.mjs's own Location.
@@ -38,6 +40,7 @@ const SLATE_BOLSTER_CASE_M = 9202;
 
 const ORDER = {
   built: "00000000-0000-4000-8000-0000005f0004",
+  free: "00000000-0000-4000-8000-0000005f0005",
   payable: "00000000-0000-4000-8000-0000005f0001",
   paid: "00000000-0000-4000-8000-0000005f0002",
   expired: "00000000-0000-4000-8000-0000005f0003",
@@ -316,6 +319,28 @@ export default function staffOrders({ now }) {
         },
         {
           ...base,
+          id: ORDER.free,
+          order_number: "MP-20261221-0005",
+          status: "confirmed",
+          subtotal: 35,
+          shipping_amount: 0,
+          discount_amount: 35,
+          total: 0,
+          amount_captured: 0,
+          shipping_address: collect,
+          shipping_method_id: null,
+          internal_notes: "Replacement for the one that tore at the seam.",
+          notes: null,
+          paid_at: at(0.02),
+          payment_method: "free",
+          payment_reference: null,
+          stripe_session_id: null,
+          inventory_deducted_at: at(0.02),
+          created_at: at(0.02),
+          updated_at: at(0.02),
+        },
+        {
+          ...base,
           id: ORDER.payable,
           order_number: "MP-20261106-0001",
           status: "pending",
@@ -382,12 +407,25 @@ export default function staffOrders({ now }) {
           customization_snapshot: builtSnapshot,
         }),
         neck(ORDER.built, 6, NECK_M, "M", 1, 35),
+        { ...neck(ORDER.free, 7, NECK_M, "M", 1, 35), discount_amount: 35 },
         neck(ORDER.payable, 1, NECK_M, "M", 1, 35),
         readjust(ORDER.payable, 2),
         neck(ORDER.paid, 3, NECK_L, "L", 1, 42),
         neck(ORDER.expired, 4, NECK_M, "M", 1, 35),
       ],
       order_payment_links: [
+        {
+          order_id: ORDER.free,
+          token: "5a1e5a1e-0000-4000-8000-0000000f0005",
+          expires_at: new Date(now.getTime() + 7 * 86_400_000).toISOString(),
+          created_by: null,
+          created_by_email: "owner@preview.local",
+          last_sent_at: null,
+          last_sent_to: null,
+          send_count: 0,
+          created_at: at(0.02),
+          updated_at: at(0.02),
+        },
         {
           order_id: ORDER.built,
           token: "5a1e5a1e-0000-4000-8000-0000000f0004",
@@ -438,6 +476,23 @@ export default function staffOrders({ now }) {
         },
       ],
       order_timeline: [
+        {
+          id: "00000000-0000-4000-8000-0000005f2004",
+          order_id: ORDER.free,
+          event_type: "order_created",
+          message:
+            "Staff order created by owner@preview.local. It is free, so there is nothing to pay. Line discounts: Cervical Neck Support · M: Free (−S$35.00).",
+          metadata: { source: "staff_order" },
+          created_at: at(0.02),
+        },
+        {
+          id: "00000000-0000-4000-8000-0000005f2005",
+          order_id: ORDER.free,
+          event_type: "payment_confirmed",
+          message: "Confirmed by owner@preview.local with nothing to pay: the order is free, so no money moved.",
+          metadata: { source: "staff_mark_paid", marked_by: "owner@preview.local", payment_method: "free", payment_intent: null },
+          created_at: at(0.02),
+        },
         {
           id: "00000000-0000-4000-8000-0000005f2001",
           order_id: ORDER.payable,

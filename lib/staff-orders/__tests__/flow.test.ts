@@ -359,10 +359,18 @@ describe("quoteStaffOrder — Staff's line discounts", () => {
     expect(q).toMatchObject({ subtotal: 69, discountAmount: 9, taxAmount: 5.4, total: 65.4 });
   });
 
-  it("says to take less off when the discounts leave less than Stripe can take", async () => {
+  it("prices an order made wholly free at S$0: nothing goes to Stripe, so its minimum does not apply", async () => {
+    const q = await quoted({
+      goods: [{ variant_id: EAR_PAD, quantity: 1, discount: { kind: "percent", value: 100 } }],
+      services: [{ key: "readjustment", quantity: 1, discount: { kind: "percent", value: 100 } }],
+    });
+    expect(q).toMatchObject({ subtotal: 69, lineDiscountAmount: 69, discountAmount: 69, taxAmount: 0, total: 0 });
+  });
+
+  it("says to take less off when the discounts leave something, but less than Stripe can take", async () => {
     const out = await quoteStaffOrder(
       admin(),
-      draft({ goods: [{ variant_id: EAR_PAD, quantity: 1, discount: { kind: "percent", value: 100 } }] }),
+      draft({ goods: [{ variant_id: EAR_PAD, quantity: 1, discount: { kind: "amount", value: 38.8 } }] }),
     );
     expect(!out.ok && out.error).toBe("Stripe can't take less than SGD 0.50. Take less off a line, or add something.");
   });
@@ -431,6 +439,43 @@ describe("createStaffOrder — Staff's line discounts", () => {
         { line: "Re-adjustment service", kind: "amount", value: 5, amount: 5 },
       ],
     });
+  });
+
+  it("notes a free order as having nothing to pay", async () => {
+    await made({
+      goods: [{ variant_id: EAR_PAD, quantity: 2, discount: { kind: "percent", value: 100 } }],
+      services: [],
+    });
+    expect(h.db.order_timeline[0].message).toBe(
+      "Staff order created by staff@mpillow.test. It is free, so there is nothing to pay. Line discounts: Ear Comfort Pad · One size: Free (−S$78.00).",
+    );
+  });
+
+  it("never emails a payment link for a free order left waiting", async () => {
+    const created = await made({
+      goods: [{ variant_id: EAR_PAD, quantity: 2, discount: { kind: "percent", value: 100 } }],
+      services: [],
+    });
+    expect(await sendPaymentRequest(admin(), created.orderId, { origin: ORIGIN, actorEmail: ACTOR.email, now: NOW })).toEqual({
+      ok: false,
+      status: 409,
+      error: "This order is free, so there is nothing to pay. Mark it paid from its page instead.",
+    });
+    expect(h.sent).toEqual([]);
+    expect(link(created.orderId).last_sent_at ?? null).toBeNull();
+  });
+
+  it("never opens a Checkout for a free order left waiting", async () => {
+    const created = await made({
+      goods: [{ variant_id: EAR_PAD, quantity: 2, discount: { kind: "percent", value: 100 } }],
+      services: [],
+    });
+    expect(await openStaffOrderCheckout(admin(), created.token, { origin: ORIGIN, now: NOW })).toEqual({
+      ok: false,
+      status: 409,
+      error: "There's nothing to pay on this order. Please contact us and we'll confirm it.",
+    });
+    expect(h.created).toEqual([]);
   });
 
   it("writes 0 off on every line of an order with no line discount", async () => {

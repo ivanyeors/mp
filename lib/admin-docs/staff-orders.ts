@@ -61,7 +61,7 @@ export function staffOrdersGuideSections(): DocSection[] {
         },
         {
           kind: "note",
-          text: `Stripe cannot take less than SGD ${MIN_CHARGE.toFixed(2)}, so a smaller order is refused. A service-only order is always at a studio.`,
+          text: `An order that comes to nothing (every line 100% off, say) is free: it skips Stripe and the payment link, and is confirmed, with its stock taken out, as soon as you create it. Stripe cannot take less than SGD ${MIN_CHARGE.toFixed(2)}, so an order that comes to more than nothing but less than that is refused. A service-only order is always at a studio.`,
         },
         { kind: "links", items: [CUSTOMERS, ORDERS] },
       ],
