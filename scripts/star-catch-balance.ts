@@ -1,8 +1,9 @@
 import { FIELDS, type FieldId } from "../lib/star-catch/field";
-import { starX, starY } from "../lib/star-catch/path";
+import { reachAt, starX, starY } from "../lib/star-catch/path";
 import { rng } from "../lib/star-catch/prng";
 import { RULES, type StarKind } from "../lib/star-catch/rules";
 import { createRound, end, tap, type Result } from "../lib/star-catch/round";
+import type { Star } from "../lib/star-catch/schedule";
 
 interface Profile {
   name: string;
@@ -28,6 +29,12 @@ function clamp(v: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, v));
 }
 
+function inside(s: Star, e: number, field: FieldId) {
+  const x = starX(s, e);
+  const y = starY(s, e);
+  return x >= 0 && x <= FIELDS[field].w && y >= 0 && y <= FIELDS[field].h;
+}
+
 function playOne(profile: Profile, seed: number, field: FieldId): Result {
   const round = createRound(RULES, seed, field);
   const { w, h } = FIELDS[field];
@@ -39,7 +46,9 @@ function playOne(profile: Profile, seed: number, field: FieldId): Result {
   const plan: { t: number; star: number; empty: boolean }[] = [];
   for (const s of round.stars) {
     if (g.below(100) >= profile.rate[s.kind]) continue;
-    const t = s.spawnMs + g.range(profile.reactMs[0], Math.min(profile.reactMs[1], s.lifeMs - 200));
+    const seen = s.spawnMs - RULES.kinds[s.kind].cueMs;
+    let t = Math.max(s.spawnMs + 150, seen + g.range(profile.reactMs[0], profile.reactMs[1]));
+    while (t < s.endMs && !inside(s, t - s.spawnMs, field)) t += 20;
     plan.push({ t, star: s.index, empty: false });
     if (g.below(100) < profile.emptyPct) plan.push({ t: t + g.range(80, 400), star: -1, empty: true });
   }
@@ -55,7 +64,7 @@ function playOne(profile: Profile, seed: number, field: FieldId): Result {
     const s = round.stars[p.star];
     if (t >= s.endMs || round.caught[s.index]) continue;
     const e = t - s.spawnMs;
-    const jitter = Math.floor(s.radius / 3);
+    const jitter = Math.floor(reachAt(RULES.sky, field, s, starY(s, e)) / 3);
     const x = clamp(starX(s, e) + g.range(-jitter, jitter), 0, w);
     const y = clamp(starY(s, e) + g.range(-jitter, jitter), 0, h);
     if (tap(round, t, x, y)) last = t;
