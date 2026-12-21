@@ -224,7 +224,7 @@ export function useStarCatch({
         state.found = true;
         trackGaEvent({ name: "star_catch_found", params: { entry: state.entry } });
       }
-      if ((next.phase === "invited" || next.phase === "howto") && from.phase !== "hidden" && from.phase !== "invited" && from.phase !== "howto") {
+      if (next.phase === "invited" && from.phase !== "hidden" && from.phase !== "invited") {
         rest();
         setRect(null);
         setOff(false);
@@ -326,7 +326,7 @@ export function useStarCatch({
     const store = box.store;
     const s = store?.getSnapshot();
     if (!sc || !store || !s) return;
-    if (s.phase === "invited" || s.phase === "howto") {
+    if (s.phase === "invited") {
       setCard((c) => (c ? { anchor: sc.sheepAnchor(), rect: measureField(sc).rect } : c));
       return;
     }
@@ -416,7 +416,7 @@ export function useStarCatch({
       const s = store?.getSnapshot();
       if (!store || !sc || !s) return;
       const state = live.current;
-      if (s.phase === "invited" || s.phase === "howto") {
+      if (s.phase === "invited") {
         state.dismissedAt = performance.now();
         store.dismiss();
         return;
@@ -440,7 +440,7 @@ export function useStarCatch({
     state.timer = window.setTimeout(() => {
       const sc = sceneRef.current;
       const s = box.store?.getSnapshot();
-      if (!sc || !s || (s.phase !== "invited" && s.phase !== "howto")) return;
+      if (!sc || !s || s.phase !== "invited") return;
       setCard({ anchor: sc.sheepAnchor(), rect: measureField(sc).rect });
     }, CARD_DELAY_MS);
   }, [box]);
@@ -521,8 +521,6 @@ export function useStarCatch({
   const hello = useCallback((el: HTMLButtonElement | null) => {
     helloRef.current = el;
   }, []);
-  const howto = useCallback(() => box.store?.showHowTo(), [box]);
-  const back = useCallback(() => box.store?.closeHowTo(), [box]);
   const leave = useCallback(() => box.store?.leave(), [box]);
   const retry = useCallback(() => {
     const store = box.store;
@@ -559,7 +557,7 @@ export function useStarCatch({
   return {
     snap,
     ready,
-    card: snap.phase === "invited" || snap.phase === "howto" ? card : null,
+    card: snap.phase === "invited" ? card : null,
     rect,
     round,
     off,
@@ -571,8 +569,6 @@ export function useStarCatch({
     start,
     again,
     dismiss,
-    howto,
-    back,
     leave,
     retry,
     openBoard,

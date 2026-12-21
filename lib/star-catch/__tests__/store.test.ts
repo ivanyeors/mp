@@ -81,7 +81,7 @@ async function endRound(r: Rig): Promise<void> {
   await r.clock.advance(RULES.durationMs + 100);
 }
 
-describe("hidden, invited and how to play", () => {
+describe("hidden and invited", () => {
   it("open goes to invited and reads the best once; a failed read leaves it null and asks again next time", async () => {
     const r = rig();
     r.store.open();
@@ -101,18 +101,12 @@ describe("hidden, invited and how to play", () => {
     expect(r.snap()).toEqual({ phase: "invited", best: 3840 });
   });
 
-  it("how to play and back, start from how to play, close from either", async () => {
+  it("start goes from invited straight to the round, and close returns to hidden", async () => {
     const r = rig();
     r.store.open();
-    r.store.showHowTo();
-    expect(phase(r)).toBe("howto");
-    r.store.closeHowTo();
-    expect(phase(r)).toBe("invited");
-    r.store.showHowTo();
     r.store.dismiss();
     expect(phase(r)).toBe("hidden");
     r.store.open();
-    r.store.showHowTo();
     r.store.start(rectFor("wide"));
     expect(r.snap()).toEqual({ phase: "starting", field: "wide", step: "request" });
     expect(r.start.inputs).toEqual([{ field: "wide", sim: SIM_VERSION, lang: "en" }]);
@@ -1444,8 +1438,6 @@ describe("claiming", () => {
 describe("calls that are not valid do nothing and never throw", () => {
   const calls: [string, (r: Rig) => void][] = [
     ["open", (r) => r.store.open()],
-    ["showHowTo", (r) => r.store.showHowTo()],
-    ["closeHowTo", (r) => r.store.closeHowTo()],
     ["dismiss", (r) => r.store.dismiss()],
     ["start", (r) => r.store.start(rectFor("wide"))],
     ["setRect", (r) => r.store.setRect(rectFor("wide"))],
@@ -1478,14 +1470,7 @@ describe("calls that are not valid do nothing and never throw", () => {
 
   const reach: Record<string, [(r: Rig) => Promise<void>, string[]]> = {
     hidden: [async () => undefined, ["open", "claim"]],
-    invited: [async (r) => r.store.open(), ["showHowTo", "dismiss", "start", "openBoard"]],
-    howto: [
-      async (r) => {
-        r.store.open();
-        r.store.showHowTo();
-      },
-      ["closeHowTo", "dismiss", "start", "openBoard"],
-    ],
+    invited: [async (r) => r.store.open(), ["dismiss", "start", "openBoard"]],
     "starting:request": [
       async (r) => {
         r.store.open();
@@ -1574,6 +1559,25 @@ describe("calls that are not valid do nothing and never throw", () => {
       if (valid.includes(method)) expect(r.snap(), `${method} in ${name}`).not.toBe(before);
       else expect(r.snap(), `${method} in ${name}`).toBe(before);
     }
+  });
+
+  it("the game is not explained: the store has no How to play handler, and no call from any phase enters a phase beyond the game's own", async () => {
+    const phases = new Set(["hidden", "invited", "starting", "playing", "finishing", "result", "name", "board", "claiming", "error"]);
+    const seen = new Set<string>();
+    expect(Object.keys(rig().store).filter((key) => /how|help|rule|guide|tutorial/iu.test(key))).toEqual([]);
+    for (const name of Object.keys(reach)) {
+      for (const [, run] of calls) {
+        const r = rig();
+        r.store.subscribe(() => seen.add(r.snap().phase));
+        await reach[name][0](r);
+        run(r);
+        await flush();
+        seen.add(r.snap().phase);
+      }
+    }
+    expect([...seen].filter((p) => !phases.has(p))).toEqual([]);
+    expect(seen.has("invited")).toBe(true);
+    expect(seen.has("starting")).toBe(true);
   });
 
   it.each(["error:refused", "error:save-gone", "error:start", "error:rest", "error:stale", "error:off", "error:save", "error:claim"])(

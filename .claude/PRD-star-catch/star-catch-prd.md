@@ -44,7 +44,7 @@ to confirm in review; each is cheap to change.
    inside it as it moves (parallax). It strolls the island, grazes, and now and then looks up
    at the sky.
 3. **Tap the sheep:** it walks to the island's centre; a small card offers Start and How to
-   play.
+   play. (2026-12-21: How to play is gone, Star catch 2 PRD decision 5.)
 4. **The round:** taps or clicks catch falling stars. Ordinary stars are easy, gold stars are
    rare, rainbow shooting stars are very hard.
 5. **Caught stars are absorbed** into the wool along a spiral, with a black-hole pull and a
@@ -67,6 +67,7 @@ to confirm in review; each is cheap to change.
     header (the launch has passed, so this state is no longer shown, but its code and tests stay).
 12. *Design default.* **No keyboard play in version 1.** Keyboard and screen-reader users reach
     the card, How to play and the leaderboard. A key that aims would beat every pointer player.
+    (2026-12-21: How to play is gone; they reach the card and the leaderboard.)
 
 ## Reconciled decisions
 

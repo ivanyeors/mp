@@ -181,13 +181,39 @@ describe("Star catch, the card", () => {
     expect($("[data-upright]")?.textContent).toBe("Turn your phone upright to play");
   });
 
-  it("How to play swaps the card's content, and Back returns", async () => {
+  it("the card explains nothing: no How to play control and no rules, only Start, Leaderboard and Close", async () => {
     await invite();
-    await click(button("How to play"));
-    expect($("[data-star-catch-card]")?.getAttribute("data-star-catch-card")).toBe("howto");
-    expect($("[data-star-catch-card]")?.textContent).toContain("Rainbow shooting star. 150 stardust");
-    await click(button("Back"));
-    expect($("[data-star-catch-card]")?.getAttribute("data-star-catch-card")).toBe("invited");
+    const card = $("[data-star-catch-card]")!;
+    expect(card.getAttribute("data-star-catch-card")).toBe("invited");
+    const controls = [...card.querySelectorAll("button, a")].map((b) => b.textContent?.trim() || b.getAttribute("aria-label"));
+    expect(controls).toEqual(["Start", "Leaderboard", "Close"]);
+    expect(card.textContent).not.toMatch(/how to play|combo|gold|rainbow|×/iu);
+    expect(button("How to play")).toBeUndefined();
+  });
+
+  it("from the hidden button, the card opens and the Leaderboard link opens the leaderboard", async () => {
+    await act(async () => root.render(<ExploreExperience {...props()} />));
+    await wait(0);
+    await click(button("Say hello to the sheep"));
+    await act(async () => scene.options!.onSheepArrive?.());
+    await wait(250);
+    expect(document.activeElement).toBe(button("Start"));
+    await click(button("Leaderboard"));
+    await wait(0);
+    expect($("[data-star-catch-card]")).toBeNull();
+    expect($("[data-star-catch]")?.getAttribute("data-star-catch")).toBe("board");
+  });
+
+  it("from the hidden button, Start starts a round", async () => {
+    await act(async () => root.render(<ExploreExperience {...props()} />));
+    await wait(0);
+    await click(button("Say hello to the sheep"));
+    await act(async () => scene.options!.onSheepArrive?.());
+    await wait(250);
+    await click(button("Start"));
+    await wait(0);
+    expect(actions.startStarCatch).toHaveBeenCalledWith({ field: "wide", sim: SIM_VERSION, lang: "en-US" });
+    expect(scene.sheep.setState).toHaveBeenLastCalledWith("aim");
   });
 
   it("the card shows the best and counts the find once, by the entry used", async () => {
@@ -596,11 +622,11 @@ describe("Star catch, when the field stops fitting", () => {
 });
 
 describe("Star catch, focus and keys", () => {
-  it("the card opens with Start focused, and tabs Start, How to play, Leaderboard, Close", async () => {
+  it("the card opens with Start focused, and tabs Start, Leaderboard, Close", async () => {
     await invite();
     expect(document.activeElement).toBe(button("Start"));
     const order = [...$("[data-star-catch-card]")!.querySelectorAll("button")].map((b) => b.getAttribute("data-action"));
-    expect(order).toEqual(["start", "howto", "board", "close"]);
+    expect(order).toEqual(["start", "board", "close"]);
   });
 
   it("the field takes focus once: focus stays on Leave across re-renders, and the second press leaves", async () => {

@@ -79,8 +79,8 @@ moves to the header (f).
   button. The pre-launch countdown and claim stay as a small strip under the header; that state
   is no longer shown, but its code and tests stay.
 - **(g) No keyboard play in version 1.** Keyboard and screen-reader users can reach the sheep
-  through a visually hidden button, and can read the card, How to play and the leaderboard. They
-  cannot play a round. A key that aims for you would beat every pointer player, and a moving
+  through a visually hidden button, and can read the card and the leaderboard. They cannot play
+  a round. (2026-12-21: How to play is gone; see the amendment below.) A key that aims for you would beat every pointer player, and a moving
   crosshair is a second way to play that would need its own rules and tests.
 
 ## Consequences
@@ -108,3 +108,13 @@ moves to the header (f).
 - **Stardust as Points**: rejected. It would make every cheat a payout and touch the money
   paths.
 - **Keyboard play with an aiming key**: rejected for version 1, as in (g).
+
+## Amendment (2026-12-21): no How to play
+
+Owner request, 2026-12-21: "remove 'how to play instructions' let this game be a hidden discovery
+mechanic" (Star catch 2 PRD, `.claude/PRD-star-catch-2/star-catch-2-prd.md`, decision 5). The
+card no longer has a How to play link or view, and nothing in the game explains its rules: a
+visitor learns them by playing. Keyboard and screen-reader users still reach the card through
+the visually hidden button, where they can start a round and open the leaderboard, as in (g).
+The screen-reader line on the card says only that the game is played by tapping or clicking and
+that the leaderboard is open to everyone.

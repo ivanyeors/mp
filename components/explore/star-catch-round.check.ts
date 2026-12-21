@@ -453,13 +453,12 @@ export async function fullRound(browser: Browser, opts: Opts) {
     return { top: r.top, left: r.left, right: r.right, bottom: r.bottom };
   });
   assert.ok(card.top >= 0 && card.left >= 0 && card.right <= opts.width && card.bottom <= opts.height, `the card is inside the viewport (${JSON.stringify(card)})`);
-  if (SHOTS) {
-    await page.click('[data-star-catch-card] [data-action="howto"]');
-    await page.waitForTimeout(400);
-    await shot(page, opts, "howto");
-    await page.getByRole("button", { name: "Back" }).click();
-    await page.waitForTimeout(300);
-  }
+  assert.deepEqual(
+    await page.$$eval("[data-star-catch-card] [data-action]", (els) => els.map((e) => e.getAttribute("data-action"))),
+    ["start", "board", "close"],
+    "the card offers Start, Leaderboard and Close, and nothing that explains the game",
+  );
+  assert.doesNotMatch(await page.locator("[data-star-catch-card]").innerText(), /how to play/i, "the card has no How to play");
   await page.click('[data-star-catch-card] [data-action="start"]');
   await page.waitForSelector("[data-part=ready]", { timeout: 30_000 });
   await shot(page, opts, "countdown");

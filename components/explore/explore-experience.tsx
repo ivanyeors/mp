@@ -246,7 +246,7 @@ export function ExploreExperience({
   const onSheep = useEffectEvent(() => game.sheep("sheep"));
   const onSheepArrive = useEffectEvent(() => game.arrive());
   const phase = game.snap.phase;
-  const quiet = phase === "hidden" || phase === "invited" || phase === "howto" || !game.played;
+  const quiet = phase === "hidden" || phase === "invited" || !game.played;
 
   const skyRef = useRef(sky);
   const flowersRef = useRef(flowers);

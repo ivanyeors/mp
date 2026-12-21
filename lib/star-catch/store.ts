@@ -65,7 +65,6 @@ export type StarCatchError = "start" | "rest" | "off" | "stale" | "save" | "save
 export type StarCatchSnapshot =
   | { phase: "hidden" }
   | { phase: "invited"; best: number | null }
-  | { phase: "howto"; best: number | null }
   | { phase: "starting"; field: FieldId; step: "request" }
   | { phase: "starting"; field: FieldId; step: "countdown"; beat: 0 | 1 | 2 }
   | { phase: "playing"; field: FieldId; hud: StarCatchHud }
@@ -107,8 +106,6 @@ export interface StarCatchStore {
   getSnapshot(): StarCatchSnapshot;
   getServerSnapshot(): StarCatchSnapshot;
   open(): void;
-  showHowTo(): void;
-  closeHowTo(): void;
   dismiss(): void;
   start(rect: ViewRect): void;
   setRect(rect: ViewRect): void;
@@ -834,7 +831,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
           }
           if (reply.best === null) return;
           knownBest = reply.best;
-          if ((snap.phase === "invited" || snap.phase === "howto") && snap.best !== reply.best) {
+          if (snap.phase === "invited" && snap.best !== reply.best) {
             set({ ...snap, best: reply.best });
           }
         }),
@@ -1010,18 +1007,12 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
       set({ phase: "invited", best: knownBest });
       askBest();
     }, undefined),
-    showHowTo: guard(() => {
-      if (snap.phase === "invited") set({ phase: "howto", best: snap.best });
-    }, undefined),
-    closeHowTo: guard(() => {
-      if (snap.phase === "howto") set({ phase: "invited", best: snap.best });
-    }, undefined),
     dismiss: guard(() => {
       if (snap.phase === "hidden" || snap.phase === "playing" || snap.phase === "finishing") return;
       toHidden();
     }, undefined),
     start: guard((r: ViewRect) => {
-      if (snap.phase !== "invited" && snap.phase !== "howto") return;
+      if (snap.phase !== "invited") return;
       if (!validRect(r)) return;
       begin(r);
     }, undefined),
@@ -1139,7 +1130,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
         loadBoard(range, snap.back);
         return;
       }
-      if (snap.phase === "invited" || snap.phase === "howto") loadBoard(range, null);
+      if (snap.phase === "invited") loadBoard(range, null);
     }, undefined),
     closeBoard: guard(() => {
       if (snap.phase !== "board") return;

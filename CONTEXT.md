@@ -671,7 +671,8 @@ _Avoid_: a headline, banner or copy on the page that says there is a game
 
 **Star catch**:
 The hidden game on the **Explore page** (ADR 0071). Tapping the sheep on the island (or, from the keyboard, a visually hidden button) offers a **Round**: catch falling stars for 60 seconds. Nothing outside the game's own card and dialogs says it exists. The server decides every total by replaying the taps against the seed it drew. There is no keyboard play in version 1.
-_Avoid_: "mini-game", "challenge", "contest"; any mention of it outside its own card and dialogs
+2026-12-21 (ADR 0071, amendment): there is no How to play. Nothing explains the rules; a visitor learns them by playing.
+_Avoid_: "mini-game", "challenge", "contest"; any mention of it outside its own card and dialogs; a How to play, tutorial or rules screen
 
 **Stardust**:
 What a **Round** earns: 10 for a **Star**, 50 for a **Gold star**, 150 for a **Rainbow shooting star**, each times the **Combo**, plus bonuses. Worked out by the server, never sent by the browser. It has no money value, is never exchanged for anything, and is not **Points**: nothing in Star catch touches `points_ledger` (ADR 0071 (a)).
