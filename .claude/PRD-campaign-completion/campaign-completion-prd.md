@@ -85,7 +85,7 @@ definitive completion so that we can measure our campaign performance."
       going out included (SQL; statechart model in the hand-off).
 - [x] Final results are written once, only after the window closes, and never change: a later
       refund or click leaves them as they were (SQL).
-- [x] The Results tab says *measuring until …* or *final, counted …*, and shows the snapshot once
+- [x] The Results tab says *measuring until …* or *final results, closed …*, and shows the snapshot once
       final (`results-panel.test.tsx`).
 - [x] The page shows *Complete campaign* on a started campaign only, asks first, and once
       completed hides the Wave controls and Keep sending (`completion-ui.test.tsx`).
