@@ -20,7 +20,7 @@ Breakdown of the PRD (`../permissions-view-edit-prd.md`). Each slice ships on it
 |---|-------|------|------------|--------------|--------------|--------|
 | 01 | Glossary, ADR 0055 in CONTEXT, catalog Edit, tab and refund keys (no behaviour change) | AFK | none | 2, 4, 11 | code | done |
 | 02 | Role migration: every role keeps Edit and refunding on what it has | AFK | 01 | 5 | **supabase/** | done |
-| 03 | Roles screen redesign: 03a access (View / Edit, tab rows, "what this unlocks", Users page on the tab registry); 03b Staff work (PRD `staff-work-on-results` 03) | AFK | 01 (03b also `staff-work-on-results` 02) | 1–4, 10 | code | todo |
+| 03 | Roles screen redesign: 03a access (View / Edit, tab rows, "what this unlocks", Users page on the tab registry); 03b Staff work (PRD `staff-work-on-results` 03) | AFK | 01 (03b also `staff-work-on-results` 02) | 1–4, 10 | code | 03a done; 03b todo |
 | 04 | Write-guard test + General, Users, Appointments, Analytics, read-only pages | AFK | 02 | 6, 7, 11 | code | todo |
 | 05 | Store: Products, Categories, Configure, Rules Engine, Shipping, Couriers | AFK | 04 | 6, 7 | **money** (variant prices) | todo |
 | 06 | Inventory, Costings, Discounts | AFK | 04 | 6, 7 | **money** | todo |
