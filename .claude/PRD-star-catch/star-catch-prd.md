@@ -1,6 +1,6 @@
 # PRD — Star catch: a hidden game on the Explore page, and the island moved to the centre
 
-**Status:** built on `claude/eager-hopper-nxluo0`, 2026-12-21; not merged to `main`, migration not applied. Slices in [`issues/`](issues/README.md).
+**Status:** built and merged to `main` on 2026-12-21 (pull request 687), staged and not yet promoted; the migration was applied to production the same day, with ledger version `20261221100000`. No round has been played on a real phone yet. Slices in [`issues/`](issues/README.md).
 **Issue:** not filed.
 **Owner request (2026-12-20):** "I want to create a simple game … as subtle as possible as if
 it's discovered by accident." A sheep with glowing blue and turquoise cosmic wool strolls the

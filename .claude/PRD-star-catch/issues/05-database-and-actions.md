@@ -2,7 +2,7 @@
 
 **Issue:** not filed
 **Type:** AFK, owner applies the migration (`supabase/`)
-**Status:** built (merged 2026-12-20; the migration is not applied anywhere: the owner applies it)
+**Status:** built (merged 2026-12-20; the migration was applied to production on 2026-12-21 at the owner's request, ledger version `20261221100000`)
 **Blocked by:** 04
 **Labels:** `enhancement`, `area:explore`, `security`
 
