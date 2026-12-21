@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Runs the Users & permissions migrations (PRD users-permissions-rbac) against a
 # throwaway local Postgres seeded like production, twice (they must be
-# idempotent), then the per-slice assertions in supabase/tests/rbac/.
+# idempotent), then the per-slice assertions in supabase/tests/rbac/. Then the
+# View/Edit day-one migration (PRD permissions-view-edit slice 02), twice, on
+# the live-shaped custom roles plus one role per page, checked against the
+# keys supabase/tests/rbac/view-edit-fixture.ts derives from the catalog.
 #
 #   ./scripts/check-rbac-migrations.sh
 #
-# Needs a local Postgres 14+ (initdb, pg_ctl, psql). Not part of CI.
+# Needs a local Postgres 14+ (initdb, pg_ctl, psql) and node_modules (tsx).
+# Not part of CI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -37,3 +41,12 @@ for a in "${ASSERTS[@]}"; do
   "${PSQL[@]}" -t -A -f "$a" || { echo "FAIL: $a"; exit 1; }
 done
 echo "rbac migrations ok (${#MIGRATIONS[@]} migrations, run twice)"
+
+VIEW_EDIT=supabase/migrations/20261221150000_view_edit_keys.sql
+"${PSQL[@]}" -f supabase/tests/rbac/view-edit-roles.sql >/dev/null
+node_modules/.bin/tsx supabase/tests/rbac/view-edit-fixture.ts | "${PSQL[@]}" >/dev/null
+"${PSQL[@]}" -c "create table rbac_before as select key, grants_all, permissions from admin_roles"
+"${PSQL[@]}" -f "$VIEW_EDIT" >/dev/null || { echo "FAIL: $VIEW_EDIT (pass 1)"; exit 1; }
+"${PSQL[@]}" -c "create table rbac_after_one as select key, permissions, updated_at from admin_roles"
+"${PSQL[@]}" -f "$VIEW_EDIT" >/dev/null || { echo "FAIL: $VIEW_EDIT (pass 2)"; exit 1; }
+"${PSQL[@]}" -t -A -f supabase/tests/rbac/view-edit-assert.sql || { echo "FAIL: supabase/tests/rbac/view-edit-assert.sql"; exit 1; }
