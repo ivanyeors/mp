@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: blocked by 01 (owner decision 9: every role keeps Edit on what it holds)
-Status: todo
+Status: done 2026-12-21 (built, reviewer passed; not applied: the owner applies it)
 User stories covered: 5
 Owner review: touches `supabase/`; the owner applies it or says to
 
@@ -40,3 +40,9 @@ Applying order: this migration goes **before** any slice that moves a guard (04â
 ## Blocked by
 
 - Slice 01 (the keys must exist in the catalog, or the Roles grid would drop them on the next save).
+
+## Rollout (reviewer, 2026-12-21)
+
+- A merge runs every new migration on the live database (`scripts/migration-data-change.check.ts`), so the merge applies this one. Applied by hand instead, record version `20261221150000`, or the merge runs it again and gives back anything unticked in between.
+- Until the build with slice 01's catalog is promoted, saving a role in Users â€º Roles on mpillow.com drops the new keys (the old screen sends only keys it knows). Edit no role between applying and promoting; if one was edited, run the migration again before unticking anything.
+- Viewer gains Edit and Refund money on Orders and Returns: it can change and refund them today. Untick them after promoting if Viewer should only look.

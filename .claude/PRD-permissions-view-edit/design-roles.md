@@ -189,7 +189,7 @@ Two cases, both from `lib/auth/role-policy.ts` unchanged:
 │ (Last 7 days) (●Last 30 days) (Last 90 days)                       [📅  1 Jan  to  30 Jan]      │
 │ ┌ Results worked on ┐ ┌ Measured by Staff ─┐ ┌ Built ───────────┐ ┌ Nobody chosen ──┐           │
 │ │ 61                │ │ 38                 │ │ 44               │ │ 4               │           │
-│ │ by 7 Staff profiles│ │ 12 by the customer │ │ build saved or sent│ │ on shared logins│          │
+│ │ by 7 Staff profiles│ │ 12 by the customer │ │ build saved      │ │ on shared logins│          │
 │ └───────────────────┘ └────────────────────┘ └──────────────────┘ └─────────────────┘           │
 │ ┌──────────────────────────────────────────────────────────────────────────────────────────┐    │
 │ │ Staff profile           Results  Measured  Built  Payment  Other   Latest                 │    │
@@ -234,7 +234,7 @@ Two cases, both from `lib/auth/role-policy.ts` unchanged:
 - `⌄` toggles the times sub-row (a separate button). `›` and the customer name are a `Link` to `/settings/results/<id>` (localised with `withLocale`). The two are siblings, never nested.
 - Chips filter the list by kind and show that kind's count; the active chip uses the Audit log chip style (`border-primary bg-primary/10 text-primary`).
 - A Result made before the release shows only "Measured", and its times row reads "Measured · from Measured by on the Result (no time was kept, so this is the Result's date)".
-- A deleted Result: no link, customer still shown, status "Deleted", muted.
+- A deleted Result: no link, "Result deleted" in place of the customer (its delete row holds no name and snapshots are not read), status "Deleted", muted. A never-submitted Draft says "Draft".
 - "Nobody chosen" drill: heading "Nobody chosen on studio@example.com", sub-line "Work done while nobody had picked who they were. Ask the team to pick their name under Working as when they start."
 
 ### 2.8 Empty and error states
@@ -550,7 +550,7 @@ type StaffWorkResultsPage = {
     customerEmail: string | null;
     paired: boolean;
     reorder: boolean;
-    status: string;                            // BUCKET_LABELS value or "Archived" / "Deleted"
+    status: string;                            // BUCKET_LABELS value or "Archived" / "Deleted" / "Draft"
     kinds: StaffWorkKind[];
     actions: Array<{ label: string; at: string; fromMeasuredBy?: true }>;   // newest first
     latestAt: string;
@@ -565,10 +565,12 @@ Action labels and kinds (`lib/staff/work-kinds.ts`):
 
 | Kind | Labels shown |
 |---|---|
-| Measured | Measured · Edited the measurements |
-| Built | Sent to the build team · Saved the build · Saved the fillings · Reconfigured · Finished for the customer |
+| Measured | Measured · Changed Measured by |
+| Built | Saved the build · Saved the fillings · Reconfigured · Finished for the customer |
 | Payment | Requested payment · Sent a card request · Pay: sent the payment link · Pay in-store: made the Order · Recorded paid in-store · Marked paid |
-| Other | Linked a customer · Unlinked the customer · Changed Measured by · Changed the location · Cancelled · Cancelled the unpaid Order · Archived · Unarchived · Deleted |
+| Other | Sent to the build team · Edited the measurements · Changed the location · Linked a customer · Unlinked the customer · Linked an Order · Unlinked the Order · Made it for an Order · Finished its Order · Cancelled · Cancelled the unpaid Order · Archived · Unarchived · Deleted · Sent the Assist link |
+
+Kinds follow CONTEXT "Kind of work" (2026-12-21, staff-work slice 02): the vocabulary in `lib/results/staff-work-vocabulary.ts` is the one source, and `work-kinds.ts` adds only labels.
 
 ---
 
@@ -595,10 +597,10 @@ Action labels and kinds (`lib/staff/work-kinds.ts`):
 - Delete dialog: "Delete {name}?" / "Nobody holds it, so no one loses access. This can't be undone." / "Cancel", "Delete role". Disabled reasons: `canDeleteRole` text verbatim.
 
 **Staff work**
-- Intro: "Which Staff profiles worked on which Results, and what they did." InfoTip "How Staff work is counted": "Each number is Results, not clicks: saving the same build three times counts once. Measured is measuring or editing measurements. Built is sending to the build team, saving the build or fillings, reconfiguring and finishing for the customer. Payment is requesting payment, card requests, Pay, Pay in-store and marking paid. Other is linking customers, cancelling, archiving and deleting. On a shared login, work counts for whoever was picked in Working as on that device. Logins are grouped by the role they hold today."
+- Intro: "Which Staff profiles worked on which Results, and what they did." InfoTip "How Staff work is counted": "Each number is Results, not clicks: saving the same build three times counts once. Measured is setting or changing Measured by. Built is saving the build or fillings, reconfiguring and finishing for the customer. Payment is requesting payment, card requests, Pay, Pay in-store and marking paid. Other is everything else: sending to the build team, editing measurements or the location, linking customers and Orders, cancelling, archiving and deleting. On a shared login, work counts for whoever was picked in Working as on that device. Logins are grouped by the role they hold today."
 - Presets: "Last 7 days", "Last 30 days", "Last 90 days". DateRangePicker `aria-label="Staff work dates"`.
 - History callout: "Staff work is recorded from {23 Dec 2026}. Results before then only show who measured them, from Measured by."
-- Tiles: "Results worked on" / "by {n} Staff profiles" · "Measured by Staff" / "{n} measured by the customer" · "Built" / "build saved or sent" · "Nobody chosen" / "on shared logins".
+- Tiles: "Results worked on" / "by {n} Staff profiles" · "Measured by Staff" / "{n} measured by the customer" · "Built" / "build or fillings saved" · "Nobody chosen" / "on shared logins".
 - Table: sr-only caption "Staff work from {from} to {to}"; heads "Staff profile", "Results", "Measured", "Built", "Payment", "Other", "Latest". Login row: "{email}", role chip, "Shared login · {n} profiles" / "Personal login", chip "Deactivated". Profile chips: "Archived". Unattributed rows: "Nobody chosen" (InfoTip "Work done on {email} while nobody had picked who they were in Working as."), "No Staff profile". Zero: "—" (sr "none").
 - Drill: back "Staff work"; `h3` "{name}" / "Nobody chosen on {email}"; sub "{email} · {role} · Shared login" / "Personal login"; chips "All work {n}", "Measured {n}", "Built {n}", "Payment {n}", "Other {n}"; heads "Customer", "What {name} did", "Status", "Latest"; row chips "Paired build", "Reorder"; toggle aria "Show times for {customer}"; link aria "Open {customer}'s Result"; times line "{30 Jan, 14:02} {label}"; pre-release "Measured · from Measured by on the Result (no time was kept, so this is the Result's date)"; "Showing {n} of {total}", "Load more"; phone button "Open Result".
 - Empty and error: §2.8.
