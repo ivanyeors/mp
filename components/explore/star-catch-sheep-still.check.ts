@@ -18,6 +18,7 @@ async function still(browser: Browser) {
   await page.mouse.move(20, 300);
   const box = await hook(page, (h) => h.measure());
   const clip = { x: Math.floor(box.left - 30), y: Math.floor(box.top - 30), width: Math.ceil(box.right - box.left + 60), height: Math.ceil(box.bottom - box.top + 60) };
+  await page.addStyleTag({ content: "[data-star-catch-card]{visibility:hidden !important}" });
   const t0 = Date.now();
   const at = async (s: number) => {
     await page.waitForTimeout(Math.max(0, t0 + s * 1000 - Date.now()));
@@ -25,10 +26,11 @@ async function still(browser: Browser) {
   };
   const a = await at(0.4);
   const b = await at(5);
+  assert.equal(await page.getAttribute("[data-star-catch-card]", "data-start"), "shown", "the sheep's poem opened and its Start appeared meanwhile");
   const c = await at(25);
   assert.ok(a.equals(b), "nothing moves in the sheep's region over the overlay's 4 s return to wander");
   assert.ok(a.equals(c), "nothing moves in the sheep's region after a sky tick at 20 s");
-  console.log("ok   reduced motion: a tap puts the sheep at C in the next frame; its region is identical at 0.4 s, 5 s and 25 s");
+  console.log("ok   reduced motion: a tap puts the sheep at C in the next frame; with the poem hidden, its region is identical at 0.4 s, 5 s and 25 s");
   await page.close();
 }
 

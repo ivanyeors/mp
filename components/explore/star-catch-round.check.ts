@@ -264,7 +264,7 @@ export type Played = {
   catches: number;
   dists: { kind: string; d: number; r: number }[];
   rainbowsSeen: number;
-  turquoise: { taps: number; caught: number; tapCounts: string[] };
+  turquoise: { taps: number; caught: number; gaveWay: number; tapCounts: string[] };
 };
 
 export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Played> {
@@ -370,16 +370,18 @@ export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Pla
   );
   let catches = 0;
   const dists: Played["dists"] = [];
-  const turquoise = { taps: 0, caught: 0, tapCounts: [...tapCounts] };
+  const turquoise = { taps: 0, caught: 0, gaveWay: 0, tapCounts: [...tapCounts] };
+  const gaveWay = (a: Aim, ev: TapRec["event"]) => a.kind === "turquoise" && ev?.type === "catch" && ev.kind !== "turquoise";
   aims.forEach((a, i) => {
     const ev = taps[i]!.event;
+    if (gaveWay(a, ev)) turquoise.gaveWay += 1;
     if (a.kind !== "turquoise" || ev?.type !== "catch" || ev.star !== a.id) return;
     turquoise.taps += 1;
     if (ev.hits === MASH) turquoise.caught += 1;
   });
   aims.forEach((a, i) => {
     const ev = taps[i]!.event;
-    if (ev?.type === "catch" && ev.star === a.id) catches += 1;
+    if (ev?.type === "catch" && (ev.star === a.id || gaveWay(a, ev))) catches += 1;
     const c = checks[i]!;
     if (c.sim) dists.push({ kind: a.kind, d: Math.hypot(c.sim.x - a.x, c.sim.y - a.y), r: c.r });
   });
@@ -420,7 +422,7 @@ export function report(opts: Opts, p: Played, total: number, stored: number) {
     `ok   ${opts.label}: ${p.aims.length} ${opts.phone ? "touches" : "clicks"} aimed at a star's drawn centre, ${accepted} accepted, ${p.catches} catches (${(ratio * 100).toFixed(1)}%); ` +
       `drawn centre to scored position at the tap: median ${median(ds).toFixed(1)} px, max ${Math.max(...ds).toFixed(1)} px, ${(within * 100).toFixed(1)}% inside the radius; ` +
       `by kind ${kinds.map((k) => `${k.k} ${k.caught}/${k.aimed}`).join(", ")}; ${p.rainbowsSeen} rainbows seen; ` +
-      `turquoise ${p.turquoise.taps} taps, ${p.turquoise.caught} caught in full, tap counts shown ${p.turquoise.tapCounts.length}; dialog ${total}, fixture ${stored}, HUD max ${p.maxHud}`,
+      `turquoise ${p.turquoise.taps} taps, ${p.turquoise.gaveWay} given way to a star in reach, ${p.turquoise.caught} caught in full, tap counts shown ${p.turquoise.tapCounts.length}; dialog ${total}, fixture ${stored}, HUD max ${p.maxHud}`,
   );
   assert.equal(total, stored, "the dialog's total is the fixture's stored score for the run");
   assert.ok(total > 0, "the round scored");
