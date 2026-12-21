@@ -22,6 +22,8 @@ User stories covered: 6, 7, 11
    | Analytics | `analytics-edit` | `seo-actions.ts`, `actions.ts`, `drop-off-actions.ts`, `unsubscribe-reasons-actions.ts` writes. Pure reads in those files stay on `analytics`. |
    | Audit log, Docs, Showroom | none | The test asserts they have no write paths. |
 
+   **Role grants on the Members and Telegram tabs (from slice 03a, 2026-12-21).** Without `users-roles` the page no longer calls `listRoles()`, so Members and Telegram fetch `/api/admin/users`, which is guarded by `users` and still returns every role's permission list (used for subset hints and Telegram action defaults). Make that route return, for a caller without `users-roles`, only role ids and names plus the answers those tabs need (which roles the caller may assign; each role's allowed Telegram actions), computed on the server; with `users-roles`, unchanged. A test: a `users`-only caller's response has no role `permissions` array.
+
 3. **Subset rule check.** A role editor with `users-roles-edit` but not `orders-edit` cannot tick Orders Edit for another role. Covered by `role-policy.ts` unchanged; add one test.
 
 ## Acceptance criteria
