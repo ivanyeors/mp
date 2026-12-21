@@ -46,6 +46,7 @@ globalThis.ResizeObserver ??= class {
 };
 
 const NOW = Date.parse("2026-12-20T22:00:00+08:00");
+const OTHER = "zh-CN" as const;
 const RUN = "11111111-2222-4333-8444-555555555555";
 const SEED = 424242;
 const props = (): ComponentProps<typeof ExploreExperience> => ({
@@ -712,10 +713,13 @@ describe("Star catch, analytics", () => {
     expect(finishes()).toBe(2);
   });
 
-  it("a sign-in that rebuilds the store puts the page back at rest: day sky, flowers, page UI and a wandering sheep", async () => {
+  it("a sign-in mid-round keeps the round; a change that rebuilds the store (the locale) puts the page back at rest: day sky, flowers, page UI and a wandering sheep", async () => {
     await play();
     expect(scene.setRound).toHaveBeenLastCalledWith(true);
     await act(async () => root.render(<ExploreExperience {...props()} signedIn />));
+    await wait(0);
+    expect($("[data-part=hud]")).not.toBeNull();
+    await act(async () => root.render(<ExploreExperience {...props()} signedIn locale={OTHER} />));
     await wait(0);
     expect(scene.setRound).toHaveBeenLastCalledWith(false);
     expect(scene.setFlowersPickable).toHaveBeenLastCalledWith(true);
@@ -830,13 +834,13 @@ describe("Star catch, second review", () => {
     expect(dev().taps()).toHaveLength(1);
   });
 
-  it("a sign-in change while the field does not fit clears the turn-back line for the next round", async () => {
+  it("a store rebuild while the field does not fit clears the turn-back line for the next round", async () => {
     await play();
     scene.floor = 300;
     resize(844, 390);
     await frames(200);
     expect($("[data-part=turn-back]")).not.toBeNull();
-    await act(async () => root.render(<ExploreExperience {...props()} signedIn />));
+    await act(async () => root.render(<ExploreExperience {...props()} locale={OTHER} />));
     await wait(0);
     expect($("[data-part=turn-back]")).toBeNull();
     scene.floor = 640;
