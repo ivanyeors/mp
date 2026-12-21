@@ -131,10 +131,12 @@ export function LandingImagesTab({
   assets,
   loading,
   onReferencesMoved,
+  canEdit,
 }: {
   assets: LibraryAsset[];
   loading: boolean;
   onReferencesMoved: () => void;
+  canEdit: boolean;
 }) {
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [overridesLoading, setOverridesLoading] = useState(true);
@@ -218,7 +220,9 @@ export function LandingImagesTab({
   return (
     <section className="space-y-4" aria-label="Landing images">
       <p className="text-sm text-muted-foreground">
-        The images on the front page. Choose a slot to pick its image from the library.
+        {canEdit
+          ? "The images on the front page. Choose a slot to pick its image from the library."
+          : "The images on the front page."}
       </p>
 
       {overridesLoading ? (
@@ -234,6 +238,7 @@ export function LandingImagesTab({
 
             return (
               <li key={slot.key} className="overflow-hidden rounded-lg border bg-card shadow-xs">
+                {canEdit ? (
                 <button
                   type="button"
                   aria-label={`Choose image for ${slot.label}`}
@@ -246,6 +251,11 @@ export function LandingImagesTab({
                 >
                   <Image src={currentUrl} alt="" fill unoptimized sizes="20rem" className="object-cover" />
                 </button>
+                ) : (
+                  <div className="relative block aspect-[4/3] w-full overflow-hidden bg-muted">
+                    <Image src={currentUrl} alt={slot.label} fill unoptimized sizes="20rem" className="object-cover" />
+                  </div>
+                )}
                 <div className="flex min-h-10 items-center justify-between gap-1 p-2 max-md:min-h-15">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate text-xs font-medium">{slot.label}</span>
@@ -255,7 +265,7 @@ export function LandingImagesTab({
                       </span>
                     )}
                   </div>
-                  {isOverridden && (
+                  {canEdit && isOverridden && (
                     <Button
                       size="icon"
                       variant="ghost"

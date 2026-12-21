@@ -43,9 +43,11 @@ function viewTitle(view: SlideInSectionView): string {
 export default function SlideInBuilder({
   page,
   initialData,
+  canEdit,
 }: {
   page: SlideInPageKey;
   initialData?: SlideInBuilderInitialData;
+  canEdit: boolean;
 }) {
   const def = SLIDE_IN_PAGES[page];
   const endpoint = `/api/slide-in-sections/${page}`;
@@ -198,6 +200,7 @@ export default function SlideInBuilder({
       onDragEnd={handleDragEnd}
       typeLabel={(row) => SLIDE_IN_TYPE_LABELS[row.section_type] ?? row.section_type}
       pinned={{ slug: HEADER_SLUG, title: "Header", label: SLIDE_IN_TYPE_LABELS.header! }}
+      readOnly={!canEdit}
     />
   );
 
@@ -218,10 +221,15 @@ export default function SlideInBuilder({
         onDirtyChange={(d) => {
           inspectorDirty.current = d;
         }}
+        readOnly={!canEdit}
       />
     </div>
   ) : (
-    <p className="text-sm text-muted-foreground">Pick a section in the list or the preview to edit it.</p>
+    <p className="text-sm text-muted-foreground">
+      {canEdit
+        ? "Pick a section in the list or the preview to edit it."
+        : "Pick a section in the list or the preview to see its content."}
+    </p>
   );
 
   const previewPath = `${PAGE_BUILDER_PREVIEW_PATH}/${page}`;
@@ -251,6 +259,7 @@ export default function SlideInBuilder({
           onDiscarded={resetAndRefresh}
           endpoint={`${endpoint}/publish`}
           liveLabel={liveLabel}
+          readOnly={!canEdit}
         />
         <PublishHistory
           pending={pending}
@@ -259,6 +268,7 @@ export default function SlideInBuilder({
           onOpenChange={setHistoryOpen}
           endpoint={`${endpoint}/history`}
           triggerClassName="max-md:hidden"
+          readOnly={!canEdit}
         />
         <Button variant="outline" size="sm" className="max-md:hidden" asChild>
           <a href="/" target="_blank" rel="noopener noreferrer">

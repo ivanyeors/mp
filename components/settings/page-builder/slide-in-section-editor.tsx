@@ -425,9 +425,17 @@ interface SlideInSectionEditorProps {
   onSaved: (section: SlideInSectionView) => void;
   onCancel: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  readOnly?: boolean;
 }
 
-export function SlideInSectionEditor({ page, section, onSaved, onCancel, onDirtyChange }: SlideInSectionEditorProps) {
+export function SlideInSectionEditor({
+  page,
+  section,
+  onSaved,
+  onCancel,
+  onDirtyChange,
+  readOnly = false,
+}: SlideInSectionEditorProps) {
   const [content, setContent] = useState<SlideInSectionContent>(() => structuredClone(section.content ?? {}));
   const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [saving, setSaving] = useState(false);
@@ -597,6 +605,7 @@ export function SlideInSectionEditor({ page, section, onSaved, onCancel, onDirty
         <span className="text-xs text-muted-foreground">Empty fields keep the built-in copy.</span>
       </div>
 
+      <fieldset disabled={readOnly} className="min-w-0 space-y-4">
       {copyFields.length > 0 ? (
         <div className="space-y-4">{copyFields.map(renderCopyField)}</div>
       ) : (
@@ -615,8 +624,17 @@ export function SlideInSectionEditor({ page, section, onSaved, onCancel, onDirty
         </div>
       ) : null}
 
+      </fieldset>
+
       {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
 
+      {readOnly ? (
+        <div className="flex items-center gap-2 pt-2">
+          <Button onClick={onCancel} variant="outline" size="sm">
+            Close
+          </Button>
+        </div>
+      ) : (
       <div className="flex items-center gap-2 pt-2">
         <Button onClick={handleSave} size="sm" disabled={!dirty || saving}>
           <Save className="mr-1.5 h-3.5 w-3.5" />
@@ -637,6 +655,7 @@ export function SlideInSectionEditor({ page, section, onSaved, onCancel, onDirty
           Reset to default
         </Button>
       </div>
+      )}
 
       <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
         <DialogContent>

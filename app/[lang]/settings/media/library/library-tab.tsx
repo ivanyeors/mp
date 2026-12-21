@@ -48,12 +48,14 @@ export function LibraryTab({
   onOpenAssetChange,
   onFolderChange,
   addMedia,
+  canEdit,
 }: {
   library: MediaLibrary;
   openAssetId: string | null;
   onOpenAssetChange: (id: string | null) => void;
   onFolderChange?: (folder: string) => void;
   addMedia: ReactNode;
+  canEdit: boolean;
 }) {
   const { assets, folders, loading, usageLoading, usageError, usagesOf } = library;
   const [filters, setFilters] = useState<LibraryFilters>(NO_FILTERS);
@@ -128,6 +130,7 @@ export function LibraryTab({
       onOpen={(a) => onOpenAssetChange(a.id)}
       onReplace={startReplace}
       onDelete={requestDelete}
+      canEdit={canEdit}
     />
   );
 
@@ -138,6 +141,7 @@ export function LibraryTab({
     onChange: setFolder,
     onRename: (f: MediaFolderRow) => setFolderNameRequest({ mode: "rename", folder: f }),
     onDelete: setFolderToDelete,
+    canEdit,
   };
 
   const createFolder = async (name: string) => {
@@ -157,7 +161,9 @@ export function LibraryTab({
     content = (
       <EmptyState icon={ImageIcon} title="No media yet">
         <p className="max-w-sm text-sm text-muted-foreground">
-          Upload images or import them from Google Drive to use them across the site.
+          {canEdit
+            ? "Upload images or import them from Google Drive to use them across the site."
+            : "Nothing has been uploaded yet."}
         </p>
         {addMedia}
       </EmptyState>
@@ -175,7 +181,7 @@ export function LibraryTab({
     content = (
       <EmptyState icon={FolderOpen} title={`${folderLabel(folder, folders)} is empty`}>
         <p className="max-w-sm text-sm text-muted-foreground">
-          Move files here from their details, or add new media.
+          {canEdit ? "Move files here from their details, or add new media." : "No files are in this folder."}
         </p>
         <Button variant="outline" onClick={() => setFolder(ALL_MEDIA)}>
           Show all media
@@ -250,6 +256,7 @@ export function LibraryTab({
           usageLoading={usageLoading}
           usageError={usageError}
           library={library}
+          canEdit={canEdit}
         />
       )}
 
@@ -269,6 +276,7 @@ export function LibraryTab({
         onReferencesMoved={() => void library.referencesMoved()}
         onReplace={startReplace}
         onDelete={requestDelete}
+        canEdit={canEdit}
       />
 
       <ReplaceDialog

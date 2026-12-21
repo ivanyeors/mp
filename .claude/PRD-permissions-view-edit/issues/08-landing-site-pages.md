@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: blocked by 04
-Status: todo
+Status: built 2026-12-21 (reviewer not yet run; Media migration held back for a later pull request)
 User stories covered: 6, 7
 Owner review: **money**. `app/*/settings/partner-commissions/**` and `lib/commissions/**` are money paths, so it needs the `reviewer` subagent.
 
@@ -35,6 +35,15 @@ Apply the page-slice rule (`issues/README.md`) to:
 - [ ] Catalog test: `inventory` and `configure` require `media`; seed fulfilment holds `media` and not `media-edit`; a role save that closes over `requires` adds `media` only.
 - [ ] The Media migration is its own file, named and documented as applied after promote; it never grants `media-edit`.
 - [ ] `reviewer` subagent verdict recorded.
+
+## Notes from the build (2026-12-21)
+
+- Writes the table didn't list also moved: `/api/media-assets*` (bulk, merge, fingerprint, reimport, per asset), `/api/media-folders*`, `/api/media/replace`, `/api/media/import/drive`, `/api/media/[path]` DELETE, `/api/landing-sections/history` and `/api/slide-in-sections/[page]/history` (Restore), the self-purchase and payout actions, and the inline hide on `/settings/partners/hide` (a View-only member sees "You can't hide this listing"). Reads stay on the View key.
+- **Catalog test wording.** "Every page whose View requires `media` has an Edit key that requires `media-edit`" holds for Page Builder, Blogs, Partners, Products and Campaigns. Inventory and Configure are the exception decision 13 asks for: their View requires `media`, their Edit never reaches `media-edit` (`media-requires.test.ts`).
+- **Open:** Categories (Products tab) mounts the image picker with only `products` + `categories`, which reach `media` but not `media-edit`; its uploads now get 403. Slice 05 owns that page.
+- **Open:** the Inventory and Configure image pickers still show Upload to a role with Media View only; the upload gets 403. A `canUpload` on the picker would hide it.
+- **Open (money, unchanged):** `/settings/partner-commissions` settles due commissions on render, so a View-only visit can still move commissions from held to due. Approving an application sets the Commission Pool under `partner-applications-edit`.
+- The Media migration (`20261221170800_media_view_for_inventory_and_configure.sql`) is the last commit on the branch, alone. `scripts/check-rbac-migrations.sh` runs it twice after the day-one migration when the file exists, and `media-view-migration.test.ts` skips its file checks when it doesn't.
 
 ## Blocked by
 

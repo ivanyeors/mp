@@ -13,7 +13,7 @@ const ReorderSchema = z.object({
 export async function PUT(req: Request) {
   let ctx;
   try {
-    ctx = await requireAdminContext("page-builder");
+    ctx = await requireAdminContext("page-builder-edit");
   } catch (res) {
     return res as NextResponse;
   }

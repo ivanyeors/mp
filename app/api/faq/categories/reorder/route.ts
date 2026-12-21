@@ -10,7 +10,7 @@ const ReorderSchema = z.object({
 });
 
 export async function PUT(req: Request) {
-  const denied = await requireAdmin("faq");
+  const denied = await requireAdmin("faq-edit");
   if (denied) return denied;
 
   const body = await req.json().catch(() => null);

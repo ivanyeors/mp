@@ -73,7 +73,7 @@ const sent = (method: string) => {
 
 describe("Blog editor save", () => {
   it("sends a post written in English only in a form the API accepts", async () => {
-    await mount(<BlogEditorPage initialData={{ ok: true, row: englishOnly }} />);
+    await mount(<BlogEditorPage initialData={{ ok: true, row: englishOnly }} canEdit />);
     await act(async () => button("Save").click());
     expect(UpdateBlogSchema.safeParse(sent("PATCH")).success).toBe(true);
     expect(h.toastSuccess).toHaveBeenCalledWith("Post saved.");
@@ -81,7 +81,7 @@ describe("Blog editor save", () => {
 
   it("creates a new post from a title alone, making the web address from it", async () => {
     h.id = "new";
-    await mount(<BlogEditorPage />);
+    await mount(<BlogEditorPage canEdit />);
     await type(input("Blog post title"), "Why Your Pillow Might Be the Reason You Wake Up!");
     await act(async () => button("Save and publish").click());
     const body = sent("POST");
@@ -94,13 +94,13 @@ describe("Blog editor save", () => {
 
   it("turns a title typed into the slug field into a web address", async () => {
     h.id = "new";
-    await mount(<BlogEditorPage />);
+    await mount(<BlogEditorPage canEdit />);
     await type(input("my-blog-post-url"), "Why Your Pillow Might Be the Reason");
     expect(input("my-blog-post-url").value).toBe("why-your-pillow-might-be-the-reason");
   });
 
   it("shows the server's reason as a message, and a plain sentence when the reason is not text", async () => {
-    await mount(<BlogEditorPage initialData={{ ok: true, row: englishOnly }} />);
+    await mount(<BlogEditorPage initialData={{ ok: true, row: englishOnly }} canEdit />);
     answer = { status: 409, body: { error: "A post with this slug already exists" } };
     await act(async () => button("Save").click());
     expect(h.toastError).toHaveBeenLastCalledWith("A post with this slug already exists");
@@ -113,7 +113,7 @@ describe("Blog editor save", () => {
   });
 
   it("says so when the request never reaches the server, and lets the user try again", async () => {
-    await mount(<BlogEditorPage initialData={{ ok: true, row: englishOnly }} />);
+    await mount(<BlogEditorPage initialData={{ ok: true, row: englishOnly }} canEdit />);
     fetchMock.mockRejectedValueOnce(new Error("offline"));
     await act(async () => button("Save").click());
     expect(h.toastError).toHaveBeenLastCalledWith("Couldn't save the post. Check your connection and try again.");

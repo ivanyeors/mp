@@ -47,6 +47,7 @@ interface SectionEditorProps {
   onCancel: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   onRemove: (() => void) | null;
+  readOnly?: boolean;
 }
 
 const LOCALE_LABELS: Record<Locale, string> = {
@@ -313,7 +314,14 @@ function SeedCardsPrompt({ onSeed }: { onSeed: () => void }) {
   );
 }
 
-export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemove }: SectionEditorProps) {
+export function SectionEditor({
+  section,
+  onSave,
+  onCancel,
+  onDirtyChange,
+  onRemove,
+  readOnly = false,
+}: SectionEditorProps) {
   const [content, setContent] = useState<Record<string, unknown>>({ ...section.content });
   const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [confirming, setConfirming] = useState<null | "reset">(null);
@@ -328,6 +336,7 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
       locale={locale}
       errors={showElementErrors ? elementFieldErrors(elementIssues) : {}}
       onChange={(next) => setContent((prev) => writeSectionElements(section.section_type, prev, next))}
+      readOnly={readOnly}
     />
   ) : null;
 
@@ -713,6 +722,19 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
         </span>
       </div>
 
+      {readOnly ? (
+        <>
+          <fieldset disabled className="min-w-0 space-y-4">
+            {renderFields()}
+          </fieldset>
+          <div className="flex items-center gap-2 pt-2">
+            <Button onClick={onCancel} variant="outline" size="sm">
+              Close
+            </Button>
+          </div>
+        </>
+      ) : (
+      <>
       {renderFields()}
 
       <div className="flex items-center gap-2 pt-2">
@@ -758,6 +780,8 @@ export function SectionEditor({ section, onSave, onCancel, onDirtyChange, onRemo
           </p>
         )}
       </div>
+      </>
+      )}
 
       <Dialog open={confirming === "reset"} onOpenChange={(o) => !o && setConfirming(null)}>
         <DialogContent>

@@ -42,7 +42,7 @@ export function DuplicateGroupCard({
   outcomes: Record<string, MergeResult>;
   onOpenAsset: (id: string) => void;
   onPreview: (asset: LibraryAsset) => void;
-  onMerge: (request: MergeRequest) => void;
+  onMerge: ((request: MergeRequest) => void) | null;
   onNotDuplicates: () => void;
 }) {
   const { kind, members, suggestedKeeperId } = group;
@@ -183,6 +183,7 @@ export function DuplicateGroupCard({
                   <p className="text-muted-foreground">Added {formatAdminDate(asset.created_at)}</p>
                 </div>
 
+                {onMerge ? (
                 <div className="space-y-0.5 border-t px-2 py-1">
                   <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium md:min-h-9">
                     <input
@@ -213,6 +214,7 @@ export function DuplicateGroupCard({
                     </div>
                   )}
                 </div>
+                ) : null}
 
                 {outcome && outcome.outcome !== "merged" && (
                   <div data-slot="merge-outcome" className="border-t bg-muted/40 px-2 py-1.5">
@@ -230,16 +232,18 @@ export function DuplicateGroupCard({
           <EyeOff aria-hidden />
           Not duplicates
         </Button>
-        <Button
-          className="max-w-full"
-          disabled={toMerge.length === 0}
-          onClick={() => onMerge({ kind, keeper, duplicates: toMerge, onMerged: unmarkKept })}
-        >
-          <Merge aria-hidden />
-          <span className="truncate">
-            {toMerge.length > 0 ? `Merge ${toMerge.length} into “${keeper.name}”` : `Merge into “${keeper.name}”`}
-          </span>
-        </Button>
+        {onMerge ? (
+          <Button
+            className="max-w-full"
+            disabled={toMerge.length === 0}
+            onClick={() => onMerge({ kind, keeper, duplicates: toMerge, onMerged: unmarkKept })}
+          >
+            <Merge aria-hidden />
+            <span className="truncate">
+              {toMerge.length > 0 ? `Merge ${toMerge.length} into “${keeper.name}”` : `Merge into “${keeper.name}”`}
+            </span>
+          </Button>
+        ) : null}
       </div>
     </section>
   );

@@ -30,10 +30,12 @@ export function AssetActionsMenu({
   onReplace,
   onDelete,
   appearance,
+  canEdit,
 }: AssetActionHandlers & {
   asset: LibraryAsset;
   uses: number;
   appearance: "overlay" | "inline";
+  canEdit: boolean;
 }) {
   return (
     <DropdownMenu>
@@ -70,17 +72,21 @@ export function AssetActionsMenu({
             Open in Drive
           </DropdownMenuItem>
         )}
-        {uses > 0 && canReplace(asset) && (
+        {canEdit && uses > 0 && canReplace(asset) && (
           <DropdownMenuItem onSelect={() => onReplace(asset)}>
             <ArrowLeftRight aria-hidden />
             Replace everywhere
           </DropdownMenuItem>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => onDelete(asset)}>
-          <Trash2 aria-hidden />
-          Delete
-        </DropdownMenuItem>
+        {canEdit ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={() => onDelete(asset)}>
+              <Trash2 aria-hidden />
+              Delete
+            </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

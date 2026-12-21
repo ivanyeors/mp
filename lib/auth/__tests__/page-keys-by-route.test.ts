@@ -29,11 +29,11 @@ function guardKeys(src: string): string[] {
 const S = "app/[lang]/settings";
 
 const PAGES: [string[], Permission[]][] = [
-  [[`${S}/faq`, "app/api/faq", "app/api/page-faq"], ["faq"]],
-  [[`${S}/forms`, "app/api/settings/forms"], ["forms"]],
-  [[`${S}/partners`, "app/api/partners", "app/api/partners-page"], ["partners"]],
-  [[`${S}/partner-applications`], ["partner-applications"]],
-  [[`${S}/partner-commissions`, "components/partner/milestone-rungs-actions.ts"], ["partner-commissions"]],
+  [[`${S}/faq`, "app/api/faq", "app/api/page-faq"], ["faq", "faq-edit"]],
+  [[`${S}/forms`, "app/api/settings/forms"], ["forms", "forms-edit"]],
+  [[`${S}/partners`, "app/api/partners", "app/api/partners-page"], ["partners", "partners-edit"]],
+  [[`${S}/partner-applications`], ["partner-applications", "partner-applications-edit"]],
+  [[`${S}/partner-commissions`, "components/partner/milestone-rungs-actions.ts"], ["partner-commissions", "partner-commissions-edit"]],
   [[`${S}/product-builder/rules-engine`, "app/api/settings/rules-engine"], ["rules-engine"]],
   [
     [
@@ -47,8 +47,10 @@ const PAGES: [string[], Permission[]][] = [
   ],
   [[`${S}/products`], ["products"]],
   [[`${S}/costings`], ["costings"]],
-  [[`${S}/page-builder`, "app/api/landing-sections"], ["page-builder"]],
-  [["app/api/site-settings"], ["media"]],
+  [[`${S}/page-builder`, "app/api/landing-sections", "app/api/slide-in-sections", "app/api/tiktok"], ["page-builder", "page-builder-edit"]],
+  [["app/api/site-settings"], ["media", "media-edit"]],
+  [[`${S}/media`, "app/api/media", "app/api/media-assets", "app/api/media-folders"], ["media", "media-edit"]],
+  [[`${S}/blogs`, "app/api/blogs"], ["blogs", "blogs-edit"]],
   [[`${S}/appointments`, "app/api/settings/appointments", "app/api/settings/readjustments"], ["appointments", "appointments-edit"]],
   [[`${S}/rma`], ["returns"]],
   [[`${S}/docs`], ["docs"]],

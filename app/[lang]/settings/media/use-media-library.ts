@@ -25,7 +25,7 @@ const byFolderName = (a: MediaFolderRow, b: MediaFolderRow) => a.name.localeComp
 const toFolders = (rows: MediaFolderRow[]) =>
   rows.map(({ id, name }) => ({ id, name })).sort(byFolderName);
 
-export function useMediaLibrary(initialData: MediaInitialData) {
+export function useMediaLibrary(initialData: MediaInitialData, canEdit: boolean) {
   const [assets, setAssets] = useState<LibraryAsset[]>(() =>
     initialData ? initialData.assets.assets.map(toLibraryAsset) : [],
   );
@@ -42,7 +42,7 @@ export function useMediaLibrary(initialData: MediaInitialData) {
     try {
       let res = await fetch("/api/media-assets");
       let data = await res.json();
-      if (data.ok && Array.isArray(data.assets) && data.assets.length === 0) {
+      if (canEdit && data.ok && Array.isArray(data.assets) && data.assets.length === 0) {
         await fetch("/api/media-assets", {
           method: "POST",
           headers: JSON_HEADERS,
@@ -62,7 +62,7 @@ export function useMediaLibrary(initialData: MediaInitialData) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canEdit]);
 
   const reloadFolders = useCallback(async () => {
     try {

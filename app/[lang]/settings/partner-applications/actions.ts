@@ -26,7 +26,7 @@ import {
   type ApplicationStatus,
 } from "@/lib/partner-application";
 
-const PERM = "partner-applications";
+const PERM = "partner-applications-edit";
 const QUEUE_PATH = "/settings/partner-applications";
 const SUPPORT_EMAIL = "sg@mpillow.com";
 const MAX_COMMISSION_POOL = 1000;

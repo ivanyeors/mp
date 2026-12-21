@@ -76,8 +76,10 @@ export type BlogEditorInitialData = { ok: true; row: BlogEditorRow };
 
 export default function BlogEditorPage({
     initialData,
+    canEdit,
 }: {
     initialData?: BlogEditorInitialData;
+    canEdit: boolean;
 }) {
     const params = useParams();
     const router = useRouter();
@@ -191,10 +193,14 @@ export default function BlogEditorPage({
         }
     };
 
-    useMobileDockActions([
-        { id: "save", title: saving ? "Saving…" : "Save", icon: Save, onClick: () => void handleSave() },
-        { id: "publish", title: "Save and publish", icon: Eye, onClick: () => void handleSave("published") },
-    ]);
+    useMobileDockActions(
+        canEdit
+            ? [
+                { id: "save", title: saving ? "Saving…" : "Save", icon: Save, onClick: () => void handleSave() },
+                { id: "publish", title: "Save and publish", icon: Eye, onClick: () => void handleSave("published") },
+            ]
+            : [],
+    );
 
     if (loading) {
         return (
@@ -213,8 +219,9 @@ export default function BlogEditorPage({
                             <ArrowLeft className="h-4 w-4" />
                         </Link>
                     </Button>
-                    <h1 className="truncate">{isNew ? "New blog post" : "Edit blog post"}</h1>
+                    <h1 className="truncate">{isNew ? "New blog post" : canEdit ? "Edit blog post" : "Blog post"}</h1>
                 </div>
+                {canEdit && (
                 <PageActions docked>
                     <Button
                         variant="outline"
@@ -235,6 +242,7 @@ export default function BlogEditorPage({
                         <Eye className="mr-2 h-4 w-4" /> Save and publish
                     </Button>
                 </PageActions>
+                )}
             </div>
 
             <div className="flex items-center gap-1 rounded-lg border p-1 w-fit">
@@ -253,7 +261,7 @@ export default function BlogEditorPage({
                 ))}
             </div>
 
-            <div className="space-y-5">
+            <fieldset disabled={!canEdit} className="space-y-5 min-w-0">
                 <div className="space-y-1.5">
                     <label className="text-sm font-medium">Slug</label>
                     <input
@@ -267,7 +275,7 @@ export default function BlogEditorPage({
                     <p className="text-xs text-muted-foreground break-all">
                         Web address of the post: /blog/{slug || "my-blog-post-url"}. Leave it empty to make it from the title.
                     </p>
-                    {activeContent.title && (
+                    {canEdit && activeContent.title && (
                         <button
                             type="button"
                             className="text-xs text-primary hover:underline active:opacity-60 max-md:inline-flex max-md:min-h-11 max-md:items-center"
@@ -344,13 +352,14 @@ export default function BlogEditorPage({
                         value={activeContent.body}
                         onChange={(val) => updateActiveContent("body", val || "")}
                         height={isMobile ? "60dvh" : 500}
-                        preview="edit"
+                        preview={canEdit ? "edit" : "preview"}
+                        hideToolbar={!canEdit}
                         previewOptions={PREVIEW_OPTIONS}
                         commands={isMobile ? MOBILE_MD_COMMANDS : undefined}
                         extraCommands={isMobile ? MOBILE_MD_EXTRA_COMMANDS : undefined}
                         className="w-full rounded-lg border focus-within:ring-2 focus-within:ring-primary overflow-hidden"
                     />
-                    <p className="text-xs text-muted-foreground">Supports Markdown formatting</p>
+                    {canEdit && <p className="text-xs text-muted-foreground">Supports Markdown formatting</p>}
                 </div>
 
                 <hr />
@@ -392,12 +401,14 @@ export default function BlogEditorPage({
                             placeholder="https://… or /images/blogs/…"
                             className="min-w-48 flex-1 rounded-lg border bg-background px-3 py-2 text-sm max-md:text-base max-md:min-h-11 focus:outline-none focus:ring-2 focus:ring-primary"
                         />
-                        <ImagePicker
-                            onSelect={(s) => {
-                                setImageUrl(s.url);
-                                setImageAssetId(s.assetId);
-                            }}
-                        />
+                        {canEdit && (
+                            <ImagePicker
+                                onSelect={(s) => {
+                                    setImageUrl(s.url);
+                                    setImageAssetId(s.assetId);
+                                }}
+                            />
+                        )}
                     </div>
                 </div>
 
@@ -416,7 +427,7 @@ export default function BlogEditorPage({
                     />
                     <p className="text-xs text-muted-foreground">Comma-separated list</p>
                 </div>
-            </div>
+            </fieldset>
         </div>
     );
 }

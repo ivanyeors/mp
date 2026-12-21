@@ -144,8 +144,10 @@ export type PageBuilderInitialData = {
 
 export default function PageBuilderPage({
   initialData,
+  canEdit,
 }: {
   initialData?: PageBuilderInitialData;
+  canEdit: boolean;
 }) {
   const [sections, setSections] = useState<LandingSection[]>(initialData?.sections ?? []);
   const [pending, setPending] = useState<PendingSummary>(initialData?.pending ?? EMPTY_PENDING);
@@ -335,6 +337,7 @@ export default function PageBuilderPage({
       onDelete={setRemoving}
       onMove={handleMove}
       onDragEnd={handleDragEnd}
+      readOnly={!canEdit}
     />
   );
 
@@ -355,11 +358,14 @@ export default function PageBuilderPage({
           inspectorDirty.current = d;
         }}
         onRemove={isCustomLandingSection(selected) ? () => setRemoving(selected) : null}
+        readOnly={!canEdit}
       />
     </div>
   ) : (
     <p className="text-sm text-muted-foreground">
-      Pick a section in the list or the preview to edit it.
+      {canEdit
+        ? "Pick a section in the list or the preview to edit it."
+        : "Pick a section in the list or the preview to see its content."}
     </p>
   );
 
@@ -383,13 +389,14 @@ export default function PageBuilderPage({
         </div>
       </div>
       <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-        <PublishBar pending={pending} onPublished={afterChange} onDiscarded={resetAndRefresh} />
+        <PublishBar pending={pending} onPublished={afterChange} onDiscarded={resetAndRefresh} readOnly={!canEdit} />
         <PublishHistory
           pending={pending}
           onRestored={resetAndRefresh}
           open={historyOpen}
           onOpenChange={setHistoryOpen}
           triggerClassName="max-md:hidden"
+          readOnly={!canEdit}
         />
         <Button variant="outline" size="sm" className="max-md:hidden" asChild>
           <a href="/" target="_blank" rel="noopener noreferrer">
@@ -401,7 +408,7 @@ export default function PageBuilderPage({
           <Eye className="mr-1.5 h-3.5 w-3.5" />
           Preview
         </Button>
-        <AddSectionDialog onAdd={handleAddSection} triggerClassName="max-md:flex-1" />
+        {canEdit ? <AddSectionDialog onAdd={handleAddSection} triggerClassName="max-md:flex-1" /> : null}
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon" className="size-11 shrink-0 md:hidden" aria-label="More page actions">

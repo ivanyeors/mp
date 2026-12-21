@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { DISCOVERY_SOURCE_READ_FAILED, getDiscoverySourceCatalogOrThrow } from "@/lib/discovery-source";
 import FormsSettingsPage, { type FormsInitialData } from "./forms-client";
 
@@ -12,7 +13,7 @@ export default async function FormsSettingsRoute({
 }) {
   const { lang } = await params;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
-  await requireAdminPage("forms", locale);
+  const ctx = await requireAdminPage("forms", locale);
 
   const initialData: FormsInitialData = await getDiscoverySourceCatalogOrThrow().then(
     (catalog) => ({ ok: true, catalog }),
@@ -21,5 +22,5 @@ export default async function FormsSettingsRoute({
       return { error: DISCOVERY_SOURCE_READ_FAILED };
     },
   );
-  return <FormsSettingsPage initialData={initialData} />;
+  return <FormsSettingsPage initialData={initialData} canEdit={hasPermission(ctx, "forms-edit")} />;
 }

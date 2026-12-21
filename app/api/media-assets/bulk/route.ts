@@ -5,7 +5,7 @@ import { BulkRequestError, bulkMediaAssets } from "@/lib/media-assets/bulk";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const denied = await requireAdmin("media");
+  const denied = await requireAdmin("media-edit");
   if (denied) return denied;
 
   let body: unknown;
