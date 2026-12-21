@@ -12,6 +12,8 @@ Breakdown of the PRD (`../staff-work-on-results-prd.md`). Built together with PR
 | 02 | Staff work reader and its guarded server action | AFK | 01; `permissions-view-edit` 01 | 1, 2, 3, 7, 9 | code | done |
 | 03 | Staff work panel on the redesigned Roles screen (= `permissions-view-edit` 03b) | AFK | 02; `permissions-view-edit` 03a | 1–4, 7, 9 | code | done |
 | 04 | Owners and Admins choose who did the customisation (Measured by, any time) | AFK | none | 1, 7 | **money** (measurement fee stays fixed) | done |
+| 05 | A Result Staff finished (sent or by hand): only Owners and Admins change Measured by | AFK | 04 | 1, 7 | **money** (measurement fee stays fixed) | todo |
+| 06 | Staff work forgets a role that was deleted | AFK | 03 | 1, 2 | code | todo |
 
 ## Dependency graph
 

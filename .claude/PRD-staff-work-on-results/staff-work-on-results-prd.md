@@ -109,6 +109,7 @@ Not recorded: a Draft autosave (Staff or guest), customer actions (accept, decli
 3. **Tab permissions:** build the full View/Edit PRD now, with an in-page tab registry so a tab row hides its tab, refuses its URL and never loads its data without its key.
 4. **Where:** "we need to integrate this design decision into 'roles' tab, should not be a new tab but the uxui and layout should be redesigned in the roles page." The Staff work view lives inside a redesigned Roles tab.
 5. **Who did the customisation (2026-12-21, later):** "just allow admin to have override to which staff does the customisation for the user for simplicity, no need to over complicate things" and "override meaning choose which [staff] does the customisation for the customer". The Result's Measured by is the one answer: Staff work counts **Measured** from it as it stands now, not from audit history. Owners and Admins can change which Staff profile it names on any Result, even after it is submitted or paid (slice 04). Switching between Staff and the customer stays locked once submitted, because that changes the measurement fee.
+6. **A Result Staff finished (2026-12-21, after #700):** "keep it simple, any result staff finish can always be changed by admin only". A Result Staff finished by hand counts as finished, like a submitted one: only an Owner or Admin changes its Measured by, and they always can, between Staff profiles (slice 05).
 
 ## Further Notes
 
