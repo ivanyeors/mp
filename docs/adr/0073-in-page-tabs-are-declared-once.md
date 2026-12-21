@@ -42,8 +42,10 @@ for PRD `staff-work-on-results` (`research/permissions.md` §1.5, §2, §6) foun
   with one tick.
 - **`permissionRows()` is the Roles screen's row model** (coordinator for the owner, 2026-12-21).
   The Roles screen renders it; there is no second row model and no `under` / `editOf` catalog
-  fields. A key's page comes from the registry, the `-edit` naming rule, or its first `requires`
-  (Staff work's first is the Roles tab row, which is how the screen places it under Roles).
+  fields. Rows come in tree order with `depth` (0 to 2) and `parent`, so the screen renders them as
+  they are. A key's page comes from the registry, the `-edit` naming rule, or its first `requires`;
+  a key whose first `requires` is a tab row sits at depth 2 under that row (Staff work under Roles,
+  as the approved Roles design draws it).
 - **The module is pure**, with no server imports, so server pages and client components share it.
 
 ## Consequences

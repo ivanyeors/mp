@@ -115,7 +115,8 @@ export type PermissionRow = {
   readonly label: string;
   readonly unlocks: string;
   readonly group: PermissionGroup;
-  readonly depth: 0 | 1;
+  readonly depth: 0 | 1 | 2;
+  readonly parent?: Permission;
   readonly view?: Permission;
   readonly edit?: Permission;
   readonly editOnly: boolean;
@@ -125,14 +126,16 @@ export type PermissionRow = {
 const rowLabel = (entry: PermissionEntry) => entry.label.replace(/ \([^()]* (?:page|tab)\)$/, "");
 
 type Ticks = { readonly view?: Permission; readonly edit?: Permission };
+type Place = { readonly depth: 0 | 1 | 2; readonly parent?: Permission; readonly group: PermissionGroup };
 
-function row(entry: PermissionEntry, depth: 0 | 1, label: string, { view, edit }: Ticks, group = entry.group): PermissionRow {
+function row(entry: PermissionEntry, label: string, { view, edit }: Ticks, { depth, parent, group }: Place): PermissionRow {
   return {
     key: view ?? edit ?? entry.key,
     label,
     unlocks: entry.unlocks,
     group,
     depth,
+    ...(parent ? { parent } : {}),
     ...(view ? { view } : {}),
     ...(edit ? { edit } : {}),
     editOnly: !view && !!edit,
@@ -140,35 +143,43 @@ function row(entry: PermissionEntry, depth: 0 | 1, label: string, { view, edit }
   };
 }
 
+const isTabRowView = (key: Permission | undefined): key is Permission => !!key && registryTabFor(key)?.tab.key === key;
+
 function subRow(entry: PermissionEntry, page: PagePermission): PermissionRow | null {
   const group = permissionEntry(page).group;
   const registry = registryTabFor(entry.key);
   if (registry) {
     const { tab } = registry;
     if (tab.key && tab.key !== entry.key) return null;
-    return row(entry, 1, tab.label, tab.key ? { view: tab.key, edit: tab.editKey } : { edit: entry.key }, group);
+    const ticks = tab.key ? { view: tab.key, edit: tab.editKey } : { edit: entry.key };
+    return row(entry, tab.label, ticks, { depth: 1, parent: page, group });
   }
+  const first = entry.requires?.[0];
+  const place: Place = isTabRowView(first) ? { depth: 2, parent: first, group } : { depth: 1, parent: page, group };
   const pageEdit = editKeyOf(page);
   const editLevel = !!pageEdit && applyRequires([entry.key]).has(pageEdit);
   const ticks = editLevel ? { edit: entry.key } : { view: entry.key, edit: editKeyOf(entry.key) };
-  return row(entry, 1, rowLabel(entry), ticks, group);
+  return row(entry, rowLabel(entry), ticks, place);
 }
 
 export function permissionRows(): PermissionRow[] {
   const entries = PERMISSION_CATALOG as readonly PermissionEntry[];
-  const under = new Map<Permission, PermissionRow[]>();
+  const children = new Map<Permission, PermissionRow[]>();
   for (const entry of entries) {
     if (entry.href || entry.surface !== "admin-panel" || editBaseOf(entry.key)) continue;
     const page = pageOf(entry.key);
     const sub = page ? subRow(entry, page) : null;
-    if (page && sub) under.set(page, [...(under.get(page) ?? []), sub]);
+    if (sub?.parent) children.set(sub.parent, [...(children.get(sub.parent) ?? []), sub]);
   }
   const rows: PermissionRow[] = [];
+  const add = (r: PermissionRow) => {
+    rows.push(r);
+    for (const child of children.get(r.key) ?? []) add(child);
+  };
   for (const entry of entries) {
-    if (entry.surface === "telegram") rows.push(row(entry, 0, entry.label, { view: entry.key }));
+    if (entry.surface === "telegram") add(row(entry, entry.label, { view: entry.key }, { depth: 0, group: entry.group }));
     if (!entry.href) continue;
-    rows.push(row(entry, 0, entry.label, { view: entry.key, edit: editKeyOf(entry.key) }));
-    rows.push(...(under.get(entry.key) ?? []));
+    add(row(entry, entry.label, { view: entry.key, edit: editKeyOf(entry.key) }, { depth: 0, group: entry.group }));
   }
   return rows;
 }

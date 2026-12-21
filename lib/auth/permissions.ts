@@ -77,7 +77,7 @@ export const PERMISSION_CATALOG = [
   { key: "email-templates-edit", label: "Email templates: make changes", group: "CRM", surface: "admin-panel", requires: ["email-templates"],
     unlocks: "Change the wording of customer and partner emails" },
 
-  { key: "inventory", label: "Inventory", group: "Inventory", href: "/settings/inventory", surface: "admin-panel", requires: ["media"],
+  { key: "inventory", label: "Inventory", group: "Inventory", href: "/settings/inventory", surface: "admin-panel",
     unlocks: "Every Item and its stock; cost price only with Costings" },
   { key: "inventory-edit", label: "Inventory: make changes", group: "Inventory", surface: "admin-panel", requires: ["inventory"],
     unlocks: "Add, change and sell Items, and change their stock" },
@@ -92,7 +92,7 @@ export const PERMISSION_CATALOG = [
     unlocks: "Add and change products and list them in the shop" },
   { key: "categories", label: "Categories (Products tab)", group: "Store", surface: "admin-panel", requires: ["products"],
     unlocks: "Add, rename, reorder and delete shop categories" },
-  { key: "configure", label: "Configure", group: "Store", href: "/settings/inventory/configure", surface: "admin-panel", requires: ["media"],
+  { key: "configure", label: "Configure", group: "Store", href: "/settings/inventory/configure", surface: "admin-panel",
     unlocks: "What each customisable product is built from: dimensions, fillings and its soft body" },
   { key: "configure-edit", label: "Configure: make changes", group: "Store", surface: "admin-panel", requires: ["configure"],
     unlocks: "Change what customisable products are built from" },
@@ -288,7 +288,6 @@ export const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     "customers", "customers-edit", "customer-fittings",
     "inventory", "inventory-edit",
     "configure", "configure-edit",
-    "media",
   ],
   viewer: ["orders", "orders-edit", "orders-refund", "returns", "returns-edit", "returns-refund", "analytics", "analytics-edit"],
 };

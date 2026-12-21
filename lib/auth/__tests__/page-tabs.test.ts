@@ -190,9 +190,9 @@ describe("permissionRows", () => {
   });
 
   it("tab keys are indented under their page, labelled from the registry", () => {
-    expect(under("users").map((r) => [r.key, r.depth, r.label, r.view, r.edit])).toEqual([
-      ["users-roles", 1, "Roles", "users-roles", "users-roles-edit"],
-      ["users-staff-work", 1, "Staff work on Results", "users-staff-work", undefined],
+    expect(under("users").map((r) => [r.key, r.depth, r.parent, r.label, r.view, r.edit])).toEqual([
+      ["users-roles", 1, "users", "Roles", "users-roles", "users-roles-edit"],
+      ["users-staff-work", 2, "users-roles", "Staff work on Results", "users-staff-work", undefined],
     ]);
     expect(under("shipping")).toEqual([
       expect.objectContaining({ key: "shipping-couriers", depth: 1, label: "Couriers", view: "shipping-couriers", edit: "shipping-couriers-edit" }),
@@ -203,11 +203,24 @@ describe("permissionRows", () => {
     expect(under("products")).toEqual([
       expect.objectContaining({ key: "categories", depth: 1, label: "Categories", edit: "categories", editOnly: true }),
     ]);
-    for (const row of rows.filter((r) => r.depth === 1)) {
+    for (const row of rows.filter((r) => r.depth > 0)) {
       const page = pageOf(row.key)!;
       expect(under(page), row.key).toContainEqual(row);
       expect(row.group, row.key).toBe(permissionEntry(page).group);
+      if (row.depth === 1) expect(row.parent, row.key).toBe(page);
     }
+  });
+
+  it("the rows are a tree in order: each indented row's parent is the nearest row one level up", () => {
+    rows.forEach((row, i) => {
+      if (row.depth === 0) {
+        expect(row.parent, row.key).toBeUndefined();
+        return;
+      }
+      const above = rows.slice(0, i).findLast((r) => r.depth === row.depth - 1);
+      expect(above?.key, row.key).toBe(row.parent);
+      expect(rows[i - 1].depth, row.key).toBeGreaterThanOrEqual(row.depth - 1);
+    });
   });
 
   it("Refund money is an edit-only row under Orders and under Returns", () => {
@@ -219,6 +232,7 @@ describe("permissionRows", () => {
           unlocks: permissionEntry(`${page}-refund`).unlocks,
           group: "CRM",
           depth: 1,
+          parent: page,
           edit: `${page}-refund`,
           editOnly: true,
           viewOnly: false,
@@ -243,15 +257,17 @@ describe("permissionRows", () => {
     }
   });
 
-  it("Staff work is a View-only row under Users & permissions, after Roles", () => {
+  it("Staff work is a View-only row at depth 2 under Users & permissions › Roles, right after Roles", () => {
     const users = under("users");
     expect(users.map((r) => r.key)).toEqual(["users-roles", "users-staff-work"]);
+    expect(rowOf("users-roles")).toMatchObject({ depth: 1, parent: "users" });
     expect(rowOf("users-staff-work")).toEqual({
       key: "users-staff-work",
       label: "Staff work on Results",
       unlocks: "See which Staff profile measured, built, took payment for or changed each Result",
       group: "General",
-      depth: 1,
+      depth: 2,
+      parent: "users-roles",
       view: "users-staff-work",
       editOnly: false,
       viewOnly: true,

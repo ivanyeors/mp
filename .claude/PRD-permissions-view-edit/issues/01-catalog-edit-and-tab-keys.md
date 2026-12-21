@@ -78,8 +78,10 @@ keys. The 34 new keys are 26 page Edit keys, 5 tab-row keys (`users-roles`, `use
 - `PAGE_TABS` lists only pages with a tab row (a partial record). Shipping's entry is
   `methods` and `couriers`; Couriers is a sub-route today, so slice 05 decides how its card and
   route read the registry (`TabDef` has no href, as specified).
-- `permissionRows()` rows also carry `group`. Telegram actions are depth-0 single-tick rows
-  (`viewOnly`) of group Telegram. Indented rows outside the registry drop the "(… page)" suffix
+- `permissionRows()` rows also carry `group` and `parent` (the row they are indented under), and
+  `depth` is 0 to 2: Staff work is at depth 2 under the Roles tab row (round 3, coordinator, as the
+  approved Roles design draws it), not depth 1 as item 8 says. Telegram actions are depth-0
+  single-tick rows (`viewOnly`) of group Telegram. Indented rows outside the registry drop the "(… page)" suffix
   ("Customer import", "Customers: fittings, pillow and Mbolster on record").
 - The `admin_roles` seed test now checks the SQL seed plus a modelled day-one grant against
   `ROLE_PERMISSIONS`; slice 02 replaces that model with its migration's SQL.
@@ -95,27 +97,18 @@ depth 0–2, Staff work at depth 2 under Roles). This issue instead says to leav
 for `permissionRows()` (depth 0–1, Staff work at depth 1) built from the tab registry. Built as this
 issue says. The coordinator decided (2026-12-21) that the issue wins: no `under` / `editOf` catalog
 fields, no full-path labels beyond the refund labels above, and `permissionRows()` is the row model.
-Slice 03a renders it (no separate `access-rows.ts`) and places Staff work at depth 2 under Roles
-from its first requirement (`users-roles`). The reasoning at the time:
+Slice 03a renders it as it is (no separate `access-rows.ts`): since round 3, `permissionRows()`
+itself returns Staff work at depth 2 with `parent: "users-roles"`, placed from its first requirement.
+The reasoning at the time:
 - `under` / `editOf`: the registry plus `pageOf()` and the `-edit` naming rule (both pinned by tests)
   already answer both without a second source; 03a can read `permissionRows()` or derive depth 2
   for Staff work (its first `requires` is the Roles tab row).
 - Full-path labels: they would fix the "Refund money" ambiguity in the Audit log's role diff, but
   change the labels this issue says to keep and the tests that pin them.
 
-### Inventory and Configure require Media (owner, 2026-12-21)
+### Inventory and Configure requiring Media moved to slice 08 (2026-12-21)
 
-Inventory (items and families) and Configure › Product Visualize mount the image picker, which
-reads Media, so `inventory` and `configure` now require `media`, like Products and Page Builder.
-The "pages that pick images require Media" test lists both (and Email campaigns). The seed role
-`staff` (fulfilment) gains `media` (View only, never `media-edit`), because it holds both pages.
-- Not done here: their Edit keys requiring `media-edit`. Doing it for two of the seven image pages
-  would be half of slice 08's rule, and it would give `media-edit` (upload, change and delete in the
-  whole library) to every role holding `inventory-edit`. Slice 08 decides it for all image pages
-  with its catalog test.
-- For slice 02: a stored role is only closed over `requires` when it is saved, so the migration
-  should also add `media` to every custom role holding `inventory` or `configure` (re-read the live
-  roles); the `admin_roles` seed test here already models that.
+Moved to slice 08, because plain `media` still guards every Media and site-settings write until 08 moves them to `media-edit` (round 3, coordinator after review).
 
 ## Acceptance criteria
 
@@ -131,7 +124,7 @@ The "pages that pick images require Media" test lists both (and Email campaigns)
 - [x] Test: `permissionsForRoleRow({ grants_all: true })` contains every new key.
 - [x] `permissions.test.ts`: `users-staff-work` is in the privileged list, requires `users-roles` and `results`, and has no `-edit`.
 - [x] `lib/auth/__tests__/page-tabs.test.ts`: every registry `key`/`editKey` is a catalog key with no href whose `requires` closure includes the page; every catalog tab key that names a tab of a page with a registry entry appears in it; `resolveTab` falls back for an unknown id and for a tab the permissions lack; `visibleTabs` for `grants_all` is every tab.
-- [x] `permissionRows()` tests: every `-edit` key is the Edit tick of its page's row, never a row; tab keys are indented under their page; Refund money appears under Orders and Returns as edit-only; Audit log and Docs are view-only; `users-staff-work` is a View-only row under Users & permissions.
+- [x] `permissionRows()` tests: every `-edit` key is the Edit tick of its page's row, never a row; tab keys are indented under their page; Refund money appears under Orders and Returns as edit-only; Audit log and Docs are view-only; `users-staff-work` is a View-only row under Users & permissions (at depth 2, under Roles).
 - [x] Lint, typecheck and unit tests pass.
 
 ## Blocked by
