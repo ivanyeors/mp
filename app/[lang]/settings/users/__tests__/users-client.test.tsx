@@ -42,6 +42,32 @@ const OWNER: Actor = { memberId: "m1", isOwner: true, grantsAll: true, permissio
 const asPolicy = (a: Actor) => ({ ...a, permissions: new Set(a.permissions) });
 const wire = (a: Actor, rows: RoleRow[]) => JSON.parse(JSON.stringify(directoryRoles(asPolicy(a), rows)));
 
+const SOCIAL_STATUS = {
+  meta: {
+    connected: true,
+    pageId: "pg1",
+    instagramId: null,
+    humanAgent: false,
+    setup: { ok: true, page: { id: "pg1", name: "Mpillow" }, instagram: null, problems: [] },
+    webhookUrl: "https://example.test/api/social-inbox/meta/webhook",
+  },
+  tiktok: { appConfigured: true, connected: false, accountName: null, accessExpiresAt: null, refreshExpiresAt: null, lastError: null },
+};
+
+const LINK: TelegramLinkRow = {
+  id: "l1",
+  staff_profile_id: "p2",
+  actions: ["telegram.shop-review-reply"],
+  is_active: true,
+  telegram_user_id: 42,
+  telegram_username: "dee",
+  linked_at: "2026-06-01T00:00:00Z",
+  link_code_expires_at: null,
+  created_by: null,
+  created_at: "2026-06-01T00:00:00Z",
+  updated_at: "2026-06-01T00:00:00Z",
+};
+
 let root: Root | null = null;
 let directoryReplies: ((rows: RoleRow[]) => void)[];
 
@@ -51,7 +77,13 @@ function mount({
   tab = "roles",
   scope = "all",
   telegram = [],
-}: { actor?: Actor; roles?: RoleRow[]; tab?: "members" | "roles" | "telegram"; scope?: string; telegram?: TelegramLinkRow[] } = {}) {
+}: {
+  actor?: Actor;
+  roles?: RoleRow[];
+  tab?: "members" | "profiles" | "roles" | "telegram";
+  scope?: string;
+  telegram?: TelegramLinkRow[];
+} = {}) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -61,6 +93,7 @@ function mount({
         initialTab={tab}
         tabs={visibleTabs("users", actor.permissions).map(({ id, label }) => ({ id, label }))}
         actor={actor}
+        canEdit={actor.permissions.includes("users-edit")}
         canEditRoles={actor.permissions.includes("users-roles-edit")}
         canSeeStaffWork={false}
         initialRolesView={{ scope, lens: "access", profile: null }}
@@ -87,6 +120,7 @@ beforeEach(() => {
           directoryReplies.push((rows) => resolve(reply({ ok: true, members: MEMBERS, roles: wire(OWNER, rows) })));
         });
       }
+      if (url === "/api/social-inbox/status") return reply(SOCIAL_STATUS);
       if (url === "/api/admin/roles" && method === "POST") {
         const name = JSON.parse(String(init!.body)).name;
         return reply({ ok: true, role: [NIGHT, LATE].find((r) => r.name === name) });
@@ -199,5 +233,61 @@ describe("Telegram reads the server's telegramActions", () => {
     const allowed = labelOf("Reply to shop reviews");
     expect(allowed.title).toBe("");
     expect(allowed.querySelector<HTMLButtonElement>('[role="checkbox"]')!.disabled).toBe(false);
+  });
+});
+
+describe("Users & permissions without users-edit", () => {
+  const VIEWER: Actor = { memberId: "m9", isOwner: false, grantsAll: false, permissions: ["users", ...TELEGRAM_ACTIONS] };
+  const EDITOR: Actor = { ...VIEWER, permissions: ["users", "users-edit", ...TELEGRAM_ACTIONS] };
+  const WRITES = /^(Invite member|Deactivate|Reactivate|Resend|Revoke|Rename|Archive|Restore|Add profile|Send preview|New code|Unlink|Turn off|Turn on|Remove|Connect webhooks|Reconnect webhooks|Connect TikTok|Reconnect TikTok)$/;
+  const writeButtons = () =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].map((b) => b.textContent?.trim() ?? "").filter((t) => WRITES.test(t));
+  const posts = () =>
+    (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method);
+  const tickBoxes = () => [...document.querySelectorAll<HTMLButtonElement>('[role="tabpanel"] [role="checkbox"]')];
+  const selectTriggers = () => [...document.querySelectorAll<HTMLButtonElement>('[role="tabpanel"] [aria-haspopup="menu"]')];
+
+  it("Members: no Invite, no Deactivate, and role pickers are disabled", async () => {
+    mount({ actor: VIEWER, tab: "members" });
+    await settle();
+    expect(document.body.textContent).toContain("desk@x.test");
+    expect(writeButtons()).toEqual([]);
+    expect(selectTriggers().length).toBeGreaterThan(0);
+    expect(selectTriggers().every((t) => t.disabled)).toBe(true);
+  });
+
+  it("Profiles: the profiles show, with nothing to rename, move, archive or add", async () => {
+    mount({ actor: VIEWER, tab: "profiles" });
+    await settle();
+    expect(document.body.textContent).toContain("Dee");
+    expect(writeButtons()).toEqual([]);
+    expect(document.body.textContent).not.toContain("Move to…");
+  });
+
+  it("Telegram: links show, ticks are disabled and there is no linking, preview or Connect", async () => {
+    mount({ actor: VIEWER, tab: "telegram", telegram: [LINK] });
+    await settle();
+    expect(document.body.textContent).toContain("Dee");
+    expect(document.body.textContent).toContain("Facebook Messenger");
+    expect(document.body.textContent).not.toContain("Link a staff profile");
+    expect(writeButtons()).toEqual([]);
+    expect(tickBoxes().length).toBe(TELEGRAM_ACTIONS.length);
+    expect(tickBoxes().every((b) => b.disabled)).toBe(true);
+    for (const box of tickBoxes()) await click(box);
+    expect(posts()).toEqual([]);
+  });
+
+  it("with users-edit, the same tabs offer every change", async () => {
+    mount({ actor: EDITOR, tab: "telegram", telegram: [LINK] });
+    await settle();
+    expect(document.body.textContent).toContain("Link a staff profile");
+    expect(writeButtons()).toEqual(
+      expect.arrayContaining(["Send preview", "New code", "Unlink", "Turn off", "Remove", "Reconnect webhooks", "Connect TikTok"]),
+    );
+    expect(tickBoxes().some((b) => !b.disabled)).toBe(true);
+    await openTab("Members");
+    expect(writeButtons()).toEqual(expect.arrayContaining(["Invite member", "Deactivate"]));
+    await openTab("Staff profiles");
+    expect(writeButtons()).toEqual(expect.arrayContaining(["Rename", "Archive", "Add profile"]));
   });
 });

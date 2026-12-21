@@ -14,7 +14,7 @@ const CreateSchema = z.object({
 
 export async function GET() {
   try {
-    await requireAdminContext("users");
+    await requireAdminContext("users-roles");
   } catch (denied) {
     return denied as NextResponse;
   }
@@ -28,7 +28,7 @@ export async function GET() {
 export async function POST(req: Request) {
   let ctx;
   try {
-    ctx = await requireAdminContext("users");
+    ctx = await requireAdminContext("users-roles-edit");
   } catch (denied) {
     return denied as NextResponse;
   }

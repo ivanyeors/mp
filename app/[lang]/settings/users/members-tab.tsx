@@ -51,6 +51,7 @@ function StatusPill({ status, detail }: { status: MemberStatus; detail?: string 
 
 export function MembersTab({
   actor,
+  canEdit,
   members,
   setMembers,
   roles,
@@ -62,6 +63,7 @@ export function MembersTab({
   profileCounts: ReadonlyMap<string, number>;
   onShowProfiles: (memberId: string) => void;
   actor: PolicyActor;
+  canEdit: boolean;
   members: MemberRow[];
   setMembers: (rows: MemberRow[] | ((rows: MemberRow[]) => MemberRow[])) => void;
   roles: readonly RoleSummary[];
@@ -104,12 +106,16 @@ export function MembersTab({
       rolesById,
       activeOwners,
     );
+    if (!canEdit) return { m, lock: null, toggle: null };
     return { m, lock: lock.ok ? null : lock.error, toggle: toggle.ok ? null : toggle.error };
   });
 
   const roleSelect = (m: MemberRow, lock: string | null, className?: string) => (
     <Select value={m.roleId} onValueChange={(v) => patch(m, { role_id: v })}>
-      <SelectTrigger className={cn("w-full min-w-0 sm:w-40", className)} disabled={!!lock || busyId === m.id}>
+      <SelectTrigger
+        className={cn("w-full min-w-0 sm:w-40", className)}
+        disabled={!canEdit || !!lock || busyId === m.id}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -159,7 +165,7 @@ export function MembersTab({
     m.inviteSentAt ? `sent ${formatAdminRelative(m.inviteSentAt, nowMs) ?? "just now"}` : "email not sent";
 
   const toggleButton = (m: MemberRow, why: string | null) =>
-    m.status === "invited" ? (
+    !canEdit ? null : m.status === "invited" ? (
       <div className="flex flex-wrap justify-end gap-2">
         <Button
           variant="outline"
@@ -229,7 +235,7 @@ export function MembersTab({
 
   return (
     <div className="space-y-6">
-      <InviteDialog roles={roles} onInvited={reload} assignable={assignable} />
+      {canEdit ? <InviteDialog roles={roles} onInvited={reload} assignable={assignable} /> : null}
 
       {loading && members.length === 0 ? (
         <div className="py-10 text-center text-muted-foreground">
@@ -269,7 +275,7 @@ export function MembersTab({
                   <TableHead>Role</TableHead>
                   <TableHead>Profiles</TableHead>
                   <TableHead>Last sign-in</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  {canEdit ? <TableHead className="text-right">Actions</TableHead> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -293,7 +299,7 @@ export function MembersTab({
                     <TableCell className="text-sm text-muted-foreground" suppressHydrationWarning>
                       {lastSignIn(m)}
                     </TableCell>
-                    <TableCell className="text-right">{toggleButton(m, toggle)}</TableCell>
+                    {canEdit ? <TableCell className="text-right">{toggleButton(m, toggle)}</TableCell> : null}
                   </TableRow>
                 ))}
               </TableBody>

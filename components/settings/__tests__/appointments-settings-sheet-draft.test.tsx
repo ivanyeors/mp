@@ -31,6 +31,7 @@ const render = async (open: boolean, settings: AppointmentSettings) => {
   await act(async () =>
     root!.render(
       <AppointmentsSettingsSheet
+        canEdit
         open={open}
         onOpenChange={() => {}}
         settings={settings}

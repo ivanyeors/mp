@@ -23,7 +23,9 @@ export function ClaudeKeyForm({
   busy,
   onSave,
   onRemove,
+  readOnly = false,
 }: {
+  readOnly?: boolean;
   source: ClaudeCredentialSource | null;
   value: string;
   onValueChange: (next: string) => void;
@@ -32,16 +34,22 @@ export function ClaudeKeyForm({
   onRemove: () => void;
 }) {
   const [shown, setShown] = useState(false);
+  const status = (
+    <p role="status" className="flex items-start gap-2 text-sm">
+      {source ? (
+        <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+      ) : (
+        <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+      )}
+      <span className="min-w-0">
+        {readOnly && !source ? "Claude isn't set up, so review replies and AI writing are off." : claudeKeyStatus(source)}
+      </span>
+    </p>
+  );
+  if (readOnly) return <div className="grid min-w-0 gap-4">{status}</div>;
   return (
     <div className="grid min-w-0 gap-4">
-      <p role="status" className="flex items-start gap-2 text-sm">
-        {source ? (
-          <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
-        ) : (
-          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-        )}
-        <span className="min-w-0">{claudeKeyStatus(source)}</span>
-      </p>
+      {status}
 
       <form
         className="grid min-w-0 gap-1.5"
@@ -97,9 +105,11 @@ export function ClaudeKeyForm({
 }
 
 export function ClaudeKeySection({
+  canEdit,
   source,
   onChange,
 }: {
+  canEdit: boolean;
   source: ClaudeCredentialSource | null;
   onChange: (next: ClaudeCredentialSource | null) => void;
 }) {
@@ -138,6 +148,7 @@ export function ClaudeKeySection({
         </InfoTip>
       </div>
       <ClaudeKeyForm
+        readOnly={!canEdit}
         source={source}
         value={value}
         onValueChange={setValue}

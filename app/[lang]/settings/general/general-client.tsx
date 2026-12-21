@@ -65,11 +65,13 @@ function slugify(value: string) {
 export type GeneralInitialData = ApiConfig[];
 
 export default function GeneralSettingsPage({
+  canEdit,
   initialData,
   claudeCredentials = null,
   aiWriting,
   chatAi,
 }: {
+  canEdit: boolean;
   initialData?: GeneralInitialData;
   claudeCredentials?: ClaudeCredentialSource | null;
   aiWriting: AiWritingInitial;
@@ -230,10 +232,12 @@ export default function GeneralSettingsPage({
             </InfoTip>
           </div>
         </div>
-        <Button onClick={openNew} className="shrink-0 self-start sm:self-auto">
-          <Plus className="mr-2 h-4 w-4" />
-          Add API config
-        </Button>
+        {canEdit ? (
+          <Button onClick={openNew} className="shrink-0 self-start sm:self-auto">
+            <Plus className="mr-2 h-4 w-4" />
+            Add API config
+          </Button>
+        ) : null}
       </div>
 
       {configs.length === 0 ? (
@@ -242,7 +246,7 @@ export default function GeneralSettingsPage({
         <>
           <MobileList>
             {configs.map((cfg) => (
-              <MobileListRow key={cfg.id} onClick={() => openEdit(cfg)} label={`Edit ${cfg.name}`}>
+              <MobileListRow key={cfg.id} onClick={() => openEdit(cfg)} label={`${canEdit ? "Edit" : "View"} ${cfg.name}`}>
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-medium">{cfg.name}</span>
                   <Badge variant={cfg.is_active ? "default" : "secondary"} className="shrink-0">
@@ -288,9 +292,9 @@ export default function GeneralSettingsPage({
                         size="icon"
                         className="min-h-11 min-w-11"
                         onClick={() => openEdit(cfg)}
-                        aria-label={`Edit ${cfg.name}`}
+                        aria-label={`${canEdit ? "Edit" : "View"} ${cfg.name}`}
                       >
-                        <Pencil className="h-4 w-4" />
+                        {canEdit ? <Pencil className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </Button>
                     </td>
                   </tr>
@@ -302,6 +306,7 @@ export default function GeneralSettingsPage({
       )}
 
       <ClaudeKeySection
+        canEdit={canEdit}
         source={claudeSource}
         onChange={(next) => {
           setClaudeSource(next);
@@ -309,22 +314,24 @@ export default function GeneralSettingsPage({
         }}
       />
 
-      <AiWritingSection configured={claudeSource !== null} initial={aiWriting} />
+      <AiWritingSection canEdit={canEdit} configured={claudeSource !== null} initial={aiWriting} />
 
-      <ChatAiSection configured={claudeSource !== null} initial={chatAi} />
+      <ChatAiSection canEdit={canEdit} configured={claudeSource !== null} initial={chatAi} />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{editingId ? "Edit API config" : "New API config"}</DialogTitle>
+            <DialogTitle>{!canEdit ? "API config" : editingId ? "Edit API config" : "New API config"}</DialogTitle>
             <DialogDescription>
-              {editingId
-                ? "Update the configuration for this API integration."
-                : "Add a new external API integration."}
+              {!canEdit
+                ? "How this API integration is set up."
+                : editingId
+                  ? "Update the configuration for this API integration."
+                  : "Add a new external API integration."}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid gap-4 py-4">
+          <fieldset disabled={!canEdit} className="grid min-w-0 gap-4 py-4">
             <div className="grid gap-2">
               <Label htmlFor="cfg-name">Name</Label>
               <Input
@@ -366,8 +373,12 @@ export default function GeneralSettingsPage({
                   type={showKey ? "text" : "password"}
                   placeholder={
                     editingId && configs.find((c) => c.id === editingId)?.api_key_set
-                      ? "Saved. Leave blank to keep it"
-                      : "sk-…"
+                      ? canEdit
+                        ? "Saved. Leave blank to keep it"
+                        : "Saved"
+                      : canEdit
+                        ? "sk-…"
+                        : "Not set"
                   }
                   value={form.api_key}
                   onChange={(e) => updateField("api_key", e.target.value)}
@@ -404,10 +415,10 @@ export default function GeneralSettingsPage({
               />
               <Label htmlFor="cfg-active">Active</Label>
             </div>
-          </div>
+          </fieldset>
 
           <DialogFooter>
-            {editingId && (
+            {canEdit && editingId && (
               <Button
                 variant="destructive"
                 onClick={handleDelete}
@@ -419,12 +430,14 @@ export default function GeneralSettingsPage({
               </Button>
             )}
             <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
-              Cancel
+              {canEdit ? "Cancel" : "Close"}
             </Button>
-            <Button onClick={handleSave} disabled={saving}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {editingId ? "Save changes" : "Create"}
-            </Button>
+            {canEdit ? (
+              <Button onClick={handleSave} disabled={saving}>
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {editingId ? "Save changes" : "Create"}
+              </Button>
+            ) : null}
           </DialogFooter>
         </DialogContent>
       </Dialog>

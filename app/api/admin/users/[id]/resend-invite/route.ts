@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   let ctx;
   try {
-    ctx = await requireAdminContext("users");
+    ctx = await requireAdminContext("users-edit");
   } catch (denied) {
     return denied as NextResponse;
   }

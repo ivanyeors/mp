@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
 import { getLocations } from "@/lib/locations";
 import AppointmentSettingsPage from "./appointments-client";
@@ -13,7 +14,7 @@ export default async function AppointmentSettingsRoute({
 }) {
   const { lang } = await params;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
-  await requireAdminPage("appointments", locale);
+  const ctx = await requireAdminPage("appointments", locale);
 
   const [settings, locations] = await Promise.all([
     getAppointmentSettings().catch(() => null),
@@ -21,6 +22,7 @@ export default async function AppointmentSettingsRoute({
   ]);
   return (
     <AppointmentSettingsPage
+      canEdit={hasPermission(ctx, "appointments-edit")}
       initialData={settings ?? undefined}
       initialLocations={locations ?? undefined}
     />

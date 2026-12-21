@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   try {
-    await requireAdminContext("users");
+    await requireAdminContext("users-edit");
   } catch (res) {
     return res as NextResponse;
   }

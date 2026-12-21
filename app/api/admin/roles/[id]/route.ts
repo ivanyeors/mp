@@ -18,7 +18,7 @@ const UpdateSchema = z
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   let ctx;
   try {
-    ctx = await requireAdminContext("users");
+    ctx = await requireAdminContext("users-roles-edit");
   } catch (denied) {
     return denied as NextResponse;
   }
@@ -43,7 +43,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   let ctx;
   try {
-    ctx = await requireAdminContext("users");
+    ctx = await requireAdminContext("users-roles-edit");
   } catch (denied) {
     return denied as NextResponse;
   }

@@ -22,7 +22,7 @@ const mount = async () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<StrictMode><ChatAiSection configured initial={{ settings: stored }} /></StrictMode>));
+  await act(async () => root!.render(<StrictMode><ChatAiSection canEdit configured initial={{ settings: stored }} /></StrictMode>));
   await settle();
   await click(byLabel("Toggle website chat AI")!);
 };

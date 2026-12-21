@@ -32,7 +32,7 @@ export async function GET() {
 export async function POST(req: Request) {
   let ctx;
   try {
-    ctx = await requireAdminContext("users");
+    ctx = await requireAdminContext("users-edit");
   } catch (res) {
     return res as NextResponse;
   }

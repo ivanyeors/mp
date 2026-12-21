@@ -46,7 +46,7 @@ describe("Appointments page mount", () => {
   it("fetches nothing on mount in Strict Mode when the server sent the settings and locations", async () => {
     await mount(
       <StrictMode>
-        <AppointmentSettingsPage initialData={DEFAULT_APPOINTMENT_SETTINGS} initialLocations={[location]} />
+        <AppointmentSettingsPage canEdit initialData={DEFAULT_APPOINTMENT_SETTINGS} initialLocations={[location]} />
       </StrictMode>,
     );
     expect(urls()).toEqual([]);
@@ -54,13 +54,13 @@ describe("Appointments page mount", () => {
   });
 
   it("fetches the settings and the locations when the server could not read them", async () => {
-    await mount(<AppointmentSettingsPage />);
+    await mount(<AppointmentSettingsPage canEdit />);
     expect(urls()).toEqual(["/api/settings/appointments", "/api/settings/appointments/locations"]);
     expect(document.body.textContent).not.toContain("Loading appointment calendar");
   });
 
   it("fetches only what the server could not read", async () => {
-    await mount(<AppointmentSettingsPage initialData={DEFAULT_APPOINTMENT_SETTINGS} />);
+    await mount(<AppointmentSettingsPage canEdit initialData={DEFAULT_APPOINTMENT_SETTINGS} />);
     expect(urls()).toEqual(["/api/settings/appointments/locations"]);
   });
 });

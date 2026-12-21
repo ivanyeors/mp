@@ -43,7 +43,7 @@ const onWithoutEmails = Object.fromEntries(Object.entries(on).filter(([k]) => k 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.permissions = new Set(["api-configs"]);
+  h.permissions = new Set(["api-configs", "api-configs-edit"]);
   h.stored = null;
   h.reads = 0;
   h.readFailsFrom = Infinity;
@@ -51,8 +51,8 @@ beforeEach(() => {
 });
 
 describe("website chat AI settings route", () => {
-  it("gives a user without api-configs 403 and saves nothing", async () => {
-    h.permissions = new Set(["campaigns"]);
+  it("gives a user without api-configs-edit 403 and saves nothing, even with api-configs", async () => {
+    h.permissions = new Set(["api-configs"]);
     expect((await put({ ...CHAT_AI_DEFAULTS, enabled: true })).status).toBe(403);
     expect(h.save).not.toHaveBeenCalled();
     expect(h.audit).not.toHaveBeenCalled();

@@ -20,7 +20,7 @@ const IdSchema = z.string().uuid();
 export async function PATCH(req: Request, { params }: Ctx) {
   let ctx;
   try {
-    ctx = await requireAdminContext("users");
+    ctx = await requireAdminContext("users-edit");
   } catch (res) {
     return res as NextResponse;
   }
@@ -54,7 +54,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
 export async function DELETE(_req: Request, { params }: Ctx) {
   let ctx;
   try {
-    ctx = await requireAdminContext("users");
+    ctx = await requireAdminContext("users-edit");
   } catch (res) {
     return res as NextResponse;
   }

@@ -39,7 +39,7 @@ async function open(permissions: readonly Permission[], query: Record<string, st
   const el = (await UsersPermissionsPage({
     params: Promise.resolve({ lang: "en-sg" }),
     searchParams: Promise.resolve(query),
-  })) as ReactElement<{ initialTab: string; initialRoles?: Record<string, unknown>[] }>;
+  })) as ReactElement<{ initialTab: string; canEdit: boolean; initialRoles?: Record<string, unknown>[] }>;
   const html = renderToString(el).replaceAll("<!-- -->", "");
   const tabs = [...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((m) => m[1]);
   return { el, html, tabs };
@@ -107,6 +107,17 @@ describe("Users & permissions page: in-page tabs come from the registry", () => 
     expect(html).toContain("All roles");
     expect(html).toContain("New role");
     expect(html).not.toContain("You can see what each role can do, but not change it.");
+  });
+
+  it("users without users-edit renders Members read-only; users-edit gets Invite", async () => {
+    const viewer = await open(["users"]);
+    expect(viewer.el.props.canEdit).toBe(false);
+    expect(viewer.html).toContain("desk@x.test");
+    expect(viewer.html).not.toContain("Invite member");
+    expect(viewer.html).not.toContain("Deactivate");
+    const editor = await open(["users", "users-edit"]);
+    expect(editor.el.props.canEdit).toBe(true);
+    expect(editor.html).toContain("Invite member");
   });
 
   it("an unknown tab lands on Members", async () => {

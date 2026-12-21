@@ -53,17 +53,58 @@ beforeEach(() => {
     admin_roles: [
       role("r-owner", "owner", [], true),
       role("r-admin", "admin", [], true),
-      role("r-people", "people", ["users", "orders", "faq"]),
+      role("r-people", "people", ["users", "users-edit", "users-roles", "users-roles-edit", "orders", "faq"]),
+      role("r-desk", "desk", ["users", "users-edit"]),
+      role("r-lead", "lead", ["users", "users-edit", "users-roles", "orders"]),
       role("r-orders", "orders", ["orders"]),
       role("r-empty", "empty", []),
     ],
-    admin_users: [member("owner1", "r-owner"), member("people1", "r-people"), member("orders1", "r-orders")],
+    admin_users: [
+      member("owner1", "r-owner"),
+      member("people1", "r-people"),
+      member("orders1", "r-orders"),
+      member("desk1", "r-desk"),
+      member("lead1", "r-lead"),
+    ],
     admin_audit_log: [],
   };
 });
 
+describe("Roles routes: users-roles to read, users-roles-edit to change", () => {
+  it("a users holder without users-roles gets 403 on GET", async () => {
+    signIn("desk1");
+    const res = await GET();
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "Forbidden" });
+  });
+
+  it("users-roles without users-roles-edit reads the roles but every change is 403, and nothing is written", async () => {
+    signIn("lead1");
+    expect((await GET()).status).toBe(200);
+    const before = JSON.stringify(h.db.admin_roles);
+    expect((await POST(json("POST", { name: "Night shift", permissions: ["orders"] }))).status).toBe(403);
+    expect((await PATCH(json("PATCH", { permissions: ["orders", "faq"] }), ctx("r-orders"))).status).toBe(403);
+    expect((await DELETE(json("DELETE"), ctx("r-empty"))).status).toBe(403);
+    expect(JSON.stringify(h.db.admin_roles)).toBe(before);
+    expect(h.db.admin_audit_log).toEqual([]);
+  });
+
+  it("users-roles-edit is served", async () => {
+    signIn("people1");
+    expect((await PATCH(json("PATCH", { permissions: ["orders", "faq"] }), ctx("r-orders"))).status).toBe(200);
+  });
+
+  it("a roles editor without orders-edit can't give Orders Edit: 403, naming it", async () => {
+    signIn("people1");
+    const res = await PATCH(json("PATCH", { permissions: ["orders", "orders-edit"] }), ctx("r-orders"));
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("You can't give a role with pages you don't have: Orders: make changes.");
+    expect(h.db.admin_roles.find((r) => r.id === "r-orders")!.permissions).toEqual(["orders"]);
+  });
+});
+
 describe("GET /api/admin/roles", () => {
-  it("lists roles for users holders, refuses others", async () => {
+  it("lists roles for users-roles holders, refuses others", async () => {
     signIn("owner1");
     const body = await (await GET()).json();
     expect(body.roles.find((r: { key: string }) => r.key === "orders").memberCount).toBe(1);

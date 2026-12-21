@@ -104,10 +104,12 @@ function competitorName(c: { domain: string; label: string | null }) {
 
 export function AuthorityView({
   data,
+  canEdit,
   loading = false,
   onChange,
 }: {
   data: AuthorityData;
+  canEdit: boolean;
   loading?: boolean;
   onChange: () => void;
 }) {
@@ -156,8 +158,9 @@ export function AuthorityView({
 
         {data.competitors.length === 0 ? (
           <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-            No competitors tracked yet. Add a competitor&apos;s website below, such as their shop&apos;s address; its
-            Domain Rating shows here after the next weekly run.
+            {canEdit
+              ? "No competitors tracked yet. Add a competitor's website below, such as their shop's address; its Domain Rating shows here after the next weekly run."
+              : "No competitors tracked yet."}
           </div>
         ) : (
           <>
@@ -170,16 +173,18 @@ export function AuthorityView({
                   <MobileListRow
                     key={c.domain}
                     actions={
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-11"
-                        disabled={pending}
-                        onClick={() => remove(c.domain)}
-                        aria-label={removeLabel(c)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
+                      canEdit ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-11"
+                          disabled={pending}
+                          onClick={() => remove(c.domain)}
+                          aria-label={removeLabel(c)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      ) : null
                     }
                   >
                     <div className="break-words text-sm font-medium">{competitorName(c)}</div>
@@ -238,53 +243,57 @@ export function AuthorityView({
                         </>
                       )}
                       <td className="px-1 py-1 text-right">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-7"
-                          disabled={pending}
-                          onClick={() => remove(c.domain)}
-                          aria-label={removeLabel(c)}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
+                        {canEdit ? (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-7"
+                              disabled={pending}
+                              onClick={() => remove(c.domain)}
+                              aria-label={removeLabel(c)}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
 
-        <form
-          className="flex flex-col gap-2 sm:flex-row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <Input
-            value={domain}
-            maxLength={253}
-            placeholder="Competitor's website, e.g. example.com.sg"
-            onChange={(e) => setDomain(e.target.value)}
-            aria-label="Competitor's website"
-            disabled={full}
-          />
-          <Input
-            value={label}
-            maxLength={60}
-            placeholder="Name (optional)"
-            onChange={(e) => setLabel(e.target.value)}
-            aria-label="Competitor's name"
-            className="sm:max-w-48"
-            disabled={full}
-          />
-          <Button type="submit" disabled={pending || full || domain.trim().length < 4}>
-            Track
-          </Button>
-        </form>
+          {canEdit ? (
+          <form
+            className="flex flex-col gap-2 sm:flex-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add();
+            }}
+          >
+            <Input
+              value={domain}
+              maxLength={253}
+              placeholder="Competitor's website, e.g. example.com.sg"
+              onChange={(e) => setDomain(e.target.value)}
+              aria-label="Competitor's website"
+              disabled={full}
+            />
+            <Input
+              value={label}
+              maxLength={60}
+              placeholder="Name (optional)"
+              onChange={(e) => setLabel(e.target.value)}
+              aria-label="Competitor's name"
+              className="sm:max-w-48"
+              disabled={full}
+            />
+            <Button type="submit" disabled={pending || full || domain.trim().length < 4}>
+              Track
+            </Button>
+          </form>
+        ) : null}
         {error ? (
           <div role="alert" className="text-xs text-destructive">
             {error}
@@ -301,7 +310,7 @@ export function AuthorityView({
   );
 }
 
-export function AuthorityPanel({ range }: { range: SearchHealthRange }) {
+export function AuthorityPanel({ range, canEdit }: { range: SearchHealthRange; canEdit: boolean }) {
   const { data, error, loading, last, reload } = useKeyedLoad(range, () => getAuthority({ range }));
   if (error) {
     return (
@@ -315,5 +324,5 @@ export function AuthorityPanel({ range }: { range: SearchHealthRange }) {
   }
   const view = data ?? last;
   if (!view) return <Skeleton className="h-40 w-full" />;
-  return <AuthorityView data={view} loading={loading} onChange={reload} />;
+  return <AuthorityView data={view} canEdit={canEdit} loading={loading} onChange={reload} />;
 }

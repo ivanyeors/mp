@@ -30,9 +30,11 @@ const AppointmentsCalendar = dynamic(
 export type AppointmentsInitialData = AppointmentSettings;
 
 export default function AppointmentSettingsPage({
+  canEdit,
   initialData,
   initialLocations,
 }: {
+  canEdit: boolean;
   initialData?: AppointmentsInitialData;
   initialLocations?: ResolvedLocation[];
 }) {
@@ -227,6 +229,7 @@ export default function AppointmentSettingsPage({
       </div>
 
       <AppointmentsCalendar
+        canEdit={canEdit}
         settings={settings}
         locations={locations}
         onAvailabilityChange={saveAvailability}
@@ -234,6 +237,7 @@ export default function AppointmentSettingsPage({
       />
 
       <AppointmentsSettingsSheet
+        canEdit={canEdit}
         open={sheetOpen}
         onOpenChange={setSheetOpen}
         settings={settings}

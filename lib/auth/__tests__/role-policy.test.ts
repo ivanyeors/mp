@@ -139,6 +139,22 @@ describe("roles", () => {
     expect(canEditRole(me, MEDIA, ["media"])).toMatchObject({ ok: false, status: 403 });
     expect(canEditRole(actor(ADMIN), MEDIA, ["media", "faq"]).ok).toBe(true);
   });
+
+  it("subset rule on Edit keys: a roles editor without orders-edit can't give Orders Edit", () => {
+    const lead = actor(role("lead", ["users", "users-edit", "users-roles", "users-roles-edit", "orders"]));
+    expect(canEditRole(lead, ORDERS, ["orders"]).ok).toBe(true);
+    expect(canEditRole(lead, ORDERS, ["orders", "orders-edit"])).toEqual({
+      ok: false,
+      status: 403,
+      error: "You can't give a role with pages you don't have: Orders: make changes.",
+    });
+    expect(canCreateRole(lead, ["orders", "orders-edit"])).toMatchObject({ ok: false, status: 403 });
+    expect(canEditRole(lead, role("packer", ["orders", "orders-edit"]), ["orders"])).toEqual({
+      ok: false,
+      status: 403,
+      error: "You can't edit a role with pages you don't have: Orders: make changes.",
+    });
+  });
 });
 
 describe("refusals name pages only to an actor who sees the Roles tab", () => {

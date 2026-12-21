@@ -42,6 +42,7 @@ export default async function UsersPermissionsPage({
         grantsAll: ctx.grantsAll,
         permissions: [...ctx.permissions],
       }}
+      canEdit={hasPermission(ctx, "users-edit")}
       canEditRoles={hasPermission(ctx, "users-roles-edit")}
       canSeeStaffWork={canSeeStaffWork}
       initialRolesView={parseRolesView(query, { canSeeStaffWork, roleIds: roles?.map((r) => r.id) ?? [] })}
