@@ -1537,10 +1537,12 @@ export function CampaignEditor({
                                     <Copy className="h-4 w-4" />
                                     Duplicate
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => void archive()}>
-                                    <Archive className="h-4 w-4" />
-                                    Archive
-                                </DropdownMenuItem>
+                                {canSend || !locked || completed ? (
+                                    <DropdownMenuItem onSelect={() => void archive()}>
+                                        <Archive className="h-4 w-4" />
+                                        Archive
+                                    </DropdownMenuItem>
+                                ) : null}
                             </DropdownMenuContent>
                         </DropdownMenu>
                     ) : null}

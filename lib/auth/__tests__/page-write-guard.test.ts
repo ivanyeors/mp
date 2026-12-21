@@ -26,6 +26,7 @@ type PageRow = {
   readonly writeGets?: readonly string[];
   readonly finds?: readonly string[];
   readonly customer?: readonly string[];
+  readonly staff?: readonly string[];
   readonly refunds?: readonly string[];
 };
 
@@ -181,6 +182,11 @@ const PAGES: readonly PageRow[] = [
       "app/api/mp-config/responses/route.ts POST",
       "app/api/mp-config/photos/route.ts POST",
     ],
+    staff: [
+      "app/api/results/[id]/finish/route.ts POST",
+      "app/api/mp-config/responses/route.ts POST",
+      "app/api/mp-config/photos/route.ts POST",
+    ],
     finds: [
       "app/api/results/[id]/assign/route.ts POST",
       "app/api/results/[id]/cancel/route.ts POST",
@@ -305,6 +311,7 @@ const PAGES: readonly PageRow[] = [
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const SINGLE_KEY_GUARDS = new Set(["requireAdmin", "requireAdminContext", "assertAdmin"]);
 const ANY_KEY_GUARDS = new Set(["requireAnyAdmin", "assertAnyAdmin"]);
+const RESULT_ACCESS = "requireResultAccess";
 
 type Guard = { fn: string; keys: string[] };
 type WritePath = {
@@ -369,12 +376,21 @@ function writePaths(fileName: string, src: string, writeGets: ReadonlySet<string
     return [];
   };
 
+  const staffKeys = (opts: ts.Expression | undefined): string[] => {
+    if (!opts || !ts.isObjectLiteralExpression(opts)) return [];
+    const staff = opts.properties.find(
+      (p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(sf) === "staffPermissions",
+    );
+    return staff ? literalKeys(staff.initializer) : [];
+  };
+
   const guardsIn = (body: FnBody, seen = new Set<string>()): Guard[] => {
     const out: Guard[] = [];
     const visit = (n: ts.Node) => {
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
         const fn = n.expression.text;
         if (SINGLE_KEY_GUARDS.has(fn) || ANY_KEY_GUARDS.has(fn)) out.push({ fn, keys: literalKeys(n.arguments[0]) });
+        else if (fn === RESULT_ACCESS) out.push({ fn, keys: staffKeys(n.arguments[2]) });
         else if (locals.has(fn) && !seen.has(fn)) {
           seen.add(fn);
           out.push(...guardsIn(locals.get(fn), seen));
@@ -551,6 +567,18 @@ describe("each page's write paths check its Edit key (or its tab's)", () => {
       expect(all.map((p) => p.id), `${id} is left to another check; it must exist`).toContain(id);
     }
 
+    for (const id of row.staff ?? []) {
+      const p = all.find((x) => x.id === id);
+      expect(p, `${id} lets Staff in through ${RESULT_ACCESS}; it must exist`).toBeDefined();
+      const staff = p!.guards.filter((g) => g.fn === RESULT_ACCESS);
+      expect(staff.length, `${id} calls ${RESULT_ACCESS}`).toBeGreaterThan(0);
+      const edit = ownerOf(row, p!.file, p!.name)?.edit ?? row.edit!;
+      expect(
+        staff.filter((g) => !checksEdit({ ...p!, guards: [g] }, edit)).map((g) => g.keys),
+        `${id} lets Staff write a Result, so its staffPermissions reach ${edit}`,
+      ).toEqual([]);
+    }
+
     for (const read of row.reads ?? []) {
       const p = all.find((x) => x.id === read);
       expect(p, `${read} is listed as a read; it must exist`).toBeDefined();
@@ -639,6 +667,16 @@ describe("writePaths and checksEdit", () => {
     expect(ok(`export async function POST() { await requireAnyAdmin(["customers-edit", "orders-edit"]); }`)).toEqual([true]);
     expect(ok(`export async function POST() { await assertAnyAdmin(["orders-edit", "customer-import"]); }`)).toEqual([true]);
     expect(ok(`export async function POST() { await requireAnyAdmin(["orders-edit", "inventory-edit"]); }`)).toEqual([false]);
+  });
+
+  it("reads the Staff keys a Result write passes to requireResultAccess, and none when it passes none", () => {
+    const staff = (opts: string) =>
+      one(`export async function POST() { await requireResultAccess(row, token${opts}); }`, "app/api/results/x/route.ts").map(
+        (p) => [p.guards, checksEdit(p, "results-edit")],
+      );
+    expect(staff(`, { staffPermissions: ["results-edit"] }`)).toEqual([[[{ fn: "requireResultAccess", keys: ["results-edit"] }], true]]);
+    expect(staff(`, { draftOnly: true, staffPermissions: ["results"] }`)).toEqual([[[{ fn: "requireResultAccess", keys: ["results"] }], false]]);
+    expect(staff(``)).toEqual([[[{ fn: "requireResultAccess", keys: [] }], false]]);
   });
 
   it("passes a read only on its View key", () => {
