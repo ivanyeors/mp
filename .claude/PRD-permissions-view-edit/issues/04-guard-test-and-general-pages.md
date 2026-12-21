@@ -34,6 +34,12 @@ User stories covered: 6, 7, 11
 - [ ] Preview screenshots as a View-only role (`--as` a fixture user with View only), desktop and phone.
 - [ ] Lint baseline does not grow.
 
+## Notes from the build (2026-12-21)
+
+- Customers folded into `page-write-guard.test.ts` as its first row; `customers-write-guard.test.ts` removed.
+- Writes the table didn't list also moved: chat-ai PUT (General), social-inbox Meta and TikTok connect and the TikTok callback, Telegram operator preview (Users → `users-edit`), readjustments POST (Appointments). `actions.ts`, `drop-off-actions.ts` and `unsubscribe-reasons-actions.ts` hold only reads and stay on `analytics`. No Showroom row: that key was retired (`20261202100000`).
+- **Open:** a refused write still answers `{ error: "Forbidden" }`. The PRD's read-only section wants "You don't have permission to change this". Read-only pages hide their write controls, so this is a fallback; change the shared guard's message once, after slice 08, so every page moves together.
+
 ## Blocked by
 
 - Slice 02 applied in production. Otherwise roles without the Edit key would lose writes they have today.
