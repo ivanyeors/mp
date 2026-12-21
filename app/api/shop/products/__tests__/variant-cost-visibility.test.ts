@@ -206,11 +206,23 @@ describe("a role with products and costings (Manager) keeps today's behaviour", 
   });
 });
 
+const costPaths = (value: unknown, path: string): string[] => {
+  if (Array.isArray(value)) return value.flatMap((v, i) => costPaths(v, `${path}[${i}]`));
+  if (value === null || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([k, v]) => [...(/cost/i.test(k) ? [`${path}.${k}`] : []), ...costPaths(v, `${path}.${k}`)]);
+};
+
 describe("the Discounts editor", () => {
   it("never gets variant cost, whoever opens it", async () => {
     signInWith(permissionsForRole("owner"));
+    const { supabaseAdmin } = await import("@/lib/supabase/server");
+    const { PRODUCT_PICKER_COLUMNS } = await import("@/lib/ecommerce/admin/product-picker");
+    const fed = await supabaseAdmin().from("products").select(PRODUCT_PICKER_COLUMNS).range(0, 99);
+    expect(costPaths(fed.data, "fed")).toEqual(["fed[0].product_variants[0].cost_price"]);
+
     const page = (await DiscountEditorPage({ params: Promise.resolve({ lang: "en-US", id: "new" }) })) as PageElement;
-    const rows = (page.props.initialData as { products: { rows: Row[] } }).products.rows;
-    expect((rows[0]!.product_variants as Row[])[0]).not.toHaveProperty("cost_price");
+    const products = (page.props.catalog as { products: Row[] | null }).products;
+    expect(products?.map((p) => p.slug)).toEqual(["silk-cover"]);
+    expect(costPaths(page.props, "props")).toEqual([]);
   });
 });
