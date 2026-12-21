@@ -320,7 +320,7 @@ begin
   begin
     delete from email_campaigns where id = 'ec0ec0ec-0000-4000-8000-0000000000c2';
     assert false, 'a campaign with sends cannot be deleted';
-  exception when foreign_key_violation then null;
+  exception when foreign_key_violation or restrict_violation then null;
   end;
 end $$;
 
