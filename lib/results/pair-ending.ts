@@ -57,14 +57,16 @@ export async function cascadeEnding(
   admin: SupabaseClient,
   plan: EndingPlan,
   status: "declined" | "cancelled" | "expired",
-): Promise<void> {
-  if (!plan.cascadeTo) return;
-  const { error } = await admin
+): Promise<boolean> {
+  if (!plan.cascadeTo) return false;
+  const { data, error } = await admin
     .from("mp_config_responses")
     .update({ status })
     .eq("id", plan.cascadeTo)
-    .in("status", ["held", "assigned"]);
+    .in("status", ["held", "assigned"])
+    .select("id");
   if (error) console.error("Paired build cascade failed", plan.cascadeTo, error);
+  return !error && (data?.length ?? 0) > 0;
 }
 
 export async function companionLockReason(

@@ -507,6 +507,57 @@ describe("ending a Paired build records the end on both builds", () => {
   });
 });
 
+describe.each([
+  { name: "cancelling", end: cancelResult, action: "result.cancel", op: "update" },
+  { name: "deleting", end: deleteResult, action: "result.delete", op: "delete" },
+])("$name the anchor credits the Mbolster only when the cascade really ended it", ({ end, action, op }) => {
+  const pairAssigned = async () => {
+    expect((await holdPair()).status).toBe(200);
+    expect((await assignPillow()).status).toBe(200);
+    expect((await assignBolster()).status).toBe(200);
+    return work().length;
+  };
+  const anchorRow = (from: number) => f.rows("admin_audit_log").filter((r) => String(r.action).startsWith("result.")).slice(from)[0]!;
+
+  it("a normal cascade writes exactly one row on the Mbolster", async () => {
+    const before = await pairAssigned();
+    expect((await end(ANCHOR)).status).toBe(200);
+    expect(R(COMP).status).toBe("cancelled");
+    expect(work().slice(before).filter((r) => r.entity_id === COMP)).toEqual([row("result.cancel", COMP)]);
+  });
+
+  it("when the cascade update errors, nothing is written on the Mbolster and the anchor's row names no paired cancel", async () => {
+    const before = await pairAssigned();
+    const compWas = R(COMP).status;
+    f.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "55P03", message: "lock timeout" },
+      when: (_patch, filters) => filters.includes("status=in.(held,assigned)"),
+    });
+    expect((await end(ANCHOR)).status).toBe(200);
+    expect(R(COMP).status).toBe(compWas);
+    expect(work().slice(before)).toEqual([row(action, ANCHOR)]);
+    expect((anchorRow(before).after as Row | null)?.pairedCancelled).toBeUndefined();
+  });
+
+  it("when Staff already cancelled the Mbolster while this ran, the cascade matches no row and writes nothing on it", async () => {
+    const before = await pairAssigned();
+    f.db.interleave.push({
+      table: "mp_config_responses",
+      op,
+      when: (_patch, filters) => filters.includes(`id=eq.${ANCHOR}`),
+      run: () => {
+        R(COMP).status = "cancelled";
+      },
+    });
+    expect((await end(ANCHOR)).status).toBe(200);
+    expect(R(COMP).status).toBe("cancelled");
+    expect(work().slice(before)).toEqual([row(action, ANCHOR)]);
+    expect((anchorRow(before).after as Row | null)?.pairedCancelled).toBeUndefined();
+  });
+});
+
 describe("renewing a Card request without an email", () => {
   const pairAwaitingCard = async () => {
     const res = await as(PERSONAL, () => hold(pairedHoldBody(pillowHold({ handover: true }), bolster as never)));

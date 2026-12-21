@@ -123,7 +123,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
 
   const { error } = await admin.from("mp_config_responses").delete().eq("id", parsedParams.data.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  if (plan) await cascadeEnding(admin, plan, "cancelled");
+  const pairedCancelled = plan && (await cascadeEnding(admin, plan, "cancelled")) ? plan.cascadeTo : null;
   if (plan && row) {
     await notifyCompanionRemoved(admin, { companion: row, partner: plan.partner, origin: getPublicOrigin(req) });
   }
@@ -138,7 +138,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
   });
   await recordResultWork({
     ctx: actor,
-    resultIds: [plan?.cascadeTo],
+    resultIds: [pairedCancelled],
     action: "result.cancel",
     before: { status: plan?.partner?.status ?? null },
     after: { status: "cancelled", paired_with: parsedParams.data.id, because: "result.delete" },

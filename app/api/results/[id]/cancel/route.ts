@@ -108,7 +108,7 @@ export async function POST(
     );
   }
 
-  await cascadeEnding(admin, plan, "cancelled");
+  const pairedCancelled = (await cascadeEnding(admin, plan, "cancelled")) ? plan.cascadeTo : null;
   await notifyCompanionRemoved(admin, { companion: row, partner: plan.partner, origin: getPublicOrigin(req) });
 
   const actor = await getAdminContext();
@@ -124,12 +124,12 @@ export async function POST(
       forced: force,
       releaseError,
       reason: reason ?? null,
-      ...(plan.cascadeTo ? { pairedCancelled: plan.cascadeTo } : {}),
+      ...(pairedCancelled ? { pairedCancelled } : {}),
     },
   });
   await recordResultWork({
     ctx: actor,
-    resultIds: [plan.cascadeTo],
+    resultIds: [pairedCancelled],
     action: "result.cancel",
     before: { status: plan.partner?.status ?? null },
     after: { status: "cancelled", paired_with: id, reason: reason ?? null },
