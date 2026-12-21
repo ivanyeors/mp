@@ -21,24 +21,11 @@ import {
   type Permission,
 } from "@/lib/auth/permissions";
 import { pageOf } from "@/lib/auth/page-tabs";
+import { migrationGrant, withMigrationGrant } from "@/supabase/tests/rbac/view-edit-grant";
 
 const ROLES = Object.keys(ROLE_PERMISSIONS) as AdminRole[];
 
-const DAY_ONE_TAB_ROWS: Partial<Record<Permission, Permission[]>> = {
-  users: ["users-roles", "users-roles-edit"],
-  shipping: ["shipping-couriers", "shipping-couriers-edit"],
-  campaigns: ["campaigns-send"],
-  orders: ["orders-refund"],
-  returns: ["returns-refund"],
-};
-
-const withDayOneKeys = (keys: Iterable<Permission>): Set<Permission> =>
-  applyRequires(
-    [...keys].flatMap((k) => {
-      const edit = `${k}-edit`;
-      return [k, ...(permissionEntry(k).href && isPermission(edit) ? [edit] : []), ...(DAY_ONE_TAB_ROWS[k] ?? [])];
-    }),
-  );
+const DAY_ONE = migrationGrant();
 
 describe("role → permission matrix", () => {
   it("grants owners and admins every permission, Telegram actions included", () => {
@@ -150,9 +137,7 @@ describe("role → permission matrix", () => {
   it("every seeded role keeps Edit, its tab rows and Refund money on each page it holds (day one, ADR 0055)", () => {
     for (const role of ["manager", "staff", "viewer"] as const) {
       for (const page of permissionsForRole(role).filter((k) => permissionEntry(k).href)) {
-        const edit = `${page}-edit`;
-        if (isPermission(edit)) expect(roleHasPermission(role, edit), `${role} ${edit}`).toBe(true);
-        for (const tab of DAY_ONE_TAB_ROWS[page] ?? []) expect(roleHasPermission(role, tab), `${role} ${tab}`).toBe(true);
+        for (const key of DAY_ONE.get(page) ?? []) expect(permissionsForRole(role), `${role} ${key}`).toContain(key);
       }
     }
     expect([...permissionsForRole("viewer")].sort()).toEqual(
@@ -202,7 +187,7 @@ describe("one key per page: the split changed no one's access", () => {
       expect([...now].sort()).toEqual([...ADMIN_PERMISSIONS].sort());
       return;
     }
-    expect([...now].sort()).toEqual([...withDayOneKeys(expand(legacy))].sort());
+    expect([...now].sort()).toEqual([...withMigrationGrant(expand(legacy))].sort());
   });
 
   it("no key is named for more than one page", () => {
@@ -434,7 +419,7 @@ describe("admin_roles seed (slice 03)", () => {
     ["viewer", "viewer"],
   ] as const)("seeds %s with the code matrix's %s list, after the data migrations and the View/Edit day-one keys", (key, legacy) => {
     const stored = afterDataMigrations(seeded(key) ?? []).filter(isPermission);
-    expect([...withDayOneKeys(stored)].sort()).toEqual([...ROLE_PERMISSIONS[legacy]].sort());
+    expect([...withMigrationGrant(stored)].sort()).toEqual([...ROLE_PERMISSIONS[legacy]].sort());
   });
 
   it("the customers-edit migration adds the key to every custom role holding customers, once", () => {
