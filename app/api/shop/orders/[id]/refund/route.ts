@@ -89,7 +89,7 @@ function money(amount: number, currency: string): string {
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("orders");
+  const denied = await requireAdmin("orders-refund");
   if (denied) return denied;
   const actor = await getAdminContext();
 

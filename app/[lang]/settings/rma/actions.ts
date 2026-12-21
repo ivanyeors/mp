@@ -104,7 +104,7 @@ export async function completeReturn(rmaId: string, trackingNumber: string, trac
 }
 
 export async function issueRmaRefund(rmaId: string) {
-  const actor = await assertAdmin("returns");
+  const actor = await assertAdmin("returns-refund");
   const admin = supabaseAdmin();
 
   const { data, error } = await admin

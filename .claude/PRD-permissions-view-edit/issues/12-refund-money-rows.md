@@ -35,6 +35,11 @@ Releasing an authorization hold (Result cancel or decline) takes no money back a
 - A branch that refunds and one that doesn't may guard differently, but the refunding branch must hold the refund key.
 - Named exceptions: `app/api/account/**` (the customer's own request) and `app/api/stripe/webhook` (Stripe-initiated), each with its reason.
 
+## Decisions
+
+- Re-adjustment cancel stays on appointments-edit: it refunds by the fixed cancellation rules, and moving it needs a production check that every Appointments role also holds Orders (owner's call). `refund-guard.test.ts` lists it as a named exception and checks that `appointments-edit` is checked before its refund.
+- `POST /api/shop/orders/[id]/record-refund` moves from `orders-edit` to `orders-refund`: it records money sent back outside Stripe, as the RMA path already does under `returns-refund`.
+
 ## Acceptance criteria
 
 - [ ] `refund-guard.test.ts` shown failing on the old code (all four paths listed as guarded by `orders` / `returns` only) and passing after.

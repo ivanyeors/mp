@@ -360,7 +360,7 @@ How a page looks to a Member with its **View** and not its **Edit**: the same da
 _Avoid_: hiding data in read-only mode (that is a View question, not Edit); a client-side permissions hook
 
 **Refund money**:
-The Edit-only row under Orders (`orders-refund`) and under Returns (`returns-refund`) that lets a Member send money back to a customer through Stripe: a **Staff refund**, approving a refund request, cancelling a paid **Order** (which refunds it) and refunding a **Return**. Requires that page's **Edit**. Rejecting a refund request and cancelling an unpaid Order send nothing back, so they stay with Edit. The refund paths move onto these keys in slice 12; until then they still check `orders` or `returns`.
+The Edit-only row under Orders (`orders-refund`) and under Returns (`returns-refund`) that lets a Member send money back to a customer: a **Staff refund** through Stripe, approving a refund request, cancelling a paid **Order** (which refunds it), refunding a **Return**, and **Record refund** for money returned outside Stripe, on an Order or a Return. Requires that page's **Edit**. Rejecting a refund request and cancelling an unpaid Order send nothing back, so they stay with Edit. Cancelling a paid re-adjustment visit refunds its fee by the fixed cancellation rules and stays with Appointments **Edit** (slice 12; moving it is the owner's call).
 _Avoid_: treating refunds as part of Edit; calling the release of an **Authorization hold** a refund (no money was taken)
 
 **Owner**:
