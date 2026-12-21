@@ -12,6 +12,19 @@ export function entityTypesFor(chip: string | null | undefined): string[] | null
   return entry ? [entry.type, ...entry.also] : null;
 }
 
+const COST_PRICE_COGS_OR_MARGIN_KEY =
+  /^(cost(_?price)?(_?cents)?|unit_?cost|total_?cost|cogs|gross_?margin|margin(_?pct)?)$/i;
+
+export function auditWithoutCost(snapshot: unknown): unknown {
+  if (Array.isArray(snapshot)) return snapshot.map(auditWithoutCost);
+  if (snapshot === null || typeof snapshot !== "object") return snapshot;
+  return Object.fromEntries(
+    Object.entries(snapshot)
+      .filter(([key]) => !COST_PRICE_COGS_OR_MARGIN_KEY.test(key))
+      .map(([key, value]) => [key, auditWithoutCost(value)]),
+  );
+}
+
 const KEY_FIELDS = ["permissions", "actions"] as const;
 
 function keysOf(snapshot: unknown, field: string): string[] | null {

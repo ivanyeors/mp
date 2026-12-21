@@ -142,8 +142,8 @@ describe("a role with products but not costings (Marketing)", () => {
     expect((row.product_variants as Row[])[0]).not.toHaveProperty("cost_price");
   });
 
-  it("refuses a new variant that carries a cost, and writes nothing", async () => {
-    const res = await variantsRoute.POST(send("POST", { title: "L", price: 45, cost_price: 14 }), productParams);
+  it.each([14, 0])("refuses a new variant that carries a cost of %s with 403, and writes nothing", async (cost) => {
+    const res = await variantsRoute.POST(send("POST", { title: "L", price: 45, cost_price: cost }), productParams);
     expect(res.status).toBe(403);
     expect((await res.json()).error).toBe("Only staff with Costings access can set a cost price.");
     expect(h.inserts).toEqual([]);
@@ -156,8 +156,8 @@ describe("a role with products but not costings (Marketing)", () => {
     expect((await res.json()).row).not.toHaveProperty("cost_price");
   });
 
-  it("refuses an edit that sets a cost, and writes nothing", async () => {
-    const res = await variantRoute.PATCH(send("PATCH", { title: "M", cost_price: 3 }), variantParams);
+  it.each([3, 0])("refuses an edit that sets a cost of %s with 403, and writes nothing", async (cost) => {
+    const res = await variantRoute.PATCH(send("PATCH", { title: "M", cost_price: cost }), variantParams);
     expect(res.status).toBe(403);
     expect((await res.json()).error).toBe("Only staff with Costings access can set a cost price.");
     expect(h.updates).toEqual([]);

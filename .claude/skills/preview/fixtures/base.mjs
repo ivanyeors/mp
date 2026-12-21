@@ -1,8 +1,8 @@
 // Who signs in to the preview: one Owner, a Staff member with no
 // permissions for checking what a refused page looks like
 // (`preview shoot --as staff@preview.local …`), and a clerk with Inventory,
-// Products, Orders and Analytics but not Costings, who sees no cost price,
-// cost at sale or margin (`preview shoot --as clerk@preview.local …`), and a
+// Products, Orders, Analytics and Audit log but not Costings, who sees no cost
+// price, cost at sale or margin (`preview shoot --as clerk@preview.local …`), and a
 // CRM assistant with Customers and Orders but not Results, whose Customer page
 // leaves out Results and Sizing photos (`preview shoot --as crm@preview.local …`).
 //
@@ -34,7 +34,7 @@ export default function base({ scenario } = {}) {
       admin_roles: [
         { id: "role-owner", key: "owner", name: "Owner", description: "Everything", is_system: true, grants_all: true, permissions: [], created_at: at, updated_at: at },
         { id: "role-staff", key: "staff", name: "Staff", description: "No pages", is_system: false, grants_all: false, permissions: [], created_at: at, updated_at: at },
-        { id: "role-clerk", key: "clerk", name: "Clerk", description: "Inventory, Products, Orders and Analytics, no Costings", is_system: false, grants_all: false, permissions: ["inventory", "products", "media", "orders", "analytics"], created_at: at, updated_at: at },
+        { id: "role-clerk", key: "clerk", name: "Clerk", description: "Inventory, Products, Orders, Analytics and Audit log, no Costings", is_system: false, grants_all: false, permissions: ["inventory", "products", "media", "orders", "analytics", "audit-log"], created_at: at, updated_at: at },
         { id: "role-crm", key: "crm", name: "CRM", description: "Customers and Orders, no Results", is_system: false, grants_all: false, permissions: ["customers", "customers-edit", "customer-fittings", "orders"], created_at: at, updated_at: at },
       ],
       mp_staff: profiles,
