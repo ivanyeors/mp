@@ -117,8 +117,9 @@ function Result({
     [COPY.result.stars, COPY.result.of(r.caught.star, r.spawned.star)],
     [COPY.result.gold, COPY.result.of(r.caught.gold, r.spawned.gold)],
     [COPY.result.rainbow, COPY.result.of(r.caught.rainbow, r.spawned.rainbow)],
-    [COPY.result.combo, COPY.result.inARow(r.bestCombo)],
   ];
+  if (r.spawned.turquoise > 0) rows.push([COPY.result.turquoise, COPY.result.turquoiseOf(r.caught.turquoise, r.spawned.turquoise, r.turquoiseTaps)]);
+  rows.push([COPY.result.combo, COPY.result.inARow(r.bestCombo)]);
   if (r.steadyAim > 0) rows.push([COPY.result.steady, COPY.result.plus(r.steadyAim)]);
   if (r.sweep > 0) rows.push([COPY.result.sweep, COPY.result.plus(r.sweep)]);
   return (

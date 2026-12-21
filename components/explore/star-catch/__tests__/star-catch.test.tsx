@@ -276,8 +276,9 @@ describe("Star catch, the round", () => {
 
   it("the result's breakdown, rainbow line and own-best line", async () => {
     const r = result({ score: 2400, catchScore: 2000, steadyAim: 400 });
-    r.caught = { star: 40, gold: 2, rainbow: 2 };
-    r.escaped = { star: 30, gold: 3, rainbow: 2 };
+    r.caught = { star: 40, gold: 2, rainbow: 2, turquoise: 1 };
+    r.escaped = { star: 30, gold: 3, rainbow: 2, turquoise: 1 };
+    r.turquoiseTaps = 87;
     r.rainbowLoss = 1240;
     actions.finishStarCatch.mockResolvedValue(done(r, { before: 2000, isNew: true }));
     await play();
@@ -287,6 +288,7 @@ describe("Star catch, the round", () => {
     expect(text).toContain(`Stars40 of ${r.spawned.star}`);
     expect(text).toContain("Gold stars2 of 5");
     expect(text).toContain("Rainbow stars2 of 4");
+    expect(text).toContain("Turquoise stars1 of 2, 87 taps");
     expect(text).toContain("Steady aim+400");
     expect(text).not.toContain("Rainbow sweep");
     expect(text).toContain("2 rainbow stars got away, and about 1,240 stardust with them.");

@@ -249,6 +249,69 @@ describe("createStarFx", () => {
     fx.dispose();
   });
 
+  it("a turquoise tap short of the last: a ring and a small sparkle burst at the tap, a short pop that stays within 6 px a unit of the star, no absorb", () => {
+    const onLand = vi.fn();
+    const fx = createStarFx({ reducedMotion: false, onLand });
+    fx.resize(1440, 900);
+    fx.setAnchor(720, 600, 44);
+    fx.setStars([star(1, 3, 300)]);
+    fx.update(1 / 60, 1);
+    expect(fx.stats().lead).toEqual([300, 120]);
+    const before = fx.stats();
+    fx.nudge(1, 290, 110);
+    fx.update(1 / 60, 1.001);
+    const hit = fx.stats();
+    expect(hit.rings).toBe(before.rings + 1);
+    expect(hit.sparks).toBe(before.sparks + 5);
+    const [x, y] = hit.lead!;
+    expect(Math.hypot(x - 300, y - 120)).toBeGreaterThan(3);
+    expect(Math.hypot(x - 300, y - 120)).toBeLessThanOrEqual(6 * 1.25 + 1e-9);
+    expect(x).toBeGreaterThan(300);
+    expect(y).toBeGreaterThan(120);
+    fx.update(1 / 60, 1.6);
+    expect(fx.stats().lead![0]).toBeCloseTo(300, 1);
+    expect(fx.stats().lead![1]).toBeCloseTo(120, 1);
+    expect(fx.stats().flying).toBe(0);
+    expect(onLand).not.toHaveBeenCalled();
+    fx.setQuality(0);
+    const low = fx.stats();
+    fx.nudge(1, 290, 110);
+    fx.update(1 / 60, 1.61);
+    expect(fx.stats().sparks).toBe(low.sparks);
+    expect(fx.stats().rings).toBe(low.rings + 1);
+    fx.dispose();
+  });
+
+  it("in reduced motion a turquoise tap is a still ring at the tap: the star neither moves nor grows", () => {
+    const fx = createStarFx({ reducedMotion: true });
+    fx.resize(1440, 900);
+    fx.setAnchor(720, 600, 44);
+    fx.setStars([star(1, 3, 300)]);
+    fx.update(1 / 60, 1);
+    fx.nudge(1, 290, 110);
+    fx.update(1 / 60, 1.001);
+    expect(fx.stats().lead).toEqual([300, 120]);
+    expect(fx.stats().sparks).toBe(0);
+    expect(fx.stats().rings).toBe(1);
+    fx.dispose();
+  });
+
+  it("a turquoise star keeps its trail at the lowest tier, and its last tap's absorb lands as kind 3", () => {
+    const onLand = vi.fn();
+    const fx = createStarFx({ reducedMotion: false, onLand });
+    fx.resize(390, 844);
+    fx.setAnchor(195, 560, 30);
+    fx.setQuality(0);
+    fx.setStars([star(1, 3, 100), star(2, 0, 250)]);
+    fx.update(1 / 60, 0);
+    expect(fx.stats().trails).toBe(1);
+    fx.catchAt(100, 120, 3);
+    expect(fx.absorb(1)).toBe(1110);
+    for (let t = 0; t < 1.3; t += 1 / 60) fx.update(1 / 60, t);
+    expect(onLand).toHaveBeenCalledWith(3);
+    fx.dispose();
+  });
+
   it("draws nothing by day with no round, and only the motes at night", () => {
     const fx = createStarFx({ reducedMotion: false });
     fx.resize(1440, 900);
@@ -265,8 +328,8 @@ describe("createStarFx", () => {
 });
 
 describe("the hole", () => {
-  it("is 0.20, 0.32 and 0.49 of the wool's radius for star, gold and rainbow", () => {
-    expect([...HOLE_R]).toEqual([0.2, 0.32, 0.49]);
+  it("is 0.20, 0.32, 0.49 and 0.44 of the wool's radius for star, gold, rainbow and turquoise", () => {
+    expect([...HOLE_R]).toEqual([0.2, 0.32, 0.49, 0.44]);
   });
 
   it("opens for at most 220 ms around an ordinary star's landing, longer for gold, the whole flight for a rainbow", () => {
@@ -278,6 +341,9 @@ describe("the hole", () => {
     expect(gold.until - gold.start).toBeGreaterThan(0.22);
     expect(gold.start).toBeGreaterThan(1);
     expect(holeWindow(2, 1, 2.01)).toEqual({ start: 1, until: 2.01 + 0.18 });
+    const turquoise = holeWindow(3, 1, 2.16);
+    expect(turquoise.start).toBeCloseTo(2.16 - 0.45, 9);
+    expect(turquoise.until).toBeCloseTo(2.16 + 0.2, 9);
   });
 
   it("anchors on the wool's upper back, lifted until an ordinary star's hole clears the top of the face", () => {

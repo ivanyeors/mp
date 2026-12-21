@@ -21,7 +21,7 @@ export function fakeScene() {
     portrait: false,
     fail: false,
     sheep,
-    fx: { setStars: vi.fn(), catchAt: vi.fn(), miss: vi.fn(), absorb: vi.fn(() => 300), beat: vi.fn(), go: vi.fn(), finish: vi.fn(), cue: vi.fn(), clear: vi.fn() },
+    fx: { setStars: vi.fn(), catchAt: vi.fn(), nudge: vi.fn(), miss: vi.fn(), absorb: vi.fn(() => 300), beat: vi.fn(), go: vi.fn(), finish: vi.fn(), cue: vi.fn(), clear: vi.fn() },
     setRound: vi.fn(),
     setFlowersPickable: vi.fn(),
     sheepLook: vi.fn(),

@@ -15,7 +15,7 @@ export interface ExploreScene {
   sheepAnchor(): { x: number; y: number; woolR: number };
   fieldFloor(): number;
   setFlowersPickable(on: boolean): void;
-  fx: Pick<StarFx, "setStars" | "catchAt" | "miss" | "absorb" | "beat" | "go" | "finish" | "cue" | "clear">;
+  fx: Pick<StarFx, "setStars" | "catchAt" | "nudge" | "miss" | "absorb" | "beat" | "go" | "finish" | "cue" | "clear">;
   setRound(on: boolean): void;
   onFrame(hook: (() => void) | null): void;
   sheepLook(at: { x: number; y: number } | null): void;
@@ -32,6 +32,7 @@ export interface ExploreSceneOptions {
   fxDemo?: FxDemoOptions | null;
 }
 
+const FLARE = [0.35, 1.0, 1.6, 1.8] as const;
 const PETALS_PER_FLOWER = 7;
 const PETAL_FALL_MIN = 0.8;
 const PETAL_FALL_MAX = 1.1;
@@ -731,7 +732,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     uSeaY: { value: 0 },
   };
 
-  const fx = createStarFx({ reducedMotion: options.reducedMotion, onLand: (kind) => sheep.flare(kind === 0 ? 0.35 : kind === 1 ? 1.0 : 1.6) });
+  const fx = createStarFx({ reducedMotion: options.reducedMotion, onLand: (kind) => sheep.flare(FLARE[kind]) });
   disposables.push(fx);
 
   const skyUniforms: Uniforms = {
@@ -2246,6 +2247,7 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
     fx: {
       setStars: (list) => fx.setStars(list),
       catchAt: (x, y, kind) => fx.catchAt(x, y, kind),
+      nudge: (id, x, y) => fx.nudge(id, x, y),
       miss: (x, y) => fx.miss(x, y),
       absorb: (id) => fx.absorb(id),
       beat: (strength) => fx.beat(strength),

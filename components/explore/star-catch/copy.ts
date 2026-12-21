@@ -64,6 +64,9 @@ export const COPY = {
     comboTop: "Full combo ×5",
     near: "So close",
     away: "Got away",
+    turquoise: (v: number) => `Turquoise star +${n(v)}`,
+    turquoiseTap: (v: number) => `+${n(v)}`,
+    turquoiseCount: (hits: number, of: number) => `${n(hits)}/${n(of)}`,
   },
   finish: { counting: "Counting your stardust" },
   result: {
@@ -77,6 +80,8 @@ export const COPY = {
     stars: "Stars",
     gold: "Gold stars",
     rainbow: "Rainbow stars",
+    turquoise: "Turquoise stars",
+    turquoiseOf: (a: number, b: number, taps: number) => `${n(a)} of ${n(b)}, ${n(taps)} ${taps === 1 ? "tap" : "taps"}`,
     of: (a: number, b: number) => `${n(a)} of ${n(b)}`,
     combo: "Best combo",
     inARow: (v: number) => `${n(v)} in a row`,
@@ -157,6 +162,9 @@ export const COPY = {
     ten: "10 seconds left.",
     rush: "Rainbow rush.",
     away: "A rainbow star got away.",
+    turquoise: (v: number) => `Turquoise star caught. ${n(v)} stardust.`,
+    turquoiseAway: (taps: number) =>
+      taps > 0 ? `The turquoise star got away after ${n(taps)} ${taps === 1 ? "tap" : "taps"}. You keep its stardust.` : "A turquoise star got away.",
     time: "Time. Counting your stardust.",
   },
 } as const;

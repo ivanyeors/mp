@@ -1,9 +1,9 @@
 import type { ExploreScene } from "@/components/explore/explore-scene";
-import { KIND_OF, starIn, type StarIn } from "@/components/explore/star-catch-fx";
+import { KIND, KIND_OF, starIn, type StarIn } from "@/components/explore/star-catch-fx";
 import { FIELDS } from "@/lib/star-catch/field";
 import { starX, starY } from "@/lib/star-catch/path";
 import type { Round, SimEvent } from "@/lib/star-catch/round";
-import { KINDS, multiplier, RULES } from "@/lib/star-catch/rules";
+import { KINDS, multiplier, RULES, type StarKind } from "@/lib/star-catch/rules";
 import type { StarCatchFrame, StarCatchStore } from "@/lib/star-catch/store";
 import { fieldToView, reachF, starPosF, type ViewRect } from "@/lib/star-catch/view";
 
@@ -11,6 +11,7 @@ import { COPY } from "./copy";
 
 export const CHARGE_FULL = 7000;
 export const TAP_MS = 600;
+export const MASH_MS = 420;
 export const WORD_MS = 1200;
 export const WORD_SLOTS = 2;
 export const TAP_SLOTS = 6;
@@ -24,11 +25,13 @@ export type CalloutPool = {
   rushBar: HTMLElement | null;
   hud: HTMLElement | null;
   live: HTMLElement | null;
+  mash: HTMLElement | null;
+  count: HTMLElement | null;
   put(key: Single): (el: HTMLElement | null) => void;
   putAt(key: "taps" | "words", i: number): (el: HTMLElement | null) => void;
 };
 
-type Single = "timeBar" | "rush" | "rushBar" | "hud" | "live";
+type Single = "timeBar" | "rush" | "rushBar" | "hud" | "live" | "mash" | "count";
 
 export function createPool(): CalloutPool {
   const refs = new Map<string, (el: HTMLElement | null) => void>();
@@ -40,6 +43,8 @@ export function createPool(): CalloutPool {
     rushBar: null,
     hud: null,
     live: null,
+    mash: null,
+    count: null,
     put(key) {
       let fn = refs.get(key);
       if (!fn) {
@@ -85,7 +90,7 @@ export type BridgeDeps = {
 
 export type Bridge = ReturnType<typeof createBridge>;
 
-type Word = { el: HTMLElement; at: number };
+type Word = { el: HTMLElement; at: number; x: number; y: number };
 
 
 export function clampTo(rect: ViewRect, x: number, y: number, padX: number, padY: number) {
@@ -123,6 +128,7 @@ export function createBridge(deps: BridgeDeps) {
   let nextTap = 0;
   const words: Word[] = [];
   const near = new Set<number>();
+  const mashed = new Map<number, number>();
   const said = new Set<string>();
   let comboBefore = 0;
   let ended = false;
@@ -132,8 +138,8 @@ export function createBridge(deps: BridgeDeps) {
     if (pool.live) pool.live.textContent = text;
   };
 
-  const play = (el: HTMLElement, kind: "tap" | "word", gold: boolean) => {
-    const ms = kind === "tap" ? TAP_MS : WORD_MS;
+  const play = (el: HTMLElement, kind: "tap" | "word" | "mash", gold: boolean) => {
+    const ms = kind === "tap" ? TAP_MS : kind === "mash" ? MASH_MS : WORD_MS;
     el.dataset.gold = gold ? "1" : "0";
     el.style.opacity = "1";
     if (typeof el.animate !== "function") return;
@@ -141,7 +147,14 @@ export function createBridge(deps: BridgeDeps) {
     const at = "translate(-50%, -50%)";
     const frames: Keyframe[] = deps.reducedMotion
       ? [{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }]
-      : kind === "tap"
+      : kind === "mash"
+        ? [
+            { opacity: 0, transform: `${at} scale(1.15)` },
+            { opacity: 1, transform: `${at} scale(1.15)`, offset: 0.1 },
+            { opacity: 1, transform: `${at} translateY(-12px) scale(1)`, offset: 0.5 },
+            { opacity: 0, transform: `${at} translateY(-20px)` },
+          ]
+        : kind === "tap"
         ? [
             { opacity: 0, transform: `${at} scale(1.25)` },
             { opacity: 1, transform: `${at} scale(1.25)`, offset: 0.08 },
@@ -170,12 +183,42 @@ export function createBridge(deps: BridgeDeps) {
     play(el, "tap", gold);
   };
 
+  const mashCallout = (x: number, y: number, text: string) => {
+    const el = pool.mash;
+    if (!el) return;
+    const rect = deps.rect();
+    const at = rect ? clampTo(rect, x, y - 26, 20, 40) : { x, y };
+    el.textContent = text;
+    el.style.left = `${at.x}px`;
+    el.style.top = `${at.y}px`;
+    play(el, "mash", false);
+  };
+
+  const hideCount = () => {
+    if (pool.count) pool.count.style.opacity = "0";
+  };
+
+  const showCount = (r: Round, stars: StarIn[]) => {
+    const el = pool.count;
+    if (!el) return;
+    const rect = deps.rect();
+    const s = stars.find((x) => x.kind === KIND_OF.turquoise && r.hits[x.id] > 0);
+    if (!s || !rect) return hideCount();
+    const at = clampTo(rect, s.x, s.y + (KIND[KIND_OF.turquoise].size + 16) * (s.scale ?? 1), 24, 16);
+    const text = COPY.call.turquoiseCount(r.hits[s.id], RULES.kinds.turquoise.hits);
+    if (el.textContent !== text) el.textContent = text;
+    el.style.left = `${at.x}px`;
+    el.style.top = `${at.y}px`;
+    el.style.opacity = "1";
+  };
+
   const wordCallout = (x: number, y: number, text: string) => {
     const rect = deps.rect();
     const now = deps.now();
     const live = words.filter((w) => now - w.at < WORD_MS);
-    let el: HTMLElement | null = null;
-    for (let i = 0; i < WORD_SLOTS; i += 1) {
+    const at = rect ? clampTo(rect, x, y, 90, 36) : { x, y };
+    let el: HTMLElement | null = live.find((w) => Math.abs(w.x - at.x) < 60 && Math.abs(w.y - at.y) < 30)?.el ?? null;
+    for (let i = 0; i < WORD_SLOTS && !el; i += 1) {
       const cand = pool.words[i];
       if (cand && !live.some((w) => w.el === cand)) {
         el = cand;
@@ -187,9 +230,8 @@ export function createBridge(deps: BridgeDeps) {
       el = oldest?.el ?? pool.words[0] ?? null;
     }
     if (!el) return;
-    const at = rect ? clampTo(rect, x, y, 90, 36) : { x, y };
     for (let i = words.length - 1; i >= 0; i -= 1) if (words[i]!.el === el || now - words[i]!.at >= WORD_MS) words.splice(i, 1);
-    words.push({ el, at: now });
+    words.push({ el, at: now, x: at.x, y: at.y });
     el.textContent = text;
     el.style.left = `${at.x}px`;
     el.style.top = `${at.y}px`;
@@ -207,9 +249,20 @@ export function createBridge(deps: BridgeDeps) {
   const onCatch = (ev: Extract<SimEvent, { type: "catch" }>, x: number, y: number) => {
     const scene = deps.scene();
     const at = starView(ev.star, ev.t) ?? { x, y };
-    scene?.fx.catchAt(at.x, at.y, KIND_OF[ev.kind]);
-    scene?.fx.absorb(ev.star);
-    if (ev.kind === "star") tapCallout(x, y, COPY.call.catch(ev.points), false);
+    const full = ev.hits >= RULES.kinds[ev.kind].hits;
+    if (full) {
+      scene?.fx.catchAt(at.x, at.y, KIND_OF[ev.kind]);
+      scene?.fx.absorb(ev.star);
+    } else scene?.fx.nudge(ev.star, x, y);
+    if (ev.kind === "turquoise") {
+      const sum = (mashed.get(ev.star) ?? 0) + ev.points;
+      mashed.set(ev.star, sum);
+      if (full) {
+        hideCount();
+        wordCallout(at.x, at.y, COPY.call.turquoise(sum));
+        announce(COPY.live.turquoise(sum));
+      } else mashCallout(x, y, COPY.call.turquoiseTap(ev.points));
+    } else if (ev.kind === "star") tapCallout(x, y, COPY.call.catch(ev.points), false);
     else if (ev.kind === "gold") wordCallout(at.x, at.y, COPY.call.gold(ev.points));
     else {
       wordCallout(at.x, at.y, COPY.call.rainbow(ev.points));
@@ -239,7 +292,9 @@ export function createBridge(deps: BridgeDeps) {
   };
 
   const onEscape = (ev: Extract<SimEvent, { type: "escape" }>) => {
-    if (ev.kind !== "rainbow" || ended || round?.ended) return;
+    if (ended || round?.ended) return;
+    if (ev.kind === "turquoise") return announce(COPY.live.turquoiseAway(round?.hits[ev.star] ?? 0));
+    if (ev.kind !== "rainbow") return;
     deps.scene()?.sheep.setState("sulk");
     announce(COPY.live.away);
     if (near.has(ev.star)) return;
@@ -289,9 +344,10 @@ export function createBridge(deps: BridgeDeps) {
     scene.sheepLook({ x: best.x, y: best.y });
   };
 
-  const end = (counts: { star: number; gold: number; rainbow: number }) => {
+  const end = (counts: Readonly<Record<StarKind, number>>) => {
     if (ended) return;
     ended = true;
+    hideCount();
     const scene = deps.scene();
     scene?.fx.finish(counts);
     scene?.fx.setStars([]);
@@ -310,6 +366,7 @@ export function createBridge(deps: BridgeDeps) {
     if (round !== f.round) {
       round = f.round;
       near.clear();
+      mashed.clear();
       said.clear();
       cued.clear();
       comboBefore = 0;
@@ -339,6 +396,8 @@ export function createBridge(deps: BridgeDeps) {
     const stars = playing && rect ? liveStars(f.round, rect, f.t) : [];
     scene?.fx.setStars(stars);
     drawn = stars;
+    if (playing) showCount(f.round, stars);
+    else hideCount();
     lastT = f.t;
     if (rect) showCue(f.round, rect, playing ? f.t : -Infinity);
     bars(f.round, Math.max(0, f.t));
@@ -355,6 +414,7 @@ export function createBridge(deps: BridgeDeps) {
       else if (!stilled) {
         stilled = true;
         drawn = [];
+        hideCount();
       }
     },
     tap,
@@ -366,6 +426,7 @@ export function createBridge(deps: BridgeDeps) {
       scene?.fx.setStars([]);
       scene?.sheep.setCharge(0);
       scene?.sheepLook(null);
+      hideCount();
       drawn = [];
       round = null;
       ended = false;
@@ -398,7 +459,7 @@ export function createBridge(deps: BridgeDeps) {
     },
     time: () => (round ? deps.now() - t0 : null),
     lastFrameT: () => lastT,
-    radius(kind: "star" | "gold" | "rainbow", clientY?: number): number {
+    radius(kind: StarKind, clientY?: number): number {
       const rect = deps.rect();
       if (!rect) return 0;
       const top = RULES.kinds[kind].radius[rect.field];

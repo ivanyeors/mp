@@ -4,6 +4,7 @@ export type FxDemoOptions = { t: number | null; kind: Kind; quality: 0 | 1 | 2; 
 
 export const FX_DEMO_LOOP = 16;
 export const FX_DEMO_ROUND_OFF = 14.2;
+export const MASH_AT = Array.from({ length: 14 }, (_, i) => 3.3 + i * 0.12);
 export const FX_DEMO_BURST = Array.from({ length: 8 }, (_, i) => ({ at: 4 + 0.7 * i, kind: (i === 3 ? 1 : 0) as Kind }));
 
 type Path = { id: number; kind: Kind; t0: number; life: number; x: number; y: number; vx: number; vy: number; ax: number; ay: number };
@@ -12,7 +13,7 @@ export function parseFxDemo(fx: string | undefined, t: string | undefined, kind:
   if (fx !== "demo") return null;
   const at = t != null && t !== "" ? Number(t) : NaN;
   const burst = kind === "burst";
-  const k = burst ? 0 : ["star", "gold", "rainbow"].indexOf(kind ?? "rainbow");
+  const k = burst ? 0 : ["star", "gold", "rainbow", "turquoise"].indexOf(kind ?? "rainbow");
   const level = q === "0" ? 0 : q === "1" ? 1 : 2;
   return { t: Number.isFinite(at) && at >= 0 ? Math.min(at, FX_DEMO_LOOP) : null, kind: (k < 0 ? 2 : k) as Kind, quality: level, burst };
 }
@@ -58,10 +59,10 @@ export function createFxDemo(deps: {
       out.push(p);
       return p;
     };
-    const curve = (t0: number, life: number, p0: readonly [number, number], p1: readonly [number, number], p2: readonly [number, number]) => {
+    const curve = (t0: number, life: number, p0: readonly [number, number], p1: readonly [number, number], p2: readonly [number, number], k: Kind = 2) => {
       const p = {
         id: id++,
-        kind: 2 as Kind,
+        kind: k,
         t0,
         life,
         x: p0[0],
@@ -84,7 +85,8 @@ export function createFxDemo(deps: {
       line(1, t, left ? -24 : W + 24, H * (0.05 + 0.2 * r()), left ? W * (0.55 + 0.4 * r()) : W * (0.05 + 0.4 * r()), floor, 330 * unit);
     }
     const at = 5.0;
-    if (kind === 2) featured = curve(at - 0.5, 1.1, [-30, H * 0.3], [W * 0.5, H * 0.02], [W + 30, H * 0.42]);
+    if (kind === 3) featured = curve(1.7, 6.5, [-30, H * 0.14], [W * 0.5, H * 0.02], [W + 30, H * 0.36], 3);
+    else if (kind === 2) featured = curve(at - 0.5, 1.1, [-30, H * 0.3], [W * 0.5, H * 0.02], [W + 30, H * 0.42]);
     else if (kind === 1) featured = line(1, at - 1.0, -24, H * 0.06, W * 0.75, floor, 330 * unit);
     else featured = line(0, at - 1.6, W * 0.24, -24, W * 0.3, floor, 170 * unit);
     if (kind !== 2) curve(3.9, 1.1, [W + 30, H * 0.1], [W * 0.45, H * 0.0], [-30, H * 0.4]);
@@ -134,6 +136,7 @@ export function createFxDemo(deps: {
     fx.catchAt(p.x + 3, p.y + 2, p.kind);
     fx.absorb(p.id);
   };
+  const mash = (p: StarIn) => fx.nudge(p.id, p.x - 9 + (p.id % 3) * 6, p.y + 7);
   const size = () => deps.view();
   const events: [number, (t: number) => void][] = [
     [0.1, () => fx.beat(1)],
@@ -145,6 +148,7 @@ export function createFxDemo(deps: {
     ...((burst
       ? FX_DEMO_BURST.map((b, i) => [b.at, (t: number) => burstPaths[i] && grab(starAt(burstPaths[i], t))])
       : [
+          ...(kind === 3 ? MASH_AT.map((at) => [at, (t: number) => featured && mash(starAt(featured, t))]) : []),
           [5.0, (t: number) => featured && grab(starAt(featured, t))],
           [9.3, (t: number) => grab(nearest(0, size().width * 0.25, size().height * 0.35, t))],
           [9.52, (t: number) => grab(nearest(0, size().width * 0.7, size().height * 0.25, t))],
@@ -157,7 +161,7 @@ export function createFxDemo(deps: {
     [
       14.0,
       () => {
-        fx.finish({ star: 5, gold: 1, rainbow: 1 });
+        fx.finish({ star: 5, gold: 1, rainbow: 1, turquoise: kind === 3 ? 1 : 0 });
         over = true;
       },
     ],

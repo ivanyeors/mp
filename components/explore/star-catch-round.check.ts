@@ -16,11 +16,11 @@ const { chromium } = req("playwright") as typeof import("playwright");
 export const C = { x: 0.45, z: 0.8 };
 export const FORBIDDEN = /star catch|stardust|leaderboard/i;
 
-type Star = { id: number; kind: "star" | "gold" | "rainbow"; x: number; y: number; vx: number; vy: number; end: number };
+type Star = { id: number; kind: "star" | "gold" | "rainbow" | "turquoise"; x: number; y: number; vx: number; vy: number; end: number };
 type Field = { ox: number; oy: number; width: number; height: number; s: number; field: string };
-type SimEvent = { type: string; t: number; star?: number; kind?: string } | null;
+type SimEvent = { type: string; t: number; star?: number; kind?: string; hits?: number } | null;
 type TapRec = { x: number; y: number; at: number; stamp: number; event: SimEvent };
-type Read = { phase: string; t: number | null; stars: Star[]; hud: number | null; field: Field | null; last: TapRec | null; rush: boolean; away: boolean };
+type Read = { phase: string; t: number | null; stars: Star[]; hud: number | null; field: Field | null; last: TapRec | null; rush: boolean; away: boolean; count: string | null };
 type Aim = { id: number; kind: Star["kind"]; x: number; y: number; readT: number; lead: number };
 
 export type Opts = { width: number; height: number; phone?: boolean; still?: boolean; query?: string; scale?: number; label: string };
@@ -194,6 +194,7 @@ const read = (page: Page, lead: number) =>
       last: taps.length ? taps[taps.length - 1] : null,
       rush: document.querySelector<HTMLElement>("[data-part=hud]")?.dataset.rush === "1",
       away: words.includes("Got away"),
+      count: [...document.querySelectorAll<HTMLElement>("[data-callout=count]")].find((e) => getComputedStyle(e).opacity !== "0")?.textContent ?? null,
     };
   }, lead) as Promise<Read>;
 
@@ -202,7 +203,9 @@ const median = (xs: number[]) => {
   return s.length ? s[Math.floor(s.length / 2)]! : 0;
 };
 
-const RARE: Record<Star["kind"], number> = { rainbow: 0, gold: 1, star: 2 };
+const RARE: Record<Star["kind"], number> = { rainbow: 0, gold: 1, turquoise: 2, star: 3 };
+const MASH = 50;
+const LOCK_MS = 260;
 
 function choose(stars: Star[], field: Field, taken: Set<number>, lead: number, skip: Set<number>): Star | null {
   const ok = stars.filter(
@@ -255,6 +258,7 @@ export type Played = {
   catches: number;
   dists: { kind: string; d: number; r: number }[];
   rainbowsSeen: number;
+  turquoise: { taps: number; caught: number; counts: string[] };
 };
 
 export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Played> {
@@ -268,6 +272,9 @@ export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Pla
   let lastCount = 0;
   const took = new Set<string>();
   const rainbows = new Set<number>();
+  const mashed = new Map<number, number>();
+  const seenAt = new Map<number, number>();
+  const counts = new Set<string>();
   const started = Date.now();
   for (;;) {
     const r = await read(page, lead);
@@ -285,9 +292,24 @@ export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Pla
       lead = Math.min(320, Math.max(20, median(recent)));
     }
     for (const s of r.stars) {
+      if (s.kind === "turquoise" && !seenAt.has(s.id) && s.x > r.field.ox + 40 && s.x < r.field.ox + r.field.width - 40) seenAt.set(s.id, r.t);
       if (s.kind !== "rainbow" || rainbows.has(s.id)) continue;
       rainbows.add(s.id);
       if (rainbows.size === 2) skip.add(s.id);
+    }
+    if (r.count) counts.add(r.count);
+    if (SHOTS) {
+      const fresh = r.stars.find((s) => s.kind === "turquoise" && !mashed.has(s.id));
+      const since = fresh ? seenAt.get(fresh.id) : undefined;
+      if (fresh && since === undefined) skip.add(fresh.id);
+      else if (fresh && since !== undefined && r.t - since < 1400) skip.add(fresh.id);
+      else if (fresh && since !== undefined) {
+        skip.delete(fresh.id);
+        if (!took.has("turquoise-flight")) {
+          took.add("turquoise-flight");
+          await shot(page, opts, "turquoise-flight");
+        }
+      }
     }
     if (SHOTS) {
       const kinds = new Set(r.stars.map((s) => s.kind));
@@ -297,15 +319,31 @@ export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Pla
       else if (want("rainbow-rush", r.rush)) await shot(page, opts, "rainbow-rush");
       else if (want("got-away", r.away)) await shot(page, opts, "got-away");
       else if (want("absorb", r.t > 5000 && aims.length > 3 && r.last?.event?.type === "catch" && Date.now() % 3 === 0)) await shot(page, opts, "absorb");
+      else if (want("turquoise-mash", Number(r.count?.split("/")[0] ?? 0) >= 10)) await shot(page, opts, "turquoise-mash");
     }
-    const target = choose(r.stars, r.field, taken, lead, skip);
+    const locked = r.last?.event?.type === "empty" ? LOCK_MS - (r.t - r.last.event.t) : 0;
+    if (locked > 0) {
+      await page.waitForTimeout(locked);
+      continue;
+    }
+    const mashing = SHOTS ? choose(r.stars.filter((s) => s.kind === "turquoise"), r.field, taken, lead, skip) : null;
+    const target = mashing ?? choose(r.stars, r.field, taken, lead, skip);
     if (!target) {
       await page.waitForTimeout(20);
       continue;
     }
-    taken.add(target.id);
+    if (target.kind === "turquoise") {
+      const n = (mashed.get(target.id) ?? 0) + 1;
+      mashed.set(target.id, n);
+      if (n >= MASH) taken.add(target.id);
+    } else taken.add(target.id);
     aims.push({ id: target.id, kind: target.kind, x: target.x, y: target.y, readT: r.t, lead });
     await press(cdp, opts, target.x, target.y, "left", !!opts.phone);
+    if (SHOTS && target.kind === "turquoise" && mashed.get(target.id) === MASH && !took.has("turquoise-caught")) {
+      took.add("turquoise-caught");
+      await page.waitForTimeout(140);
+      await shot(page, opts, "turquoise-caught");
+    }
     if (SHOTS && !took.has("absorb") && target.kind !== "star" && r.t > 5000) {
       took.add("absorb");
       await page.waitForTimeout(120);
@@ -326,13 +364,20 @@ export async function play(page: Page, cdp: CDPSession, opts: Opts): Promise<Pla
   );
   let catches = 0;
   const dists: Played["dists"] = [];
+  const turquoise = { taps: 0, caught: 0, counts: [...counts] };
+  aims.forEach((a, i) => {
+    const ev = taps[i]!.event;
+    if (a.kind !== "turquoise" || ev?.type !== "catch" || ev.star !== a.id) return;
+    turquoise.taps += 1;
+    if (ev.hits === MASH) turquoise.caught += 1;
+  });
   aims.forEach((a, i) => {
     const ev = taps[i]!.event;
     if (ev?.type === "catch" && ev.star === a.id) catches += 1;
     const c = checks[i]!;
     if (c.sim) dists.push({ kind: a.kind, d: Math.hypot(c.sim.x - a.x, c.sim.y - a.y), r: c.r });
   });
-  return { aims, taps, maxHud, catches, dists, rainbowsSeen: rainbows.size };
+  return { aims, taps, maxHud, catches, dists, rainbowsSeen: rainbows.size, turquoise };
 }
 
 export async function storedScore(context: BrowserContext, runId: string) {
@@ -360,7 +405,7 @@ export function report(opts: Opts, p: Played, total: number, stored: number) {
   const accepted = p.taps.filter((t) => t.event !== null).length;
   const within = p.dists.filter((d) => d.d <= d.r).length / Math.max(1, p.dists.length);
   const ds = p.dists.map((d) => d.d);
-  const kinds = (["star", "gold", "rainbow"] as const).map((k) => {
+  const kinds = (["star", "gold", "rainbow", "turquoise"] as const).map((k) => {
     const idx = p.aims.flatMap((a, i) => (a.kind === k ? [i] : []));
     const caught = idx.filter((i) => p.taps[i]!.event?.type === "catch" && p.taps[i]!.event?.star === p.aims[i]!.id).length;
     return { k, aimed: idx.length, caught };
@@ -368,12 +413,15 @@ export function report(opts: Opts, p: Played, total: number, stored: number) {
   console.log(
     `ok   ${opts.label}: ${p.aims.length} ${opts.phone ? "touches" : "clicks"} aimed at a star's drawn centre, ${accepted} accepted, ${p.catches} catches (${(ratio * 100).toFixed(1)}%); ` +
       `drawn centre to scored position at the tap: median ${median(ds).toFixed(1)} px, max ${Math.max(...ds).toFixed(1)} px, ${(within * 100).toFixed(1)}% inside the radius; ` +
-      `by kind ${kinds.map((k) => `${k.k} ${k.caught}/${k.aimed}`).join(", ")}; ${p.rainbowsSeen} rainbows seen; dialog ${total}, fixture ${stored}, HUD max ${p.maxHud}`,
+      `by kind ${kinds.map((k) => `${k.k} ${k.caught}/${k.aimed}`).join(", ")}; ${p.rainbowsSeen} rainbows seen; ` +
+      `turquoise ${p.turquoise.taps} taps, ${p.turquoise.caught} caught in full, counts shown ${p.turquoise.counts.length}; dialog ${total}, fixture ${stored}, HUD max ${p.maxHud}`,
   );
   assert.equal(total, stored, "the dialog's total is the fixture's stored score for the run");
   assert.ok(total > 0, "the round scored");
   assert.ok(p.maxHud <= total, `the HUD never showed more than the total (${p.maxHud} > ${total})`);
   for (const k of kinds) assert.ok(k.aimed > 0, `the chooser aimed at every kind (${k.k}: none)`);
+  assert.ok(p.turquoise.counts.length > 0, "the turquoise star's tap count showed by it while it was tapped");
+  for (const c of p.turquoise.counts) assert.match(c, /^\d+\/50$/, `the count reads taps of 50 (${c})`);
   if (SHOTS) return console.log(`note ${opts.label}: screenshot pass at device scale 2, catch rate not judged`);
   assert.ok(p.aims.length >= 25, `enough aimed clicks to judge (${p.aims.length})`);
   assert.ok(ratio >= 0.95, `at least 95% of aimed clicks are catches (${p.catches} of ${p.aims.length})`);

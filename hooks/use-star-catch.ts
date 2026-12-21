@@ -17,6 +17,7 @@ import { COPY } from "@/components/explore/star-catch/copy";
 import { holdFinishing } from "@/components/explore/star-catch/hold";
 import { trackGaEvent } from "@/lib/analytics/ga-events";
 import type { FieldId } from "@/lib/star-catch/field";
+import type { StarKind } from "@/lib/star-catch/rules";
 import { createStarCatchStore, type BoardRange, type StarCatchSnapshot, type StarCatchStore } from "@/lib/star-catch/store";
 import { fieldRect, type ViewRect } from "@/lib/star-catch/view";
 
@@ -285,7 +286,7 @@ export function useStarCatch({
         setPlayed(false);
         sc?.sheep.setState("idle");
       }
-      if (from.phase === "playing" && next.phase !== "hidden") bridge.end(next.phase === "finishing" ? next.local.caught : { star: 0, gold: 0, rainbow: 0 });
+      if (from.phase === "playing" && next.phase !== "hidden") bridge.end(next.phase === "finishing" ? next.local.caught : { star: 0, gold: 0, rainbow: 0, turquoise: 0 });
       if (DIALOG_PHASES.has(next.phase) && !DIALOG_PHASES.has(from.phase)) state.openedAt = performance.now();
       if (next.phase === "hidden") {
         rest();
@@ -395,7 +396,7 @@ export function useStarCatch({
       simAt: (index: number, t: number) => box.bridge?.simAt(index, t) ?? null,
       time: () => box.bridge?.time() ?? null,
       lastFrameT: () => box.bridge?.lastFrameT() ?? null,
-      radius: (kind: "star" | "gold" | "rainbow", clientY?: number) => box.bridge?.radius(kind, clientY) ?? 0,
+      radius: (kind: StarKind, clientY?: number) => box.bridge?.radius(kind, clientY) ?? 0,
       field: () => box.bridge?.field() ?? null,
       runId: () => dev.current.runId,
       taps: () => dev.current.taps.map((t) => ({ ...t })),
