@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: blocked by 01. Replaced 2026-12-21 (owner): "we need to integrate this design decision into 'roles' tab, should not be a new tab but the uxui and layout should be redesigned in the roles page."
-Status: 03a done 2026-12-21 (built, reviewer passed); 03b todo
+Status: done 2026-12-21 (03a and 03b built, reviewer passed)
 User stories covered: 1–4, 10; PRD `staff-work-on-results` stories 1–4, 7, 9
 
 The original slice changed only the grid. The owner wants the whole Roles tab redesigned to hold role access (View / Edit, tab rows, "what this unlocks") and the Staff work view. The layout, copy, states and phone layout are in `../design-roles.md`; build that. It ships in two parts.

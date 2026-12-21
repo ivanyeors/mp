@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `staff-work-on-results` (built as `permissions-view-edit` slice 03b)
 Triage: blocked by slice 02 and `permissions-view-edit` slice 03a (the Roles redesign shell)
-Status: todo
+Status: done 2026-12-21 (built, reviewer passed)
 User stories covered: 1–4, 7, 9
 
 ## What to build

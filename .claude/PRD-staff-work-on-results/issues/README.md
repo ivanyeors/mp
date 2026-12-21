@@ -10,7 +10,7 @@ Breakdown of the PRD (`../staff-work-on-results-prd.md`). Built together with PR
 |---|-------|------|------------|--------------|--------------|--------|
 | 01 | Record every Staff action on a Result, naming the Staff profile | AFK | none | 5, 6, 8 | **money** (adds audit writes on request-payment, staff orders, Order cancel) | done |
 | 02 | Staff work reader and its guarded server action | AFK | 01; `permissions-view-edit` 01 | 1, 2, 3, 7, 9 | code | done |
-| 03 | Staff work panel on the redesigned Roles screen (= `permissions-view-edit` 03b) | AFK | 02; `permissions-view-edit` 03a | 1–4, 7, 9 | code | todo |
+| 03 | Staff work panel on the redesigned Roles screen (= `permissions-view-edit` 03b) | AFK | 02; `permissions-view-edit` 03a | 1–4, 7, 9 | code | done |
 | 04 | Owners and Admins choose who did the customisation (Measured by, any time) | AFK | none | 1, 7 | **money** (measurement fee stays fixed) | done |
 
 ## Dependency graph
