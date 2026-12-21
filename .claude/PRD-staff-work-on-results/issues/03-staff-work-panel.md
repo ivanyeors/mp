@@ -11,7 +11,7 @@ User stories covered: 1–4, 7, 9
 The Staff work part of the Roles redesign, exactly as `../../PRD-permissions-view-edit/design-roles.md` specifies (layout, copy, states, phone). In short:
 
 - `app/[lang]/settings/users/page.tsx` computes `canSeeStaffWork` and, only when true, loads `staffWorkSummary` for the default range server-side and passes it as a prop (`null` otherwise; the data never reaches a browser without the key).
-- The panel renders the summary (StatTiles, per-profile table grouped by login, "Nobody chosen" rows), a `DateRangePicker`, a profile drill-in listing its Results (customer name bold, email muted, kinds, bucket, when, link to `/settings/results/<id>`), "Load more", empty states, and the "before <date> only Measured by is known" note. Range changes and drill-ins call the slice 02 server actions from event handlers (no new `useEffect`; `useKeyedLoad` if a keyed load is needed).
+- The panel renders the summary (StatTiles, per-profile table grouped by login, "Nobody chosen" rows), a `DateRangePicker`, a profile drill-in listing its Results (customer name bold, email muted, kinds, bucket, when, link to `/settings/results/<id>`), "Load more", empty states, and the "before <date>, only who did the customisation is known" note. Range changes and drill-ins call the slice 02 server actions from event handlers (no new `useEffect`; `useKeyedLoad` if a keyed load is needed).
 - Phone: MobileList rows, as the design says.
 
 ## Acceptance criteria
