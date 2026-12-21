@@ -52,7 +52,7 @@ Slide-in files stay thin shells: existing Sheet wrapper + `<ProductSlideSectionR
 | `help_contact` | Title + contact line | slice 03 |
 | `purchase_panel` | **Complex** — Mbolster gallery/price/selectors | slice 05 |
 | `measurement_grid` | **Complex** — Premium 4-step measurement cards | slice 03 |
-| `press_quote` | Large centred quote that decrypts into view | yes (Size Matters) |
+| `press_quote` | Large centred quote | yes (Size Matters) |
 | `measure_carousel` | Measurement cards with icons in a carousel | yes (Size Matters) |
 | `typed_quote` | Testimonial typed out on view | yes (Ambassadors) |
 
