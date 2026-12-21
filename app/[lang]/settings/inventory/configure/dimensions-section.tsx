@@ -18,14 +18,14 @@ import {
   type PouchCatalogEntry,
 } from "@/lib/spatial-fillings/dimension-overrides";
 import { getApiErrorMessage } from "@/lib/utils";
-import { useConfigureEdit } from "./configure-edit";
+import { usePageCanEdit } from "@/components/settings/page-can-edit";
 
 const ROUTE = "/settings/product-builder/dimensions";
 
 type Body = Record<string, unknown>;
 
 export function DimensionsSection({ settingsPath }: { settingsPath: (path: string) => string }) {
-  const canEdit = useConfigureEdit();
+  const canEdit = usePageCanEdit();
   const [payload, setPayload] = useState<DimensionsPayload | null>(null);
 
   const load = useCallback(async () => {
@@ -193,7 +193,7 @@ function AllowanceEditor({
   onSave: (pct: number) => Promise<boolean>;
   onReset: () => Promise<boolean>;
 }) {
-  const canEdit = useConfigureEdit();
+  const canEdit = usePageCanEdit();
   const effectivePct = Math.round(allowance * 100);
   const [draft, setDraft] = useState(String(effectivePct));
   const draftPct = Number(draft);
@@ -376,7 +376,7 @@ function DimensionSheet({
   onSaveAll: (items: { id: string; body: Body }[]) => Promise<string[]>;
   onReset: (id: string) => Promise<boolean>;
 }) {
-  const canEdit = useConfigureEdit();
+  const canEdit = usePageCanEdit();
   const [edits, setEdits] = useState<Record<string, Draft>>({});
   const [saving, setSaving] = useState(false);
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);

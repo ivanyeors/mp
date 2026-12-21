@@ -67,7 +67,7 @@ import {
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { useSettingsBreadcrumbDetail } from "@/components/settings/settings-breadcrumb-context";
-import { useConfigureEdit } from "../configure-edit";
+import { usePageCanEdit } from "@/components/settings/page-can-edit";
 import {
   FillingTemplateTable,
   TemplateNameEditor,
@@ -325,7 +325,7 @@ export default function ConfigureCardPage() {
             ? ("Long (1.2m)" as const)
             : null
       : null;
-  const canEdit = useConfigureEdit();
+  const canEdit = usePageCanEdit();
   const pillowDrafts = useDraftKeys(templateDraftScope("pillow", selectedSize ?? ""));
   const bolsterDrafts = useDraftKeys(
     templateDraftScope("bolster", keyPart === "short" || keyPart === "long" ? keyPart : "medium"),
@@ -1514,7 +1514,7 @@ function FillingConfigPanel({
   colorOverrides: ColorOverrideRow[];
   dimensionOverrides?: DimensionOverridesPayload;
 }) {
-  const canEdit = useConfigureEdit();
+  const canEdit = usePageCanEdit();
   const [templates, setTemplates] = useState<FillingTemplateRow[]>([]);
   const [selectedId, setSelectedId] = useState<number | "">("");
   const [name, setName] = useState("");

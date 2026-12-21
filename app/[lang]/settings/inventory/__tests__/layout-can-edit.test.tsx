@@ -20,14 +20,19 @@ vi.mock("@/lib/supabase/server", async () => {
 });
 
 const { default: InventoryLayout } = await import("../layout");
+const { default: ConfigureLayout } = await import("../configure/layout");
 
 function Probe() {
   return <span>{usePageCanEdit() ? "can edit" : "view only"}</span>;
 }
 
-async function rendered(who: string) {
+async function rendered(who: string, page: "inventory" | "configure" = "inventory") {
   h.identity = { id: `auth-${who}`, email: `${who}@x.test` };
-  const tree = await InventoryLayout({ children: <Probe /> });
+  const inner =
+    page === "configure"
+      ? await ConfigureLayout({ children: <Probe />, params: Promise.resolve({ lang: "en" }) })
+      : <Probe />;
+  const tree = await InventoryLayout({ children: inner });
   const host = document.createElement("div");
   const root = createRoot(host);
   await act(async () => root.render(tree as ReactElement));
@@ -50,8 +55,24 @@ beforeEach(() => {
         grants_all: false,
         permissions: ["inventory", "inventory-edit"],
       },
+      {
+        id: "r-stocker",
+        key: "stocker",
+        name: "stocker",
+        is_system: false,
+        grants_all: false,
+        permissions: ["inventory", "inventory-edit", "configure"],
+      },
+      {
+        id: "r-configurer",
+        key: "configurer",
+        name: "configurer",
+        is_system: false,
+        grants_all: false,
+        permissions: ["inventory", "configure", "configure-edit"],
+      },
     ],
-    admin_users: [member("viewer"), member("editor")],
+    admin_users: [member("viewer"), member("editor"), member("stocker"), member("configurer")],
   };
 });
 
@@ -62,5 +83,15 @@ describe("Inventory layout", () => {
 
   it("tells the page it can edit for inventory-edit", async () => {
     expect(await rendered("editor")).toBe("can edit");
+  });
+});
+
+describe("Configure pages inside the Inventory layout", () => {
+  it("are view only for inventory-edit without configure-edit", async () => {
+    expect(await rendered("stocker", "configure")).toBe("view only");
+  });
+
+  it("can edit for configure-edit without inventory-edit", async () => {
+    expect(await rendered("configurer", "configure")).toBe("can edit");
   });
 });
