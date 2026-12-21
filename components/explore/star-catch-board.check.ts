@@ -55,6 +55,25 @@ export async function boardFromCard(page: Page, opts: Opts) {
   return boardRows(page);
 }
 
+export async function boardEverywhere(page: Page, opts: Opts, onCard = false) {
+  if (onCard) {
+    await page.click('[data-star-catch-card] [data-action="board"]');
+    await stage(page, "board");
+  } else {
+    await boardFromCard(page, opts);
+  }
+  const read = async (tab: string) => {
+    await page.getByRole("tab", { name: tab }).click();
+    await page.waitForFunction((tab) => document.querySelector("[role=tab][data-state=active]")?.textContent === tab, tab, { timeout: 10_000 });
+    await boardRows(page);
+    return (await page.textContent('[data-star-catch="board"]')) ?? "";
+  };
+  const all = await read("All time");
+  const week = await read("This week");
+  await closeDialog(page);
+  return { week, all };
+}
+
 export async function closeDialog(page: Page) {
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector("[data-star-catch]"), null, { timeout: 10_000 });
@@ -81,14 +100,24 @@ async function guestToBoard(browser: Browser) {
   await page.click('[data-star-catch="result"] button:has-text("Email me a sign-in code")');
   await page.fill('[data-star-catch="result"] input[inputmode=numeric]', "123456");
   await page.click('[data-star-catch="result"] button:has-text("Verify code")');
+  await page.waitForURL((u) => u.searchParams.get("stars") === "1", { timeout: 60_000 });
+  const entries = await page.evaluate(() => history.length);
   await page.waitForFunction(
     (text) => document.querySelector('[data-star-catch="result"] [data-part=eyebrow]')?.textContent === text,
     "Your stardust is on the leaderboard",
     { timeout: 60_000 },
   );
-  const url = new URL(page.url());
+  await page.waitForLoadState("networkidle");
+  const settled = await page.evaluate(() => ({ href: location.href, entries: history.length }));
+  await page.waitForTimeout(2000);
+  const later = await page.evaluate(() => ({ href: location.href, entries: history.length }));
+  const url = new URL(later.href);
   assert.equal(url.pathname, APP.pathname, "the sign-in returns to /explore");
-  assert.equal(url.searchParams.has("stars"), false, `the stars parameter is gone from the address bar (${page.url()})`);
+  for (const at of [settled, later]) {
+    assert.equal(new URL(at.href).searchParams.has("stars"), false, `the stars parameter is gone from the address bar after the claim, and stays gone (${at.href})`);
+    assert.equal(at.entries, entries, `stripping the parameter added no history entry (${entries} on the return, ${at.entries} after)`);
+  }
+  assert.equal(await page.textContent("[data-part=eyebrow]"), "Your stardust is on the leaderboard", "C3 is still open 2 s after the network settled");
   assert.equal(await page.textContent("[data-part=eyebrow]"), "Your stardust is on the leaderboard", "C3 after the claim");
   const placedTotal = Number(await page.getAttribute('[data-star-catch="result"] [data-total]', "data-total"));
   assert.equal(placedTotal, total, "C3 shows the guest round's total");

@@ -17,12 +17,12 @@ const BLUR = 10;
 const ALONE = 44;
 const MOON = 4;
 const MOON_LUM = 120;
-const SEARCH = 12;
+const SEARCH = 20;
 const FAINT = 20;
-const FAINT_SHARE = 0.2;
-const TOLERANCE = 8;
+const FAINT_SHARE = 0.1;
+const TOLERANCE = 4;
 const CLOSE = 3;
-const CLOSE_SHARE = 0.85;
+const CLOSE_SHARE = 0.9;
 const MEDIAN = 1;
 const MOMENTS = [4_000, 9_000, 15_000, 21_000, 27_000];
 
@@ -118,6 +118,11 @@ function locate(img: Img, sky: Img, dsf: number, x: number, y: number) {
     }
   return { x: (x0 + sx / sw) / dsf, y: (y0 + sy / sw) / dsf, peak, floor };
 }
+
+export const CLAIM =
+  `each star is drawn where the game scores it: in held frames, the brightest ${BLUR} px blob over the bare sky within ${SEARCH} px of a star's reported centre ` +
+  `lies within ${TOLERANCE} px of it, ${CLOSE_SHARE * 100}% within ${CLOSE} px, the median within ${MEDIAN} px; at most ${FAINT_SHARE * 100}% of stars in the field are too faint to judge (fading in or out); ` +
+  `stars closer than ${ALONE} px to another, at the screen's edge or over the moon are not judged`;
 
 async function pixels(browser: Browser, opts: Opts) {
   const dsf = opts.scale ?? 1;
@@ -242,6 +247,7 @@ export const CASES: Opts[] = [
 
 export function runPixels(scale: number) {
   const cases = CASES.filter((c) => c.scale === scale && c.label.includes(process.env.PIX_ONLY ?? ""));
+  console.log(`claim: ${CLAIM}`);
   runLive([(b) => Promise.all(cases.map((c) => pixels(b, c))).then(() => undefined)]).catch((err) => {
     console.error(err);
     process.exit(1);
