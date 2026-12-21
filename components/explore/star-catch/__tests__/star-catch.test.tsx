@@ -205,7 +205,7 @@ describe("Star catch, the round", () => {
     await invite();
     await click(button("Start"));
     await wait(0);
-    expect(actions.startStarCatch).toHaveBeenCalledWith({ field: "wide", sim: 1, lang: "en-US" });
+    expect(actions.startStarCatch).toHaveBeenCalledWith({ field: "wide", sim: SIM_VERSION, lang: "en-US" });
     expect(scene.setRound).toHaveBeenLastCalledWith(true);
     expect(scene.setFlowersPickable).toHaveBeenLastCalledWith(false);
     expect(scene.sheep.setState).toHaveBeenLastCalledWith("aim");
@@ -755,7 +755,7 @@ describe("Star catch, second review", () => {
     await click(button("Try again"));
     await wait(0);
     expect(actions.startStarCatch).toHaveBeenCalledTimes(2);
-    expect(actions.startStarCatch).toHaveBeenLastCalledWith({ field: "tall", sim: 1, lang: "en-US" });
+    expect(actions.startStarCatch).toHaveBeenLastCalledWith({ field: "tall", sim: SIM_VERSION, lang: "en-US" });
   });
 
   it("after Try again and after Play again the field holds focus, and Escape acts on the round", async () => {

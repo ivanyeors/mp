@@ -6,7 +6,7 @@ import starCatch, { GUEST_SCORE, NAMELESS, PLAYER_47, PREVIEW_GUEST_KEY, weekSta
 type Rpc = Record<string, (args: Record<string, unknown>, ctx: { tables: Record<string, unknown[]> }) => unknown>;
 type Row = Record<string, unknown>;
 
-const V = [1];
+const V = [2];
 const PINNED: [string, string][] = [
   ["mid-week (Wednesday 12:00 Singapore time)", "2026-12-23T04:00:00Z"],
   ["Monday 00:03 Singapore time", "2026-12-27T16:03:00Z"],

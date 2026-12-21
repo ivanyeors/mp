@@ -1,4 +1,5 @@
 import { FIELDS, type FieldId } from "./field";
+import { RULES, type Sky } from "./rules";
 import type { Star } from "./schedule";
 
 export const MIN_FIELD_PX = 220;
@@ -82,4 +83,22 @@ export function starMotionF(star: Star, e: number): Motion {
   const [x, vx, ax] = axis(star, e, star.x0, star.x1, star.x2);
   const [y, vy, ay] = axis(star, e, star.y0, star.y1, star.y2);
   return { x, y, vx, vy, ax, ay };
+}
+
+export function depthF(field: FieldId, y: number, sky: Sky = RULES.sky): number {
+  const hz = sky.horizon[field];
+  return 1 - ((100 - sky.farPct) / 100) * (Math.min(hz, Math.max(0, y)) / hz);
+}
+
+export function reachF(radius: number, field: FieldId, y: number, sky: Sky = RULES.sky): number {
+  return radius * depthF(field, y, sky);
+}
+
+export const SET_PCT = 9;
+
+export function settingF(field: FieldId, y: number, sky: Sky = RULES.sky): number {
+  const hz = sky.horizon[field];
+  const band = (hz * SET_PCT) / 100;
+  const k = Math.min(1, Math.max(0, (hz - y) / band));
+  return k * k * (3 - 2 * k);
 }

@@ -1,5 +1,5 @@
 import { FIELDS, type FieldId } from "./field";
-import { starX, starY } from "./path";
+import { reachAt, starX, starY } from "./path";
 import { KINDS, multiplier, type Rules, type StarKind } from "./rules";
 import { buildStars, type Star } from "./schedule";
 
@@ -139,17 +139,24 @@ export function tapAllowed(round: Round, t: number, x: number, y: number): boole
   );
 }
 
-function nearestD2(rules: Rules, star: Star, t: number, x: number, y: number): number {
-  let best = -1;
+export function touch(round: Round, star: Star, t: number, x: number, y: number): readonly [number, number] {
+  const rules = round.rules;
+  const far = rules.nearFactor * rules.nearFactor;
+  let hit = -1;
+  let near = -1;
   for (const lag of rules.hitLagsMs) {
     const e = t - lag - star.spawnMs;
     if (e < 0) continue;
+    const sy = starY(star, e);
     const dx = starX(star, e) - x;
-    const dy = starY(star, e) - y;
+    const dy = sy - y;
     const d2 = dx * dx + dy * dy;
-    if (best < 0 || d2 < best) best = d2;
+    const reach = reachAt(rules.sky, round.field, star, sy);
+    const r2 = reach * reach;
+    if (d2 <= r2 && (hit < 0 || d2 < hit)) hit = d2;
+    if (d2 <= r2 * far && (near < 0 || d2 < near)) near = d2;
   }
-  return best;
+  return [hit, near];
 }
 
 function firstStepAbove(rules: Rules, combo: number): number {
@@ -173,10 +180,8 @@ export function tap(round: Round, t: number, x: number, y: number): boolean {
   for (const s of round.stars) {
     if (s.spawnMs > t) break;
     if (round.caught[s.index] || s.endMs <= t) continue;
-    const d2 = nearestD2(r, s, t, x, y);
-    if (d2 < 0) continue;
-    const reach = s.radius * s.radius;
-    if (d2 <= reach) {
+    const [d2, nd2] = touch(round, s, t, x, y);
+    if (d2 >= 0) {
       const rank = r.kinds[s.kind].rank;
       if (best < 0 || rank > bestRank || (rank === bestRank && d2 < bestD2)) {
         best = s.index;
@@ -186,9 +191,9 @@ export function tap(round: Round, t: number, x: number, y: number): boolean {
       continue;
     }
     if (s.kind !== "rainbow") continue;
-    if (d2 <= reach * r.nearFactor * r.nearFactor && (near < 0 || d2 < nearD2)) {
+    if (nd2 >= 0 && (near < 0 || nd2 < nearD2)) {
       near = s.index;
-      nearD2 = d2;
+      nearD2 = nd2;
     }
   }
 

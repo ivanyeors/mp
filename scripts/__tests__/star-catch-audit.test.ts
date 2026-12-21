@@ -7,6 +7,7 @@ import { tapsDigest } from "@/lib/star-catch/audit";
 import { aimedTaps } from "@/lib/star-catch/__tests__/bots";
 import { replay } from "@/lib/star-catch/round";
 import { RULES } from "@/lib/star-catch/rules";
+import { SIM_VERSION } from "@/lib/star-catch/version";
 
 const dir = mkdtempSync(join(tmpdir(), "star-catch-audit-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -27,7 +28,7 @@ function file(name: string, rows: unknown): string {
 
 const taps = aimedTaps(5, "wide");
 const result = replay(RULES, 5, "wide", taps)!.result;
-const row = (id: string, score = result.score) => ({ id, sim_version: 1, field: "wide", seed: 5, taps, taps_sha256: tapsDigest(taps), score, stats: result });
+const row = (id: string, score = result.score) => ({ id, sim_version: SIM_VERSION, field: "wide", seed: 5, taps, taps_sha256: tapsDigest(taps), score, stats: result });
 
 describe("scripts/star-catch-audit.ts", () => {
   it("exits 0 on clean rows and 1 naming only the tampered run", () => {

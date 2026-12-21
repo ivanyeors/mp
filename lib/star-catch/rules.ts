@@ -13,6 +13,18 @@ export interface KindRules {
   cueMs: number;
 }
 
+export interface Sky {
+  horizon: Record<FieldId, number>;
+  farPct: number;
+  starts: { side: number; top: number; high: number };
+  bandPct: Span;
+  sidePct: Span;
+  highPct: Span;
+  reachPct: number;
+  turnPct: Span;
+  dropPct: Span;
+}
+
 export interface Rules {
   durationMs: number;
   maxTaps: number;
@@ -23,26 +35,19 @@ export interface Rules {
   nearFactor: number;
   rush: { ms: number; times: number };
   bonus: { steadyMinCatches: number; steadyPer: number; steadyFloorPct: number; sweep: number };
+  sky: Sky;
   spawn: {
     star: {
       firstMs: number;
       gapBase: number;
       gapDiv: number;
       jitter: Span;
-      lifeBase: number;
-      lifeDiv: number;
-      bandPct: Span;
-      driftPct: number;
+      lifeMs: Span;
+      paceBase: number;
+      paceDiv: number;
     };
-    gold: { windows: readonly Span[]; lifeMs: number; bowPct: number };
-    rainbow: {
-      windows: readonly Span[];
-      lifeMs: number;
-      shapes: readonly Span[];
-      chordPct: Span;
-      liftPct: Span;
-      padPct: number;
-    };
+    gold: { windows: readonly Span[]; lifeMs: Span };
+    rainbow: { windows: readonly Span[]; lifeMs: Span };
   };
 }
 
@@ -53,23 +58,33 @@ export const RULES: Rules = {
   hitLagsMs: [0, 16, 32, 48],
   kinds: {
     star: { value: 10, radius: { wide: 64, tall: 102 }, rank: 1, cueMs: 0 },
-    gold: { value: 50, radius: { wide: 50, tall: 83 }, rank: 2, cueMs: 0 },
+    gold: { value: 50, radius: { wide: 50, tall: 83 }, rank: 2, cueMs: 250 },
     rainbow: { value: 150, radius: { wide: 44, tall: 69 }, rank: 3, cueMs: 400 },
   },
   combo: { steps: [5, 12, 21, 32], emptyLockMs: 250 },
   nearFactor: 2,
   rush: { ms: 6000, times: 2 },
   bonus: { steadyMinCatches: 20, steadyPer: 20, steadyFloorPct: 60, sweep: 1000 },
+  sky: {
+    horizon: { wide: 784, tall: 1124 },
+    farPct: 60,
+    starts: { side: 6, top: 2, high: 2 },
+    bandPct: [6, 94],
+    sidePct: [0, 40],
+    highPct: [4, 30],
+    reachPct: 30,
+    turnPct: [55, 100],
+    dropPct: [0, 35],
+  },
   spawn: {
     star: {
       firstMs: 800,
       gapBase: 1000,
       gapDiv: 125,
       jitter: [-100, 99],
-      lifeBase: 2800,
-      lifeDiv: 100,
-      bandPct: [8, 92],
-      driftPct: 12,
+      lifeMs: [900, 4500],
+      paceBase: 1000,
+      paceDiv: 400,
     },
     gold: {
       windows: [
@@ -79,8 +94,7 @@ export const RULES: Rules = {
         [36000, 46000],
         [46000, 56000],
       ],
-      lifeMs: 1700,
-      bowPct: 25,
+      lifeMs: [550, 900],
     },
     rainbow: {
       windows: [
@@ -89,17 +103,7 @@ export const RULES: Rules = {
         [38000, 46000],
         [51000, 53500],
       ],
-      lifeMs: 1100,
-      shapes: [
-        [920, 603],
-        [880, 660],
-        [840, 710],
-        [800, 755],
-        [760, 795],
-      ],
-      chordPct: [100, 120],
-      liftPct: [5, 15],
-      padPct: 4,
+      lifeMs: [400, 700],
     },
   },
 };

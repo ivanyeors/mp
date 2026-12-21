@@ -300,7 +300,7 @@ export function statsFor(score) {
 
 function seededRun(id, owner, score, finishedAt, seed) {
   return {
-    id, customer_id: owner.customer_id ?? null, guest_key_hash: owner.guest_key_hash ?? null, status: "finished", sim_version: 1,
+    id, customer_id: owner.customer_id ?? null, guest_key_hash: owner.guest_key_hash ?? null, status: "finished", sim_version: 2,
     field: "wide", seed, started_at: finishedAt - 61_000, deadline_at: finishedAt + 67_000, finished_at: finishedAt, taps: [],
     taps_sha256: sha("[]"), score, stats: statsFor(score), eligible: true, flags: 0, claimed_at: null,
   };

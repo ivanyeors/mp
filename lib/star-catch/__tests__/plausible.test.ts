@@ -5,6 +5,7 @@ import { FLAG_DEAD_CENTRE, FLAG_INSTANT, FLAG_METRONOME, plausibilityFlags } fro
 import { rng } from "../prng";
 import { createRound, end, tap, type Round } from "../round";
 import { RULES } from "../rules";
+import { inField } from "./helpers";
 
 const ROUNDS = 500;
 
@@ -18,9 +19,10 @@ function play(seed: number, field: FieldId, aim: Aim, emptyEvery = 0): { round: 
   for (const star of round.stars) {
     const a = aim(r, star);
     if (!a) continue;
-    const t = Math.min(a.t, star.endMs - 1);
+    let t = Math.min(a.t, star.endMs - 1);
+    while (t < star.endMs && !inField(field, starX(star, t - star.spawnMs), starY(star, t - star.spawnMs))) t += 20;
     const e = t - star.spawnMs;
-    if (e < 0) continue;
+    if (e < 0 || t >= star.endMs) continue;
     const x = Math.min(w, Math.max(0, starX(star, e) + a.dx));
     const y = Math.min(h, Math.max(0, starY(star, e) + a.dy));
     plan.push({ t, x, y });

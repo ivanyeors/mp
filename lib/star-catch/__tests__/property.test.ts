@@ -253,10 +253,11 @@ describe("simulation properties", { timeout: 120000 }, () => {
   });
 
   it("(e) buildStars stays inside the bounds the check asserts, with fixed counts", () => {
-    const maxLife = Math.max(RULES.spawn.star.lifeBase, RULES.spawn.gold.lifeMs, RULES.spawn.rainbow.lifeMs);
+    const maxLife = Math.max(RULES.spawn.star.lifeMs[1], RULES.spawn.gold.lifeMs[1], RULES.spawn.rainbow.lifeMs[1]);
     fc.assert(
       fc.property(seedArb, fieldArb, (seed, field) => {
         const { w, h } = FIELDS[field];
+        const hz = RULES.sky.horizon[field];
         const stars = buildStars(RULES, seed, field);
         const count = (k: string) => stars.filter((s) => s.kind === k).length;
         const common = count("star");
@@ -265,13 +266,10 @@ describe("simulation properties", { timeout: 120000 }, () => {
           if (s.index !== stars.indexOf(s) || s.lifeMs > maxLife || s.lifeMs <= 0 || s.endMs > RULES.durationMs) return false;
           const coords = [s.x0, s.y0, s.x1, s.y1, s.x2, s.y2];
           if (coords.some((v) => !Number.isSafeInteger(v) || v < -s.radius || v > Math.max(w, h) + s.radius)) return false;
-          if (s.kind === "rainbow") {
-            for (let e = 0; e < s.lifeMs; e += 1) {
-              const x = starX(s, e);
-              const y = starY(s, e);
-              if (x < 0 || x > w || y < 0 || y > h) return false;
-            }
-          }
+          if (s.x0 < -s.radius || s.x0 > w + s.radius || s.y0 < -s.radius || s.y2 !== hz || hz > h) return false;
+          if (s.y1 < s.y0 || s.y2 < s.y1 || s.x1 < Math.min(s.x0, s.x2) || s.x1 > Math.max(s.x0, s.x2)) return false;
+          const end = { x: starX(s, s.lifeMs - 1), y: starY(s, s.lifeMs - 1) };
+          if (end.x < 0 || end.x > w || end.y > hz || hz - end.y > 12) return false;
         }
         for (let i = 1; i < stars.length; i += 1) if (stars[i].spawnMs < stars[i - 1].spawnMs) return false;
         return true;

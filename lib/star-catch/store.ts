@@ -8,8 +8,7 @@ import type {
   StarCatchStartReply,
 } from "@/app/[lang]/explore/star-catch-actions";
 import { FIELDS, type FieldId } from "./field";
-import { starX, starY } from "./path";
-import { advance, createRound, end, replay, tap, tapAllowed, type Result, type Round, type SimEvent } from "./round";
+import { advance, createRound, end, replay, tap, tapAllowed, touch, type Result, type Round, type SimEvent } from "./round";
 import { multiplier, RULES } from "./rules";
 import { SIM_VERSION } from "./version";
 import { viewToField, type ViewRect } from "./view";
@@ -145,17 +144,10 @@ export const TAP_LATE_MS = 250;
 
 function catchesAt(round: Round, t: number, x: number, y: number): boolean {
   if (!tapAllowed(round, t, x, y)) return false;
-  const rules = round.rules;
   for (const s of round.stars) {
     if (s.spawnMs > t) break;
     if (round.caught[s.index] || s.endMs <= t) continue;
-    for (const lag of rules.hitLagsMs) {
-      const e = t - lag - s.spawnMs;
-      if (e < 0) continue;
-      const dx = starX(s, e) - x;
-      const dy = starY(s, e) - y;
-      if (dx * dx + dy * dy <= s.radius * s.radius) return true;
-    }
+    if (touch(round, s, t, x, y)[0] >= 0) return true;
   }
   return false;
 }

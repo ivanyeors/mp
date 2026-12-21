@@ -2,15 +2,15 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FIELDS, type FieldId } from "../field";
-import { starX, starY } from "../path";
+import { reachAt, starX, starY } from "../path";
 import { RULES } from "../rules";
-import { createRound, tap, type Round, type SimEvent } from "../round";
+import { createRound, tap, touch, type Round, type SimEvent } from "../round";
 import type { Star } from "../schedule";
 
 export const CORE_FILES = ["field.ts", "prng.ts", "rules.ts", "schedule.ts", "path.ts", "round.ts"];
 
-export function coreSourceSha256(): string {
-  const dir = join(__dirname, "..");
+export function coreSourceSha256(folder = ""): string {
+  const dir = join(__dirname, "..", folder);
   const hash = createHash("sha256");
   for (const f of CORE_FILES) hash.update(`${f}\n${readFileSync(join(dir, f), "utf8").replace(/\r\n/g, "\n")}\n`);
   return hash.digest("hex");
@@ -31,6 +31,15 @@ export function d2At(star: Star, t: number, x: number, y: number): number {
     if (best < 0 || d2 < best) best = d2;
   }
   return best;
+}
+
+export function reachNow(field: FieldId, star: Star, t: number): number {
+  return reachAt(RULES.sky, field, star, starY(star, t - star.spawnMs));
+}
+
+export function hitAt(round: Round, star: Star, t: number, x: number, y: number): { hit: number; near: number } {
+  const [hit, near] = touch(round, star, t, x, y);
+  return { hit, near };
 }
 
 export function alive(star: Star, t: number): boolean {
@@ -84,8 +93,7 @@ export function play(seed: number, field: FieldId): Played {
       if (t < round.lockUntil || t - round.lastTapMs < RULES.minTapGapMs || t < round.now) return false;
       return round.stars.every((s) => {
         if (s.index === star.index || round.caught[s.index] || !alive(s, t)) return true;
-        const d2 = d2At(s, t, x, y);
-        return d2 < 0 || d2 > s.radius * s.radius;
+        return hitAt(round, s, t, x, y).hit < 0;
       });
     },
     catchStar(star, t) {
@@ -100,9 +108,8 @@ export function play(seed: number, field: FieldId): Played {
         for (let x = 0; x <= w; x += 50) {
           const clear = round.stars.every((s) => {
             if (!alive(s, t)) return true;
-            const d2 = d2At(s, t, x, y);
-            const reach = s.radius * s.radius * (s.kind === "rainbow" ? 4 : 1);
-            return d2 < 0 || d2 > reach;
+            const near = hitAt(round, s, t, x, y);
+            return near.hit < 0 && (s.kind !== "rainbow" || near.near < 0);
           });
           if (clear) return { x, y };
         }
