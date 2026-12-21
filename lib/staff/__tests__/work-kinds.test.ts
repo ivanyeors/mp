@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { RESULT_WORK } from "@/lib/results/staff-work-record";
-import { KIND_LABELS, STAFF_WORK_KINDS, WORK_ACTIONS } from "@/lib/staff/work-kinds";
+import { KIND_LABELS, MEASURED_BY_ROWS, MEASURED_BY_WORK, STAFF_WORK_KINDS, WORK_ACTIONS } from "@/lib/staff/work-kinds";
+
+const notWork = new Set<string>(MEASURED_BY_ROWS);
+const counted = Object.entries(RESULT_WORK).filter(([action]) => !notWork.has(action));
 
 describe("every Staff work action has a plain-words label and its Kind", () => {
-  it.each(Object.entries(RESULT_WORK))("%s", (action, kind) => {
+  it.each(counted)("%s", (action, kind) => {
     const entry = (WORK_ACTIONS as Record<string, { kind: string; label: string } | undefined>)[action];
     expect(entry, `${action} has no label in lib/staff/work-kinds.ts`).toBeDefined();
     expect(entry!.label.trim()).not.toBe("");
@@ -12,7 +15,13 @@ describe("every Staff work action has a plain-words label and its Kind", () => {
   });
 
   it("labels nothing outside the vocabulary", () => {
-    expect(Object.keys(WORK_ACTIONS).sort()).toEqual(Object.keys(RESULT_WORK).sort());
+    expect(Object.keys(WORK_ACTIONS).sort()).toEqual(counted.map(([action]) => action).sort());
+  });
+
+  it("gives the Measured by set and change rows no Kind, so they count as nobody's work", () => {
+    expect([...notWork].sort()).toEqual(["result.measured_by_change", "result.measured_by_set"]);
+    for (const action of notWork) expect(action in RESULT_WORK && !(action in WORK_ACTIONS)).toBe(true);
+    expect(MEASURED_BY_WORK).toEqual({ kind: "measured", label: "Measured" });
   });
 
   it("gives each action its own label", () => {

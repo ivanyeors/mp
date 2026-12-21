@@ -11,9 +11,11 @@ export const KIND_LABELS: Record<StaffWorkKind, string> = {
   other: "Other",
 };
 
+export const MEASURED_BY_ROWS = ["result.measured_by_set", "result.measured_by_change"] as const satisfies readonly ResultWorkAction[];
+
+export type CountedWorkAction = Exclude<ResultWorkAction, (typeof MEASURED_BY_ROWS)[number]>;
+
 const LABELS = {
-  "result.measured_by_set": "Measured",
-  "result.measured_by_change": "Changed Measured by",
   "result.send_to_build_team": "Sent to the build team",
   "result.measurements_edit": "Edited the measurements",
   "result.location_change": "Changed the location",
@@ -38,14 +40,14 @@ const LABELS = {
   "result.order_unlink": "Unlinked the Order",
   "result.created_for_order": "Made it for an Order",
   "result.dropped_by_order_cancel": "Cancelled the unpaid Order",
-} as const satisfies Record<ResultWorkAction, string>;
+} as const satisfies Record<CountedWorkAction, string>;
 
 export type WorkKindLabel = { kind: StaffWorkKind; label: string };
 
 export const WORK_ACTIONS = Object.fromEntries(
-  (Object.keys(RESULT_WORK) as ResultWorkAction[]).map((action) => [action, { kind: RESULT_WORK[action], label: LABELS[action] }]),
-) as Record<ResultWorkAction, WorkKindLabel>;
+  (Object.keys(LABELS) as CountedWorkAction[]).map((action) => [action, { kind: RESULT_WORK[action], label: LABELS[action] }]),
+) as Record<CountedWorkAction, WorkKindLabel>;
 
-export const MEASURED_BY_WORK: WorkKindLabel = { kind: "measured", label: LABELS["result.measured_by_set"] };
+export const MEASURED_BY_WORK: WorkKindLabel = { kind: "measured", label: "Measured" };
 
 export const ASSIST_LINK_WORK: WorkKindLabel = { kind: "other", label: "Sent the Assist link" };

@@ -8,7 +8,6 @@ import {
   summariseStaffWork,
   type StaffWorkFacts,
   type StaffWorkSummary,
-  type MeasuredByRow,
   type WorkAuditRow,
   type WorkResultDetail,
   type WorkResultRow,
@@ -71,6 +70,7 @@ const result = (id: string, over: Partial<WorkResultRow> = {}): WorkResultRow =>
   status: "held",
   paired_build_id: null,
   reordered_from: null,
+  measured_by_type: over.measured_by_staff_id ? "staff" : "by_user",
   measured_by_staff_id: null,
   assisted_by_admin_id: null,
   ...over,
@@ -81,7 +81,6 @@ const facts = (over: Partial<StaffWorkFacts> = {}): StaffWorkFacts => ({
   recordedSince: "2026-11-20T00:00:00Z",
   audit: [],
   results: [],
-  measuredByHistory: [],
   logins: LOGINS,
   roles: ROLES,
   profiles: PROFILES,
@@ -126,8 +125,8 @@ describe("summariseStaffWork", () => {
   it("counts Results by Kind of work for the profile that did them", () => {
     const s = summariseStaffWork(
       facts({
+        results: [result("r1", { created_at: sgt("2026-12-02"), measured_by_staff_id: "p-amy" })],
         audit: [
-          row(by("p-amy"), "result.measured_by_set", "r1", sgt("2026-12-02")),
           row(by("p-amy"), "result.assign", "r2", sgt("2026-12-03")),
           row(by("p-amy"), "result.filling_mix.save", "r3", sgt("2026-12-03", "11:00:00.000")),
           row(by("p-amy"), "result.request_payment", "r4", sgt("2026-12-04")),
@@ -149,8 +148,8 @@ describe("summariseStaffWork", () => {
 
   it("counts a Result with several actions once in Results and once per Kind", () => {
     const f = facts({
+      results: [result("r1", { created_at: sgt("2026-12-02", "09:00:00.000"), measured_by_staff_id: "p-amy" })],
       audit: [
-        row(by("p-amy"), "result.measured_by_set", "r1", sgt("2026-12-02", "09:00:00.000")),
         row(by("p-amy"), "result.send_to_build_team", "r1", sgt("2026-12-02", "09:30:00.000")),
         row(by("p-amy"), "result.assign", "r1", sgt("2026-12-03", "09:00:00.000")),
         row(by("p-amy"), "result.assign", "r1", sgt("2026-12-03", "15:00:00.000")),
@@ -179,15 +178,15 @@ describe("summariseStaffWork", () => {
   it("counts a Result once when one action wrote two rows for it", () => {
     const f = facts({
       audit: [
-        row(by("p-amy"), "result.measured_by_set", "r1", sgt("2026-12-02", "09:00:00.120")),
-        row(by("p-amy"), "result.measured_by_set", "r1", sgt("2026-12-02", "09:00:00.160")),
+        row(by("p-amy"), "result.assign", "r1", sgt("2026-12-02", "09:00:00.120")),
+        row(by("p-amy"), "result.assign", "r1", sgt("2026-12-02", "09:00:00.160")),
       ],
     });
     const s = summariseStaffWork(f, "all");
-    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
-    expect(s.totals.measuredByStaff).toBe(1);
+    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 1, counts: { ...zero, built: 1 } });
+    expect(s.totals.built).toBe(1);
     const p = page(f, { memberId: "m-studio", profileId: "p-amy" }, [detail("r1")]);
-    expect(p.rows[0]!.actions).toEqual([{ label: "Measured", at: sgt("2026-12-02", "09:00:00.120") }]);
+    expect(p.rows[0]!.actions).toEqual([{ label: "Saved the build", at: sgt("2026-12-02", "09:00:00.120") }]);
   });
 
   it("puts a shared login's unpicked work under that login's own Nobody chosen, after its profiles", () => {
@@ -196,7 +195,7 @@ describe("summariseStaffWork", () => {
         audit: [
           row(by("p-amy"), "result.assign", "r1", sgt("2026-12-02")),
           row(unpicked("m-studio"), "result.request_payment", "r2", sgt("2026-12-03")),
-          row(unpicked("m-studio"), "result.measured_by_change", "r3", sgt("2026-12-04")),
+          row(unpicked("m-studio"), "result.location_change", "r3", sgt("2026-12-04")),
           row(unpicked("m-front"), "result.card_request", "r4", sgt("2026-12-05")),
           row(unpicked("m-bare"), "result.archive", "r5", sgt("2026-12-06")),
         ],
@@ -209,7 +208,7 @@ describe("summariseStaffWork", () => {
       profileId: null,
       name: "Nobody chosen",
       results: 2,
-      counts: { ...zero, measured: 1, payment: 1 },
+      counts: { ...zero, payment: 1, other: 1 },
     });
     expect(seat(s, "front@example.com", "Nobody chosen")).toMatchObject({ profileId: null, results: 1, counts: { ...zero, payment: 1 } });
     expect(seat(s, "bare@example.com", "No Staff profile")).toMatchObject({ profileId: null, results: 1 });
@@ -298,54 +297,12 @@ describe("summariseStaffWork", () => {
 
   it("counts a Draft that was never submitted as Measured and says Draft", () => {
     const f = facts({
-      audit: [row(by("p-amy"), "result.measured_by_set", "draft", sgt("2026-12-02"))],
       results: [result("draft", { status: null, created_at: sgt("2026-12-02", "09:59:59.000"), measured_by_staff_id: "p-amy" })],
     });
     const s = summariseStaffWork(f, "all");
     expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
     const p = page(f, { memberId: "m-studio", profileId: "p-amy" }, [detail("draft", { status: null, payment_intent_id: null })]);
     expect(p.rows[0]).toMatchObject({ status: "Draft", kinds: ["measured"] });
-  });
-
-  it("counts a Result measured before the release from Measured by, once, and never on top of a Measured by row", () => {
-    const recordedSince = sgt("2026-12-20", "12:00:00.000");
-    const f = facts({
-      recordedSince,
-      audit: [
-        row(by("p-amy"), "result.measured_by_set", "both", recordedSince),
-        row(by("p-amy"), "result.measured_by_set", "same", sgt("2026-12-20", "12:30:00.000")),
-      ],
-      results: [
-        result("old", { created_at: sgt("2026-12-05"), measured_by_staff_id: "p-ben" }),
-        result("old-draft", { created_at: sgt("2026-12-06"), status: null, measured_by_staff_id: "p-ben" }),
-        result("both", { created_at: sgt("2026-12-20", "11:59:59.900"), measured_by_staff_id: "p-ben" }),
-        result("same", { created_at: sgt("2026-12-20", "11:59:59.950"), measured_by_staff_id: "p-amy" }),
-        result("reorder", { created_at: sgt("2026-12-07"), measured_by_staff_id: "p-chloe", reordered_from: "old" }),
-      ],
-    });
-    const s = summariseStaffWork(f, "all");
-    expect(seat(s, "studio@example.com", "Ben")).toMatchObject({ results: 2, counts: { ...zero, measured: 2 } });
-    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 2, counts: { ...zero, measured: 2 } });
-    expect(seat(s, "studio@example.com", "Chloe")).toMatchObject({ results: 0 });
-    expect(s.totals.measuredByStaff).toBe(4);
-    expect(s.recordedSince).toBe("2026-12-20");
-
-    const ben = page(f, { memberId: "m-studio", profileId: "p-ben" }, [detail("old"), detail("old-draft", { status: null })]);
-    expect(ben.rows.map((r) => [r.resultId, r.actions])).toEqual([
-      ["old-draft", [{ label: "Measured", at: sgt("2026-12-06"), fromMeasuredBy: true }]],
-      ["old", [{ label: "Measured", at: sgt("2026-12-05"), fromMeasuredBy: true }]],
-    ]);
-    const amy = page(f, { memberId: "m-studio", profileId: "p-amy" }, [detail("both"), detail("same")]);
-    expect(amy.rows.find((r) => r.resultId === "same")!.actions).toEqual([{ label: "Measured", at: sgt("2026-12-20", "12:30:00.000") }]);
-  });
-
-  it("counts every Measured by as pre-release when nothing has been recorded yet", () => {
-    const s = summariseStaffWork(
-      facts({ recordedSince: null, results: [result("r1", { created_at: sgt("2026-12-28"), measured_by_staff_id: "p-chloe" })] }),
-      "all",
-    );
-    expect(s.recordedSince).toBeNull();
-    expect(seat(s, "studio@example.com", "Chloe")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
   });
 
   it("counts the Assist link as Other under Nobody chosen on a shared login, and on the one profile of a personal login", () => {
@@ -575,100 +532,118 @@ describe("work on a row that names no Staff profile", () => {
   });
 });
 
-describe("Measured by on a Result with no Measured by row", () => {
-  it("counts a Result the old build made after the cut-over, once, for the column's profile, and never on top of a row", () => {
+describe("Measured, from the Result's own Measured by", () => {
+  const ben = { memberId: "m-studio", profileId: "p-ben" };
+
+  it("credits the profile in the Result's Measured by, at the Result's created_at, before and after the release alike", () => {
     const f = facts({
-      recordedSince: sgt("2026-12-05"),
-      audit: [row(by("p-amy"), "result.measured_by_set", "with-row", sgt("2026-12-08", "10:00:01.000"))],
+      recordedSince: sgt("2026-12-20"),
       results: [
-        result("old-build", { created_at: sgt("2026-12-07"), measured_by_staff_id: "p-chloe" }),
-        result("with-row", { created_at: sgt("2026-12-08"), measured_by_staff_id: "p-ben" }),
-        result("row-outside", { created_at: sgt("2026-12-09"), measured_by_staff_id: "p-ben" }),
+        result("old", { created_at: sgt("2026-12-05"), measured_by_staff_id: "p-ben" }),
+        result("new", { created_at: sgt("2026-12-21"), measured_by_staff_id: "p-ben" }),
       ],
-      measuredByHistory: [{ entity_id: "row-outside", action: "result.measured_by_set", created_at: sgt("2027-01-02"), before: null }],
     });
     const s = summariseStaffWork(f, "all");
-    expect(seat(s, "studio@example.com", "Chloe")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
-    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
-    expect(seat(s, "studio@example.com", "Ben")).toMatchObject({ results: 0 });
-    expect(s.totals.measuredByStaff).toBe(2);
-    expect(s.recordedSince).toBe("2026-12-05");
-    const chloe = page(f, { memberId: "m-studio", profileId: "p-chloe" }, [detail("old-build")]);
-    expect(chloe.rows.map((r) => [r.resultId, r.actions])).toEqual([
-      ["old-build", [{ label: "Measured", at: sgt("2026-12-07"), fromMeasuredBy: true }]],
+    expect(seat(s, "studio@example.com", "Ben")).toMatchObject({ results: 2, counts: { ...zero, measured: 2 }, latestAt: sgt("2026-12-21") });
+    expect(s.totals).toMatchObject({ results: 2, profilesActive: 1, measuredByStaff: 2, measuredByCustomer: 0, nobodyChosen: 0 });
+    expect(page(f, ben, [detail("old"), detail("new")]).rows.map((r) => [r.resultId, r.kinds, r.actions])).toEqual([
+      ["new", ["measured"], [{ label: "Measured", at: sgt("2026-12-21") }]],
+      ["old", ["measured"], [{ label: "Measured", at: sgt("2026-12-05") }]],
     ]);
   });
 
-  const change = (resultId: string, at: string, before: unknown, after: unknown, who = by("p-amy")) => ({
-    audit: row(who, "result.measured_by_change", resultId, at),
-    history: { entity_id: resultId, action: "result.measured_by_change", created_at: at, before } satisfies MeasuredByRow,
-    after,
-  });
-  const staff = (id: string) => ({ measured_by_type: "staff", measured_by_staff_id: id });
+  it("moves the credit for every range when Measured by is changed", () => {
+    const history = [
+      row(by("p-ben"), "result.measured_by_set", "r1", sgt("2026-12-10", "10:00:00.300")),
+      row(by("p-amy"), "result.measured_by_change", "r1", sgt("2026-12-12")),
+    ];
+    const ranges = [RANGE, { from: "2026-12-10", to: "2026-12-10" }, { from: "2026-12-12", to: "2026-12-12" }];
+    const read = (measuredBy: string, range: { from: string; to: string }) =>
+      summariseStaffWork(facts({ range, audit: history, results: [result("r1", { created_at: sgt("2026-12-10"), measured_by_staff_id: measuredBy })] }), "all");
 
-  it("credits the original Measured by in the Result's own dates when it was changed later, and only the change in the change's dates", () => {
-    const later = change("r1", sgt("2026-12-20"), staff("p-ben"), staff("p-chloe"));
-    const r1 = result("r1", { created_at: sgt("2026-12-10"), measured_by_staff_id: "p-chloe" });
-    const early = facts({ range: { from: "2026-12-01", to: "2026-12-15" }, results: [r1], measuredByHistory: [later.history] });
-    const s = summariseStaffWork(early, "all");
-    expect(seat(s, "studio@example.com", "Ben")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
-    expect(seat(s, "studio@example.com", "Chloe")).toMatchObject({ results: 0 });
-    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 0 });
-    expect(s.totals).toMatchObject({ results: 1, measuredByStaff: 1, measuredByCustomer: 0 });
-    expect(page(early, { memberId: "m-studio", profileId: "p-ben" }).rows[0]!.actions).toEqual([
-      { label: "Measured", at: sgt("2026-12-10"), fromMeasuredBy: true },
-    ]);
-
-    const t = summariseStaffWork(facts({ range: { from: "2026-12-16", to: "2026-12-31" }, audit: [later.audit], results: [r1] }), "all");
-    expect(seat(t, "studio@example.com", "Amy")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
-    expect(seat(t, "studio@example.com", "Ben")).toMatchObject({ results: 0 });
-    expect(seat(t, "studio@example.com", "Chloe")).toMatchObject({ results: 0 });
-    expect(t.totals).toMatchObject({ results: 1, measuredByStaff: 1 });
+    for (const range of ranges.slice(0, 2)) {
+      const asBen = read("p-ben", range);
+      expect(seat(asBen, "studio@example.com", "Ben")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
+      expect(seat(asBen, "studio@example.com", "Chloe")).toMatchObject({ results: 0 });
+      const asChloe = read("p-chloe", range);
+      expect(seat(asChloe, "studio@example.com", "Chloe")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
+      expect(seat(asChloe, "studio@example.com", "Ben")).toMatchObject({ results: 0, counts: zero });
+      expect(seat(asChloe, "studio@example.com", "Amy")).toMatchObject({ results: 0, counts: zero });
+      expect(asChloe.totals).toMatchObject({ results: 1, measuredByStaff: 1, measuredByCustomer: 0 });
+    }
+    const changeDay = read("p-chloe", ranges[2]!);
+    expect(changeDay.totals).toMatchObject({ results: 0, measuredByStaff: 0 });
   });
 
-  it("credits both the original Measured by and the change when both fall in the dates, counting the Result once", () => {
-    const changed = change("r1", sgt("2026-12-05"), staff("p-ben"), staff("p-chloe"));
+  it("counts a Result measured by the customer in measuredByCustomer, under no profile, once per pair, and only once submitted", () => {
     const f = facts({
-      audit: [changed.audit],
-      results: [result("r1", { created_at: sgt("2026-12-03"), measured_by_staff_id: "p-chloe" })],
-      measuredByHistory: [changed.history],
+      audit: [row(by("p-amy"), "result.measured_by_change", "c1", sgt("2026-12-03"))],
+      results: [
+        result("c1", { created_at: sgt("2026-12-02"), measured_by_type: "by_user" }),
+        result("c2", { created_at: sgt("2026-12-02"), paired_build_id: "c2" }),
+        result("c3", { created_at: sgt("2026-12-02"), paired_build_id: "c2" }),
+        result("c4", { created_at: sgt("2026-12-02"), status: null }),
+      ],
     });
     const s = summariseStaffWork(f, "all");
-    expect(seat(s, "studio@example.com", "Ben")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
-    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
-    expect(seat(s, "studio@example.com", "Chloe")).toMatchObject({ results: 0 });
-    expect(s.totals).toMatchObject({ results: 1, measuredByStaff: 1, measuredByCustomer: 0 });
+    expect(s.totals).toMatchObject({ results: 0, measuredByStaff: 0, measuredByCustomer: 2, nobodyChosen: 0 });
+    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 0, counts: zero });
   });
 
-  it("counts an original Measured by of the customer as measured by the customer, not Staff", () => {
-    const changed = change("r1", sgt("2026-12-05"), { measured_by_type: "by_user", measured_by_staff_id: null }, staff("p-ben"));
+  it("never counts a Reorder, by Staff or by the customer", () => {
     const s = summariseStaffWork(
       facts({
-        audit: [changed.audit],
-        results: [result("r1", { created_at: sgt("2026-12-03"), measured_by_staff_id: "p-ben" })],
-        measuredByHistory: [changed.history],
-      }),
-      "all",
-    );
-    expect(seat(s, "studio@example.com", "Ben")).toMatchObject({ results: 0 });
-    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
-    expect(s.totals).toMatchObject({ measuredByCustomer: 1, measuredByStaff: 1 });
-  });
-
-  it("never adds the stand-in when a real Measured by set row exists, at any time", () => {
-    const changed = change("r1", sgt("2027-01-04"), staff("p-ben"), staff("p-chloe"));
-    const s = summariseStaffWork(
-      facts({
-        results: [result("r1", { created_at: sgt("2026-12-30", "23:59:59.000"), measured_by_staff_id: "p-chloe" })],
-        measuredByHistory: [
-          { entity_id: "r1", action: "result.measured_by_set", created_at: sgt("2026-12-31", "00:00:00.200"), before: null },
-          changed.history,
+        results: [
+          result("first", { created_at: sgt("2026-11-02"), measured_by_staff_id: "p-ben" }),
+          result("again", { created_at: sgt("2026-12-07"), measured_by_staff_id: "p-chloe", reordered_from: "first" }),
+          result("again-by-customer", { created_at: sgt("2026-12-08"), reordered_from: "first" }),
         ],
       }),
       "all",
     );
+    expect(seat(s, "studio@example.com", "Chloe")).toMatchObject({ results: 0, counts: zero });
     expect(s.totals).toMatchObject({ results: 0, measuredByStaff: 0, measuredByCustomer: 0 });
-    for (const name of ["Ben", "Chloe", "Amy"]) expect(seat(s, "studio@example.com", name)).toMatchObject({ results: 0 });
+  });
+
+  it("leaves out a Result created outside the dates, though work on it in the dates still counts", () => {
+    const f = facts({
+      range: { from: "2026-12-01", to: "2026-12-01" },
+      audit: [row(by("p-ben"), "result.assign", "before", sgt("2026-12-01"))],
+      results: [
+        result("before", { created_at: "2026-11-30T15:59:59.999Z", measured_by_staff_id: "p-ben" }),
+        result("after", { created_at: "2026-12-01T16:00:00.000Z", measured_by_staff_id: "p-ben" }),
+        result("customer-after", { created_at: "2026-12-01T16:00:00.000Z" }),
+        result("first-moment", { created_at: "2026-11-30T16:00:00.000Z", measured_by_staff_id: "p-chloe" }),
+      ],
+    });
+    const s = summariseStaffWork(f, "all");
+    expect(seat(s, "studio@example.com", "Ben")).toMatchObject({ results: 1, counts: { ...zero, built: 1 } });
+    expect(seat(s, "studio@example.com", "Chloe")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
+    expect(s.totals).toMatchObject({ results: 2, measuredByStaff: 1, measuredByCustomer: 0 });
+  });
+
+  it("credits nobody for a Measured by set or change row", () => {
+    const f = facts({
+      audit: [
+        row(by("p-amy"), "result.measured_by_set", "r1", sgt("2026-12-02")),
+        row(by("p-amy"), "result.measured_by_change", "r1", sgt("2026-12-03")),
+        row(unpicked("m-studio"), "result.measured_by_change", "r2", sgt("2026-12-04")),
+        row(unpicked("m-bare"), "result.measured_by_change", "r2", sgt("2026-12-05")),
+        row(by("p-priya"), "result.measured_by_set", "r3", sgt("2026-12-06")),
+      ],
+      results: [
+        result("r1", { created_at: sgt("2026-12-02"), measured_by_staff_id: "p-ben" }),
+        result("r2", { created_at: sgt("2026-11-02"), measured_by_staff_id: "p-ben" }),
+      ],
+    });
+    const s = summariseStaffWork(f, "all");
+    expect(seat(s, "studio@example.com", "Amy")).toMatchObject({ results: 0, counts: zero, latestAt: null });
+    expect(seat(s, "studio@example.com", "Nobody chosen")).toBeUndefined();
+    expect(seat(s, "bare@example.com", "No Staff profile")).toBeUndefined();
+    expect(seat(s, "priya@example.com", "Priya")).toMatchObject({ results: 0 });
+    expect(seat(s, "studio@example.com", "Ben")).toMatchObject({ results: 1, counts: { ...zero, measured: 1 } });
+    expect(s.totals).toMatchObject({ results: 1, profilesActive: 1, measuredByStaff: 1, nobodyChosen: 0 });
+    expect(page(f, ben, [detail("r1")]).rows[0]!.actions).toEqual([{ label: "Measured", at: sgt("2026-12-02") }]);
   });
 });
 

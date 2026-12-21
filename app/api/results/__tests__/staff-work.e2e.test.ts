@@ -516,8 +516,44 @@ describe("ending a Paired build records the end on both builds", () => {
   });
 });
 
+const TODAY = { from: "2026-12-21", to: "2026-12-21" };
+const read = async (who = { memberId: "member-solo", profileId: SOLO }) => {
+  f.rows("admin_roles").push({ id: "r", key: "admin", name: "Admin" });
+  f.rows("admin_users").push(
+    { id: "member-solo", email: "solo@x.test", auth_user_id: "user-solo", is_active: true, role_id: "r" },
+    { id: "member-studio", email: "studio@x.test", auth_user_id: "user-studio", is_active: true, role_id: "r" },
+  );
+  const summary = await staffWorkSummary({ range: TODAY, scope: "all" });
+  const drill = await staffWorkResults({ range: TODAY, who, kind: "all", cursor: null });
+  return { summary, solo: summary.logins.find((l) => l.email === "solo@x.test")!.profiles, drill };
+};
+
+describe("Staff work reads Measured from the Result's own Measured by", () => {
+  it("a Staff device's hold is Measured for its profile at the Result's time, and follows Measured by when it is changed", async () => {
+    const res = await as(PERSONAL, () => holdSkip({ responseId: undefined, token: undefined, handover: true }));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const id = String(res.body.resultId);
+    const made = String(R(id).created_at);
+
+    const first = await read();
+    expect(first.solo).toEqual([expect.objectContaining({ profileId: SOLO, results: 1, counts: { measured: 1, built: 0, payment: 1, other: 0 } })]);
+    expect(first.summary.totals).toMatchObject({ results: 1, measuredByStaff: 1, measuredByCustomer: 0 });
+    expect(first.drill.rows[0]!.actions).toEqual([
+      { label: "Sent a card request", at: expect.any(String) },
+      { label: "Measured", at: new Date(made).toISOString() },
+    ]);
+
+    Object.assign(R(id), { measured_by_type: "staff", measured_by_staff_id: JESS });
+    const changed = await read({ memberId: "member-studio", profileId: JESS });
+    expect(changed.solo).toEqual([expect.objectContaining({ profileId: SOLO, results: 1, counts: { measured: 0, built: 0, payment: 1, other: 0 } })]);
+    const studio = changed.summary.logins.find((l) => l.email === "studio@x.test")!.profiles;
+    expect(studio.find((p) => p.profileId === JESS)).toMatchObject({ results: 1, counts: { measured: 1, built: 0, payment: 0, other: 0 } });
+    expect(changed.summary.totals).toMatchObject({ results: 1, measuredByStaff: 1 });
+    expect(changed.drill.rows[0]!.actions).toEqual([{ label: "Measured", at: new Date(made).toISOString() }]);
+  });
+});
+
 describe("Staff work reads a Paired build as one Result after one of its builds is deleted", () => {
-  const DAY = { from: "2026-12-21", to: "2026-12-21" };
   const pairAssigned = async () => {
     expect((await holdPair()).status).toBe(200);
     expect((await assignPillow()).status).toBe(200);
@@ -528,16 +564,6 @@ describe("Staff work reads a Paired build as one Result after one of its builds 
       .rows("admin_audit_log")
       .filter((r) => r.entity_id === id)
       .map((r) => [r.action, (r.after as Row | null)?.paired_build_id]);
-  const read = async (who = { memberId: "member-solo", profileId: SOLO }) => {
-    f.rows("admin_roles").push({ id: "r", key: "admin", name: "Admin" });
-    f.rows("admin_users").push(
-      { id: "member-solo", email: "solo@x.test", auth_user_id: "user-solo", is_active: true, role_id: "r" },
-      { id: "member-studio", email: "studio@x.test", auth_user_id: "user-studio", is_active: true, role_id: "r" },
-    );
-    const summary = await staffWorkSummary({ range: DAY, scope: "all" });
-    const drill = await staffWorkResults({ range: DAY, who, kind: "all", cursor: null });
-    return { summary, solo: summary.logins.find((l) => l.email === "solo@x.test")!.profiles, drill };
-  };
 
   it("deleting the unpaid Mbolster leaves one Result, built once, on one paired drill row for the anchor", async () => {
     await pairAssigned();
@@ -550,7 +576,7 @@ describe("Staff work reads a Paired build as one Result after one of its builds 
 
     const { summary, solo, drill } = await read();
     expect(solo).toEqual([expect.objectContaining({ profileId: SOLO, results: 1, counts: { measured: 0, built: 1, payment: 0, other: 1 } })]);
-    expect(summary.totals).toMatchObject({ results: 1, built: 1, nobodyChosen: 0 });
+    expect(summary.totals).toMatchObject({ results: 1, built: 1, nobodyChosen: 0, measuredByStaff: 0, measuredByCustomer: 1 });
     expect(drill.total).toBe(1);
     expect(drill.rows).toEqual([expect.objectContaining({ resultId: ANCHOR, exists: true, paired: true, customerName: "Ada" })]);
   });

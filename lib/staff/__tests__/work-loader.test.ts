@@ -62,6 +62,7 @@ beforeEach(() => {
         order_id: "order-1",
         paired_build_id: R1,
         reordered_from: null,
+        measured_by_type: "by_user",
         measured_by_staff_id: null,
         assisted_by_admin_id: null,
         customer_email: "grace@example.com",
@@ -75,6 +76,7 @@ beforeEach(() => {
         order_id: "order-1",
         paired_build_id: R1,
         reordered_from: null,
+        measured_by_type: "by_user",
         measured_by_staff_id: null,
         assisted_by_admin_id: null,
         customer_email: "grace@example.com",
@@ -88,6 +90,7 @@ beforeEach(() => {
         payment_intent_id: "pi_3",
         paired_build_id: null,
         reordered_from: null,
+        measured_by_type: "staff",
         measured_by_staff_id: BEN,
         assisted_by_admin_id: null,
         customer_email: "marcus@example.com",
@@ -121,47 +124,32 @@ describe("staffWorkSummary", () => {
     expect(JSON.stringify(s)).not.toMatch(/secret/);
   });
 
-  it("counts Measured by on a Result made after the first new action when no Measured by row exists for it at any time", async () => {
+  it("credits Measured to each Result's current Measured by at its created_at, and nobody for its set and change rows", async () => {
     const R4 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4";
     const R5 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5";
-    const measured = { status: "held", paired_build_id: null, reordered_from: null, measured_by_staff_id: BEN, assisted_by_admin_id: null };
+    const made = { paired_build_id: null, reordered_from: null, assisted_by_admin_id: null };
     h.db.mp_config_responses!.push(
-      { id: R4, created_at: "2026-12-10T02:00:00.000Z", ...measured },
-      { id: R5, created_at: "2026-12-11T02:00:00.000Z", ...measured },
-    );
-    h.db.admin_audit_log!.push(audit("result.measured_by_set", R5, "2027-01-03T02:00:00.000Z"));
-    const s = await staffWorkSummary({ range: RANGE, scope: "all" });
-    expect(s.recordedSince).toBe("2026-12-04");
-    expect(s.logins[0]!.profiles.find((p) => p.name === "Ben")).toMatchObject({ results: 2, counts: { measured: 2, built: 0, payment: 0, other: 0 } });
-    expect(s.totals.measuredByStaff).toBe(2);
-  });
-
-  it("credits the original Measured by of a Result changed after its dates, read from the earliest change row", async () => {
-    const R6 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6";
-    const R7 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7";
-    const made = { status: "held", paired_build_id: null, reordered_from: null, measured_by_staff_id: AMY, assisted_by_admin_id: null };
-    h.db.mp_config_responses!.push(
-      { id: R6, created_at: "2026-12-10T02:00:00.000Z", ...made },
-      { id: R7, created_at: "2026-12-11T02:00:00.000Z", ...made },
+      { id: R4, created_at: "2026-12-10T02:00:00.000Z", status: "held", measured_by_type: "staff", measured_by_staff_id: AMY, ...made },
+      { id: R5, created_at: "2026-12-11T02:00:00.000Z", status: "held", measured_by_type: "by_user", measured_by_staff_id: null, ...made },
     );
     const staff = (id: string) => ({ measured_by_type: "staff", measured_by_staff_id: id });
     h.db.admin_audit_log!.push(
-      audit("result.measured_by_change", R6, "2026-12-22T02:00:00.000Z", { before: staff(AMY), after: staff(AMY) }),
-      audit("result.measured_by_change", R6, "2026-12-20T02:00:00.000Z", { before: staff(BEN), after: staff(AMY) }),
-      audit("result.measured_by_set", R7, "2027-01-04T02:00:00.000Z", { before: null, after: staff(AMY) }),
-      audit("result.measured_by_change", R7, "2027-01-05T02:00:00.000Z", { before: staff(BEN), after: staff(AMY) }),
+      audit("result.measured_by_set", R4, "2026-12-10T02:00:00.300Z", { actor_profile_id: BEN, before: null, after: staff(BEN) }),
+      audit("result.measured_by_change", R4, "2026-12-12T02:00:00.000Z", { before: staff(BEN), after: staff(AMY) }),
+      audit("result.measured_by_set", R5, "2026-12-11T02:00:00.300Z", { actor_profile_id: BEN, before: null, after: staff(BEN) }),
+      audit("result.measured_by_change", R5, "2026-12-13T02:00:00.000Z", { before: staff(BEN), after: { measured_by_type: "by_user", measured_by_staff_id: null } }),
     );
-    const s = await staffWorkSummary({ range: { from: "2026-12-01", to: "2026-12-15" }, scope: "all" });
+    const range = { from: "2026-12-01", to: "2026-12-15" };
+    const s = await staffWorkSummary({ range, scope: "all" });
     const profiles = s.logins[0]!.profiles;
-    expect(profiles.find((p) => p.name === "Ben")).toMatchObject({ results: 2, counts: { measured: 2, built: 0, payment: 0, other: 0 } });
-    expect(profiles.find((p) => p.name === "Amy")!.counts.measured).toBe(0);
-    expect(s.totals.measuredByStaff).toBe(2);
+    expect(profiles.find((p) => p.name === "Amy")).toMatchObject({ results: 2, counts: { measured: 1, built: 0, payment: 1, other: 1 } });
+    expect(profiles.find((p) => p.name === "Ben")).toMatchObject({ results: 1, counts: { measured: 1, built: 0, payment: 0, other: 0 } });
+    expect(s.totals).toMatchObject({ measuredByStaff: 2, measuredByCustomer: 1 });
     expect(JSON.stringify(s)).not.toMatch(/measured_by_type|secret/);
-    const ben = await staffWorkResults({ range: { from: "2026-12-01", to: "2026-12-15" }, who: { memberId: STUDIO, profileId: BEN }, kind: "measured", cursor: null });
-    expect(ben.rows.map((r) => [r.resultId, r.actions])).toEqual([
-      [R6, [{ label: "Measured", at: "2026-12-10T02:00:00.000Z", fromMeasuredBy: true }]],
-      [R3, [{ label: "Measured", at: "2026-12-03T02:00:00.000Z", fromMeasuredBy: true }]],
-    ]);
+    const amy = await staffWorkResults({ range, who: { memberId: STUDIO, profileId: AMY }, kind: "measured", cursor: null });
+    expect(amy.rows.map((r) => [r.resultId, r.actions])).toEqual([[R4, [{ label: "Measured", at: "2026-12-10T02:00:00.000Z" }]]]);
+    const ben = await staffWorkResults({ range, who: { memberId: STUDIO, profileId: BEN }, kind: "all", cursor: null });
+    expect(ben.rows.map((r) => [r.resultId, r.actions])).toEqual([[R3, [{ label: "Measured", at: "2026-12-03T02:00:00.000Z" }]]]);
   });
 
   it("has no recording date before any new action was written", async () => {
