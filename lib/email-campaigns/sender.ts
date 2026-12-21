@@ -62,6 +62,7 @@ import { addClickToken, hashClickToken, newClickToken } from "./click";
 import { checkLinks, type LinkRequest } from "./link-check";
 import { campaignProductPhotos, campaignProductsProblem, readCampaignProducts, unlistedProductText, type UnlistedProduct } from "./products";
 import { roomAgainText } from "./send-flow";
+import { COMPLETED_REFUSAL } from "./completion";
 import { campaignFitChecks, fitUnreadCheck } from "./fit-checks";
 import {
   claimMarketingCampaignSend,
@@ -540,6 +541,7 @@ export async function planWave(
   exclusions: readonly CampaignExclusionSource[] = [],
 ): Promise<WavePlanResult> {
   if (campaign.archivedAt) throw new Error("This campaign is archived.");
+  if (campaign.completedAt) throw new Error(COMPLETED_REFUSAL);
   const n = Math.floor(size);
   if (!Number.isInteger(n) || n < 1 || n > MAX_WAVE_SIZE) {
     throw new Error(`A wave is 1 to ${MAX_WAVE_SIZE} people.`);
@@ -624,6 +626,10 @@ export async function sendCampaignBatch(
     result.stopped = "the campaign is archived";
     return result;
   }
+  if (campaign.completedAt) {
+    result.stopped = CAMPAIGN_BLOCKER_TEXT.campaign_completed;
+    return result;
+  }
   if (!WAVE_LABEL.test(wave)) {
     result.stopped = `"${wave}" is not a wave label`;
     return result;
@@ -687,7 +693,7 @@ export async function sendCampaignBatch(
     }
     if (!claim.claimed) {
       result.skipped[claim.blocker] = (result.skipped[claim.blocker] ?? 0) + 1;
-      if (claim.blocker === "campaign_archived" || claim.blocker === "unknown_campaign") {
+      if (claim.blocker === "campaign_archived" || claim.blocker === "campaign_completed" || claim.blocker === "unknown_campaign") {
         result.stopped = CAMPAIGN_BLOCKER_TEXT[claim.blocker];
         break;
       }

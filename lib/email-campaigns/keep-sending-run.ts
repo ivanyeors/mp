@@ -75,7 +75,7 @@ export async function runKeptSending(deps: KeptSendingDeps): Promise<KeptSending
         continue;
       }
       const cap = campaign.keepSending?.dailyCap ?? 0;
-      if (!campaign.keepSending?.on || campaign.keepSending.pausedAt) continue;
+      if (!campaign.keepSending?.on || campaign.keepSending.pausedAt || campaign.completedAt) continue;
 
       const changed = segmentChange(campaignSegmentIds(campaign), campaign.keepSending.segments, await deps.liveSegments(campaign));
       if (changed) {

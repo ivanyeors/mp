@@ -72,18 +72,18 @@ describe("A past campaign", () => {
     h.rows = [
       { id: "c3", name: "December launch", subject: "Sleep cooler", created_at: "2026-10-28T00:00:00Z", locked_at: null, archived_at: null },
       { id: "c2", name: "Invitation", subject: "Our new website", created_at: "2026-10-21T00:00:00Z", locked_at: "2026-10-22T00:00:00Z", archived_at: null },
-      { id: "c1", name: "Old news", subject: "Hello", created_at: "2026-09-01T00:00:00Z", locked_at: "2026-09-02T00:00:00Z", archived_at: "2026-10-01T00:00:00Z" },
+      { id: "c1", name: "Old news", subject: "Hello", created_at: "2026-09-01T00:00:00Z", locked_at: "2026-09-02T00:00:00Z", archived_at: "2026-10-01T00:00:00Z", completed_at: "2026-10-01T00:00:00Z" },
     ];
     expect(await listPastCampaignsAction()).toEqual({
       ok: true,
       campaigns: [
-        { id: "c3", name: "December launch", subject: "Sleep cooler", createdAt: "2026-10-28T00:00:00Z", started: false, archived: false },
-        { id: "c2", name: "Invitation", subject: "Our new website", createdAt: "2026-10-21T00:00:00Z", started: true, archived: false },
-        { id: "c1", name: "Old news", subject: "Hello", createdAt: "2026-09-01T00:00:00Z", started: true, archived: true },
+        { id: "c3", name: "December launch", subject: "Sleep cooler", createdAt: "2026-10-28T00:00:00Z", started: false, archived: false, completed: false },
+        { id: "c2", name: "Invitation", subject: "Our new website", createdAt: "2026-10-21T00:00:00Z", started: true, archived: false, completed: false },
+        { id: "c1", name: "Old news", subject: "Hello", createdAt: "2026-09-01T00:00:00Z", started: true, archived: true, completed: true },
       ],
     });
     expect(h.tables).toEqual(["email_campaigns"]);
-    expect(h.selects).toEqual(["id, name, subject, created_at, locked_at, archived_at"]);
+    expect(h.selects).toEqual(["id, name, subject, created_at, locked_at, archived_at, completed_at"]);
     expect(h.filters).toEqual(["order created_at desc", "limit 50"]);
   });
 

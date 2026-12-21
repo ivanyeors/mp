@@ -23,6 +23,7 @@ import {
 } from "./fit-checks";
 import type { RecipientPillow } from "./variables";
 import { resultsFromRows, type CampaignResults } from "./results";
+import type { FinalResults } from "./completion";
 import { approvedSegmentsRow, KEEP_SENDING_COLUMNS, keepSendingFromRow, keptWaveLabel, type ApprovedSegment, type KeepSending } from "./keep-sending";
 
 export { finishCampaignSend };
@@ -45,6 +46,8 @@ export interface CampaignStats {
   boughtTotal: number;
   counting: number;
   heldOut: number;
+  completedAt?: string | null;
+  resultsFinalAt?: string | null;
 }
 
 export const NO_STATS: CampaignStats = {
@@ -88,27 +91,49 @@ export function statsFromRow(row: Record<string, unknown>): CampaignStats {
     boughtTotal: num(row.bought_total),
     counting: num(row.counting),
     heldOut: num(row.held_out),
+    completedAt: typeof row.completed_at === "string" ? row.completed_at : null,
+    resultsFinalAt: typeof row.results_final_at === "string" ? row.results_final_at : null,
   };
+}
+
+export function finalResultsFromRow(row: Record<string, unknown>): FinalResults | null {
+  if (typeof row.final_at !== "string" || typeof row.counted_at !== "string") return null;
+  const stats = row.stats && typeof row.stats === "object" ? statsFromRow(row.stats as Record<string, unknown>) : null;
+  if (!stats) return null;
+  const stages = Array.isArray(row.stage_results) ? (row.stage_results as Record<string, unknown>[]) : [];
+  return { finalAt: row.final_at, countedAt: row.counted_at, stats, results: resultsFromRows(stages) };
 }
 
 export interface CampaignListItem {
   campaign: Campaign;
   stats: CampaignStats;
+  final?: FinalResults | null;
 }
 
 export async function listCampaigns(admin: SupabaseClient): Promise<CampaignListItem[]> {
-  const [campaigns, stats] = await Promise.all([
+  const [campaigns, stats, finals] = await Promise.all([
     admin.from("email_campaigns").select(CAMPAIGN_COLUMNS).is("archived_at", null).order("created_at", { ascending: false }),
     admin.from("email_campaign_stats").select("*"),
+    admin.from("email_campaign_final_results").select("*"),
   ]);
   if (campaigns.error) throw new Error(`Could not read the campaigns: ${campaigns.error.message}`);
   if (stats.error) throw new Error(`Could not read the campaigns' numbers: ${stats.error.message}`);
+  if (finals.error) throw new Error(`Could not read the campaigns' final results: ${finals.error.message}`);
   const byId = new Map(
     ((stats.data ?? []) as Record<string, unknown>[]).map((r) => [String(r.campaign_id), statsFromRow(r)] as const),
   );
+  const finalById = new Map(
+    ((finals.data ?? []) as Record<string, unknown>[]).flatMap((r) => {
+      const f = finalResultsFromRow(r);
+      return f ? [[String(r.campaign_id), f] as const] : [];
+    }),
+  );
   return ((campaigns.data ?? []) as unknown as Record<string, unknown>[]).flatMap((row) => {
     const campaign = campaignFromRow(row);
-    return campaign ? [{ campaign, stats: byId.get(campaign.id) ?? NO_STATS }] : [];
+    if (!campaign) return [];
+    const final = finalById.get(campaign.id) ?? null;
+    const live = byId.get(campaign.id) ?? NO_STATS;
+    return [{ campaign, stats: final ? { ...final.stats, resultsFinalAt: final.finalAt } : live, final }];
   });
 }
 
@@ -119,6 +144,7 @@ export interface PastCampaign {
   createdAt: string;
   started: boolean;
   archived: boolean;
+  completed?: boolean;
 }
 
 export const PAST_CAMPAIGNS_LISTED = 50;
@@ -126,7 +152,7 @@ export const PAST_CAMPAIGNS_LISTED = 50;
 export async function listPastCampaigns(admin: SupabaseClient): Promise<PastCampaign[]> {
   const { data, error } = await admin
     .from("email_campaigns")
-    .select("id, name, subject, created_at, locked_at, archived_at")
+    .select("id, name, subject, created_at, locked_at, archived_at, completed_at")
     .order("created_at", { ascending: false })
     .limit(PAST_CAMPAIGNS_LISTED);
   if (error) throw new Error(`Could not read the campaigns: ${error.message}`);
@@ -140,6 +166,7 @@ export async function listPastCampaigns(admin: SupabaseClient): Promise<PastCamp
             createdAt: typeof r.created_at === "string" ? r.created_at : "",
             started: typeof r.locked_at === "string",
             archived: typeof r.archived_at === "string",
+            completed: typeof r.completed_at === "string",
           },
         ]
       : [],
@@ -232,6 +259,33 @@ export async function archiveCampaign(admin: SupabaseClient, id: string): Promis
   if (error) throw new Error(`Could not archive the campaign: ${error.message}`);
 }
 
+export async function completeCampaign(admin: SupabaseClient, id: string): Promise<string | null> {
+  const { data, error } = await admin
+    .from("email_campaigns")
+    .update({ completed_at: new Date().toISOString() })
+    .eq("id", id)
+    .not("locked_at", "is", null)
+    .is("completed_at", null)
+    .is("archived_at", null)
+    .select("completed_at")
+    .maybeSingle();
+  if (error) throw new Error(`Could not complete the campaign: ${error.message}`);
+  const at = (data as { completed_at?: unknown } | null)?.completed_at;
+  return typeof at === "string" ? at : null;
+}
+
+export async function freezeDueResults(admin: SupabaseClient, campaignId?: string): Promise<number> {
+  const { data, error } = await admin.rpc("freeze_email_campaign_results", campaignId ? { p_campaign_id: campaignId } : {});
+  if (error) throw new Error(`Could not write the final results: ${error.message}`);
+  return typeof data === "number" ? data : 0;
+}
+
+export async function readFinalResults(admin: SupabaseClient, id: string): Promise<FinalResults | null> {
+  const { data, error } = await admin.from("email_campaign_final_results").select("*").eq("campaign_id", id).maybeSingle();
+  if (error) throw new Error(`Could not read the final results: ${error.message}`);
+  return data ? finalResultsFromRow(data as Record<string, unknown>) : null;
+}
+
 export async function lockCampaign(admin: SupabaseClient, id: string): Promise<void> {
   const { error } = await admin
     .from("email_campaigns")
@@ -248,11 +302,12 @@ export async function readKeptSendingCampaigns(admin: SupabaseClient): Promise<C
     .eq("keep_sending", true)
     .is("keep_sending_paused_at", null)
     .is("archived_at", null)
+    .is("completed_at", null)
     .order("locked_at", { ascending: true });
   if (error) throw new Error(`Could not read the campaigns that keep sending: ${error.message}`);
   return ((data ?? []) as unknown as Record<string, unknown>[]).flatMap((row) => {
     const c = campaignFromRow(row);
-    return c && c.lockedAt ? [c] : [];
+    return c && c.lockedAt && !c.completedAt ? [c] : [];
   });
 }
 

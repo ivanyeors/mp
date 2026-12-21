@@ -8,6 +8,7 @@ import {
     Archive,
     Blocks,
     ChevronLeft,
+    CircleCheckBig,
     Copy,
     Eraser,
     Loader2,
@@ -112,6 +113,7 @@ import { cn } from "@/lib/utils";
 import {
     archiveCampaignAction,
     checkCampaignReadiness,
+    completeCampaignAction,
     duplicateCampaign,
     findWantedSegmentAction,
     planCampaignWave,
@@ -141,7 +143,9 @@ import { StarterThumbnail } from "./starter-thumbnail";
 import { WaveTable } from "./wave-table";
 import { KeepSendingCard } from "./keep-sending-card";
 import { CampaignResultsPanel } from "./results-panel";
+import { COMPLETE_LABEL, CompleteCampaignDialog } from "./complete-campaign-dialog";
 import { keepSendingBlocker } from "@/lib/email-campaigns/keep-sending";
+import { completedBadge, completionOf, type FinalResults } from "@/lib/email-campaigns/completion";
 
 export type SegmentOption = { id: string; name: string; customersHref?: string | null };
 
@@ -243,6 +247,7 @@ export function CampaignEditor({
     segmentsUnread = false,
     canCreateSegments = false,
     slotBefore = null,
+    final = null,
 }: {
     campaign: Campaign | null;
     draft: CampaignDraft;
@@ -262,11 +267,14 @@ export function CampaignEditor({
     segmentsUnread?: boolean;
     canCreateSegments?: boolean;
     slotBefore?: SlotBefore | null;
+    final?: Pick<FinalResults, "finalAt" | "countedAt"> | null;
 }) {
     const router = useRouter();
     const locale = getLocaleFromPathname(usePathname() ?? "") ?? DEFAULT_LOCALE;
     const to = (href: string) => withLocale(href, locale);
     const locked = Boolean(campaign?.lockedAt);
+    const completed = Boolean(campaign?.completedAt);
+    const completion = campaign ? completionOf(campaign, stats, final) : null;
     const [madeSegments, setMadeSegments] = useState<SegmentOption[]>([]);
     const segments = useMemo(() => [...givenSegments, ...madeSegments.filter((m) => !givenSegments.some((g) => g.id === m.id))], [givenSegments, madeSegments]);
     const [madeFound, setMadeFound] = useState<Record<string, string>>({});
@@ -657,8 +665,21 @@ export function CampaignEditor({
     };
 
     const [busy, setBusy] = useState(false);
+    const [completeOpen, setCompleteOpen] = useState(false);
+    const complete = async (): Promise<string | null> => {
+        if (!campaign) return null;
+        const res = await completeCampaignAction(campaign.id).catch(unreached);
+        if (!res.ok) return res.error;
+        setCompleteOpen(false);
+        setPlan(null);
+        setProgress(null);
+        toast(res.final ? `“${campaign.name}” is completed. Its results are final.` : `“${campaign.name}” is completed. It sends no more.`);
+        router.refresh();
+        return null;
+    };
     const archive = async () => {
-        if (!campaign || !window.confirm(`Archive "${campaign.name}"? It leaves the list; what was sent stays recorded.`)) return;
+        const consequence = locked && !completed ? " and is completed: nobody else is sent it" : "";
+        if (!campaign || !window.confirm(`Archive "${campaign.name}"? It leaves the list${consequence}; what was sent stays recorded.`)) return;
         setBusy(true);
         const res = await archiveCampaignAction(campaign.id).catch(unreached);
         setBusy(false);
@@ -968,7 +989,7 @@ export function CampaignEditor({
             />
         </Suspense>
     );
-    const sendBar = Boolean(campaign && (sending || (plan && planned > 0)) && (tab === "send" || sending));
+    const sendBar = Boolean(campaign && !completed && (sending || (plan && planned > 0)) && (tab === "send" || sending));
     const writeBar = !sendBar && tab === "write" && !sending;
 
     const saveButton = (className?: string) => (
@@ -1429,8 +1450,8 @@ export function CampaignEditor({
                         {fieldErrors.name ?? "Customers never see this."}
                     </span>
                     {campaign ? (
-                        <Badge variant={locked ? "default" : "outline"} className="shrink-0">
-                            {locked ? "Sending started" : "Draft"}
+                        <Badge variant={locked && !completed ? "default" : completed ? "secondary" : "outline"} className="shrink-0" data-campaign-badge>
+                            {locked ? (completedBadge(completion) ?? "Sending started") : "Draft"}
                         </Badge>
                     ) : null}
                 </div>
@@ -1488,6 +1509,12 @@ export function CampaignEditor({
                             <AiButton disabledReason={AI_WRITING_NO_CREDENTIALS}>Generate</AiButton>
                         )
                     ) : null}
+                    {campaign && locked && !completed ? (
+                        <Button type="button" variant="outline" size="sm" onClick={() => setCompleteOpen(true)} disabled={busy || sending}>
+                            <CircleCheckBig className="mr-1 h-4 w-4" />
+                            {COMPLETE_LABEL}
+                        </Button>
+                    ) : null}
                     {campaign ? (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -1515,13 +1542,20 @@ export function CampaignEditor({
             {locked ? (
                 <div className="flex flex-wrap items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                    <p className="min-w-0 flex-1">
-                        This campaign has started sending, so its email and audience are fixed: everyone gets the same
-                        email. To send a changed one, duplicate it. Customers already sent this one won&apos;t get it again.
-                    </p>
+                    {completed ? (
+                        <p className="min-w-0 flex-1">
+                            This campaign is completed: it sends no more, and its email and audience are fixed. To send it
+                            again, duplicate it. Customers already sent this one won&apos;t get it again.
+                        </p>
+                    ) : (
+                        <p className="min-w-0 flex-1">
+                            This campaign has started sending, so its email and audience are fixed: everyone gets the same
+                            email. To send a changed one, duplicate it. Customers already sent this one won&apos;t get it again.
+                        </p>
+                    )}
                     <Button type="button" variant="outline" size="sm" onClick={() => void duplicate()} disabled={busy || sending}>
                         <Copy className="mr-1 h-4 w-4" />
-                        Duplicate to change it
+                        {completed ? "Duplicate to send it again" : "Duplicate to change it"}
                     </Button>
                 </div>
             ) : null}
@@ -1691,35 +1725,37 @@ export function CampaignEditor({
                                 </CardContent>
                             </Card>
 
-                            <Card id="ready-to-send" className="scroll-mt-24">
-                                <CardHeader>
-                                    <div className="flex items-center justify-between gap-2">
-                                        <div className="flex items-center gap-1.5">
-                                            <CardTitle className="text-base">Ready to send?</CardTitle>
-                                            <InfoTip label="About these checks">
-                                                <p>A wave goes only when every check passes. Recommended ones never hold it.</p>
-                                                <p>
-                                                    An indented check needs the one above it: the sending domain is asked once Resend
-                                                    and the sending address pass, and signed unsubscribe links once one-click
-                                                    unsubscribe works. A test needs only Resend, the sending address and its domain, a
-                                                    reply inbox and room in the plan.
-                                                </p>
-                                            </InfoTip>
+                            {completed ? null : (
+                                <Card id="ready-to-send" className="scroll-mt-24">
+                                    <CardHeader>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-1.5">
+                                                <CardTitle className="text-base">Ready to send?</CardTitle>
+                                                <InfoTip label="About these checks">
+                                                    <p>A wave goes only when every check passes. Recommended ones never hold it.</p>
+                                                    <p>
+                                                        An indented check needs the one above it: the sending domain is asked once Resend
+                                                        and the sending address pass, and signed unsubscribe links once one-click
+                                                        unsubscribe works. A test needs only Resend, the sending address and its domain, a
+                                                        reply inbox and room in the plan.
+                                                    </p>
+                                                </InfoTip>
+                                            </div>
+                                            <Button variant="ghost" size="sm" onClick={runChecks} disabled={checking}>
+                                                {checking ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+                                                Check again
+                                            </Button>
                                         </div>
-                                        <Button variant="ghost" size="sm" onClick={runChecks} disabled={checking}>
-                                            {checking ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-                                            Check again
-                                        </Button>
-                                    </div>
-                                </CardHeader>
-                                <CardContent>
-                                    {checks ? (
-                                        <CheckBoardView board={checkBoard(checks, { advice, override: pauseFailing ? resume : null })} />
-                                    ) : (
-                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                    </CardHeader>
+                                    <CardContent>
+                                        {checks ? (
+                                            <CheckBoardView board={checkBoard(checks, { advice, override: pauseFailing ? resume : null })} />
+                                        ) : (
+                                            <Loader2 className="h-4 w-4 animate-spin" />
                                     )}
                                 </CardContent>
                             </Card>
+                            )}
                         </div>
                     ) : null}
 
@@ -1749,199 +1785,208 @@ export function CampaignEditor({
                                 ) : null}
                             </CardHeader>
                             <CardContent className="flex flex-col gap-5">
-                                <StepStrip
-                                    steps={sendSteps({ dirty: dirty && !locked, locked, lastTest, checks, advice, allowance, resume })}
-                                    onShowReady={() => document.getElementById("ready-to-send")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                                    renderItems={(step) =>
-                                        step.items ? (
-                                            <ul className="mt-1 space-y-0.5 text-xs">
-                                                {step.items.map((item, i) => (
-                                                    <li key={`${i}:${item.text}`} className={cn("break-words", item.advisory ? "text-muted-foreground" : "text-destructive")}>
-                                                        {item.blockId ? (
-                                                            <button
-                                                                type="button"
-                                                                className="text-left underline underline-offset-2 hover:no-underline"
-                                                                onClick={() => goToBlock(item.blockId!, item.language)}
-                                                            >
-                                                                {item.text}
-                                                            </button>
-                                                        ) : (
-                                                            item.text
-                                                        )}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        ) : null
-                                    }
-                                />
-
-                                {rampEnds && !sending ? (
-                                    <p className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm" suppressHydrationWarning>
-                                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                                        The first wave went out recently. Wait until {formatAdminWeekdayTime(rampEnds)} before the next one,
-                                        and look at its bounces and spam reports first.
+                                {completed && campaign.completedAt ? (
+                                    <p role="status" className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm" suppressHydrationWarning>
+                                        <CircleCheckBig className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                                        Completed on {formatAdminDateMY(campaign.completedAt)}: it sends no more. The Results tab has how it did.
                                     </p>
-                                ) : null}
-
-                                <div className="flex flex-wrap items-end gap-4">
-                                    <Field
-                                        label="People in this wave"
-                                        htmlFor="c-size"
-                                        hint={room !== null ? (room > 0 ? `Up to ${n(Math.min(room, MAX_WAVE_SIZE))} now.` : "None can go now.") : undefined}
-                                    >
-                                        <Input
-                                            id="c-size"
-                                            type="number"
-                                            min={1}
-                                            max={maxSize}
-                                            className="w-32"
-                                            value={size}
-                                            disabled={sending}
-                                            onChange={(e) => {
-                                                setSizeInput(Math.max(1, Math.min(maxSize, Math.floor(Number(e.target.value) || 1))));
-                                                setPlan(null);
-                                            }}
+                                ) : (
+                                    <>
+                                        <StepStrip
+                                            steps={sendSteps({ dirty: dirty && !locked, locked, lastTest, checks, advice, allowance, resume })}
+                                            onShowReady={() => document.getElementById("ready-to-send")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                                            renderItems={(step) =>
+                                                step.items ? (
+                                                    <ul className="mt-1 space-y-0.5 text-xs">
+                                                        {step.items.map((item, i) => (
+                                                            <li key={`${i}:${item.text}`} className={cn("break-words", item.advisory ? "text-muted-foreground" : "text-destructive")}>
+                                                                {item.blockId ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        className="text-left underline underline-offset-2 hover:no-underline"
+                                                                        onClick={() => goToBlock(item.blockId!, item.language)}
+                                                                    >
+                                                                        {item.text}
+                                                                    </button>
+                                                                ) : (
+                                                                    item.text
+                                                                )}
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                ) : null
+                                            }
                                         />
-                                    </Field>
-                                    {stats && stats.failed > 0 ? (
-                                        <label className="flex items-center gap-2 text-sm max-md:min-h-11 max-md:active:opacity-60">
-                                            <Checkbox checked={retryFailed} onCheckedChange={(v) => {
-                                                    setRetryFailed(v === true);
-                                                    setPlan(null);
-                                                }} disabled={sending} />
-                                            Retry the {n(stats.failed)} failed send{stats.failed === 1 ? "" : "s"} only
-                                        </label>
-                                    ) : null}
-                                    {pauseFailing ? (
-                                        <label className="flex items-center gap-2 text-sm max-md:min-h-11 max-md:active:opacity-60">
-                                            <Checkbox checked={resume} onCheckedChange={(v) => {
-                                                    setResume(v === true);
-                                                    setPlan(null);
-                                                }} disabled={sending} />
-                                            I&apos;ve looked into the bounces or spam reports: send anyway
-                                        </label>
-                                    ) : null}
-                                    <Button variant="outline" onClick={checkAudience} disabled={planning || sending || (dirty && !locked)}>
-                                        {planning && !plan ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-                                        Check who it goes to
-                                    </Button>
-                                </div>
 
-                                {planError ? (
-                                    <p role="alert" className="text-sm text-destructive">
-                                        {planError}
-                                    </p>
-                                ) : null}
-
-                                {plan ? (
-                                    <div className="space-y-3 rounded-lg border p-4 text-sm">
-                                        <p>
-                                            <span className="font-medium">{n(plan.plan.eligible)}</span> of {n(plan.plan.considered)} customers in this
-                                            audience can get it ({n(plan.plan.eligibleBuyers)} have ordered before; they go first).
-                                            {plan.plan.alreadySent ? ` ${n(plan.plan.alreadySent)} already have it.` : ""}
-                                        </p>
-                                        {plan.plan.heldOut ? (
-                                            <p className="text-muted-foreground">
-                                                The holdout keeps {n(plan.plan.heldOut)} of this wave back to measure the campaign: they are
-                                                recorded and never sent it.
+                                        {rampEnds && !sending ? (
+                                            <p className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm" suppressHydrationWarning>
+                                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                                                The first wave went out recently. Wait until {formatAdminWeekdayTime(rampEnds)} before the next one,
+                                                and look at its bounces and spam reports first.
                                             </p>
                                         ) : null}
-                                        {Object.keys(plan.plan.excluded).length || plan.leftOutBySegment.length ? (
-                                            <ul className="list-inside list-disc text-muted-foreground">
-                                                {plan.leftOutBySegment.map((x) => (
-                                                    <li key={x.segmentId}>
-                                                        {n(x.count)} left out: in “{x.name}”
-                                                    </li>
-                                                ))}
-                                                {Object.entries(plan.plan.excluded).map(([why, count]) => (
-                                                    <li key={why}>
-                                                        {n(count ?? 0)} left out: {CAMPAIGN_BLOCKER_TEXT[why as keyof typeof CAMPAIGN_BLOCKER_TEXT] ?? why}
-                                                        {why === "resting" && plan.plan.restingUntil
-                                                            ? `; the first can get it from ${formatAdminDateMY(plan.plan.restingUntil)}`
-                                                            : ""}
-                                                        {why === "undeliverable" ? domainsLine(plan.plan.undeliverableDomains) : ""}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        ) : null}
-                                        {languageLine ? <p>{languageLine}</p> : null}
-                                        {plan.fit.length ? (
-                                            <p className="text-muted-foreground">
-                                                {fitSummary(plan.fit.length)}
-                                            </p>
-                                        ) : null}
-                                        {plan.plan.eligible > 0 ? (
-                                            <p className="font-medium">
-                                                {waitingSummary({
-                                                    selected: planned,
-                                                    waiting: plan.waiting,
-                                                    limitedBy: plan.limitedBy,
-                                                    dailyLimit: plan.readiness.allowance?.limits.daily ?? null,
-                                                })}
-                                            </p>
-                                        ) : null}
-                                        <Button onClick={() => setConfirmOpen(true)} disabled={planning || sending || !ready || planned === 0}>
-                                            {planning ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />}
-                                            {sendButtonLabel(planned)}
-                                        </Button>
-                                        {!ready ? <p className="text-xs text-destructive">A step above is not done, so it can&apos;t send yet.</p> : null}
-                                    </div>
-                                ) : null}
 
-                                {progress ? (
-                                    <div className="space-y-2 rounded-lg border p-4 text-sm">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-medium">
-                                                Wave {progress.wave}: {progress.running ? "sending" : progress.stopped ? "stopped" : "finished"}
-                                            </span>
-                                            {progress.running ? (
-                                                <Button variant="outline" size="sm" onClick={() => (stopRef.current = true)}>
-                                                    Stop
-                                                </Button>
+                                        <div className="flex flex-wrap items-end gap-4">
+                                            <Field
+                                                label="People in this wave"
+                                                htmlFor="c-size"
+                                                hint={room !== null ? (room > 0 ? `Up to ${n(Math.min(room, MAX_WAVE_SIZE))} now.` : "None can go now.") : undefined}
+                                            >
+                                                <Input
+                                                    id="c-size"
+                                                    type="number"
+                                                    min={1}
+                                                    max={maxSize}
+                                                    className="w-32"
+                                                    value={size}
+                                                    disabled={sending}
+                                                    onChange={(e) => {
+                                                        setSizeInput(Math.max(1, Math.min(maxSize, Math.floor(Number(e.target.value) || 1))));
+                                                        setPlan(null);
+                                                    }}
+                                                />
+                                            </Field>
+                                            {stats && stats.failed > 0 ? (
+                                                <label className="flex items-center gap-2 text-sm max-md:min-h-11 max-md:active:opacity-60">
+                                                    <Checkbox checked={retryFailed} onCheckedChange={(v) => {
+                                                            setRetryFailed(v === true);
+                                                            setPlan(null);
+                                                        }} disabled={sending} />
+                                                    Retry the {n(stats.failed)} failed send{stats.failed === 1 ? "" : "s"} only
+                                                </label>
                                             ) : null}
+                                            {pauseFailing ? (
+                                                <label className="flex items-center gap-2 text-sm max-md:min-h-11 max-md:active:opacity-60">
+                                                    <Checkbox checked={resume} onCheckedChange={(v) => {
+                                                            setResume(v === true);
+                                                            setPlan(null);
+                                                        }} disabled={sending} />
+                                                    I&apos;ve looked into the bounces or spam reports: send anyway
+                                                </label>
+                                            ) : null}
+                                            <Button variant="outline" onClick={checkAudience} disabled={planning || sending || (dirty && !locked)}>
+                                                {planning && !plan ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+                                                Check who it goes to
+                                            </Button>
                                         </div>
-                                        <Progress
-                                            aria-label={`Wave ${progress.wave}`}
-                                            value={progress.total ? ((progress.sent + progress.failed + progress.skipped) / progress.total) * 100 : 100}
-                                        />
-                                        <p role="status" aria-live="polite">
-                                            Sent {n(progress.sent)} of {n(progress.total)}, failed {n(progress.failed)}, skipped {n(progress.skipped)}
-                                        </p>
-                                        {progress.running ? (
-                                            <p className="text-xs text-muted-foreground">Keep this page open until it finishes.</p>
-                                        ) : null}
-                                        {progress.stopped && !progress.stoppedByStaff ? <p className="text-destructive">Stopped: {progress.stopped}</p> : null}
-                                        {progress.errors.length ? (
-                                            <ul className="list-inside list-disc text-xs text-muted-foreground">
-                                                {progress.errors.map((e, i) => (
-                                                    <li key={i} className="break-words">
-                                                        {e}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        ) : null}
-                                        {!progress.running ? (
-                                            <p className="rounded-md bg-muted/50 p-2">
-                                                <span className="font-medium">Next: </span>
-                                                {nextStepAfterWave({
-                                                    sent: progress.sent,
-                                                    failed: stats?.failed ?? progress.failed,
-                                                    stoppedByStaff: progress.stoppedByStaff,
-                                                    waiting: progress.waiting,
-                                                    allowance,
-                                                    rampUntil: rampEnds,
-                                                })}
+
+                                        {planError ? (
+                                            <p role="alert" className="text-sm text-destructive">
+                                                {planError}
                                             </p>
                                         ) : null}
-                                    </div>
-                                ) : null}
+
+                                        {plan ? (
+                                            <div className="space-y-3 rounded-lg border p-4 text-sm">
+                                                <p>
+                                                    <span className="font-medium">{n(plan.plan.eligible)}</span> of {n(plan.plan.considered)} customers in this
+                                                    audience can get it ({n(plan.plan.eligibleBuyers)} have ordered before; they go first).
+                                                    {plan.plan.alreadySent ? ` ${n(plan.plan.alreadySent)} already have it.` : ""}
+                                                </p>
+                                                {plan.plan.heldOut ? (
+                                                    <p className="text-muted-foreground">
+                                                        The holdout keeps {n(plan.plan.heldOut)} of this wave back to measure the campaign: they are
+                                                        recorded and never sent it.
+                                                    </p>
+                                                ) : null}
+                                                {Object.keys(plan.plan.excluded).length || plan.leftOutBySegment.length ? (
+                                                    <ul className="list-inside list-disc text-muted-foreground">
+                                                        {plan.leftOutBySegment.map((x) => (
+                                                            <li key={x.segmentId}>
+                                                                {n(x.count)} left out: in “{x.name}”
+                                                            </li>
+                                                        ))}
+                                                        {Object.entries(plan.plan.excluded).map(([why, count]) => (
+                                                            <li key={why}>
+                                                                {n(count ?? 0)} left out: {CAMPAIGN_BLOCKER_TEXT[why as keyof typeof CAMPAIGN_BLOCKER_TEXT] ?? why}
+                                                                {why === "resting" && plan.plan.restingUntil
+                                                                    ? `; the first can get it from ${formatAdminDateMY(plan.plan.restingUntil)}`
+                                                                    : ""}
+                                                                {why === "undeliverable" ? domainsLine(plan.plan.undeliverableDomains) : ""}
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                ) : null}
+                                                {languageLine ? <p>{languageLine}</p> : null}
+                                                {plan.fit.length ? (
+                                                    <p className="text-muted-foreground">
+                                                        {fitSummary(plan.fit.length)}
+                                                    </p>
+                                                ) : null}
+                                                {plan.plan.eligible > 0 ? (
+                                                    <p className="font-medium">
+                                                        {waitingSummary({
+                                                            selected: planned,
+                                                            waiting: plan.waiting,
+                                                            limitedBy: plan.limitedBy,
+                                                            dailyLimit: plan.readiness.allowance?.limits.daily ?? null,
+                                                        })}
+                                                    </p>
+                                                ) : null}
+                                                <Button onClick={() => setConfirmOpen(true)} disabled={planning || sending || !ready || planned === 0}>
+                                                    {planning ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />}
+                                                    {sendButtonLabel(planned)}
+                                                </Button>
+                                                {!ready ? <p className="text-xs text-destructive">A step above is not done, so it can&apos;t send yet.</p> : null}
+                                            </div>
+                                        ) : null}
+
+                                        {progress ? (
+                                            <div className="space-y-2 rounded-lg border p-4 text-sm">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="font-medium">
+                                                        Wave {progress.wave}: {progress.running ? "sending" : progress.stopped ? "stopped" : "finished"}
+                                                    </span>
+                                                    {progress.running ? (
+                                                        <Button variant="outline" size="sm" onClick={() => (stopRef.current = true)}>
+                                                            Stop
+                                                        </Button>
+                                                    ) : null}
+                                                </div>
+                                                <Progress
+                                                    aria-label={`Wave ${progress.wave}`}
+                                                    value={progress.total ? ((progress.sent + progress.failed + progress.skipped) / progress.total) * 100 : 100}
+                                                />
+                                                <p role="status" aria-live="polite">
+                                                    Sent {n(progress.sent)} of {n(progress.total)}, failed {n(progress.failed)}, skipped {n(progress.skipped)}
+                                                </p>
+                                                {progress.running ? (
+                                                    <p className="text-xs text-muted-foreground">Keep this page open until it finishes.</p>
+                                                ) : null}
+                                                {progress.stopped && !progress.stoppedByStaff ? <p className="text-destructive">Stopped: {progress.stopped}</p> : null}
+                                                {progress.errors.length ? (
+                                                    <ul className="list-inside list-disc text-xs text-muted-foreground">
+                                                        {progress.errors.map((e, i) => (
+                                                            <li key={i} className="break-words">
+                                                                {e}
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                ) : null}
+                                                {!progress.running ? (
+                                                    <p className="rounded-md bg-muted/50 p-2">
+                                                        <span className="font-medium">Next: </span>
+                                                        {nextStepAfterWave({
+                                                            sent: progress.sent,
+                                                            failed: stats?.failed ?? progress.failed,
+                                                            stoppedByStaff: progress.stoppedByStaff,
+                                                            waiting: progress.waiting,
+                                                            allowance,
+                                                            rampUntil: rampEnds,
+                                                        })}
+                                                    </p>
+                                                ) : null}
+                                            </div>
+                                        ) : null}
+                                    </>
+                                )}
 
                                 <WaveTable waves={waves} className={locked ? "max-md:order-first" : undefined} />
                             </CardContent>
                         </Card>
                     ) : null}
 
-                    {campaign && locked ? (
+                    {campaign && locked && !completed ? (
                         <KeepSendingCard
                             campaignId={campaign.id}
                             initial={campaign.keepSending}
@@ -1956,12 +2001,29 @@ export function CampaignEditor({
 
                 {locked ? (
                     <TabsContent value="results">
-                        <CampaignResultsPanel stats={stats} results={results} />
+                        <CampaignResultsPanel
+                            stats={stats}
+                            results={results}
+                            completion={completion}
+                            onComplete={completed ? undefined : () => setCompleteOpen(true)}
+                        />
                     </TabsContent>
                 ) : null}
             </Tabs>
 
             <SendConfirmDialog open={confirmOpen} onOpenChange={setConfirmOpen} details={confirmation} onConfirm={startWave} />
+
+            {campaign && locked && !completed ? (
+                <CompleteCampaignDialog
+                    open={completeOpen}
+                    onOpenChange={setCompleteOpen}
+                    name={campaign.name}
+                    handed={stats?.handed ?? 0}
+                    keepsSending={campaign.keepSending?.on ?? false}
+                    lastSentAt={stats?.lastSentAt ?? null}
+                    onComplete={complete}
+                />
+            ) : null}
 
             {sendBar ? (
                 <MobileStickyActionBar>

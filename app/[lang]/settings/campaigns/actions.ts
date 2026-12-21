@@ -42,7 +42,9 @@ import { campaignSenderSetup } from "@/lib/email-campaigns/setup";
 import { approveSegments, leftOutSegments, segmentAudience } from "@/lib/email-campaigns/segment-sources";
 import {
   archiveCampaign,
+  completeCampaign,
   createCampaign,
+  freezeDueResults,
   getCampaign,
   getCampaignStats,
   listPastCampaigns,
@@ -53,6 +55,7 @@ import {
 } from "@/lib/email-campaigns/store";
 import { keepSendingBlocker, parseDailyCap, KEEP_SENDING_MAX_CAP, type KeepSending } from "@/lib/email-campaigns/keep-sending";
 import { holdoutBlocker } from "@/lib/email-campaigns/results";
+import { COMPLETED_REFUSAL, completeBlocker } from "@/lib/email-campaigns/completion";
 import { BLANK_PREVIEW, newCampaignFromAddress, STARTERS, starterDraft } from "@/lib/email-campaigns/starters";
 import { imageAssetsIn } from "@/lib/email-campaigns/content";
 import { NO_DETAILS, POINTS_NOT_LIVE, SAMPLE_RECIPIENT, type PreviewAs } from "@/lib/email-campaigns/variables";
@@ -259,6 +262,44 @@ export async function archiveCampaignAction(id: string): Promise<{ ok: true } | 
   return { ok: true };
 }
 
+export type CompleteAnswer = { ok: true; completedAt: string; final: boolean } | Failure;
+
+export async function completeCampaignAction(id: string): Promise<CompleteAnswer> {
+  const ctx = await assertAdmin("campaigns");
+  const campaign = await loadCampaign(id);
+  if (!campaign) return NOT_FOUND;
+  const blocked = completeBlocker(campaign);
+  if (blocked) return { ok: false, error: blocked };
+  const admin = supabaseAdmin();
+  let completedAt: string | null;
+  try {
+    completedAt = await completeCampaign(admin, id);
+  } catch (err) {
+    return { ok: false, error: message(err) };
+  }
+  if (!completedAt) return { ok: false, error: "This campaign changed since the page loaded. Reload it and try again." };
+  const written = await freezeDueResults(admin, id).catch(() => 0);
+  const stats = await getCampaignStats(admin, id).catch(() => null);
+  await recordAdminAction({
+    actor: { userId: ctx.userId, email: ctx.email, memberId: ctx.memberId },
+    action: "email_campaign.complete",
+    entityType: "email_campaign",
+    entityId: id,
+    before: {
+      keep_sending: campaign.keepSending?.on ?? false,
+      keep_sending_paused_at: campaign.keepSending?.pausedAt ?? null,
+      holdout_at: campaign.keepSending?.holdoutAt ?? null,
+    },
+    after: {
+      completed_at: completedAt,
+      handed: stats?.handed ?? null,
+      results_final_at: stats?.resultsFinalAt ?? null,
+      final: written > 0,
+    },
+  });
+  return { ok: true, completedAt, final: written > 0 };
+}
+
 export async function previewCampaign(
   input: CampaignDraftInput,
   { forceDark = false, previewAs = "customer", language = DEFAULT_LOCALE }: { forceDark?: boolean; previewAs?: PreviewAs; language?: Locale } = {},
@@ -375,6 +416,7 @@ export async function planCampaignWave(id: string, req: WaveRequest, start = fal
   const ctx = await assertAdmin("campaigns");
   const campaign = await loadCampaign(id);
   if (!campaign || campaign.archivedAt) return NOT_FOUND;
+  if (campaign.completedAt) return { ok: false, error: COMPLETED_REFUSAL };
   const setup = campaignSenderSetup();
   let result: WavePlanResult;
   try {
@@ -453,6 +495,7 @@ export async function changeKeepSending(id: string, change: KeepSendingChange): 
   const ctx = await assertAdmin("campaigns");
   const campaign = await loadCampaign(id);
   if (!campaign || campaign.archivedAt) return NOT_FOUND;
+  if (campaign.completedAt) return { ok: false, error: COMPLETED_REFUSAL };
   const admin = supabaseAdmin();
   const before = campaign.keepSending ?? null;
   let keepSending: KeepSending;

@@ -803,6 +803,14 @@ _Avoid_: "conversions" or "revenue from email" (people buy for many reasons; onl
 The 10% of the people a **Kept sending** campaign would send to that it keeps back while its holdout is on, chosen by a hash of the Customer id (the same people every time, and for every campaign holding out). Each is recorded on the ledger as *held out*: never sent that campaign, by the daily job or any later **Wave**, even once the holdout is off; not counted against Resend's room, the cap or the **Rest period**. Their 30-day purchase rate is set beside that of the people sent in the same weeks. Offered from 500 people sent (owner decision 5; slice 11).
 _Avoid_: "control group" in UI copy; reading a held-out Customer as unsubscribed or suppressed (they get every other campaign)
 
+**Completed campaign**:
+A started **Email campaign** that **Staff** completed (*Complete campaign*) or archived: it sends to nobody else, for good. No **Wave**, no retry of a failed send and no **Kept sending**; the claim rule refuses each (`campaign_completed`). Completing turns Keep sending and the **Holdout** off, and can't be undone: to send it again, duplicate it. Its results keep counting until 30 days after its last email (*measuring*), then are its **Final results** (ADR 0073; PRD-campaign-completion). A draft is never completed: there is nothing to measure.
+_Avoid_: "finished" or "done" for a campaign whose audience has all had it (it can still send to newcomers until completed); "closed"; reading *Archived* as the only end (archive hides it; completing keeps it on the list)
+
+**Final results**:
+A **Completed campaign**'s numbers as they stood once the 30 days after its last email were over: Sent, Clicked, Unsubscribed, Marked as spam and **Bought after a campaign**, by stage and with any **Holdout**. Written down once (`email_campaign_final_results`), by the daily job or when the campaign is read after its close, and never changed: a refund, click or unsubscribe after the close does not move them. The fair way to compare campaigns.
+_Avoid_: "final" for a campaign still sending or still measuring; recomputing them from the live views
+
 **Unengaged**:
 A subscribed **Customer** the sunset rule leaves out of campaigns: an *At risk · Lapsed* customer, or a *Lead* who has been a Customer for over 12 months, who clicked none of their last 6 campaigns (owner, 2026-10-31; PRD-campaign-audiences slice 12). Nobody sent fewer than 6 is Unengaged. A Lead's 12 months count from when they became a Customer here (an imported Customer's from the import: the export has no sign-up date). Derived, never stored: a click or a purchase ends it at once. A Customers filter (*Engagement*), so it can be seen and saved; a campaign leaves it out unless it ticks *Include unengaged* (a win-back), and the plan says how many it left out.
 _Avoid_: reading it as a **Lifecycle stage** or as consent (they can still be emailed, and still unsubscribe); "inactive", "dormant"

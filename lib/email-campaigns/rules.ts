@@ -171,13 +171,14 @@ export interface Campaign extends CampaignDraft {
   updatedAt: string;
   lockedAt: string | null;
   archivedAt: string | null;
+  completedAt?: string | null;
   createdBy: string | null;
   keepSending?: KeepSending;
 }
 
 export const CAMPAIGN_COLUMNS =
   "id, name, subject, preheader, body, content, greeting, button_label, button_target, button_url, audience, segment_id, exclude_segment_ids, include_unengaged, " +
-  `created_at, updated_at, locked_at, archived_at, ${KEEP_SENDING_COLUMNS}, creator:mp_staff!created_by_profile_id(name)`;
+  `created_at, updated_at, locked_at, archived_at, completed_at, ${KEEP_SENDING_COLUMNS}, creator:mp_staff!created_by_profile_id(name)`;
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 
@@ -211,6 +212,7 @@ export function campaignFromRow(row: Record<string, unknown>): Campaign | null {
     updatedAt: str(row.updated_at) ?? "",
     lockedAt: str(row.locked_at),
     archivedAt: str(row.archived_at),
+    completedAt: str(row.completed_at),
     createdBy: str((creator as { name?: unknown } | null | undefined)?.name),
     keepSending: keepSendingFromRow(row),
   };
@@ -274,7 +276,7 @@ export const CAMPAIGN_RULE_BLOCKERS = [
 ] as const;
 export type CampaignRuleBlocker = (typeof CAMPAIGN_RULE_BLOCKERS)[number];
 
-export type CampaignClaimBlocker = CampaignRuleBlocker | "unknown_campaign" | "campaign_archived" | "not_found";
+export type CampaignClaimBlocker = CampaignRuleBlocker | "unknown_campaign" | "campaign_archived" | "campaign_completed" | "not_found";
 
 export const CAMPAIGN_BLOCKER_TEXT: Record<CampaignClaimBlocker | "not_failed" | "undeliverable", string> = {
   not_migrated: "not imported from Shopify",
@@ -291,6 +293,7 @@ export const CAMPAIGN_BLOCKER_TEXT: Record<CampaignClaimBlocker | "not_failed" |
   undeliverable: "their email address cannot receive mail (its domain does not exist, has no mail server, or is misspelt)",
   unknown_campaign: "the campaign no longer exists",
   campaign_archived: "the campaign is archived",
+  campaign_completed: "the campaign is completed: it sends no more",
   not_found: "the customer no longer exists",
 };
 

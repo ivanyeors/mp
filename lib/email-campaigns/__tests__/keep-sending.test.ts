@@ -82,6 +82,9 @@ describe("only a campaign a person sent can keep sending", () => {
     expect(keepSendingBlocker({ lockedAt: "2026-10-30T00:00:00Z", archivedAt: null }, 0)).toMatch(/^Send a first wave/);
     expect(keepSendingBlocker({ lockedAt: "2026-10-30T00:00:00Z", archivedAt: null }, 1)).toBeNull();
     expect(keepSendingBlocker({ lockedAt: "2026-10-30T00:00:00Z", archivedAt: "2026-10-31T00:00:00Z" }, 9)).toMatch(/archived/);
+    expect(keepSendingBlocker({ lockedAt: "2026-10-30T00:00:00Z", archivedAt: null, completedAt: "2026-10-31T00:00:00Z" }, 9)).toBe(
+      "This campaign is completed: it sends no more.",
+    );
   });
 });
 

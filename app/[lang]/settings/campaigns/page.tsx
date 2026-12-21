@@ -10,14 +10,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { completionOf, resultsStateLine } from "@/lib/email-campaigns/completion";
 import { keepSendingStatus } from "@/lib/email-campaigns/keep-sending";
 import { nextBatchLine } from "@/lib/email-campaigns/progress";
 import { readCampaignProgress, type ProgressAnswer } from "@/lib/email-campaigns/progress-server";
 import { CAMPAIGN_AUDIENCE_LABEL } from "@/lib/email-campaigns/rules";
-import { RESULT_WINDOW_DAYS, formatSgd } from "@/lib/email-campaigns/results";
+import { RESULT_WINDOW_DAYS, formatRate, formatSgd, rate } from "@/lib/email-campaigns/results";
 import { readSendingStatus, type SendingStatus } from "@/lib/email-campaigns/sender";
 import { campaignSenderSetup } from "@/lib/email-campaigns/setup";
-import { listCampaigns, type CampaignListItem } from "@/lib/email-campaigns/store";
+import { freezeDueResults, listCampaigns, type CampaignListItem } from "@/lib/email-campaigns/store";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -27,8 +28,23 @@ export const runtime = "nodejs";
 
 function statusOf({ campaign, stats }: CampaignListItem): { label: string; variant: "secondary" | "default" | "outline" } {
     if (!campaign.lockedAt) return { label: "Draft", variant: "outline" };
+    if (campaign.completedAt) return { label: "Completed", variant: "secondary" };
     if (stats.handed === 0) return { label: "Started", variant: "secondary" };
     return { label: `Sent to ${stats.handed.toLocaleString("en-SG")}`, variant: "default" };
+}
+
+function CompletedSummary({ item, now }: { item: CampaignListItem; now: Date }) {
+    const completion = completionOf(item.campaign, item.stats, item.final ?? null);
+    if (!completion) return null;
+    return (
+        <span className="block text-xs text-muted-foreground" data-results-line>
+            {resultsStateLine(completion, now)}
+        </span>
+    );
+}
+
+function RateOf({ count, of }: { count: number; of: number }) {
+    return <span className="block text-xs text-muted-foreground">{formatRate(rate(count, of))}</span>;
 }
 
 function KeepSendingBadge({ item }: { item: CampaignListItem }) {
@@ -70,14 +86,19 @@ export default async function EmailCampaignsPage({ params }: { params: Promise<{
     let items: CampaignListItem[] = [];
     let error: string | null = null;
     const setup = campaignSenderSetup();
+    const admin = supabaseAdmin();
+    const now = new Date();
     const [listed, status] = await Promise.all([
-        listCampaigns(supabaseAdmin()).catch((err: unknown) => err instanceof Error ? err : new Error(String(err))),
+        freezeDueResults(admin)
+            .catch(() => 0)
+            .then(() => listCampaigns(admin))
+            .catch((err: unknown) => err instanceof Error ? err : new Error(String(err))),
         readSendingStatus(setup).catch((): SendingStatus | null => null),
     ]);
     if (listed instanceof Error) error = listed.message;
     else items = listed;
-    const progress = await readCampaignProgress(supabaseAdmin(), items, {
-        now: new Date(),
+    const progress = await readCampaignProgress(admin, items, {
+        now,
         dailyLimit: status?.allowance?.limits.daily ?? null,
     });
 
@@ -153,7 +174,11 @@ export default async function EmailCampaignsPage({ params }: { params: Promise<{
                                             </span>
                                         ) : null}
                                     </span>
-                                    {item.campaign.lockedAt ? (
+                                    {item.campaign.completedAt ? (
+                                        <span className="mt-2 block">
+                                            <CompletedSummary item={item} now={now} />
+                                        </span>
+                                    ) : item.campaign.lockedAt ? (
                                         <span className="mt-2 block">
                                             <ProgressSummary name={item.campaign.name} answer={progress.get(item.campaign.id)} />
                                         </span>
@@ -206,15 +231,18 @@ export default async function EmailCampaignsPage({ params }: { params: Promise<{
                                                 </TableCell>
                                                 <TableCell className="hidden text-right tabular-nums sm:table-cell">
                                                     {item.stats.clicked}
+                                                    {item.stats.handed ? <RateOf count={item.stats.clicked} of={item.stats.handed} /> : null}
                                                 </TableCell>
                                                 <TableCell className="hidden text-right tabular-nums sm:table-cell">
                                                     {item.stats.bought}
+                                                    {item.stats.handed ? <RateOf count={item.stats.bought} of={item.stats.handed} /> : null}
                                                     {item.stats.bought ? (
                                                         <span className="block text-xs text-muted-foreground">{formatSgd(item.stats.boughtTotal)}</span>
                                                     ) : null}
                                                 </TableCell>
                                                 <TableCell className="hidden text-right tabular-nums sm:table-cell">
                                                     {item.stats.unsubscribed}
+                                                    {item.stats.handed ? <RateOf count={item.stats.unsubscribed} of={item.stats.handed} /> : null}
                                                 </TableCell>
                                                 <TableCell className="hidden text-right tabular-nums sm:table-cell">
                                                     {item.stats.bounced}
@@ -226,7 +254,11 @@ export default async function EmailCampaignsPage({ params }: { params: Promise<{
                                                     {item.stats.linkClicks}
                                                 </TableCell>
                                                 <TableCell>
-                                                    <ProgressSummary name={item.campaign.name} answer={progress.get(item.campaign.id)} />
+                                                    {item.campaign.completedAt ? (
+                                                        <CompletedSummary item={item} now={now} />
+                                                    ) : (
+                                                        <ProgressSummary name={item.campaign.name} answer={progress.get(item.campaign.id)} />
+                                                    )}
                                                 </TableCell>
                                             </TableRow>
                                         );

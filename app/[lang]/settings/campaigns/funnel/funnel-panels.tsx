@@ -41,6 +41,7 @@ export function StateBadge({ state }: { state: StepState }) {
         on: "border-transparent bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200",
         keeps_sending: "border-transparent bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200",
         started: "border-transparent bg-secondary text-secondary-foreground",
+        completed: "border-transparent bg-muted text-muted-foreground",
         draft: "",
         paused: "border-transparent bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",
         off_in_settings: "border-transparent bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",
