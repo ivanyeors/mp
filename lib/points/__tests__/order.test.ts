@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { orderEarnLine, pointsUsedRow, readOrderPoints, splitOrderDiscount, type OrderPointsRow } from "../order";
+import { orderEarnLine, orderLineDiscounts, pointsUsedRow, readOrderPoints, splitOrderDiscount, type OrderPointsRow } from "../order";
 
 const LIVE = { points_enabled: "true", points_launch_at: "2026-11-01T00:00:00.000Z" };
 
@@ -90,10 +90,17 @@ describe("the lines", () => {
   });
 
   it("split discount_amount into the code and the points, so points never show as a code", () => {
-    expect(splitOrderDiscount(10, 1000)).toEqual({ discount: 0, pointsUsed: { label: "Points used (1,000)", dollars: 10 } });
-    expect(splitOrderDiscount(25, 1000)).toEqual({ discount: 15, pointsUsed: { label: "Points used (1,000)", dollars: 10 } });
-    expect(splitOrderDiscount(12.5, 0)).toEqual({ discount: 12.5, pointsUsed: null });
-    expect(splitOrderDiscount(12.5, null)).toEqual({ discount: 12.5, pointsUsed: null });
+    expect(splitOrderDiscount(10, 1000)).toEqual({ discount: 0, lineDiscount: 0, pointsUsed: { label: "Points used (1,000)", dollars: 10 } });
+    expect(splitOrderDiscount(25, 1000)).toEqual({ discount: 15, lineDiscount: 0, pointsUsed: { label: "Points used (1,000)", dollars: 10 } });
+    expect(splitOrderDiscount(12.5, 0)).toEqual({ discount: 12.5, lineDiscount: 0, pointsUsed: null });
+    expect(splitOrderDiscount(12.5, null)).toEqual({ discount: 12.5, lineDiscount: 0, pointsUsed: null });
     expect(splitOrderDiscount(19.99, 700).discount).toBe(12.99);
+  });
+
+  it("splits Staff's line discounts out too, so a code shows only what the code took", () => {
+    expect(splitOrderDiscount(35.2, 0, 32)).toEqual({ discount: 3.2, lineDiscount: 32, pointsUsed: null });
+    expect(splitOrderDiscount(32, null, 32)).toEqual({ discount: 0, lineDiscount: 32, pointsUsed: null });
+    expect(orderLineDiscounts([{ discount_amount: 32 }, { discount_amount: "3.20" }, { discount_amount: null }, {}])).toBe(35.2);
+    expect(orderLineDiscounts(undefined)).toBe(0);
   });
 });

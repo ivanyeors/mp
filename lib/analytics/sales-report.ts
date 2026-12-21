@@ -46,6 +46,7 @@ type PlatformItemRow = {
   product_title: string | null;
   quantity: number;
   total_price: number | string | null;
+  discount_amount?: number | string | null;
   unit_cost: number | string | null;
   total_cost: number | string | null;
   returned_quantity: number | null;
@@ -117,7 +118,7 @@ export async function loadSoldOrdersById(admin: AdminClient, range: SgMonthRange
       admin
         .from("order_items")
         .select(
-          "id,order_id,variant_id,kind,service_key,product_title,quantity,total_price,unit_cost,total_cost,returned_quantity," +
+          "id,order_id,variant_id,kind,service_key,product_title,quantity,total_price,discount_amount,unit_cost,total_cost,returned_quantity," +
             "snap_type:customization_snapshot->>product_type,snap_result:customization_snapshot->>result_id," +
             "snap_size:customization_snapshot->>assigned_size,snap_tier:customization_snapshot->>assigned_tier," +
             "snap_length:customization_snapshot->>assigned_length,snap_bolster:customization_snapshot->>bolster_variant",
@@ -153,7 +154,7 @@ export async function loadSoldOrdersById(admin: AdminClient, range: SgMonthRange
   for (const row of items) {
     const title = row.product_title || "Untitled line";
     const units = Math.max(0, Math.floor(Number(row.quantity ?? 0)));
-    const gross = money(row.total_price);
+    const gross = Math.max(0, money(row.total_price) - money(row.discount_amount));
     const totalCost = moneyOrNull(row.total_cost);
     const restocked = (moneyOrNull(row.unit_cost) ?? 0) * Math.max(0, Number(row.returned_quantity ?? 0));
     let cost: number | null = totalCost == null ? null : Math.max(0, totalCost - restocked);

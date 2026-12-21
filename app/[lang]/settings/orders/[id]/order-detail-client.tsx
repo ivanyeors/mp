@@ -84,7 +84,7 @@ import { useOrderPaymentWatch, type OrderRow } from "@/hooks/use-order-payment-w
 import { toast } from "sonner";
 import { PlacementBreakdown } from "./placement-breakdown";
 import { isResultCustomisedOrder } from "@/lib/results/post-delivery-refund";
-import { orderEarnLine, splitOrderDiscount, type OrderEarn } from "@/lib/points/order-lines";
+import { orderEarnLine, orderLineDiscounts, splitOrderDiscount, type OrderEarn } from "@/lib/points/order-lines";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
 import { isSoldOrderStatus } from "@/lib/ecommerce/sold-status";
 import { orderStatusLabel } from "@/lib/shop/order-display";
@@ -721,7 +721,11 @@ export default function OrderDetailPage({
     const fulfilment = fulfilmentAction(order);
     const collectLocation = collectLocationOf(order.shipping_address);
     const badgeVariant = orderStatusBadgeVariant(order.status);
-    const { discount: couponDiscount, pointsUsed } = splitOrderDiscount(order.discount_amount, order.points_spent);
+    const {
+        discount: couponDiscount,
+        lineDiscount,
+        pointsUsed,
+    } = splitOrderDiscount(order.discount_amount, order.points_spent, orderLineDiscounts(order.items));
     const hasUnitCost = (order.items ?? []).some(
         (item) => item.unit_cost != null && item.unit_cost > 0
     );
@@ -850,7 +854,23 @@ export default function OrderDetailPage({
                                                 </TableCell>
                                             )}
                                             <TableCell className="px-4 text-right text-sm font-medium">
-                                                {formatSGD(item.total_price)}
+                                                {Number(item.discount_amount ?? 0) > 0 ? (
+                                                    <>
+                                                        <s className="block text-xs font-normal text-muted-foreground">
+                                                            {formatSGD(item.total_price)}
+                                                        </s>
+                                                        {formatSGD(
+                                                            Math.round((Number(item.total_price) - Number(item.discount_amount)) * 100) / 100,
+                                                        )}
+                                                        <span className="block text-xs font-normal text-green-600 dark:text-green-400">
+                                                            {Number(item.discount_amount) >= Number(item.total_price)
+                                                                ? "Free"
+                                                                : `${formatSGD(Number(item.discount_amount))} off`}
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    formatSGD(item.total_price)
+                                                )}
                                             </TableCell>
                                         </TableRow>
                                     ))}
@@ -870,6 +890,12 @@ export default function OrderDetailPage({
                                     <span>Shipping</span>
                                     <span>{formatSGD(order.shipping_amount)}</span>
                                 </div>
+                                {lineDiscount > 0 && (
+                                    <div className="flex justify-between text-green-600 dark:text-green-400">
+                                        <span>Line discounts</span>
+                                        <span>-{formatSGD(lineDiscount)}</span>
+                                    </div>
+                                )}
                                 {couponDiscount > 0 && (
                                     <div className="flex justify-between text-green-600 dark:text-green-400">
                                         <span>Discount</span>

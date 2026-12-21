@@ -54,9 +54,32 @@ const BuildPlacementSchema = z.object({
 });
 export type StaffOrderBuildPlacement = z.infer<typeof BuildPlacementSchema>;
 
+const inCents = (v: number) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6;
+
+export const LineDiscountSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("percent"),
+    value: z
+      .number()
+      .gt(0, "A discount has to take something off")
+      .max(100, "A discount can't be more than 100%")
+      .refine(inCents, "Use at most two decimal places"),
+  }),
+  z.object({
+    kind: z.literal("amount"),
+    value: z
+      .number()
+      .gt(0, "A discount has to take something off")
+      .max(1_000_000)
+      .refine(inCents, "Use whole cents"),
+  }),
+]);
+export type LineDiscount = z.infer<typeof LineDiscountSchema>;
+
 const BuildSchema = z.object({
   variant_id: z.string().uuid("A pillow or bolster in this order can't be found. Remove it and try again."),
   quantity: z.number().int().min(1).max(MAX_GOODS_QUANTITY),
+  discount: LineDiscountSchema.optional(),
   filling_template_id: z.number().int().positive().nullable().default(null),
   cover_item_id: z.number().int().positive().nullable().default(null),
   case_item_id: z.number().int().positive().nullable().default(null),
@@ -74,6 +97,7 @@ const DraftFields = z.object({
       z.object({
         variant_id: z.string().uuid("A product in this order can't be found. Remove it and try again."),
         quantity: z.number().int().min(1).max(MAX_GOODS_QUANTITY),
+        discount: LineDiscountSchema.optional(),
       }),
     )
     .max(50)
@@ -84,6 +108,7 @@ const DraftFields = z.object({
       z.object({
         key: z.enum(SERVICE_KEYS),
         quantity: z.number().int().min(1).max(MAX_SERVICE_QUANTITY),
+        discount: LineDiscountSchema.optional(),
       }),
     )
     .max(SERVICE_KEYS.length * 2)
@@ -159,8 +184,28 @@ export function mergeQuantities<K extends string, T extends Record<K, string> & 
   return [...byKey.values()];
 }
 
+export function mergeUndiscounted<
+  K extends string,
+  T extends Record<K, string> & { quantity: number; discount?: LineDiscount },
+>(rows: readonly T[], key: K): T[] | null {
+  const count = new Map<string, number>();
+  for (const row of rows) count.set(row[key], (count.get(row[key]) ?? 0) + 1);
+  if (rows.some((row) => row.discount && (count.get(row[key]) ?? 0) > 1)) return null;
+  return mergeQuantities(rows, key);
+}
+
 export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+export function lineDiscountOff(gross: number, discount: LineDiscount): number | null {
+  if (discount.kind === "percent") return round2((gross * Math.min(discount.value, 100)) / 100);
+  return round2(discount.value) > round2(gross) ? null : round2(discount.value);
+}
+
+export function lineDiscountLabel(discount: LineDiscount, money: (n: number) => string): string {
+  if (discount.kind === "amount") return `${money(discount.value)} off`;
+  return discount.value >= 100 ? "Free" : `${Number(discount.value.toFixed(2))}% off`;
 }
 
 export type StaffOrderBuildSummary = {
@@ -172,6 +217,8 @@ export type StaffOrderBuildSummary = {
   cover: string | null;
   case: string | null;
 };
+
+export type StaffOrderLineDiscount = LineDiscount & { amount: number };
 
 export type StaffOrderLine =
   | {
@@ -187,6 +234,7 @@ export type StaffOrderLine =
       quantity: number;
       stockAvailable: number;
       build?: StaffOrderBuildSummary;
+      discount?: StaffOrderLineDiscount;
     }
   | {
       kind: "service";
@@ -195,20 +243,35 @@ export type StaffOrderLine =
       title: string;
       unitPrice: number;
       quantity: number;
+      discount?: StaffOrderLineDiscount;
     };
 
 export function lineTotal(line: Pick<StaffOrderLine, "unitPrice" | "quantity">): number {
   return round2(line.unitPrice * line.quantity);
 }
 
-export function subtotals(lines: readonly StaffOrderLine[]): { goods: number; services: number; all: number } {
+export function lineNet(line: Pick<StaffOrderLine, "unitPrice" | "quantity" | "discount">): number {
+  return round2(lineTotal(line) - (line.discount?.amount ?? 0));
+}
+
+type Split = { goods: number; services: number; all: number };
+
+function split(lines: readonly StaffOrderLine[], amount: (line: StaffOrderLine) => number): Split {
   let goods = 0;
   let services = 0;
   for (const line of lines) {
-    if (line.kind === "goods") goods += lineTotal(line);
-    else services += lineTotal(line);
+    if (line.kind === "goods") goods += amount(line);
+    else services += amount(line);
   }
   return { goods: round2(goods), services: round2(services), all: round2(goods + services) };
+}
+
+export function subtotals(lines: readonly StaffOrderLine[]): Split {
+  return split(lines, lineTotal);
+}
+
+export function lineDiscounts(lines: readonly StaffOrderLine[]): Split {
+  return split(lines, (line) => line.discount?.amount ?? 0);
 }
 
 export type StaffOrderDeliverySummary =
@@ -223,6 +286,8 @@ export type StaffOrderQuoteView = {
   subtotal: number;
   shippingAmount: number;
   discountAmount: number;
+  lineDiscountAmount: number;
+  codeDiscountAmount: number;
   discountCode: string | null;
   taxAmount: number;
   taxLabel: string | null;

@@ -84,6 +84,7 @@ function LineRow({ line, money }: { line: InvoiceLine; money: (n: number) => str
       <View style={s.item}>
         <Text>{line.title}</Text>
         {line.detail ? <Text style={s.detail}>{line.detail}</Text> : null}
+        {line.discount > 0 ? <Text style={s.detail}>{`Discount - ${money(line.discount)}`}</Text> : null}
       </View>
       <Text style={s.qty}>{line.quantity}</Text>
       <Text style={s.price}>{money(line.unitPrice)}</Text>
@@ -149,6 +150,7 @@ export function invoiceDocument(invoice: Invoice, assets: InvoiceAssets) {
           {lastLine ? <LineRow line={lastLine} money={money} /> : null}
           <View style={s.totals}>
           <TotalRow label="Subtotal" value={money(invoice.subtotal)} />
+          {invoice.lineDiscount ? <TotalRow label="Item discounts" value={less(invoice.lineDiscount)} /> : null}
           {invoice.discount ? (
             <TotalRow
               label={invoice.discount.code ? `Discount (${invoice.discount.code})` : "Discount"}

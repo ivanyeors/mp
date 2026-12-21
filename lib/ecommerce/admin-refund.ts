@@ -51,17 +51,24 @@ export interface RefundLine {
   id: string;
   quantity: number;
   total_price: number;
+  discount_amount?: number | null;
 }
 
 const cents = (n: number | null | undefined) => Math.round(Number(n ?? 0) * 100);
 
+export const linePaidCents = (line: Pick<RefundLine, "total_price" | "discount_amount">) =>
+  Math.max(0, cents(line.total_price) - cents(line.discount_amount));
+
+export const lineDiscountCents = (lines: readonly Pick<RefundLine, "discount_amount">[]) =>
+  lines.reduce((t, l) => t + cents(l.discount_amount), 0);
+
 function lineShareCents(order: RefundOrderTotals, lines: RefundLine[]): Map<string, number> {
-  const subtotalCents = cents(order.subtotal);
+  const subtotalCents = cents(order.subtotal) - lineDiscountCents(lines);
   const shares = new Map<string, number>();
   if (!(subtotalCents > 0)) return shares;
   const goodsCents = Math.max(0, cents(order.total) - cents(order.shipping_amount));
   const exact = lines.map((line, index) => {
-    const product = cents(line.total_price) * goodsCents;
+    const product = linePaidCents(line) * goodsCents;
     const floor = Math.floor(product / subtotalCents);
     return { id: line.id, index, floor, remainder: product - floor * subtotalCents };
   });

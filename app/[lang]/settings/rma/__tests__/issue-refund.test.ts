@@ -244,6 +244,21 @@ describe("issueRmaRefund — what Stripe is asked for", () => {
     expect(h.refundPayment).not.toHaveBeenCalled();
   });
 
+  it("refuses a return of only a line Staff gave away, saying why, and never calls Stripe", async () => {
+    h.rma = returnOn(
+      {
+        shipping_amount: 0,
+        discount_amount: 100,
+        total: 100,
+        amount_captured: 100,
+        order_items: [goods("line-a", 100), { ...goods("line-b", 100), discount_amount: 100 }],
+      },
+      ["line-b"],
+    );
+    await expect(issueRmaRefund(RMA)).rejects.toThrow("These items cost the customer nothing on this order");
+    expect(h.refundPayment).not.toHaveBeenCalled();
+  });
+
   it("still refuses a return that has not been received", async () => {
     h.rma = { ...returnOn({}, ["line-a"]), status: "approved" };
     await expect(issueRmaRefund(RMA)).rejects.toThrow("Mark the return received");

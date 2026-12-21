@@ -183,6 +183,48 @@ describe("item refund amounts", () => {
   });
 });
 
+describe("item refund amounts with Staff's line discounts", () => {
+  const pillow = { id: "pillow", quantity: 1, total_price: 190, discount_amount: 0 };
+  const freeCover = { id: "cover", quantity: 1, total_price: 32, discount_amount: 32 };
+
+  it("never refunds a line given free, and gives the paid line all it was paid", () => {
+    const order = { subtotal: 222, shipping_amount: 0, total: 190 };
+    const lines = [pillow, freeCover];
+    expect(lineRefundAmount(order, lines, freeCover, 1)).toBe(0);
+    expect(lineRefundAmount(order, lines, pillow, 1)).toBe(190);
+    expect(selectionRefundAmount(order, lines, { items: [{ order_item_id: "cover", quantity: 1 }], shipping: false })).toBe(0);
+  });
+
+  it("splits tax added on top and keeps shipping apart", () => {
+    const order = { subtotal: 222, shipping_amount: 5, total: 212.1 };
+    const lines = [pillow, freeCover];
+    expect(lineRefundAmount(order, lines, pillow, 1)).toBe(207.1);
+    expect(lineRefundAmount(order, lines, freeCover, 1)).toBe(0);
+    expect(
+      selectionRefundAmount(order, lines, {
+        items: [
+          { order_item_id: "pillow", quantity: 1 },
+          { order_item_id: "cover", quantity: 1 },
+        ],
+        shipping: true,
+      }),
+    ).toBe(212.1);
+  });
+
+  it("refunds a unit of a part-discounted line at what one unit was paid", () => {
+    const covers = { id: "covers", quantity: 2, total_price: 64, discount_amount: 6.4 };
+    const order = { subtotal: 254, shipping_amount: 0, total: 247.6 };
+    expect(lineRefundAmount(order, [pillow, covers], covers, 1)).toBe(28.8);
+    expect(lineRefundAmount(order, [pillow, covers], covers, 2)).toBe(57.6);
+  });
+
+  it("shares an order-wide code over what each line was paid after its line discount", () => {
+    const order = { subtotal: 222, shipping_amount: 0, total: 171 };
+    expect(lineRefundAmount(order, [pillow, freeCover], pillow, 1)).toBe(171);
+    expect(lineRefundAmount(order, [pillow, freeCover], freeCover, 1)).toBe(0);
+  });
+});
+
 describe("splitRefundAcrossIntents", () => {
   const balances = [
     { paymentIntentId: "pi_hold", refundableCents: 30000 },

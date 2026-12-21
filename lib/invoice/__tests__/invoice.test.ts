@@ -53,8 +53,10 @@ describe("invoiceOf", () => {
         quantity: n(i.quantity),
         unitPrice: n(i.unit_price),
         total: n(i.total_price),
+        discount: 0,
       })),
     );
+    expect(invoice.lineDiscount).toBeNull();
     expect(invoice.subtotal).toBe(n(order.subtotal));
     expect(invoice.shipping).toBe(n(order.shipping_amount));
     expect(invoice.total).toBe(n(order.total));
@@ -63,6 +65,20 @@ describe("invoiceOf", () => {
     expect(invoice.points?.amount ?? 0).toBe(n(order.points_discount));
     expect(invoice.discount?.code ?? null).toBe(n(order.discount_amount) - n(order.points_discount) > 0 ? order.coupon_code : null);
     expect(invoice.paidAt).toBe(order.paid_at);
+  });
+
+  it("keeps Staff's line discounts on their lines and apart from the code", () => {
+    const items = [
+      { ...staffItems[0], discount_amount: staffItems[0].total_price },
+      ...staffItems.slice(1),
+    ];
+    const lineOff = n(staffItems[0].total_price);
+    const order = { ...staffOrder, discount_amount: lineOff + 5, coupon_code: "TEN", total: n(staffOrder.total) - lineOff - 5 };
+    const invoice = invoiceOf(order, items, null)!;
+    expect(invoice.lines[0].discount).toBe(lineOff);
+    expect(invoice.lines.slice(1).every((l) => l.discount === 0)).toBe(true);
+    expect(invoice.lineDiscount).toBe(lineOff);
+    expect(invoice.discount).toEqual({ code: "TEN", amount: 5 });
   });
 
   it("splits the shop Order's discount into the code and the points", () => {

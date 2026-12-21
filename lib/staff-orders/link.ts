@@ -51,6 +51,7 @@ export type PayLinkItem = {
   quantity: number;
   unit_price: number;
   total_price: number;
+  discount_amount: number;
   customization_snapshot?: unknown;
 };
 
@@ -61,7 +62,7 @@ const LINK_COLUMNS =
 const ORDER_COLUMNS =
   "id, order_number, customer_id, email, status, paid_at, currency, subtotal, shipping_amount, discount_amount, points_spent, points_discount, coupon_code, tax_amount, total, shipping_address, shipping_courier, notes, locale, stripe_session_id, created_at";
 const ITEM_COLUMNS =
-  "id, variant_id, kind, service_key, sku, product_title, variant_title, image_url, quantity, unit_price, total_price, customization_snapshot";
+  "id, variant_id, kind, service_key, sku, product_title, variant_title, image_url, quantity, unit_price, total_price, discount_amount, customization_snapshot";
 
 const num = (v: unknown) => Number(v ?? 0);
 
@@ -84,6 +85,7 @@ function toItem(row: Record<string, unknown>): PayLinkItem {
     quantity: num(row.quantity),
     unit_price: num(row.unit_price),
     total_price: num(row.total_price),
+    discount_amount: num(row.discount_amount),
   };
 }
 

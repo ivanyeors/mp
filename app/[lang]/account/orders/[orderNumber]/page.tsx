@@ -16,7 +16,7 @@ import {
 import { isPostDelivery, isResultCustomisedOrder } from "@/lib/results/post-delivery-refund";
 import { alternativesWindowEnd, noRefundAlternatives } from "@/lib/policy/no-refund-alternatives";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { orderEarnLine, readOrderPoints, splitOrderDiscount } from "@/lib/points/order";
+import { orderEarnLine, orderLineDiscounts, readOrderPoints, splitOrderDiscount } from "@/lib/points/order";
 import { getSiteSettings } from "@/lib/site-settings";
 import {
   evaluateEligibility,
@@ -128,7 +128,11 @@ export default async function AccountOrderDetailPage({
     const slug = reviewedProductForLine(line);
     if (slug) reviewPathByItem.set(line.order_item_id, `${withLocale(REVIEWED_PRODUCTS[slug].path, locale)}#write-review`);
   }
-  const { discount: couponDiscount, pointsUsed } = splitOrderDiscount(order.discount_amount, order.points_spent);
+  const {
+    discount: couponDiscount,
+    lineDiscount,
+    pointsUsed,
+  } = splitOrderDiscount(order.discount_amount, order.points_spent, orderLineDiscounts(items));
   const returnWindowDays =
     Number(settings.rma_return_window_days) || DEFAULT_RETURN_WINDOW_DAYS;
   const now = new Date();
@@ -284,8 +288,16 @@ export default async function AccountOrderDetailPage({
                     </Link>
                   ) : null}
                 </div>
-                <p className="shrink-0 text-sm font-medium">
-                  {formatOrderPrice(item.total_price, order.currency)}
+                <p className="shrink-0 text-right text-sm font-medium">
+                  {Number(item.discount_amount ?? 0) > 0 ? (
+                    <s className="block text-xs font-normal text-muted-foreground">
+                      {formatOrderPrice(item.total_price, order.currency)}
+                    </s>
+                  ) : null}
+                  {formatOrderPrice(
+                    Math.round((Number(item.total_price) - Number(item.discount_amount ?? 0)) * 100) / 100,
+                    order.currency,
+                  )}
                 </p>
               </div>
             </div>
@@ -309,6 +321,12 @@ export default async function AccountOrderDetailPage({
             <div className="flex justify-between text-muted-foreground">
               <span>Shipping</span>
               <span>{formatOrderPrice(order.shipping_amount, order.currency)}</span>
+            </div>
+          ) : null}
+          {lineDiscount > 0 ? (
+            <div className="flex justify-between text-green-600 dark:text-green-400">
+              <span>Discount</span>
+              <span>-{formatOrderPrice(lineDiscount, order.currency)}</span>
             </div>
           ) : null}
           {couponDiscount > 0 ? (

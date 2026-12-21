@@ -15,9 +15,14 @@ import type { Product, ShippingMethod } from "@/lib/types/ecommerce";
 import { BUILT_TO_ORDER, quoteBuilds, type BuildInput, type QuotedBuild } from "@/lib/staff-orders/builds";
 import {
   MIN_CHARGE,
-  mergeQuantities,
+  lineDiscountOff,
+  lineDiscounts,
+  lineNet,
+  lineTotal,
+  mergeUndiscounted,
   round2,
   subtotals,
+  type LineDiscount,
   type StaffOrderDraft,
   type StaffOrderLine,
   type StaffOrderQuoteView,
@@ -66,6 +71,19 @@ export type QuoteOutcome =
 
 const refuse = (status: number, error: string): QuoteOutcome => ({ ok: false, status, error });
 
+const sgd = (n: number) => `S$${n.toFixed(2)}`;
+const TWICE_WITH_A_DISCOUNT = "A line with a discount is in this order twice. Keep it on one line and try again.";
+
+function applyLineDiscount(line: StaffOrderLine, asked: LineDiscount | undefined): string | null {
+  if (!asked) return null;
+  const gross = lineTotal(line);
+  const off = lineDiscountOff(gross, asked);
+  const name = line.kind === "goods" ? [line.title, line.variantTitle].filter(Boolean).join(" · ") : line.title;
+  if (off === null) return `${name} comes to ${sgd(gross)}, so ${sgd(asked.value)} can't come off it. Take less off, or use 100% to make it free.`;
+  if (off > 0) line.discount = { ...asked, amount: off };
+  return null;
+}
+
 export function productTitle(product: Pick<Product, "content" | "slug"> | null | undefined): string {
   if (!product) return "Product";
   const content = product.content ?? {};
@@ -102,7 +120,8 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
   const customer = await loadStaffOrderCustomer(admin, draft.customer_id);
   if (!customer) return refuse(404, "Customer not found");
 
-  const goods = mergeQuantities(draft.goods, "variant_id");
+  const goods = mergeUndiscounted(draft.goods, "variant_id");
+  if (!goods) return refuse(400, TWICE_WITH_A_DISCOUNT);
   const draftBuilds = draft.builds ?? [];
   const variantIds = [...new Set([...goods, ...draftBuilds].map((g) => g.variant_id))];
   const variants = new Map<string, VariantRow>();
@@ -147,6 +166,8 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
       quantity: g.quantity,
       stockAvailable: 0,
     });
+    const discountError = applyLineDiscount(lines[lines.length - 1], g.discount);
+    if (discountError) return refuse(400, discountError);
   }
 
   const shortage = await checkGoodsStock(
@@ -177,7 +198,7 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
   }
   const built = await quoteBuilds(admin, buildInputs, reserved);
   if (!built.ok) return refuse(built.status, built.error);
-  built.builds.forEach((build, i) => {
+  for (const [i, build] of built.builds.entries()) {
     const { draft: b, variant } = buildInputs[i];
     const v = variants.get(variant.id)!;
     lines.push({
@@ -194,9 +215,12 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
       stockAvailable: 0,
       build: build.summary,
     });
-  });
+    const discountError = applyLineDiscount(lines[lines.length - 1], b.discount);
+    if (discountError) return refuse(400, discountError);
+  }
 
-  const services = mergeQuantities(draft.services, "key");
+  const services = mergeUndiscounted(draft.services, "key");
+  if (!services) return refuse(400, TWICE_WITH_A_DISCOUNT);
   let servicePrices: ServicePrices | null = null;
   if (services.length > 0) {
     servicePrices = await loadServicePrices(admin);
@@ -209,13 +233,17 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
         unitPrice: round2(servicePrices[s.key].msrp),
         quantity: s.quantity,
       });
+      const discountError = applyLineDiscount(lines[lines.length - 1], s.discount);
+      if (discountError) return refuse(400, discountError);
     }
   }
 
   const sums = subtotals(lines);
+  const lineOff = lineDiscounts(lines);
+  const goodsAfterLines = round2(sums.goods - lineOff.goods);
   const goodsLines = lines.filter((l): l is Extract<StaffOrderLine, { kind: "goods" }> => l.kind === "goods");
 
-  let discountAmount = 0;
+  let codeDiscount = 0;
   let couponId: string | null = null;
   let discountCode: string | null = null;
   let freeShipping = false;
@@ -227,7 +255,7 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
     }
     const checked = await checkCoupon(
       coupon,
-      sums.goods,
+      goodsAfterLines,
       [...new Set(goodsLines.map((l) => l.productId))],
       goodsLines.map((l) => l.categoryId).filter((id): id is string => !!id),
       {
@@ -236,16 +264,17 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
         lineItems: goodsLines.map((l) => ({
           productId: l.productId,
           categoryId: l.categoryId,
-          lineTotal: round2(l.unitPrice * l.quantity),
+          lineTotal: lineNet(l),
         })),
       },
     );
     if (!checked.valid) return refuse(400, checked.error ?? "This code can't be used on this order.");
-    discountAmount = round2(Math.min(checked.discount_amount ?? 0, sums.goods));
+    codeDiscount = round2(Math.min(checked.discount_amount ?? 0, goodsAfterLines));
     couponId = checked.coupon?.id ?? coupon.id;
     discountCode = coupon.code;
     freeShipping = checked.coupon?.discount_type === "free_shipping";
   }
+  const discountAmount = round2(lineOff.all + codeDiscount);
 
   const recipient = [customer.firstName, customer.lastName].filter(Boolean).join(" ").trim() || customer.email;
   let shippingAmount = 0;
@@ -304,7 +333,7 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
           line1: address.line1,
           line2: address.line2 ?? null,
         },
-        subtotal: sums.goods,
+        subtotal: goodsAfterLines,
         loadSettings: () => readShippingSettings(),
       });
       const option = options[0];
@@ -321,7 +350,7 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
         };
       }
     } else {
-      shippingAmount = calculateShippingRate(method, sums.goods);
+      shippingAmount = calculateShippingRate(method, goodsAfterLines);
     }
     if (freeShipping) shippingAmount = 0;
     shippingAmount = round2(Number(shippingAmount));
@@ -346,7 +375,8 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
   const taxAmount = tax.mode === "exclusive" ? round2(tax.taxAmount) : 0;
 
   if (total < MIN_CHARGE) {
-    return refuse(400, `Stripe can't take less than SGD ${MIN_CHARGE.toFixed(2)}. Add something or drop the code.`);
+    const how = lineOff.all > 0 ? "Take less off a line, or add something." : "Add something or drop the code.";
+    return refuse(400, `Stripe can't take less than SGD ${MIN_CHARGE.toFixed(2)}. ${how}`);
   }
 
   return {
@@ -359,6 +389,8 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
       subtotal: sums.all,
       shippingAmount,
       discountAmount,
+      lineDiscountAmount: lineOff.all,
+      codeDiscountAmount: codeDiscount,
       discountCode,
       taxAmount,
       taxLabel: taxAmount > 0 ? `${tax.name} (${round2(tax.rate * 100)}%)` : null,
@@ -388,6 +420,8 @@ export function quoteView(quote: StaffOrderQuote): StaffOrderQuoteView {
     subtotal: quote.subtotal,
     shippingAmount: quote.shippingAmount,
     discountAmount: quote.discountAmount,
+    lineDiscountAmount: quote.lineDiscountAmount,
+    codeDiscountAmount: quote.codeDiscountAmount,
     discountCode: quote.discountCode,
     taxAmount: quote.taxAmount,
     taxLabel: quote.taxLabel,

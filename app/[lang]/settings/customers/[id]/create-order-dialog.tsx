@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Copy, Loader2, Minus, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+import { BadgePercent, Check, Copy, Loader2, Minus, MoreVertical, Plus, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { QrSvg } from "@/components/ui/qr-svg";
@@ -32,6 +33,7 @@ import type {
 } from "@/lib/staff-orders/options";
 import { buildPartsLabel } from "@/lib/staff-orders/build-snapshot";
 import { buildLineUnitPrice, quoteOfThisBuild } from "./build-line-price";
+import { LineDiscountEditor } from "./line-discount-editor";
 import { OrderBuildDialog, type OrderBuild } from "./order-build-dialog";
 import {
     addressWasChosen,
@@ -52,6 +54,10 @@ import {
     MAX_GOODS_QUANTITY,
     MAX_SERVICE_QUANTITY,
     NOTE_MAX,
+    lineDiscountLabel,
+    lineDiscountOff,
+    round2,
+    type LineDiscount,
     type StaffOrderDraft,
     type StaffOrderQuoteView,
 } from "@/lib/staff-orders/shared";
@@ -59,6 +65,16 @@ import {
 type BuildTarget = { variantId: string; editing: number | null };
 
 const lineKey = (line: Line) => (line.kind === "build" ? `build-${line.key}` : `${line.kind}-${line.id}`);
+const lineMenuId = (key: string) => `order-line-menu-${key}`;
+const lineDiscountInputId = (key: string) => `order-line-discount-${key}`;
+const discountOf = (line: Line) => (line.discount ? { discount: line.discount } : {});
+
+function withDiscount(line: Line, discount: LineDiscount | undefined): Line {
+    const next = { ...line };
+    if (discount) next.discount = discount;
+    else delete next.discount;
+    return next;
+}
 
 function partsLabel(parts: { cover: string | null; case: string | null }): string {
     const label = buildPartsLabel(parts);
@@ -120,6 +136,8 @@ export function CreateOrderDialog({
     const [restoredAt, setRestoredAt] = useState<number | null>(kept?.savedAt ?? null);
     const [lines, setLines] = useState<Line[]>(start.lines);
     const [buildTarget, setBuildTarget] = useState<BuildTarget | null>(null);
+    const [discounting, setDiscounting] = useState<string | null>(null);
+    const editorOpening = useRef(false);
     const buildSeq = useRef(nextBuildKey(start.lines));
     const [search, setSearch] = useState("");
     const [deliveryKind, setDeliveryKind] = useState<"studio" | "ship">(start.deliveryKind);
@@ -183,7 +201,9 @@ export function CreateOrderDialog({
 
     const draft: StaffOrderDraft | null = useMemo(() => {
         if (lines.length === 0) return null;
-        const goods = lines.flatMap((l) => (l.kind === "goods" ? [{ variant_id: l.id, quantity: l.quantity }] : []));
+        const goods = lines.flatMap((l) =>
+            l.kind === "goods" ? [{ variant_id: l.id, quantity: l.quantity, ...discountOf(l) }] : [],
+        );
         const builds = lines.flatMap((l) =>
             l.kind === "build"
                 ? [
@@ -194,11 +214,14 @@ export function CreateOrderDialog({
                           cover_item_id: l.build.coverItemId,
                           case_item_id: l.build.caseItemId,
                           placements: l.build.placements,
+                          ...discountOf(l),
                       },
                   ]
                 : [],
         );
-        const services = lines.flatMap((l) => (l.kind === "service" ? [{ key: l.id, quantity: l.quantity }] : []));
+        const services = lines.flatMap((l) =>
+            l.kind === "service" ? [{ key: l.id, quantity: l.quantity, ...discountOf(l) }] : [],
+        );
         let delivery: StaffOrderDraft["delivery"];
         if (effectiveDelivery === "studio") {
             if (!studioId) return null;
@@ -316,7 +339,18 @@ export function CreateOrderDialog({
         });
     };
 
-    const removeLine = (index: number) => setLines((prev) => prev.filter((_, i) => i !== index));
+    const removeLine = (index: number) => {
+        setDiscounting(null);
+        setLines((prev) => prev.filter((_, i) => i !== index));
+    };
+
+    const setLineDiscount = (key: string, discount: LineDiscount | undefined) =>
+        setLines((prev) => prev.map((l) => (lineKey(l) === key ? withDiscount(l, discount) : l)));
+
+    const closeDiscount = (key: string) => {
+        setDiscounting(null);
+        document.getElementById(lineMenuId(key))?.focus();
+    };
 
     const saveBuild = (build: OrderBuild) => {
         if (!buildTarget) return;
@@ -351,6 +385,7 @@ export function CreateOrderDialog({
         setRestoredAt(null);
         setLines([]);
         setBuildTarget(null);
+        setDiscounting(null);
         setSearch("");
         setCodeInput("");
         setCode("");
@@ -634,84 +669,175 @@ export function CreateOrderDialog({
                                                     line.kind === "build"
                                                         ? quoteOfThisBuild(line.build, pricedLine)?.build
                                                         : undefined;
+                                                const key = lineKey(line);
+                                                const gross = round2(unit * line.quantity);
+                                                const off = line.discount ? lineDiscountOff(gross, line.discount) : 0;
+                                                const net = off === null ? gross : round2(gross - off);
                                                 return (
-                                                    <li
-                                                        key={lineKey(line)}
-                                                        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2"
-                                                    >
-                                                        <div className="min-w-0 flex-1 basis-40">
-                                                            <p className="truncate text-sm font-medium">{name}</p>
-                                                            <p className="text-xs text-muted-foreground">
-                                                                {line.kind === "service" ? "Service · " : ""}
-                                                                {money(unit)} each
-                                                            </p>
-                                                            {line.kind === "build" ? (
-                                                                <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                                                                    <span>
-                                                                        {quotedBuild?.filling ?? line.build.filling} ·{" "}
-                                                                        {line.build.pieces} piece
-                                                                        {line.build.pieces === 1 ? "" : "s"}
-                                                                        {quotedBuild && quotedBuild.placedExtras > 0
-                                                                            ? ` · includes ${money(quotedBuild.placedExtras)} for Ear Comfort Pads`
-                                                                            : ""}
-                                                                        {partsLabel(quotedBuild ?? line.build)}
-                                                                    </span>
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="link"
-                                                                        className="h-auto p-0 text-xs"
-                                                                        onClick={() =>
-                                                                            setBuildTarget({ variantId: line.id, editing: line.key })
-                                                                        }
-                                                                        aria-label={`Change the build of ${name}`}
-                                                                    >
-                                                                        Change build
-                                                                    </Button>
+                                                    <li key={key} className="px-3 py-2">
+                                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                                                            <div className="min-w-0 flex-1 basis-40">
+                                                                <p className="truncate text-sm font-medium">{name}</p>
+                                                                <p className="text-xs text-muted-foreground">
+                                                                    {line.kind === "service" ? "Service · " : ""}
+                                                                    {money(unit)} each
+                                                                    {line.discount ? (
+                                                                        off === null ? (
+                                                                            <span className="text-destructive">
+                                                                                {" "}
+                                                                                · {lineDiscountLabel(line.discount, money)} is more
+                                                                                than this line
+                                                                            </span>
+                                                                        ) : (
+                                                                            <span className="font-medium text-green-700 dark:text-green-400">
+                                                                                {" "}
+                                                                                · {lineDiscountLabel(line.discount, money)}
+                                                                            </span>
+                                                                        )
+                                                                    ) : null}
                                                                 </p>
-                                                            ) : null}
-                                                        </div>
-                                                        <div className="flex items-center gap-1">
-                                                            <Button
-                                                                type="button"
-                                                                size="icon"
-                                                                variant="outline"
-                                                                className="h-8 w-8"
-                                                                onClick={() => setQuantity(i, line.quantity - 1)}
-                                                                disabled={line.quantity <= 1}
-                                                                aria-label={`One fewer ${name}`}
-                                                            >
-                                                                <Minus className="h-3.5 w-3.5" />
-                                                            </Button>
-                                                            <span
-                                                                className="w-8 text-center text-sm tabular-nums"
-                                                                aria-label="Quantity"
-                                                            >
-                                                                {line.quantity}
+                                                                {line.kind === "build" ? (
+                                                                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                                                                        <span>
+                                                                            {quotedBuild?.filling ?? line.build.filling} ·{" "}
+                                                                            {line.build.pieces} piece
+                                                                            {line.build.pieces === 1 ? "" : "s"}
+                                                                            {quotedBuild && quotedBuild.placedExtras > 0
+                                                                                ? ` · includes ${money(quotedBuild.placedExtras)} for Ear Comfort Pads`
+                                                                                : ""}
+                                                                            {partsLabel(quotedBuild ?? line.build)}
+                                                                        </span>
+                                                                        <Button
+                                                                            type="button"
+                                                                            variant="link"
+                                                                            className="h-auto p-0 text-xs"
+                                                                            onClick={() =>
+                                                                                setBuildTarget({ variantId: line.id, editing: line.key })
+                                                                            }
+                                                                            aria-label={`Change the build of ${name}`}
+                                                                        >
+                                                                            Change build
+                                                                        </Button>
+                                                                    </p>
+                                                                ) : null}
+                                                            </div>
+                                                            <div className="flex items-center gap-1">
+                                                                <Button
+                                                                    type="button"
+                                                                    size="icon"
+                                                                    variant="outline"
+                                                                    className="h-8 w-8"
+                                                                    onClick={() => setQuantity(i, line.quantity - 1)}
+                                                                    disabled={line.quantity <= 1}
+                                                                    aria-label={`One fewer ${name}`}
+                                                                >
+                                                                    <Minus className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                                <span
+                                                                    className="w-8 text-center text-sm tabular-nums"
+                                                                    aria-label="Quantity"
+                                                                >
+                                                                    {line.quantity}
+                                                                </span>
+                                                                <Button
+                                                                    type="button"
+                                                                    size="icon"
+                                                                    variant="outline"
+                                                                    className="h-8 w-8"
+                                                                    onClick={() => setQuantity(i, line.quantity + 1)}
+                                                                    aria-label={`One more ${name}`}
+                                                                >
+                                                                    <Plus className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                            </div>
+                                                            <span className="w-24 text-right tabular-nums">
+                                                                {line.discount && off !== null ? (
+                                                                    <>
+                                                                        <s className="block text-xs text-muted-foreground">
+                                                                            {money(gross)}
+                                                                        </s>
+                                                                        <span className="block text-base font-semibold">
+                                                                            {net <= 0 ? "Free" : money(net)}
+                                                                        </span>
+                                                                    </>
+                                                                ) : (
+                                                                    <span className="text-base font-semibold">{money(gross)}</span>
+                                                                )}
                                                             </span>
                                                             <Button
                                                                 type="button"
                                                                 size="icon"
-                                                                variant="outline"
+                                                                variant="ghost"
                                                                 className="h-8 w-8"
-                                                                onClick={() => setQuantity(i, line.quantity + 1)}
-                                                                aria-label={`One more ${name}`}
+                                                                onClick={() => removeLine(i)}
+                                                                aria-label={`Remove ${name}`}
                                                             >
-                                                                <Plus className="h-3.5 w-3.5" />
+                                                                <Trash2 className="h-4 w-4" />
                                                             </Button>
+                                                            <DropdownMenu>
+                                                                <DropdownMenuTrigger asChild>
+                                                                    <Button
+                                                                        id={lineMenuId(key)}
+                                                                        type="button"
+                                                                        size="icon"
+                                                                        variant="ghost"
+                                                                        className="-ml-2 h-8 w-8"
+                                                                        aria-label={`More for ${name}`}
+                                                                    >
+                                                                        <MoreVertical className="h-4 w-4" />
+                                                                    </Button>
+                                                                </DropdownMenuTrigger>
+                                                                <DropdownMenuContent
+                                                                    align="end"
+                                                                    className="w-48"
+                                                                    onCloseAutoFocus={(e) => {
+                                                                        if (!editorOpening.current) return;
+                                                                        editorOpening.current = false;
+                                                                        e.preventDefault();
+                                                                        const field = document.getElementById(lineDiscountInputId(key));
+                                                                        if (field instanceof HTMLInputElement) {
+                                                                            field.focus();
+                                                                            field.select();
+                                                                        }
+                                                                    }}
+                                                                >
+                                                                    <DropdownMenuItem
+                                                                        onSelect={() => {
+                                                                            editorOpening.current = true;
+                                                                            setDiscounting(key);
+                                                                        }}
+                                                                    >
+                                                                        <BadgePercent className="h-4 w-4" />
+                                                                        {line.discount ? "Change discount…" : "Add discount…"}
+                                                                    </DropdownMenuItem>
+                                                                    {line.discount ? (
+                                                                        <DropdownMenuItem
+                                                                            onSelect={() => {
+                                                                                setLineDiscount(key, undefined);
+                                                                                if (discounting === key) setDiscounting(null);
+                                                                            }}
+                                                                        >
+                                                                            <X className="h-4 w-4" />
+                                                                            Remove discount
+                                                                        </DropdownMenuItem>
+                                                                    ) : null}
+                                                                </DropdownMenuContent>
+                                                            </DropdownMenu>
                                                         </div>
-                                                        <span className="w-24 text-right text-base font-semibold tabular-nums">
-                                                            {money(unit * line.quantity)}
-                                                        </span>
-                                                        <Button
-                                                            type="button"
-                                                            size="icon"
-                                                            variant="ghost"
-                                                            className="h-8 w-8"
-                                                            onClick={() => removeLine(i)}
-                                                            aria-label={`Remove ${name}`}
-                                                        >
-                                                            <Trash2 className="h-4 w-4" />
-                                                        </Button>
+                                                        {discounting === key ? (
+                                                            <LineDiscountEditor
+                                                                inputId={lineDiscountInputId(key)}
+                                                                name={name}
+                                                                gross={gross}
+                                                                initial={line.discount}
+                                                                money={money}
+                                                                onApply={(discount) => {
+                                                                    setLineDiscount(key, discount);
+                                                                    closeDiscount(key);
+                                                                }}
+                                                                onCancel={() => closeDiscount(key)}
+                                                            />
+                                                        ) : null}
                                                     </li>
                                                 );
                                             })}
@@ -881,7 +1007,7 @@ export function CreateOrderDialog({
                                             )}
                                         </div>
                                         <p className="text-xs text-muted-foreground">
-                                            Comes off the products only, never a service fee.
+                                            Comes off the products only, after any line discount, never a service fee.
                                         </p>
                                     </div>
                                     <div className="grid gap-3 sm:grid-cols-2">
@@ -1035,10 +1161,13 @@ function QuoteSummary({ quote, stale }: { quote: StaffOrderQuoteView; stale: boo
                 label={quote.delivery.kind === "studio" ? `At ${quote.delivery.locationName}` : quote.delivery.label}
                 value={quote.shippingAmount > 0 ? money(quote.shippingAmount) : "Free"}
             />
-            {quote.discountAmount > 0 ? (
+            {quote.lineDiscountAmount > 0 ? (
+                <SummaryRow label="Line discounts" value={`− ${money(quote.lineDiscountAmount)}`} />
+            ) : null}
+            {quote.codeDiscountAmount > 0 ? (
                 <SummaryRow
                     label={`Discount${quote.discountCode ? ` (${quote.discountCode})` : ""}`}
-                    value={`− ${money(quote.discountAmount)}`}
+                    value={`− ${money(quote.codeDiscountAmount)}`}
                 />
             ) : null}
             {quote.taxAmount > 0 ? <SummaryRow label={quote.taxLabel ?? "Tax"} value={money(quote.taxAmount)} /> : null}
