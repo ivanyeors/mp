@@ -433,6 +433,43 @@ describe("a profile's Results", () => {
     expect(h.loadStaffWorkSummary).toHaveBeenLastCalledWith({ from: asked.from, to: "2026-12-21", scope: "all" });
   });
 
+  it("Load more waits while another kind is loading, so the list is that kind's first page and nothing else", async () => {
+    mount();
+    await press(button("Open Amy's Results"));
+    const built = deferred<StaffWorkResultsPage>();
+    h.loadStaffWorkResults.mockClear().mockReturnValueOnce(built.promise);
+    await press(button("Built 3"));
+    await press(button("Load more"));
+    expect(h.loadStaffWorkResults).toHaveBeenCalledTimes(1);
+    expect(button("Load more")!.disabled).toBe(true);
+    expect(h.loadStaffWorkResults).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "built", cursor: null }));
+
+    await act(async () => built.resolve({ ...PAGE_1, rows: [PAGE_1.rows[1]!], total: 2, nextCursor: "2026-12-19T03:00:00.000Z|" + PAIR }));
+    await settle();
+    expect([...document.querySelectorAll("tbody tr[data-result]")].map((tr) => tr.getAttribute("data-result"))).toEqual([PAIR]);
+    expect(text()).toContain("Showing 1 of 2");
+    expect(button("Load more")!.disabled).toBe(false);
+  });
+
+  it("a Load more answer that arrives after the kind changed is not added to the new list", async () => {
+    mount();
+    await press(button("Open Amy's Results"));
+    const more = deferred<StaffWorkResultsPage>();
+    const built = deferred<StaffWorkResultsPage>();
+    h.loadStaffWorkResults.mockClear().mockReturnValueOnce(more.promise).mockReturnValueOnce(built.promise);
+    await press(button("Load more"));
+    await press(button("Built 3"));
+    expect(h.loadStaffWorkResults.mock.calls.map((c) => (c[0] as { kind: string; cursor: string | null }).cursor)).toEqual([
+      PAGE_1.nextCursor,
+      null,
+    ]);
+    await act(async () => built.resolve({ ...PAGE_1, rows: [PAGE_1.rows[1]!], total: 1, nextCursor: null }));
+    await act(async () => more.resolve(PAGE_2));
+    await settle();
+    expect([...document.querySelectorAll("tbody tr[data-result]")].map((tr) => tr.getAttribute("data-result"))).toEqual([PAIR]);
+    expect(text()).toContain("Showing 1 of 1");
+  });
+
   it("shows each Result's customer, chips, what was done and its times; a deleted Result has no link", async () => {
     mount();
     h.loadStaffWorkResults.mockResolvedValueOnce({ ...PAGE_1, rows: [...PAGE_1.rows, ...PAGE_2.rows], nextCursor: null });

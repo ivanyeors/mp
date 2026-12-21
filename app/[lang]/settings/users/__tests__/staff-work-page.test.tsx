@@ -1,6 +1,9 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
-import type { ReactElement } from "react";
+import { act, type ReactElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { settle } from "@/components/block-editor/__tests__/dom";
 import type { MemberRow, RoleRow } from "@/lib/auth/members";
 import { ADMIN_PERMISSIONS, type Permission } from "@/lib/auth/permissions";
 import type { StaffWorkSummary } from "@/lib/staff/work";
@@ -68,7 +71,31 @@ beforeEach(() => {
   h.staffWorkSummary.mockReset().mockResolvedValue(SUMMARY);
 });
 
-afterEach(() => {
+let root: Root | null = null;
+
+async function mount(el: ReactElement) {
+  window.history.replaceState(null, "", "/en-sg/settings/users");
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(el));
+  await settle();
+}
+
+async function openTab(name: string) {
+  const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === name)!;
+  await act(async () => tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+  await settle();
+}
+
+const selected = (name: string) =>
+  [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name)?.getAttribute("aria-selected");
+
+afterEach(async () => {
+  act(() => root?.unmount());
+  root = null;
+  await settle();
+  document.body.innerHTML = "";
   vi.useRealTimers();
 });
 
@@ -115,6 +142,26 @@ describe("Users & permissions page: Staff work is loaded on the server only for 
     expect(roles.el.props.initialStaffWork).toBeNull();
     expect(members.el.props.initialStaffWork).toBeNull();
   });
+
+  it.each<Record<string, string>>([{ show: "work" }, { tab: "members", show: "work" }])(
+    "%o then clicking Roles opens on Access, not on a load error, and Staff work loads when it is opened",
+    async (query) => {
+      const { el } = await open(ADMIN_PERMISSIONS, query, true);
+      await mount(el);
+      await openTab("Roles");
+      expect(selected("Roles")).toBe("true");
+      expect(selected("Access")).toBe("true");
+      expect(document.body.textContent).not.toContain("Couldn't load Staff work.");
+      expect(document.body.textContent).toContain("Compare what each role can open and change.");
+      expect(h.staffWorkSummary).not.toHaveBeenCalled();
+
+      await openTab("Staff work");
+      expect(h.staffWorkSummary).toHaveBeenCalledTimes(1);
+      expect(h.staffWorkSummary).toHaveBeenCalledWith({ range: { from: "2026-11-22", to: "2026-12-21" }, scope: "all" });
+      expect(document.body.textContent).toContain("Amy Sample");
+      expect(document.body.textContent).not.toContain("Couldn't load Staff work.");
+    },
+  );
 
   it("a failed load renders the error with Try again, not an empty panel", async () => {
     h.staffWorkSummary.mockRejectedValueOnce(new Error("database down"));

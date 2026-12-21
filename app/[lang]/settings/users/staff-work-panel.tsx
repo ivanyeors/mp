@@ -42,6 +42,7 @@ type Status = "idle" | "loading" | "error";
 export type StaffWorkDrill = {
   who: WorkWho;
   kind: KindFilter;
+  range: WorkRange;
   page: StaffWorkResultsPage | null;
   status: Status;
   more: Status;
@@ -61,6 +62,8 @@ export type StaffWork = {
   retryDrill: () => void;
   back: () => void;
 };
+
+const sameRange = (a: WorkRange, b: WorkRange) => a.from === b.from && a.to === b.to;
 
 const focusSoon = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus());
 
@@ -98,7 +101,7 @@ export function useStaffWork({
 
   async function fetchDrill(who: WorkWho, kind: KindFilter, forRange: WorkRange, cursor: string | null) {
     const call = ++drillCall.current;
-    setDrill((d) => (d ? (cursor ? { ...d, more: "loading" } : { ...d, kind, status: "loading", more: "idle" }) : d));
+    setDrill((d) => (d ? (cursor ? { ...d, more: "loading" } : { ...d, kind, range: forRange, status: "loading", more: "idle" }) : d));
     try {
       const page = await loadStaffWorkResults({
         ...forRange,
@@ -107,17 +110,12 @@ export function useStaffWork({
         cursor,
       });
       if (call !== drillCall.current) return;
-      setDrill((d) =>
-        d
-          ? {
-              ...d,
-              who: page.who,
-              page: cursor && d.page ? { ...page, rows: [...d.page.rows, ...page.rows] } : page,
-              status: "idle",
-              more: "idle",
-            }
-          : d,
-      );
+      setDrill((d) => {
+        if (!d) return d;
+        if (!cursor) return { ...d, who: page.who, page, status: "idle", more: "idle" };
+        if (!d.page || d.page.nextCursor !== cursor || d.kind !== kind || !sameRange(d.range, forRange)) return d;
+        return { ...d, who: page.who, page: { ...page, rows: [...d.page.rows, ...page.rows] }, more: "idle" };
+      });
     } catch {
       if (call === drillCall.current) setDrill((d) => (d ? (cursor ? { ...d, more: "error" } : { ...d, status: "error" }) : d));
     }
@@ -143,7 +141,7 @@ export function useStaffWork({
       if (drill) void fetchDrill(drill.who, drill.kind, next, null);
     },
     open(who) {
-      setDrill({ who, kind: "all", page: null, status: "loading", more: "idle" });
+      setDrill({ who, kind: "all", range, page: null, status: "loading", more: "idle" });
       void fetchDrill(who, "all", range, null);
       focusSoon(DRILL_HEADING_ID);
     },
@@ -152,7 +150,8 @@ export function useStaffWork({
     },
     loadMore() {
       const cursor = drill?.page?.nextCursor;
-      if (drill && cursor) void fetchDrill(drill.who, drill.kind, range, cursor);
+      if (!drill || !cursor || drill.status === "loading" || drill.more === "loading") return;
+      void fetchDrill(drill.who, drill.kind, drill.range, cursor);
     },
     retryDrill() {
       if (drill) void fetchDrill(drill.who, drill.kind, range, null);

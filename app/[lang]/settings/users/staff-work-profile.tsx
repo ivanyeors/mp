@@ -267,7 +267,7 @@ export function StaffWorkProfile({ work, drill, nowMs }: { work: StaffWork; dril
             Showing {page.rows.length} of {page.total}
           </span>
           {page.nextCursor ? (
-            <Button variant="outline" size="sm" className="max-md:min-h-11" disabled={more === "loading"} onClick={work.loadMore}>
+            <Button variant="outline" size="sm" className="max-md:min-h-11" disabled={status === "loading" || more === "loading"} onClick={work.loadMore}>
               Load more
             </Button>
           ) : null}

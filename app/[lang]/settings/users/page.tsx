@@ -33,9 +33,9 @@ export default async function UsersPermissionsPage({
     listTelegramLinks().catch(() => null),
   ]);
   const initialTab = resolveTab("users", query.tab, ctx.permissions) ?? "members";
-  const rolesView = parseRolesView(query, { canSeeStaffWork, roleIds: roles?.map((r) => r.id) ?? [] });
+  const rolesView = parseRolesView(query, { canSeeStaffWork, roleIds: roles?.map((r) => r.id) ?? [], tab: initialTab });
   const staffWork =
-    canSeeStaffWork && initialTab === "roles" && rolesView.lens === "work"
+    rolesView.lens === "work"
       ? await staffWorkSummary({ range: defaultStaffWorkRange(), scope: rolesView.scope }).catch(() => null)
       : null;
 
