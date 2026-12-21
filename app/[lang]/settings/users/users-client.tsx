@@ -12,7 +12,7 @@ import { RolesTab } from "./roles-tab";
 import { ProfilesTab } from "./profiles-tab";
 import type { StaffProfile } from "@/lib/staff/admin";
 import { TelegramAccessTab } from "./telegram-tab";
-import { parseUsersTab, type UsersTab } from "./tabs";
+import type { RolesView, UsersTab } from "./tabs";
 import { InfoTip } from "@/components/ui/info-tip";
 
 export type SerializedActor = {
@@ -85,16 +85,26 @@ function useProfiles(initial?: StaffProfile[]) {
   return { rows, setRows, reload };
 }
 
+export type UsersTabDef = { id: UsersTab; label: string };
+
 export function UsersClient({
   initialTab,
+  tabs,
   actor: serializedActor,
+  canEditRoles,
+  canSeeStaffWork,
+  initialRolesView,
   initialMembers,
   initialRoles,
   initialProfiles,
   initialTelegram,
 }: {
   initialTab: UsersTab;
+  tabs: readonly UsersTabDef[];
   actor: SerializedActor;
+  canEditRoles: boolean;
+  canSeeStaffWork: boolean;
+  initialRolesView: RolesView;
   initialMembers?: MemberRow[];
   initialRoles?: RoleRow[];
   initialProfiles?: StaffProfile[];
@@ -132,11 +142,13 @@ export function UsersClient({
     return counts;
   }, [profiles.rows]);
 
+  const shows = (id: UsersTab) => tabs.some((t) => t.id === id);
   const selectTab = (next: string) => {
-    const value = parseUsersTab(next);
+    const value = tabs.find((t) => t.id === next)?.id ?? tabs[0]?.id ?? "members";
     setTab(value);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", value);
+    if (value !== "roles") for (const k of ["role", "show", "profile"]) url.searchParams.delete(k);
     window.history.replaceState(null, "", url);
   };
 
@@ -152,10 +164,11 @@ export function UsersClient({
 
       <Tabs value={tab} onValueChange={selectTab}>
         <TabsList>
-          <TabsTrigger value="members">Members</TabsTrigger>
-          <TabsTrigger value="profiles">Staff profiles</TabsTrigger>
-          <TabsTrigger value="roles">Roles</TabsTrigger>
-          <TabsTrigger value="telegram">Telegram</TabsTrigger>
+          {tabs.map((t) => (
+            <TabsTrigger key={t.id} value={t.id}>
+              {t.label}
+            </TabsTrigger>
+          ))}
         </TabsList>
         <TabsContent value="members" className="pt-4">
           <MembersTab
@@ -188,15 +201,21 @@ export function UsersClient({
             onMoved={() => void reloadLinks()}
           />
         </TabsContent>
-        <TabsContent value="roles" forceMount className="pt-4 data-[state=inactive]:hidden">
-          <RolesTab
-            actor={actor}
-            roles={directory.roles}
-            members={directory.members}
-            setRoles={directory.setRoles}
-            onShowMembers={() => selectTab("members")}
-          />
-        </TabsContent>
+        {shows("roles") ? (
+          <TabsContent value="roles" forceMount className="pt-4 data-[state=inactive]:hidden">
+            <RolesTab
+              actor={actor}
+              roles={directory.roles}
+              members={directory.members}
+              profiles={profiles.rows}
+              canEditRoles={canEditRoles}
+              canSeeStaffWork={canSeeStaffWork}
+              initialView={initialRolesView}
+              setRoles={directory.setRoles}
+              onShowMembers={() => selectTab("members")}
+            />
+          </TabsContent>
+        ) : null}
         <TabsContent value="telegram" forceMount className="pt-4 data-[state=inactive]:hidden">
           <TelegramAccessTab
             actor={actor}
