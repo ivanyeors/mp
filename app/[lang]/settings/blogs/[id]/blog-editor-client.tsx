@@ -77,9 +77,11 @@ export type BlogEditorInitialData = { ok: true; row: BlogEditorRow };
 export default function BlogEditorPage({
     initialData,
     canEdit,
+    canUpload,
 }: {
     initialData?: BlogEditorInitialData;
     canEdit: boolean;
+    canUpload: boolean;
 }) {
     const params = useParams();
     const router = useRouter();
@@ -403,6 +405,7 @@ export default function BlogEditorPage({
                         />
                         {canEdit && (
                             <ImagePicker
+                                canUpload={canUpload}
                                 onSelect={(s) => {
                                     setImageUrl(s.url);
                                     setImageAssetId(s.assetId);

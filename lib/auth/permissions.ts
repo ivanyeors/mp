@@ -90,7 +90,7 @@ export const PERMISSION_CATALOG = [
     unlocks: "The shop's products, what is listed and their categories" },
   { key: "products-edit", label: "Products: make changes", group: "Store", surface: "admin-panel", requires: ["products", "media-edit"],
     unlocks: "Add and change products and list them in the shop" },
-  { key: "categories", label: "Categories (Products tab)", group: "Store", surface: "admin-panel", requires: ["products"],
+  { key: "categories", label: "Categories (Products tab)", group: "Store", surface: "admin-panel", requires: ["products", "media-edit"],
     unlocks: "Add, rename, reorder and delete shop categories" },
   { key: "configure", label: "Configure", group: "Store", href: "/settings/inventory/configure", surface: "admin-panel", requires: ["media"],
     unlocks: "What each customisable product is built from: dimensions, fillings and its soft body" },

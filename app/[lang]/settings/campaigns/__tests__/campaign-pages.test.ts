@@ -194,3 +194,14 @@ describe("a completed campaign's page", () => {
     expect(h.frozen).toEqual([]);
   });
 });
+
+describe("Upload in image blocks", () => {
+  it("is offered on both campaign pages only to Staff with media-edit", async () => {
+    h.permissions = ["campaigns", "media"];
+    expect((await savedPage()).canUpload).toBe(false);
+    expect((await newPage({})).canUpload).toBe(false);
+    h.permissions = ["campaigns", "campaigns-edit", "media", "media-edit"];
+    expect((await savedPage()).canUpload).toBe(true);
+    expect((await newPage({})).canUpload).toBe(true);
+  });
+});

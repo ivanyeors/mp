@@ -31,6 +31,7 @@ export default async function PartnersSettingsRoute({
           : undefined
       }
       canEdit={hasPermission(ctx, "partners-edit")}
+      canUpload={hasPermission(ctx, "media-edit")}
     />
   );
 }

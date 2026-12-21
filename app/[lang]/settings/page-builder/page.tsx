@@ -22,6 +22,7 @@ export default async function PageBuilderRoute({
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const ctx = await requireAdminPage("page-builder", locale);
   const canEdit = hasPermission(ctx, "page-builder-edit");
+  const canUpload = hasPermission(ctx, "media-edit");
 
   const page = typeof query.page === "string" ? query.page : undefined;
   if (page && isSlideInPageKey(page)) {
@@ -36,6 +37,7 @@ export default async function PageBuilderRoute({
             : undefined
         }
         canEdit={canEdit}
+        canUpload={canUpload}
       />
     );
   }
@@ -49,6 +51,7 @@ export default async function PageBuilderRoute({
           : undefined
       }
       canEdit={canEdit}
+      canUpload={canUpload}
     />
   );
 }

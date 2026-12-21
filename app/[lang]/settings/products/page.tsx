@@ -43,6 +43,7 @@ export default async function SettingsProductsPage({
             categories={categoryTree as Category[]}
             initialTab={tab === "categories" || tab === "shop" ? tab : "products"}
             stripeMode={stripeMode()}
+            canUpload={hasPermission(ctx, "media-edit")}
         />
     );
 }

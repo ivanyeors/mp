@@ -44,10 +44,12 @@ export default function SlideInBuilder({
   page,
   initialData,
   canEdit,
+  canUpload,
 }: {
   page: SlideInPageKey;
   initialData?: SlideInBuilderInitialData;
   canEdit: boolean;
+  canUpload: boolean;
 }) {
   const def = SLIDE_IN_PAGES[page];
   const endpoint = `/api/slide-in-sections/${page}`;
@@ -222,6 +224,7 @@ export default function SlideInBuilder({
           inspectorDirty.current = d;
         }}
         readOnly={!canEdit}
+        canUpload={canUpload}
       />
     </div>
   ) : (

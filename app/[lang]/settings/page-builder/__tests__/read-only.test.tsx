@@ -91,7 +91,7 @@ const openRow = async (slug: string, name: RegExp) => {
 
 describe("Page Builder with page-builder and not page-builder-edit", () => {
   it("shows the draft state and sections with no publish, discard, add, reorder, hide or remove", async () => {
-    await mount(<PageBuilderPage initialData={{ ok: true, sections: SECTIONS, pending: PENDING }} canEdit={false} />);
+    await mount(<PageBuilderPage canUpload initialData={{ ok: true, sections: SECTIONS, pending: PENDING }} canEdit={false} />);
     expect(document.querySelector("[data-page-builder-draft-state]")?.textContent).toBe("Draft · 2 changes");
     for (const label of ["Publish", "Discard", "Add section"]) expect(buttonTexts(), label).not.toContain(label);
     expect(labelled(/^(Drag |Move |Hide |Show |Remove |More actions for )/)).toEqual([]);
@@ -99,7 +99,7 @@ describe("Page Builder with page-builder and not page-builder-edit", () => {
   });
 
   it("an opened section shows its content read-only with only Close", async () => {
-    await mount(<PageBuilderPage initialData={{ ok: true, sections: SECTIONS, pending: PENDING }} canEdit={false} />);
+    await mount(<PageBuilderPage canUpload initialData={{ ok: true, sections: SECTIONS, pending: PENDING }} canEdit={false} />);
     await openRow("hero", /^Hero/);
     const panel = inspector();
     expect(panel.querySelector('input[value="Sleep better"]')).not.toBeNull();
@@ -111,7 +111,7 @@ describe("Page Builder with page-builder and not page-builder-edit", () => {
   });
 
   it("History lists the published versions with no Restore", async () => {
-    await mount(<PageBuilderPage initialData={{ ok: true, sections: SECTIONS, pending: PENDING }} canEdit={false} />);
+    await mount(<PageBuilderPage canUpload initialData={{ ok: true, sections: SECTIONS, pending: PENDING }} canEdit={false} />);
     await click([...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "History")!);
     const row = await until(() => document.querySelector<HTMLElement>("[data-snapshot-row]"));
     expect(row.textContent).toContain("owner@x.test");
@@ -121,7 +121,7 @@ describe("Page Builder with page-builder and not page-builder-edit", () => {
 
   it("a sub page is read-only the same way", async () => {
     const sections = slideInSectionViews("size-matters", [], "draft");
-    await mount(<SlideInBuilder page="size-matters" initialData={{ sections, pending: PENDING }} canEdit={false} />);
+    await mount(<SlideInBuilder canUpload page="size-matters" initialData={{ sections, pending: PENDING }} canEdit={false} />);
     for (const label of ["Publish", "Discard"]) expect(buttonTexts(), label).not.toContain(label);
     expect(labelled(/^(Drag |Move |Hide |Show )/)).toEqual([]);
     const first = sections.find((s) => !s.header)!;
@@ -140,7 +140,7 @@ describe("Page Builder with page-builder and not page-builder-edit", () => {
 
 describe("Page Builder with page-builder-edit", () => {
   it("offers Publish, Discard, Add section, the row controls and Save", async () => {
-    await mount(<PageBuilderPage initialData={{ ok: true, sections: SECTIONS, pending: PENDING }} canEdit />);
+    await mount(<PageBuilderPage canUpload initialData={{ ok: true, sections: SECTIONS, pending: PENDING }} canEdit />);
     expect(buttonTexts()).toEqual(expect.arrayContaining(["Publish", "Discard", "Add section"]));
     expect(labelled(/^Drag Hero to reorder$/)).toHaveLength(1);
     expect(labelled(/^Remove Text Image$/)).toHaveLength(1);

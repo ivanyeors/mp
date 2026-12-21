@@ -135,12 +135,14 @@ export function ProductEditorClient({
     ai = AI_OFF,
     stripeMode,
     canSeeCost = false,
+    canUpload,
 }: {
     initialData?: ProductEditorInitialData;
     categories: ProductCategory[];
     ai?: AiWritingAvailability;
     stripeMode: StripeMode;
     canSeeCost?: boolean;
+    canUpload: boolean;
 }) {
     const { id } = useParams<{ id: string }>();
 
@@ -724,7 +726,7 @@ export function ProductEditorClient({
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
                             <CardTitle>Images</CardTitle>
-                            <ImagePicker onSelect={addImage}>
+                            <ImagePicker canUpload={canUpload} onSelect={addImage}>
                                 <Button variant="outline" size="sm" type="button">
                                     <Plus className="mr-2 h-4 w-4" />
                                     Add image

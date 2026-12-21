@@ -29,7 +29,7 @@ Apply the page-slice rule (`issues/README.md`) to:
 ## Acceptance criteria
 
 - [ ] `page-write-guard.test.ts` gains these folders, shown failing before and passing after.
-- [ ] Catalog test: every page whose View requires `media` has an Edit key that requires `media-edit`.
+- [ ] Catalog test: every page whose Edit key uploads requires `media-edit`; Inventory and Configure require only `media`.
 - [ ] Route-gate tests: Media View-only can list media but gets 403 on upload; Partner commissions View-only gets 403 on a payout action.
 - [ ] Preview screenshots as a View-only role.
 - [ ] Catalog test: `inventory` and `configure` require `media`; seed fulfilment holds `media` and not `media-edit`; a role save that closes over `requires` adds `media` only.
@@ -39,9 +39,8 @@ Apply the page-slice rule (`issues/README.md`) to:
 ## Notes from the build (2026-12-21)
 
 - Writes the table didn't list also moved: `/api/media-assets*` (bulk, merge, fingerprint, reimport, per asset), `/api/media-folders*`, `/api/media/replace`, `/api/media/import/drive`, `/api/media/[path]` DELETE, `/api/landing-sections/history` and `/api/slide-in-sections/[page]/history` (Restore), the self-purchase and payout actions, and the inline hide on `/settings/partners/hide` (a View-only member sees "You can't hide this listing"). Reads stay on the View key.
-- **Catalog test wording.** "Every page whose View requires `media` has an Edit key that requires `media-edit`" holds for Page Builder, Blogs, Partners, Products and Campaigns. Inventory and Configure are the exception decision 13 asks for: their View requires `media`, their Edit never reaches `media-edit` (`media-requires.test.ts`).
-- **Open:** Categories (Products tab) mounts the image picker with only `products` + `categories`, which reach `media` but not `media-edit`; its uploads now get 403. Slice 05 owns that page.
-- **Open:** the Inventory and Configure image pickers still show Upload to a role with Media View only; the upload gets 403. A `canUpload` on the picker would hide it.
+- Every key acting as an Edit key on a page that uploads reaches `media-edit`, tab Edit keys included: `categories` (Products › Categories, decision 4) now requires `["products", "media-edit"]`, and `campaigns-send` reaches it through `campaigns-edit` (`media-requires.test.ts`). Inventory and Configure require only `media` (decision 13).
+- The shared image picker takes `canUpload`, which each server page passes from `media-edit` as it passes `canEdit`. Without it the picker has no Upload, no Drive import and no drop-to-upload; picking from the library stays. Two pages can't take a prop: Inventory's `page.tsx` is a client file (moving it would orphan its `eslint-suppressions.json` entry), so `inventory/layout.tsx` hands the value down through `MediaUploadProvider`; and Campaigns' block forms are rendered by the shared block editor, so `CampaignEditor` takes `canUpload` from its page and provides it to the image block, which also hides its own Upload button and drop zone.
 - **Open (money, unchanged):** `/settings/partner-commissions` settles due commissions on render, so a View-only visit can still move commissions from held to due. Approving an application sets the Commission Pool under `partner-applications-edit`.
 - The Media migration (`20261221170800_media_view_for_inventory_and_configure.sql`) is the last commit on the branch, alone. `scripts/check-rbac-migrations.sh` runs it twice after the day-one migration when the file exists, and `media-view-migration.test.ts` skips its file checks when it doesn't.
 

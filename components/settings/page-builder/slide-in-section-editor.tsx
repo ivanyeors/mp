@@ -319,11 +319,13 @@ function ImageSlot({
   fallback,
   value,
   onChange,
+  canUpload,
 }: {
   label: string;
   fallback: ImageMediaConfig | undefined;
   value: MediaOverride | null | undefined;
   onChange: (next: MediaOverride | null) => void;
+  canUpload: boolean;
 }) {
   const src = value?.src || fallback?.src || "";
   const replaced = Boolean(value?.src);
@@ -343,7 +345,7 @@ function ImageSlot({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <ImagePicker onSelect={(s) => onChange({ src: s.url, assetId: s.assetId ?? null, alt: s.alt ?? value?.alt ?? "" })}>
+        <ImagePicker canUpload={canUpload} onSelect={(s) => onChange({ src: s.url, assetId: s.assetId ?? null, alt: s.alt ?? value?.alt ?? "" })}>
           <Button type="button" variant="outline" size="sm">
             {replaced || fallback ? "Replace" : "Choose"}
           </Button>
@@ -370,10 +372,12 @@ function MediaEditor({
   field,
   value,
   onChange,
+  canUpload,
 }: {
   field: MediaField;
   value: unknown;
   onChange: (next: unknown) => void;
+  canUpload: boolean;
 }) {
   if (field.kind === "image") {
     return (
@@ -382,6 +386,7 @@ function MediaEditor({
         fallback={field.fallback}
         value={value as MediaOverride | undefined}
         onChange={(next) => onChange(next ?? undefined)}
+        canUpload={canUpload}
       />
     );
   }
@@ -396,6 +401,7 @@ function MediaEditor({
             label={`${field.itemLabel} ${idx + 1}`}
             fallback={fallback}
             value={slots[idx]}
+            canUpload={canUpload}
             onChange={(next) => {
               const updated = field.fallbacks.map((_, i) => (i === idx ? next : (slots[i] ?? null)));
               onChange(updated.some((s) => s != null) ? updated : undefined);
@@ -426,6 +432,7 @@ interface SlideInSectionEditorProps {
   onCancel: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   readOnly?: boolean;
+  canUpload: boolean;
 }
 
 export function SlideInSectionEditor({
@@ -435,6 +442,7 @@ export function SlideInSectionEditor({
   onCancel,
   onDirtyChange,
   readOnly = false,
+  canUpload,
 }: SlideInSectionEditorProps) {
   const [content, setContent] = useState<SlideInSectionContent>(() => structuredClone(section.content ?? {}));
   const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
@@ -619,7 +627,7 @@ export function SlideInSectionEditor({
             <p className="text-xs text-muted-foreground">Shared by both languages.</p>
           </div>
           {mediaFields.map((field) => (
-            <MediaEditor key={field.key} field={field} value={media[field.key]} onChange={(v) => setMedia(field.key, v)} />
+            <MediaEditor key={field.key} field={field} value={media[field.key]} onChange={(v) => setMedia(field.key, v)} canUpload={canUpload} />
           ))}
         </div>
       ) : null}

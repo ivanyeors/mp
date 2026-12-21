@@ -148,9 +148,11 @@ export type PartnersInitialData = {
 export default function PartnersSettingsPage({
   initialData,
   canEdit,
+  canUpload,
 }: {
   initialData?: PartnersInitialData;
   canEdit: boolean;
+  canUpload: boolean;
 }) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? "en-US";
@@ -503,6 +505,7 @@ export default function PartnersSettingsPage({
                   />
                   {canEdit ? (
                     <ImagePicker
+                      canUpload={canUpload}
                       onSelect={(s) => {
                         setHeroImage(s.url);
                         setHeroAssetId(s.assetId);
@@ -962,6 +965,7 @@ export default function PartnersSettingsPage({
                       className="flex-1"
                     />
                     <ImagePicker
+                      canUpload={canUpload}
                       onSelect={(s) =>
                         setPartnerForm((f) => ({
                           ...f,

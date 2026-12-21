@@ -181,11 +181,13 @@ export function ProductsClient({
     categories,
     initialTab = "products",
     stripeMode,
+    canUpload,
 }: {
     initialData?: ProductsInitialData;
     categories: Category[];
     initialTab?: string;
     stripeMode: StripeMode;
+    canUpload: boolean;
 }) {
     const pathname = usePathname() ?? "/";
     const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -806,7 +808,7 @@ export function ProductsClient({
                 </TabsContent>
 
                 <TabsContent value="categories" className="mt-6">
-                    <CategoriesManager />
+                    <CategoriesManager canUpload={canUpload} />
                 </TabsContent>
 
             </Tabs>

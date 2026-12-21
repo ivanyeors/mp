@@ -57,6 +57,7 @@ import {
   type InventoryFamily,
 } from "@/lib/ecommerce/inventory-families";
 import { ImagePicker } from "@/components/ui/image-picker";
+import { useCanUploadMedia } from "@/components/ui/media-upload";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -2034,6 +2035,7 @@ function BaseImageControl({ name, current, title, save }: {
   title: string;
   save: (assetId: string | null, url: string | null) => Promise<unknown>;
 }) {
+  const canUpload = useCanUploadMedia();
   const apply = (assetId: string | null, url: string | null) =>
     save(assetId, url)
       .then(() => toast.success(url ? "Image set on the item and its storefront product." : "Image cleared"))
@@ -2043,7 +2045,7 @@ function BaseImageControl({ name, current, title, save }: {
 
   return (
     <div className="flex shrink-0 items-center gap-1 max-md:gap-2">
-      <ImagePicker onSelect={(sel) => void apply(sel.assetId, sel.url)}>
+      <ImagePicker canUpload={canUpload} onSelect={(sel) => void apply(sel.assetId, sel.url)}>
         <Button
           size="sm"
           variant="outline"

@@ -48,9 +48,10 @@ interface ImagePickerProps {
   children?: React.ReactNode;
   /** Image-only registry filter (product gallery default). */
   imageOnly?: boolean;
+  canUpload: boolean;
 }
 
-export function ImagePicker({ onSelect, children, imageOnly = true }: ImagePickerProps) {
+export function ImagePicker({ onSelect, children, imageOnly = true, canUpload }: ImagePickerProps) {
   const [open, setOpen] = useState(false);
   const [assets, setAssets] = useState<PickerAsset[]>([]);
   const [usageByUrl, setUsageByUrl] = useState<Record<string, unknown[]>>({});
@@ -190,6 +191,7 @@ export function ImagePicker({ onSelect, children, imageOnly = true }: ImagePicke
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!canUpload) return;
     dragCounter.current++;
     if (e.dataTransfer.types.includes("Files")) setIsDragging(true);
   };
@@ -211,6 +213,7 @@ export function ImagePicker({ onSelect, children, imageOnly = true }: ImagePicke
     e.stopPropagation();
     setIsDragging(false);
     dragCounter.current = 0;
+    if (!canUpload) return;
 
     const file = e.dataTransfer.files?.[0];
     if (file) await uploadFile(file);
@@ -269,41 +272,45 @@ export function ImagePicker({ onSelect, children, imageOnly = true }: ImagePicke
               <div>
                 <DialogTitle>Select Asset</DialogTitle>
                 <DialogDescription>
-                  Upload or drop an image to attach it, or pick one below.
+                  {canUpload
+                    ? "Upload or drop an image to attach it, or pick one below."
+                    : "Pick an image from the Media Library below."}
                 </DialogDescription>
               </div>
-              <div className="flex gap-2 max-sm:justify-center sm:mr-6">
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  ref={fileInputRef}
-                  onChange={handleUpload}
-                  disabled={uploading}
-                />
-                <Button
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploading}
-                >
-                  {uploading ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Upload className="mr-2 h-4 w-4" />
-                  )}
-                  Upload
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  type="button"
-                  onClick={() => setDriveOpen(true)}
-                  disabled={uploading}
-                >
-                  <HardDrive className="mr-2 h-4 w-4" />
-                  Drive
-                </Button>
-              </div>
+              {canUpload ? (
+                <div className="flex gap-2 max-sm:justify-center sm:mr-6">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    ref={fileInputRef}
+                    onChange={handleUpload}
+                    disabled={uploading}
+                  />
+                  <Button
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                  >
+                    {uploading ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Upload className="mr-2 h-4 w-4" />
+                    )}
+                    Upload
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    type="button"
+                    onClick={() => setDriveOpen(true)}
+                    disabled={uploading}
+                  >
+                    <HardDrive className="mr-2 h-4 w-4" />
+                    Drive
+                  </Button>
+                </div>
+              ) : null}
             </div>
           </DialogHeader>
 
@@ -411,7 +418,9 @@ export function ImagePicker({ onSelect, children, imageOnly = true }: ImagePicke
                 <ImageIcon className="mx-auto h-12 w-12 text-muted-foreground opacity-50 mb-3" />
                 <h3 className="text-lg font-medium">No media assets found</h3>
                 <p className="text-muted-foreground text-sm mt-1">
-                  Upload some images or drag &amp; drop to get started.
+                  {canUpload
+                    ? "Upload some images or drag & drop to get started."
+                    : "The Media Library has no images yet."}
                 </p>
               </div>
             ) : filtered.length === 0 ? (
@@ -462,12 +471,14 @@ export function ImagePicker({ onSelect, children, imageOnly = true }: ImagePicke
           </div>
         </DialogContent>
       </Dialog>
-      <SelectFromDriveDialog
-        open={driveOpen}
-        onOpenChange={setDriveOpen}
-        onImported={handleDriveImported}
-        imageOnly={imageOnly}
-      />
+      {canUpload ? (
+        <SelectFromDriveDialog
+          open={driveOpen}
+          onOpenChange={setDriveOpen}
+          onImported={handleDriveImported}
+          imageOnly={imageOnly}
+        />
+      ) : null}
     </>
   );
 }

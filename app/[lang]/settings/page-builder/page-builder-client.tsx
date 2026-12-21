@@ -145,9 +145,11 @@ export type PageBuilderInitialData = {
 export default function PageBuilderPage({
   initialData,
   canEdit,
+  canUpload,
 }: {
   initialData?: PageBuilderInitialData;
   canEdit: boolean;
+  canUpload: boolean;
 }) {
   const [sections, setSections] = useState<LandingSection[]>(initialData?.sections ?? []);
   const [pending, setPending] = useState<PendingSummary>(initialData?.pending ?? EMPTY_PENDING);
@@ -359,6 +361,7 @@ export default function PageBuilderPage({
         }}
         onRemove={isCustomLandingSection(selected) ? () => setRemoving(selected) : null}
         readOnly={!canEdit}
+        canUpload={canUpload}
       />
     </div>
   ) : (

@@ -36,7 +36,7 @@ export type OverlayItem = OverlayMappingItem;
 
 // ponytail: fetches on mount — the tab only mounts when opened, so the Products
 // list pays nothing for it.
-export function ProductVisualize() {
+export function ProductVisualize({ canUpload }: { canUpload: boolean }) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const settingsPath = useCallback(
@@ -160,6 +160,7 @@ export function ProductVisualize() {
           busy={saving}
           onSave={(itemIds, overlay) => void save(itemIds, overlay)}
           onRemove={(itemIds) => void remove(itemIds)}
+          canUpload={canUpload}
         />
       )}
 

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CONTENT_LIMITS, CONTENT_PLACEHOLDERS, type BlockImage } from "@/lib/email-campaigns/content";
 import { uploadImage } from "@/lib/media-assets/upload-image";
+import { useCanUploadMedia } from "@/components/ui/media-upload";
 import { cn } from "@/lib/utils";
 import { placeCampaignImage, type PlacedCampaignImage } from "../actions";
 import { Field } from "../field";
@@ -17,6 +18,7 @@ import { Field } from "../field";
 const ImagePicker = lazy(() => import("@/components/ui/image-picker").then((m) => ({ default: m.ImagePicker })));
 
 const DROP_OR_CHOOSE = "Drop an image here, upload one, or choose one from the Media Library.";
+const CHOOSE = "Choose an image from the Media Library.";
 const ALT_HINT = "What a screen reader says, and what shows when images are off.";
 const ALT_NEEDED = "Needed to save: describe the image, or tick Decorative below.";
 const ALT_NEEDED_NO_DECORATIVE = "Needed to save: describe the image for anyone who can't see it.";
@@ -74,6 +76,7 @@ export function ImageField({
     layoutLocked?: boolean;
 }) {
     const shown = usePlaced(image.asset);
+    const canUpload = useCanUploadMedia();
     const [placing, setPlacing] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [dropping, setDropping] = useState(false);
@@ -108,7 +111,7 @@ export function ImageField({
         change({ ...now, asset: selection.assetId, alt });
     };
     const upload = async (file: File | undefined) => {
-        if (!file || fixed || uploading || placing) return;
+        if (!file || fixed || !canUpload || uploading || placing) return;
         setUploading(true);
         setPickError(null);
         const res = await uploadImage(file);
@@ -118,7 +121,7 @@ export function ImageField({
         if (!res.ok) return setPickError(res.error);
         await pick({ assetId: res.asset.id, url: res.asset.hosted_url, alt: res.asset.alt_text ?? null });
     };
-    const filesDragged = (e: React.DragEvent) => !fixed && e.dataTransfer.types.includes("Files");
+    const filesDragged = (e: React.DragEvent) => !fixed && canUpload && e.dataTransfer.types.includes("Files");
     const dropZone = {
         onDragOver: (e: React.DragEvent) => {
             if (!filesDragged(e)) return;
@@ -150,7 +153,7 @@ export function ImageField({
                 {!image.asset ? (
                     <div className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
                         <ImageIcon className="h-5 w-5" aria-hidden />
-                        {fixed ? CONTENT_PLACEHOLDERS.image : DROP_OR_CHOOSE}
+                        {fixed ? CONTENT_PLACEHOLDERS.image : canUpload ? DROP_OR_CHOOSE : CHOOSE}
                     </div>
                 ) : shown?.ok ? (
                     <img
@@ -168,20 +171,26 @@ export function ImageField({
             </div>
             {fixed ? null : (
                 <div className="flex flex-wrap gap-2">
-                    <input
-                        ref={fileInput}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        aria-label="Upload an image from this device"
-                        onChange={(e) => void upload(e.target.files?.[0])}
-                    />
-                    <Button type="button" size="sm" disabled={busy} onClick={() => fileInput.current?.click()}>
-                        {uploading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Upload className="mr-1 h-4 w-4" />}
-                        {uploading ? "Uploading…" : image.asset ? "Upload a new image" : "Upload an image"}
-                    </Button>
+                    {canUpload ? (
+                        <>
+                            <input
+                                ref={fileInput}
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                aria-label="Upload an image from this device"
+                                onChange={(e) => void upload(e.target.files?.[0])}
+                            />
+                            <Button type="button" size="sm" disabled={busy} onClick={() => fileInput.current?.click()}>
+                                {uploading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Upload className="mr-1 h-4 w-4" />}
+                                {uploading ? "Uploading…" : image.asset ? "Upload a new image" : "Upload an image"}
+                            </Button>
+                        </>
+                    ) : null}
                     <Suspense fallback={chooseButton(true)}>
-                        <ImagePicker onSelect={(s) => void pick(s)}>{chooseButton(busy)}</ImagePicker>
+                        <ImagePicker canUpload={canUpload} onSelect={(s) => void pick(s)}>
+                            {chooseButton(busy)}
+                        </ImagePicker>
                     </Suspense>
                 </div>
             )}

@@ -124,7 +124,7 @@ describe("Blogs with blogs and not blogs-edit", () => {
 
   it("a post shows its content with every field disabled and no Save or Save and publish", async () => {
     await mount(
-      <BlogEditorPage
+      <BlogEditorPage canUpload
         initialData={{ ok: true, row: { ...post, labels: ["sleep"], content: { "en-US": { title: "First post", body: "Hello" } } } }}
         canEdit={false}
       />,
@@ -141,7 +141,7 @@ describe("Blogs with blogs and not blogs-edit", () => {
   });
 
   it("with blogs-edit the post has Save, Save and publish and the image picker", async () => {
-    await mount(<BlogEditorPage initialData={{ ok: true, row: post }} canEdit />, "/en-sg/settings/blogs/b1");
+    await mount(<BlogEditorPage canUpload initialData={{ ok: true, row: post }} canEdit />, "/en-sg/settings/blogs/b1");
     expect(buttonTexts()).toEqual(expect.arrayContaining(["Save", "Save and publish"]));
     expect(document.querySelector("[data-image-picker]")).not.toBeNull();
     expect(document.querySelector<HTMLElement>("[data-md-editor]")!.dataset.preview).toBe("edit");
@@ -168,7 +168,7 @@ const partnersData = {
 
 describe("Partners with partners and not partners-edit", () => {
   it("the locations list has no Add, reorder, hide, edit or delete, and says which are hidden", async () => {
-    await mount(<PartnersPage initialData={partnersData as never} canEdit={false} />, "/en-sg/settings/partners");
+    await mount(<PartnersPage canUpload initialData={partnersData as never} canEdit={false} />, "/en-sg/settings/partners");
     expect(document.body.textContent).toContain("Clinic One");
     expect(buttonTexts()).not.toContain("Add location");
     for (const prefix of ["Drag ", "Edit ", "Delete ", "Actions for"]) expect(labelled(prefix), prefix).toEqual([]);
@@ -178,7 +178,7 @@ describe("Partners with partners and not partners-edit", () => {
   });
 
   it("Work With Us and the Agreement are read-only, with no Save and no image picker", async () => {
-    await mount(<PartnersPage initialData={partnersData as never} canEdit={false} />, "/en-sg/settings/partners");
+    await mount(<PartnersPage canUpload initialData={partnersData as never} canEdit={false} />, "/en-sg/settings/partners");
     await tab("Work With Us");
     expect(document.querySelector('input[value="Work with us"]')).not.toBeNull();
     expect(enabledFields()).toEqual([]);
@@ -192,7 +192,7 @@ describe("Partners with partners and not partners-edit", () => {
   });
 
   it("with partners-edit it offers Add location, row actions and the Save buttons", async () => {
-    await mount(<PartnersPage initialData={partnersData as never} canEdit />, "/en-sg/settings/partners");
+    await mount(<PartnersPage canUpload initialData={partnersData as never} canEdit />, "/en-sg/settings/partners");
     expect(buttonTexts()).toContain("Add location");
     expect(labelled("Edit Clinic One")).toHaveLength(1);
     await tab("Work With Us");

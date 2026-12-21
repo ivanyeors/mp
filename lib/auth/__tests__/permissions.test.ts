@@ -329,10 +329,10 @@ describe("permission catalog", () => {
     expect(isPermission("orders-refund-edit")).toBe(false);
   });
 
-  it("customers-edit, customer-import and categories are as they were", () => {
+  it("customers-edit, customer-import and categories are as they were, except that Categories uploads (slice 08)", () => {
     expect(permissionEntry("customers-edit")).toMatchObject({ label: "Customers: make changes (Customers page)", requires: ["customers"] });
     expect(permissionEntry("customer-import")).toMatchObject({ label: "Customer import (Customers page)", requires: ["customers", "customers-edit"] });
-    expect(permissionEntry("categories")).toMatchObject({ label: "Categories (Products tab)", requires: ["products"] });
+    expect(permissionEntry("categories")).toMatchObject({ label: "Categories (Products tab)", requires: ["products", "media-edit"] });
     expect(permissionEntry("customer-fittings").requires).toEqual(["customers", "customers-edit"]);
   });
 
@@ -363,7 +363,7 @@ describe("permission catalog", () => {
   });
 
   it("applyRequires closes over chains and isSubset compares sets", () => {
-    expect([...applyRequires(["categories"])].sort()).toEqual(["categories", "media", "products"]);
+    expect([...applyRequires(["categories"])].sort()).toEqual(["categories", "media", "media-edit", "products"]);
     expect(isSubset(["faq"], ["faq", "forms"])).toBe(true);
     expect(isSubset(["faq", "media"], ["faq"])).toBe(false);
   });

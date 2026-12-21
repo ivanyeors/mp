@@ -17,13 +17,14 @@ export default async function BlogEditorRoute({
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const ctx = await requireAdminPage("blogs", locale);
   const canEdit = hasPermission(ctx, "blogs-edit");
+  const canUpload = hasPermission(ctx, "media-edit");
 
   if (id === "new") {
     if (!canEdit) redirect(withLocale("/settings/blogs", locale));
-    return <BlogEditorPage canEdit />;
+    return <BlogEditorPage canEdit canUpload={canUpload} />;
   }
 
   const { row } = await getAdminBlogPostById(id);
-  if (!row) return <BlogEditorPage canEdit={canEdit} />;
-  return <BlogEditorPage initialData={{ ok: true, row }} canEdit={canEdit} />;
+  if (!row) return <BlogEditorPage canEdit={canEdit} canUpload={canUpload} />;
+  return <BlogEditorPage initialData={{ ok: true, row }} canEdit={canEdit} canUpload={canUpload} />;
 }

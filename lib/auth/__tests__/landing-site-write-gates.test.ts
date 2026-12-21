@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
-import type { Permission } from "@/lib/auth/permissions";
+import { applyRequires, type Permission } from "@/lib/auth/permissions";
 
 const h = vi.hoisted(() => ({
   db: {} as FakeDb,
@@ -210,6 +210,20 @@ describe("Media View lists the library but cannot upload", () => {
     signInWith(["media"]);
     const res = await mediaApi.POST(new Request("http://x/api/media", { method: "POST", body: new FormData() }));
     expect(res.status).toBe(403);
+  });
+});
+
+describe("Products › Categories uploads the images it picks", () => {
+  const upload = () => mediaApi.POST(new Request("http://x/api/media", { method: "POST", body: new FormData() }));
+
+  it("products and categories, closed over requires, can upload", async () => {
+    signInWith([...applyRequires(["products", "categories"])]);
+    expect(await outcome(upload)).toBe("served");
+  });
+
+  it("products alone, closed over requires, is refused an upload with 403", async () => {
+    signInWith([...applyRequires(["products"])]);
+    expect((await upload()).status).toBe(403);
   });
 });
 
