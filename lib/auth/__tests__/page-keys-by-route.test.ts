@@ -64,7 +64,10 @@ const PAGES: [string[], Permission[]][] = [
     [`${S}/shipping`, "app/api/shop/shipping/route.ts", "app/api/shop/shipping/[id]", "app/api/shop/shipping/settings/test"],
     ["shipping", "shipping-edit", "shipping-couriers", "shipping-couriers-edit"],
   ],
-  [["app/api/settings/easyship", "app/api/shop/shipping/settings/route.ts"], ["shipping-couriers", "shipping-couriers-edit"]],
+  [
+    [`${S}/shipping/couriers`, "app/api/settings/easyship", "app/api/shop/shipping/settings/route.ts"],
+    ["shipping-couriers", "shipping-couriers-edit"],
+  ],
   [[`${S}/costings`], ["costings"]],
   [[`${S}/page-builder`, "app/api/landing-sections"], ["page-builder"]],
   [["app/api/site-settings"], ["media"]],
