@@ -321,11 +321,9 @@ describe("on a submitted Paired build, the Owner's or Admin's pick names both bu
       ].sort(),
     );
     for (const r of work()) {
-      expect(r).toMatchObject({
-        entity_type: "mp_config_response",
-        before: { measured_by_type: "staff", measured_by_staff_id: WEI },
-        after: { measured_by_type: "staff", measured_by_staff_id: JESS },
-      });
+      expect(r.entity_type).toBe("mp_config_response");
+      expect(r.before).toEqual({ measured_by_type: "staff", measured_by_staff_id: WEI });
+      expect(r.after).toEqual({ measured_by_type: "staff", measured_by_staff_id: JESS, paired_build_id: ID });
     }
   });
 
@@ -354,7 +352,7 @@ describe("on a submitted Paired build, the Owner's or Admin's pick names both bu
         action: "result.measured_by_change",
         entity_id: COMPANION,
         before: { measured_by_type: "staff", measured_by_staff_id: WEI },
-        after: { measured_by_type: "staff", measured_by_staff_id: JESS },
+        after: { measured_by_type: "staff", measured_by_staff_id: JESS, paired_build_id: ID },
       }),
     ]);
   });
