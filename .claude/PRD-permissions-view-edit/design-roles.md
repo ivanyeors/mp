@@ -233,7 +233,7 @@ Two cases, both from `lib/auth/role-policy.ts` unchanged:
 ```
 - `⌄` toggles the times sub-row (a separate button). `›` and the customer name are a `Link` to `/settings/results/<id>` (localised with `withLocale`). The two are siblings, never nested.
 - Chips filter the list by kind and show that kind's count; the active chip uses the Audit log chip style (`border-primary bg-primary/10 text-primary`).
-- A Result made before the release shows only "Measured", and its times row reads "Measured · from Measured by on the Result (no time was kept, so this is the Result's date)".
+- "Measured" always comes from the Result's Measured by as it is now (Owners and Admins can change it), dated at the Result's creation: its times row reads "{date} Measured". A Result made before the release shows only "Measured".
 - A deleted Result: no link, "Result deleted" in place of the customer (its delete row holds no name and snapshots are not read), status "Deleted", muted. A Paired build whose anchor was deleted shows the surviving Mbolster's customer instead, still with no link, chip "Paired build" (slice 02 review). A never-submitted Draft says "Draft".
 - "Nobody chosen" drill: heading "Nobody chosen on studio@example.com", sub-line "Work done while nobody had picked who they were. Ask the team to pick their name under Working as when they start."
 
@@ -552,7 +552,7 @@ type StaffWorkResultsPage = {
     reorder: boolean;
     status: string;                            // BUCKET_LABELS value or "Archived" / "Deleted" / "Draft"
     kinds: StaffWorkKind[];
-    actions: Array<{ label: string; at: string; fromMeasuredBy?: true }>;   // newest first
+    actions: Array<{ label: string; at: string }>;   // newest first; Measured is at the Result's created_at
     latestAt: string;
   }>;
   total: number;
@@ -602,7 +602,7 @@ Kinds follow CONTEXT "Kind of work" (2026-12-21, staff-work slice 02): the vocab
 - History callout: "Staff work is recorded from {23 Dec 2026}. Results before then only show who measured them, from Measured by."
 - Tiles: "Results worked on" / "by {n} Staff profiles" · "Measured by Staff" / "{n} measured by the customer" · "Built" / "build or fillings saved" · "Nobody chosen" / "not credited to a Staff profile" (counts "No Staff profile" work too; slice 02 review, 2026-12-21).
 - Table: sr-only caption "Staff work from {from} to {to}"; heads "Staff profile", "Results", "Measured", "Built", "Payment", "Other", "Latest". Login row: "{email}", role chip, "Shared login · {n} profiles" / "Personal login", chip "Deactivated". Profile chips: "Archived". Unattributed rows: "Nobody chosen" (InfoTip "Work done on {email} while nobody had picked who they were in Working as."), "No Staff profile". Zero: "—" (sr "none").
-- Drill: back "Staff work"; `h3` "{name}" / "Nobody chosen on {email}"; sub "{email} · {role} · Shared login" / "Personal login"; chips "All work {n}", "Measured {n}", "Built {n}", "Payment {n}", "Other {n}"; heads "Customer", "What {name} did", "Status", "Latest"; row chips "Paired build", "Reorder"; toggle aria "Show times for {customer}"; link aria "Open {customer}'s Result"; times line "{30 Jan, 14:02} {label}"; when counted from the column (`fromMeasuredBy`, any date: decided per Result, not by release date) "Measured · from Measured by on the Result (no time was kept, so this is the Result's date)"; "Showing {n} of {total}", "Load more"; phone button "Open Result".
+- Drill: back "Staff work"; `h3` "{name}" / "Nobody chosen on {email}"; sub "{email} · {role} · Shared login" / "Personal login"; chips "All work {n}", "Measured {n}", "Built {n}", "Payment {n}", "Other {n}"; heads "Customer", "What {name} did", "Status", "Latest"; row chips "Paired build", "Reorder"; toggle aria "Show times for {customer}"; link aria "Open {customer}'s Result"; times line "{30 Jan, 14:02} {label}"; "Showing {n} of {total}", "Load more"; phone button "Open Result".
 - Empty and error: §2.8.
 
 ---
