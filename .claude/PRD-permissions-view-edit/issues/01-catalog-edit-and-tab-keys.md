@@ -84,6 +84,22 @@ keys. The 34 new keys are 26 page Edit keys, 5 tab-row keys (`users-roles`, `use
 - The `admin_roles` seed test now checks the SQL seed plus a modelled day-one grant against
   `ROLE_PERMISSIONS`; slice 02 replaces that model with its migration's SQL.
 
+### Open: `design-roles.md` asks slice 01 for more than this issue does (2026-12-21)
+
+`../design-roles.md` (Row model and §9) landed on the base branch while this slice was being built.
+It says slice 01 also adds catalog fields `under` (the row a key is indented under) and `editOf`
+(whose Edit cell a `-edit` key is), and turns catalog labels into full paths ("Users & permissions ›
+Roles", "Orders › Refund money"), with slice 03a's own row model (`lib/auth/access-rows.ts`,
+depth 0–2, Staff work at depth 2 under Roles). This issue instead says to leave `customers-edit`,
+`customer-import` and `categories` as they are, labels both refund keys "Refund money", and asks
+for `permissionRows()` (depth 0–1, Staff work at depth 1) built from the tab registry. Built as this
+issue says; not done, pending a decision:
+- `under` / `editOf`: the registry plus `pageOf()` and the `-edit` naming rule (both pinned by tests)
+  already answer both without a second source; 03a can read `permissionRows()` or derive depth 2
+  for Staff work (its first `requires` is the Roles tab row).
+- Full-path labels: they would fix the "Refund money" ambiguity in the Audit log's role diff, but
+  change the labels this issue says to keep and the tests that pin them.
+
 ## Acceptance criteria
 
 - [x] `permissions.test.ts`: every Admin Panel key has a non-empty `unlocks`.
