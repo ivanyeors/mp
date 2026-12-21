@@ -81,14 +81,19 @@ describe("Users & permissions render", () => {
     }
   });
 
-  it("Roles opens on All roles with Compare, and without Staff work content shows no lens strip", () => {
+  it("Roles opens on All roles with Compare under Access, Staff work beside it unloaded, and no lens strip without users-staff-work", () => {
     const html = render("roles");
     expect(html).toContain("All roles");
     expect(html).toContain("3 roles · 2 Members · 1 Staff profile");
     expect(html).toContain("Compare what each role can open and change.");
     expect(html).toContain("New role");
-    expect(html).not.toContain(">Access<");
-    expect(html).not.toContain(">Staff work<");
+    expect(html).toMatch(/aria-selected="true"[^>]*>Access</);
+    expect(html).toContain(">Staff work<");
+    expect(html).not.toContain("Which Staff profiles worked on which Results");
+    const without = render("roles", { canSeeStaffWork: false });
+    expect(without).toContain("Compare what each role can open and change.");
+    expect(without).not.toContain(">Access<");
+    expect(without).not.toContain(">Staff work<");
   });
 
   it("a viewer without users-roles-edit gets no New role and read-only marks", () => {

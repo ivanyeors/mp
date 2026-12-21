@@ -55,12 +55,25 @@ assert.match(rolesEditor, /"flex min-h-14 items-center gap-2 px-3 py-2"/, "roles
 assert.equal((rolesEditor.match(/control="switch"/g) ?? []).length, 2, "roles-editor.tsx: both phone ticks are Switches");
 assert.match(rolesHeader, /className="-ml-2 min-h-11 md:hidden" onClick=\{onBack\}/, "roles-header.tsx: a 44px back to All roles on phones");
 assert.match(rolesSaveBar, /sticky bottom-\[calc\(4rem\+var\(--safe-bottom\)\)\]/, "roles-save-bar.tsx: the save bar sits above the dock");
+const staffWork = read("app/[lang]/settings/users/staff-work-panel.tsx");
+const staffWorkProfile = read("app/[lang]/settings/users/staff-work-profile.tsx");
+assert.match(rolesTab, /<div className="md:hidden">\s*<RolesScopeSelect/, "roles-tab.tsx: on a phone Staff work picks the role with a Select");
+assert.match(staffWork, /<div className="relative hidden min-w-0 overflow-x-auto rounded-xl border md:block">/, "staff-work-panel.tsx: the profile table is for md and up");
+assert.match(staffWork, /<MobileListRow\s+key=\{whoKey\(who\)\}\s+onClick=\{worked \? \(\) => onOpen\(who\) : undefined\}/, "staff-work-panel.tsx: on a phone each profile is a list row that opens its Results");
+assert.match(staffWork, /"grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4"/, "staff-work-panel.tsx: the tiles are two across on a phone");
+assert.match(staffWork, /flex flex-col-reverse gap-2 md:flex-row/, "staff-work-panel.tsx: on a phone the dates come before the presets");
+assert.match(staffWorkProfile, /max-md:min-h-11 max-md:px-4/, "staff-work-profile.tsx: preset and kind chips are 44px on a phone");
+assert.match(staffWorkProfile, /<details className="group">\s*<summary className="flex min-h-14 /, "staff-work-profile.tsx: on a phone each Result is a <details> row at least 56px tall");
+assert.match(staffWorkProfile, /<Button asChild variant="outline" className="min-h-11 w-full">\s*<Link href=\{href\}>Open Result<\/Link>/, "staff-work-profile.tsx: a 44px Open Result on a phone");
+assert.match(staffWorkProfile, /className="-ml-2 max-md:min-h-11" onClick=\{work\.back\}/, "staff-work-profile.tsx: a 44px back to Staff work on a phone");
 for (const [name, src] of [
   ["roles-tab", rolesTab],
   ["roles-editor", rolesEditor],
   ["roles-compare", rolesCompare],
   ["roles-header", rolesHeader],
   ["roles-cell", read("app/[lang]/settings/users/roles-cell.tsx")],
+  ["staff-work-panel", staffWork],
+  ["staff-work-profile", staffWorkProfile],
 ] as const) {
   assert.doesNotMatch(src, /\btitle=\{/, `${name}: a reason is never carried by a hover-only title`);
 }

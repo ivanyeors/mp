@@ -150,28 +150,37 @@ describe("parseRolesView", () => {
   const roleIds = ["r1", "r2"];
 
   it("opens on All roles × Access", () => {
-    expect(parseRolesView({}, { canSeeStaffWork: true, roleIds })).toEqual({ scope: "all", lens: "access", profile: null });
+    expect(parseRolesView({}, { canSeeStaffWork: true, roleIds, tab: "roles" })).toEqual({ scope: "all", lens: "access", profile: null });
   });
 
   it("keeps a known role and drops an unknown one", () => {
-    expect(parseRolesView({ role: "r2" }, { canSeeStaffWork: false, roleIds }).scope).toBe("r2");
-    expect(parseRolesView({ role: ["r1", "r2"] }, { canSeeStaffWork: false, roleIds }).scope).toBe("r1");
-    expect(parseRolesView({ role: "nope" }, { canSeeStaffWork: false, roleIds }).scope).toBe("all");
+    expect(parseRolesView({ role: "r2" }, { canSeeStaffWork: false, roleIds, tab: "roles" }).scope).toBe("r2");
+    expect(parseRolesView({ role: ["r1", "r2"] }, { canSeeStaffWork: false, roleIds, tab: "roles" }).scope).toBe("r1");
+    expect(parseRolesView({ role: "nope" }, { canSeeStaffWork: false, roleIds, tab: "roles" }).scope).toBe("all");
   });
 
   it("show=work only with users-staff-work, else Access", () => {
-    expect(parseRolesView({ show: "work" }, { canSeeStaffWork: false, roleIds }).lens).toBe("access");
-    expect(parseRolesView({ show: "work" }, { canSeeStaffWork: true, roleIds }).lens).toBe("work");
-    expect(parseRolesView({ show: "other" }, { canSeeStaffWork: true, roleIds }).lens).toBe("access");
+    expect(parseRolesView({ show: "work" }, { canSeeStaffWork: false, roleIds, tab: "roles" }).lens).toBe("access");
+    expect(parseRolesView({ show: "work" }, { canSeeStaffWork: true, roleIds, tab: "roles" }).lens).toBe("work");
+    expect(parseRolesView({ show: "other" }, { canSeeStaffWork: true, roleIds, tab: "roles" }).lens).toBe("access");
+  });
+
+  it("show=work only when the page opens on Roles: another first tab keeps Access, as nothing was loaded for it", () => {
+    expect(parseRolesView({ show: "work" }, { canSeeStaffWork: true, roleIds, tab: "members" }).lens).toBe("access");
+    expect(parseRolesView({ show: "work", profile: "m1.p1" }, { canSeeStaffWork: true, roleIds, tab: "telegram" })).toEqual({
+      scope: "all",
+      lens: "access",
+      profile: null,
+    });
   });
 
   it("reads a profile only on Staff work", () => {
-    const allowed = { canSeeStaffWork: true, roleIds };
+    const allowed = { canSeeStaffWork: true, roleIds, tab: "roles" as const };
     expect(parseRolesView({ show: "work", profile: "m1.p1" }, allowed).profile).toEqual({ memberId: "m1", profileId: "p1" });
     expect(parseRolesView({ show: "work", profile: "m1.none" }, allowed).profile).toEqual({ memberId: "m1", profileId: null });
     expect(parseRolesView({ show: "work", profile: "junk" }, allowed).profile).toBeNull();
     expect(parseRolesView({ profile: "m1.p1" }, allowed).profile).toBeNull();
-    expect(parseRolesView({ show: "work", profile: "m1.p1" }, { canSeeStaffWork: false, roleIds }).profile).toBeNull();
+    expect(parseRolesView({ show: "work", profile: "m1.p1" }, { canSeeStaffWork: false, roleIds, tab: "roles" }).profile).toBeNull();
   });
 
   it("rolesViewQuery omits role for All roles and show for Access", () => {

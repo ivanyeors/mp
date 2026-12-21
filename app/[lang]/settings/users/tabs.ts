@@ -24,11 +24,11 @@ function parseProfile(value: string | undefined): RolesView["profile"] {
 
 export function parseRolesView(
   params: RolesViewParams,
-  { canSeeStaffWork, roleIds }: { canSeeStaffWork: boolean; roleIds: readonly string[] },
+  { canSeeStaffWork, roleIds, tab }: { canSeeStaffWork: boolean; roleIds: readonly string[]; tab: UsersTab },
 ): RolesView {
   const role = first(params.role);
   const scope = role && roleIds.includes(role) ? role : "all";
-  const lens: RolesLens = canSeeStaffWork && first(params.show) === "work" ? "work" : "access";
+  const lens: RolesLens = canSeeStaffWork && tab === "roles" && first(params.show) === "work" ? "work" : "access";
   return { scope, lens, profile: lens === "work" ? parseProfile(first(params.profile)) : null };
 }
 

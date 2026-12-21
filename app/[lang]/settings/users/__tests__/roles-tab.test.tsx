@@ -53,13 +53,11 @@ function mount({
   scope = "all",
   canEditRoles = true,
   canSeeStaffWork = false,
-  staffWork,
 }: {
   actor?: PolicyActor;
   scope?: string;
   canEditRoles?: boolean;
   canSeeStaffWork?: boolean;
-  staffWork?: (scope: string) => React.ReactNode;
 } = {}) {
   const view: RolesView = { scope, lens: "access", profile: null };
   function Harness() {
@@ -73,9 +71,10 @@ function mount({
         canEditRoles={canEditRoles}
         canSeeStaffWork={canSeeStaffWork}
         initialView={view}
-        staffWork={staffWork}
+        initialStaffWork={null}
         setRoles={setRoles}
         onShowMembers={() => {}}
+        onShowProfiles={() => {}}
       />
     );
   }
@@ -398,30 +397,5 @@ describe("role admin", () => {
     expect(toast.success).toHaveBeenCalledWith("Lead deleted");
     expect(text()).toContain("Compare what each role can open and change.");
     expect(buttonText("Lead")).toBeNull();
-  });
-});
-
-describe("the Staff work slot", () => {
-  it("shows no lens strip without Staff work content, or without users-staff-work", () => {
-    mount({ canSeeStaffWork: true });
-    expect(document.querySelector('[role="tablist"]')).toBeNull();
-    act(() => root?.unmount());
-    document.body.innerHTML = "";
-    mount({ canSeeStaffWork: false, staffWork: () => <p>Work panel</p> });
-    expect(document.querySelector('[role="tablist"]')).toBeNull();
-    expect(text()).not.toContain("Work panel");
-  });
-
-  it("with both, the lens strip is Access and Staff work, and Staff work gets the scope", async () => {
-    mount({ canSeeStaffWork: true, scope: "r-desk", staffWork: (scope) => <p>Work for {scope}</p> });
-    const tabs = [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
-    expect(tabs).toEqual(["Access", "Staff work"]);
-    expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Access");
-    const work = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === "Staff work")!;
-    await act(async () => {
-      work.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-    });
-    expect(text()).toContain("Work for r-desk");
-    expect(new URL(window.location.href).searchParams.get("show")).toBe("work");
   });
 });

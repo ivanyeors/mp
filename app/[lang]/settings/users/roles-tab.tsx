@@ -8,6 +8,7 @@ import type { Permission } from "@/lib/auth/permissions";
 import type { PolicyActor } from "@/lib/auth/role-policy";
 import { samePermissions, togglePermission } from "@/lib/auth/permission-matrix";
 import type { StaffProfile } from "@/lib/staff/admin";
+import type { StaffWorkSummary } from "@/lib/staff/work";
 import { cn } from "@/lib/utils";
 import { heldBy, listNames, roleMode, rowChanges } from "./roles-access";
 import { PhoneCompare, RolePhoneList, RolesCompare, type RoleAccessState } from "./roles-compare";
@@ -16,6 +17,7 @@ import { Banner, READ_ONLY_BANNER, RoleAccessEditor } from "./roles-editor";
 import { AllRolesHeader, RoleHeader } from "./roles-header";
 import { RolesRail, RolesScopeSelect } from "./roles-rail";
 import { CompareSaveBar, RoleSaveBar } from "./roles-save-bar";
+import { StaffWorkPanel, useStaffWork } from "./staff-work-panel";
 import { rolesViewQuery, type RolesLens, type RolesView } from "./tabs";
 
 const LENSES: readonly { value: RolesLens; label: string }[] = [
@@ -51,9 +53,11 @@ export type RolesTabProps = {
   canEditRoles: boolean;
   canSeeStaffWork: boolean;
   initialView: RolesView;
-  staffWork?: (scope: string) => ReactNode;
+  initialStaffWork: StaffWorkSummary | null;
   setRoles: (update: (roles: RoleRow[]) => RoleRow[]) => void;
   onShowMembers: () => void;
+  onShowProfiles: () => void;
+  onViewChange?: (view: { scope: string; lens: RolesLens }) => void;
 };
 
 export function RolesTab({
@@ -64,9 +68,11 @@ export function RolesTab({
   canEditRoles,
   canSeeStaffWork,
   initialView,
-  staffWork,
+  initialStaffWork,
   setRoles,
   onShowMembers,
+  onShowProfiles,
+  onViewChange,
 }: RolesTabProps) {
   const [picked, setPicked] = useState<string>(initialView.scope);
   const [lens, setLens] = useState<RolesLens>(initialView.lens);
@@ -75,11 +81,11 @@ export function RolesTab({
   const [drafts, setDrafts] = useState<Record<string, Set<Permission>>>({});
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
   const [dialog, setDialog] = useState<OpenDialog>(null);
+  const work = useStaffWork({ initial: initialStaffWork, scope: initialView.scope, lens: initialView.lens });
 
   const role = picked === "all" ? null : (roles.find((r) => r.id === picked) ?? null);
   const scope = role ? role.id : "all";
-  const showLens = canSeeStaffWork && !!staffWork;
-  const activeLens: RolesLens = showLens ? lens : "access";
+  const activeLens: RolesLens = canSeeStaffWork ? lens : "access";
 
   const states: RoleAccessState[] = roles.map((r) => {
     const saved = heldBy(r);
@@ -89,6 +95,7 @@ export function RolesTab({
   const dirty = new Set(states.filter((s) => s.dirty).map((s) => s.role.id));
 
   const syncUrl = (next: { scope: string; lens: RolesLens }) => {
+    onViewChange?.(next);
     const url = new URL(window.location.href);
     for (const [k, v] of Object.entries(rolesViewQuery(next))) {
       if (v) url.searchParams.set(k, v);
@@ -101,12 +108,14 @@ export function RolesTab({
     setPicked(next);
     setComparing(false);
     syncUrl({ scope: next, lens: activeLens });
+    if (activeLens === "work") work.show(next);
   };
 
   const selectLens = (next: string) => {
     const value: RolesLens = next === "work" ? "work" : "access";
     setLens(value);
     syncUrl({ scope, lens: value });
+    if (value === "work") work.show(scope);
   };
 
   const toggle = (r: RoleRow, key: Permission, on: boolean) => {
@@ -275,7 +284,7 @@ export function RolesTab({
           <RolesScopeSelect roles={roles} scope={scope} dirty={dirty} onSelect={selectScope} />
         </div>
         {header}
-        {showLens ? (
+        {canSeeStaffWork ? (
           <Tabs value={activeLens} onValueChange={selectLens}>
             <TabsList variant="line">
               {LENSES.map((l) => (
@@ -287,8 +296,17 @@ export function RolesTab({
             <TabsContent value="access" className="space-y-4 pt-2">
               {access}
             </TabsContent>
-            <TabsContent value="work" className="pt-2">
-              {staffWork?.(scope)}
+            <TabsContent value="work" className="space-y-4 pt-2">
+              <div className="md:hidden">
+                <RolesScopeSelect roles={roles} scope={scope} dirty={dirty} onSelect={selectScope} />
+              </div>
+              <StaffWorkPanel
+                work={work}
+                scope={scope}
+                roleName={role?.name ?? null}
+                onShowMembers={onShowMembers}
+                onShowProfiles={onShowProfiles}
+              />
             </TabsContent>
           </Tabs>
         ) : (
