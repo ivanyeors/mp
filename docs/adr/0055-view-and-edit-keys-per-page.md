@@ -1,6 +1,9 @@
 # Every Admin Panel page has a View key and an Edit key; a tab that is a different job gets its own
 
-Status: Accepted (owner, 2026-11-22; PRD `permissions-view-edit`)
+Status: Accepted (owner, 2026-11-22; PRD `permissions-view-edit`). Amended by
+[ADR 0073](0073-in-page-tabs-are-declared-once.md) (owner, 2026-12-21): a page's tabs and their keys
+are declared once in `lib/auth/page-tabs.ts`, and a tab row's tab is hidden, refused and not loaded
+without its key.
 
 Amends ADR 0023 and generalises ADR 0028 (i).
 
@@ -28,11 +31,15 @@ directions were weighed:
   `POST`/`PUT`/`PATCH`/`DELETE`, server action) requires it. `customers-edit` is the first of these.
 - **A tab gets its own keys only if it is a different job or shows different data**:
   `<page>-<tab>` (View, requires the page) and `<page>-<tab>-edit` where it has writes. Every other
-  tab follows its page.
+  tab follows its page. Which key is which tab is declared in `lib/auth/page-tabs.ts`
+  ([ADR 0073](0073-in-page-tabs-are-declared-once.md)). From the slice that moves its page onto that
+  registry, a tab without its View key is not shown, its `?tab=` falls back to the first visible
+  tab, and its data is not loaded; until then the tab shows to everyone holding its page.
 - **Edit always comes with View** through `requires`, so the matrix stays boolean. The subset rule
   ("you cannot grant what you do not hold") and `togglePermission` work unchanged.
 - **Pages with no writes have no Edit key** (Audit log, Docs, Showroom). Shopify link gets none
-  either; it goes with the cutover.
+  either; it goes with the cutover. (Showroom and Shopify link have since been retired, so today
+  the View-only pages are Audit log and Docs, owner 2026-12-21.)
 - **Sending money back is its own key** (owner, 2026-11-22). An edit-only **Refund money** row sits
   under Orders (`orders-refund`, requires `orders-edit`) and under Returns (`returns-refund`,
   requires `returns-edit`). A role can process orders and returns without being able to refund.

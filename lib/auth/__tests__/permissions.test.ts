@@ -14,13 +14,31 @@ import {
   permissionForHref,
   roleHasPermission,
   permissionsForRole,
+  permissionsForRoleRow,
   parseBootstrapEmails,
   isBootstrapEmail,
   type AdminRole,
   type Permission,
 } from "@/lib/auth/permissions";
+import { pageOf } from "@/lib/auth/page-tabs";
 
 const ROLES = Object.keys(ROLE_PERMISSIONS) as AdminRole[];
+
+const DAY_ONE_TAB_ROWS: Partial<Record<Permission, Permission[]>> = {
+  users: ["users-roles", "users-roles-edit"],
+  shipping: ["shipping-couriers", "shipping-couriers-edit"],
+  campaigns: ["campaigns-send"],
+  orders: ["orders-refund"],
+  returns: ["returns-refund"],
+};
+
+const withDayOneKeys = (keys: Iterable<Permission>): Set<Permission> =>
+  applyRequires(
+    [...keys].flatMap((k) => {
+      const edit = `${k}-edit`;
+      return [k, ...(permissionEntry(k).href && isPermission(edit) ? [edit] : []), ...(DAY_ONE_TAB_ROWS[k] ?? [])];
+    }),
+  );
 
 describe("role → permission matrix", () => {
   it("grants owners and admins every permission, Telegram actions included", () => {
@@ -75,10 +93,17 @@ describe("role → permission matrix", () => {
   it("only owner and admin hold the privileged permissions and the Telegram actions", () => {
     const privileged: Permission[] = [
       "users",
+      "users-edit",
+      "users-roles",
+      "users-roles-edit",
+      "users-staff-work",
       "audit-log",
       "api-configs",
+      "api-configs-edit",
       "company",
+      "company-edit",
       "company-assets",
+      "company-assets-edit",
       "telegram.google-review-reply",
       "telegram.shop-review-moderate",
       "telegram.shop-review-reply",
@@ -121,6 +146,27 @@ describe("role → permission matrix", () => {
     expect(roleHasPermission("viewer", "customers")).toBe(false);
     expect(roleHasPermission("viewer", "customers-edit")).toBe(false);
   });
+
+  it("every seeded role keeps Edit, its tab rows and Refund money on each page it holds (day one, ADR 0055)", () => {
+    for (const role of ["manager", "staff", "viewer"] as const) {
+      for (const page of permissionsForRole(role).filter((k) => permissionEntry(k).href)) {
+        const edit = `${page}-edit`;
+        if (isPermission(edit)) expect(roleHasPermission(role, edit), `${role} ${edit}`).toBe(true);
+        for (const tab of DAY_ONE_TAB_ROWS[page] ?? []) expect(roleHasPermission(role, tab), `${role} ${tab}`).toBe(true);
+      }
+    }
+    expect([...permissionsForRole("viewer")].sort()).toEqual(
+      ["analytics", "analytics-edit", "orders", "orders-edit", "orders-refund", "returns", "returns-edit", "returns-refund"].sort(),
+    );
+    expect(roleHasPermission("manager", "shipping-couriers-edit")).toBe(true);
+  });
+
+  it("no seeded custom role holds Staff work or Customer import", () => {
+    for (const role of ["manager", "staff", "viewer"] as const) {
+      expect(roleHasPermission(role, "users-staff-work"), role).toBe(false);
+      expect(roleHasPermission(role, "customer-import"), role).toBe(false);
+    }
+  });
 });
 
 describe("one key per page: the split changed no one's access", () => {
@@ -149,14 +195,14 @@ describe("one key per page: the split changed no one's access", () => {
   const expand = (keys: string[]) =>
     new Set(keys.flatMap((k) => SPLIT[k] ?? [k as Permission]));
 
-  it.each(ROLES)("%s holds exactly the expansion of its old keys", (role) => {
+  it.each(ROLES)("%s holds exactly the expansion of its old keys, plus the View/Edit day-one keys", (role) => {
     const legacy = LEGACY_ROLE_PERMISSIONS[role];
     const now = new Set(permissionsForRole(role));
     if (legacy === "all") {
       expect([...now].sort()).toEqual([...ADMIN_PERMISSIONS].sort());
       return;
     }
-    expect([...now].sort()).toEqual([...expand(legacy)].sort());
+    expect([...now].sort()).toEqual([...withDayOneKeys(expand(legacy))].sort());
   });
 
   it("no key is named for more than one page", () => {
@@ -223,7 +269,7 @@ describe("permission catalog", () => {
   });
 
   it("pages that pick images require Media", () => {
-    for (const key of ["page-builder", "blogs", "partners", "products"] as Permission[]) {
+    for (const key of ["page-builder", "blogs", "partners", "products", "campaigns"] as Permission[]) {
       expect(applyRequires([key]).has("media"), key).toBe(true);
     }
   });
@@ -237,6 +283,96 @@ describe("permission catalog", () => {
       "telegram.social-inbox-reply",
     ]);
     for (const e of telegram) expect(e.href).toBeUndefined();
+  });
+
+  it("each group's keys sit together, so the Roles screen shows one block per group", () => {
+    const blocks = PERMISSION_CATALOG.map((e) => e.group).filter((g, i, all) => g !== all[i - 1]);
+    expect(blocks).toEqual(["General", "CRM", "Inventory", "Store", "Landing site", "Insights", "Company", "Telegram"]);
+  });
+
+  it("every Admin Panel key says what it unlocks", () => {
+    for (const entry of catalogForSurface("admin-panel")) {
+      expect(entry.unlocks.trim().length, entry.key).toBeGreaterThan(10);
+      expect(entry.unlocks, entry.key).not.toMatch(/\.$/);
+    }
+  });
+
+  const VIEW_ONLY_PAGES: Permission[] = ["docs", "audit-log"];
+  const PAGE_EDIT_KEYS = [
+    "api-configs-edit", "appointments-edit", "users-edit", "customers-edit", "results-edit", "orders-edit",
+    "returns-edit", "campaigns-edit", "email-templates-edit", "inventory-edit", "costings-edit", "products-edit",
+    "configure-edit", "rules-engine-edit", "discounts-edit", "shipping-edit", "page-builder-edit", "partners-edit",
+    "partner-applications-edit", "partner-commissions-edit", "blogs-edit", "faq-edit", "forms-edit", "media-edit",
+    "analytics-edit", "company-edit", "company-assets-edit",
+  ];
+
+  it("every page has an Edit key except the read-only ones (Docs, Audit log), and no other page Edit key exists", () => {
+    const pages = catalogForSurface("admin-panel").filter((e) => e.href);
+    for (const page of pages) {
+      expect(isPermission(`${page.key}-edit`), page.key).toBe(!VIEW_ONLY_PAGES.includes(page.key));
+    }
+    const pageEdits = pages.map((p) => `${p.key}-edit`).filter(isPermission);
+    expect(pageEdits.sort()).toEqual([...PAGE_EDIT_KEYS].sort());
+  });
+
+  it("every -edit key has no page of its own, requires its View key and is reached through a page that has one", () => {
+    const editKeys = catalogForSurface("admin-panel").filter((e) => e.key.endsWith("-edit"));
+    expect(editKeys.length).toBe(PAGE_EDIT_KEYS.length + 2);
+    for (const entry of editKeys) {
+      const view = entry.key.slice(0, -"-edit".length);
+      expect(isPermission(view), entry.key).toBe(true);
+      expect(entry.href, entry.key).toBeUndefined();
+      expect(entry.requires, entry.key).toContain(view);
+      const page = pageOf(entry.key);
+      expect(page && permissionEntry(page).href, entry.key).toBeTruthy();
+      expect(applyRequires([entry.key]).has(page!), entry.key).toBe(true);
+      expect(entry.label, entry.key).toMatch(/: make changes( \(.+\))?$/);
+    }
+  });
+
+  it("the tab rows and Refund money rows hang off their page", () => {
+    expect(permissionEntry("users-roles").requires).toEqual(["users"]);
+    expect(permissionEntry("users-roles-edit").requires).toEqual(["users", "users-roles"]);
+    expect(permissionEntry("shipping-couriers").requires).toEqual(["shipping"]);
+    expect(permissionEntry("shipping-couriers-edit").requires).toEqual(["shipping", "shipping-couriers"]);
+    expect(permissionEntry("campaigns-send").requires).toEqual(["campaigns", "campaigns-edit"]);
+    expect(permissionEntry("orders-refund")).toMatchObject({ label: "Refund money (Orders page)", requires: ["orders", "orders-edit"] });
+    expect(permissionEntry("returns-refund")).toMatchObject({ label: "Refund money (Returns page)", requires: ["returns", "returns-edit"] });
+    expect(isPermission("campaigns-send-edit")).toBe(false);
+    expect(isPermission("orders-refund-edit")).toBe(false);
+  });
+
+  it("customers-edit, customer-import and categories are as they were", () => {
+    expect(permissionEntry("customers-edit")).toMatchObject({ label: "Customers: make changes (Customers page)", requires: ["customers"] });
+    expect(permissionEntry("customer-import")).toMatchObject({ label: "Customer import (Customers page)", requires: ["customers", "customers-edit"] });
+    expect(permissionEntry("categories")).toMatchObject({ label: "Categories (Products tab)", requires: ["products"] });
+    expect(permissionEntry("customer-fittings").requires).toEqual(["customers", "customers-edit"]);
+  });
+
+  it("Staff work is a View-only key under Roles that also needs Results", () => {
+    expect(permissionEntry("users-staff-work")).toMatchObject({
+      surface: "admin-panel",
+      label: "Staff work on Results",
+      requires: ["users-roles", "results"],
+      unlocks: "See which Staff profile measured, built, took payment for or changed each Result",
+    });
+    expect(permissionEntry("users-staff-work").href).toBeUndefined();
+    expect(isPermission("users-staff-work-edit")).toBe(false);
+    expect([...applyRequires(["users-staff-work"])].sort()).toEqual(["results", "users", "users-roles", "users-staff-work"]);
+  });
+
+  it("a grants_all role holds every new key; a stored custom role holds only what it lists", () => {
+    const NEW_KEYS = [
+      ...PAGE_EDIT_KEYS.filter((k) => k !== "customers-edit"),
+      "users-roles", "users-roles-edit", "users-staff-work", "shipping-couriers", "shipping-couriers-edit",
+      "campaigns-send", "orders-refund", "returns-refund",
+    ];
+    const all = permissionsForRoleRow({ grants_all: true, permissions: null });
+    for (const key of NEW_KEYS) {
+      expect(isPermission(key), key).toBe(true);
+      expect(all.has(key as Permission), key).toBe(true);
+    }
+    expect([...permissionsForRoleRow({ grants_all: false, permissions: ["orders", "not-a-key"] })]).toEqual(["orders"]);
   });
 
   it("applyRequires closes over chains and isSubset compares sets", () => {
@@ -296,8 +432,9 @@ describe("admin_roles seed (slice 03)", () => {
     ["manager", "manager"],
     ["fulfilment", "staff"],
     ["viewer", "viewer"],
-  ] as const)("seeds %s with the code matrix's %s list, after the data migrations", (key, legacy) => {
-    expect(afterDataMigrations(seeded(key) ?? []).sort()).toEqual([...ROLE_PERMISSIONS[legacy]].sort());
+  ] as const)("seeds %s with the code matrix's %s list, after the data migrations and the View/Edit day-one keys", (key, legacy) => {
+    const stored = afterDataMigrations(seeded(key) ?? []).filter(isPermission);
+    expect([...withDayOneKeys(stored)].sort()).toEqual([...ROLE_PERMISSIONS[legacy]].sort());
   });
 
   it("the customers-edit migration adds the key to every custom role holding customers, once", () => {
