@@ -57,6 +57,7 @@ const SERVICE_TABLE_READERS: Record<string, string> = {
   "app/[lang]/settings/costings/save/route.ts": "writes Costings → Service fees",
   "app/[lang]/settings/costings/save/__tests__/service-fees.test.ts": "tests the writer",
   "app/api/results/hold/__tests__/measured-by.test.ts": "fixture rows for the hold route's fee",
+  "app/[lang]/settings/audit-log/__tests__/audit-log-cost.test.tsx": "fixture audit row for the Service fees save",
 };
 const serviceReaders = grepFiles(`["']service_prices["']`);
 const unexpectedServiceReaders = serviceReaders.filter((f) => !(f in SERVICE_TABLE_READERS));
