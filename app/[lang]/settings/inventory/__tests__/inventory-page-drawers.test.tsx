@@ -39,6 +39,7 @@ vi.mock("../actions", () => ({
   listFillingTemplates: vi.fn(async () => ({ templates: [] })),
   addInventoryItem: vi.fn(),
   deleteInventoryItem: vi.fn(),
+  listInventoryItemUses: vi.fn(async () => ({ uses: [] })),
   renameInventoryItem: vi.fn(),
   setItemsPrimaryImage: vi.fn(),
   getItemImageUrls: vi.fn(async () => ({})),
@@ -286,6 +287,128 @@ describe("Inventory part drawer", () => {
   });
 });
 
+describe("Inventory filling conversion", () => {
+  const BASE_6D = item(9, "filling", "6D", "S");
+  const FOLD_6D = { ...item(8, "filling", "6D Fold", "S"), alteration_of_item_id: 9, alteration_name: "Fold" };
+  const stockIn = (label: "6D" | "6D Fold") =>
+    [...dialog()!.querySelectorAll<HTMLInputElement>('input[aria-label^="Stock in for "]')].find((input) => {
+      const name = input.getAttribute("aria-label")!.replace("Stock in for ", "");
+      return label === "6D Fold" ? name.startsWith("6D Fold") : name.startsWith("6D ") && !name.startsWith("6D Fold");
+    })!;
+
+  async function openFillingsWithBaseOnHand(onHand: number) {
+    db.tables.inventory_balances = [
+      ...db.tables.inventory_balances,
+      { item_id: 9, on_hand: onHand },
+      { item_id: 8, on_hand: 0 },
+    ];
+    await realtimeReload([SILK, SATIN, HOLLOW, VACUUM, FOLD_6D, BASE_6D]);
+    await click(tile("Fillings")!);
+  }
+
+  it("counts the base stocked in by the same save and stocks it in before converting", async () => {
+    const { receiveStock } = await import("../actions");
+    vi.mocked(receiveStock).mockClear();
+    await openFillingsWithBaseOnHand(1);
+
+    typeField(stockIn("6D Fold"), "4");
+    typeField(stockIn("6D"), "3");
+    expect(dialog()!.textContent).toContain("Takes 4 out of 6D Fillings (S) (4 → 0), counting the 3 being stocked in.");
+    const save = buttonIn(dialog(), "Save")!;
+    expect(save.disabled).toBe(false);
+
+    await click(save);
+    await settle();
+    expect(vi.mocked(receiveStock).mock.calls.map(([args]) => args)).toEqual([
+      { itemId: 9, quantity: 3 },
+      { itemId: 8, quantity: 4 },
+    ]);
+  });
+
+  it("refuses a save that converts more than the base and its stock in hold", async () => {
+    await openFillingsWithBaseOnHand(1);
+
+    typeField(stockIn("6D Fold"), "5");
+    typeField(stockIn("6D"), "3");
+    expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe(
+      "Only 4 of 6D Fillings (S) on hand, counting the 3 being stocked in, so 5 can't be converted.",
+    );
+    expect(buttonIn(dialog(), "Save")!.disabled).toBe(true);
+  });
+});
+
+describe("Inventory delete", () => {
+  const PILLOW = { key: "pillow:6", kind: "pillow", label: "Premium XS pillow", removable: true };
+  const TEMPLATE = { key: "template:15", kind: "warehouse_template", label: "Deep Blue S", removable: true };
+  const PRODUCT = { key: "product:v1", kind: "product", label: "Silk Cover · M", removable: false };
+  const inUse = () => dialogTitled(`${silkLabel()} is still in use`);
+  let silkLabel = () => "";
+
+  async function pressDeleteOnSilk(uses: object[]) {
+    const actions = await import("../actions");
+    vi.mocked(actions.listInventoryItemUses).mockResolvedValueOnce({ uses } as never);
+    vi.mocked(actions.deleteInventoryItem).mockClear();
+    await click(tile("Covers")!);
+    const button = dialog()!.querySelector<HTMLButtonElement>('button[aria-label^="Delete Silk"]')!;
+    silkLabel = () => button.getAttribute("aria-label")!.replace("Delete ", "");
+    await click(button);
+    await settle();
+    return actions;
+  }
+
+  it("deletes an item nothing uses after the usual confirm, with no popup", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { deleteInventoryItem } = await pressDeleteOnSilk([]);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(inUse()).toBeNull();
+    expect(deleteInventoryItem).toHaveBeenCalledWith({ itemId: 1, removeFrom: undefined });
+    confirm.mockRestore();
+  });
+
+  it("shows where an item is used and keeps it on Don't delete", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    const { deleteInventoryItem } = await pressDeleteOnSilk([PILLOW, TEMPLATE]);
+    const popup = inUse()!;
+    expect(popup.querySelector('[aria-label="Pillows"]')?.textContent).toBe("PillowsPremium XS pillow");
+    expect(popup.querySelector('[aria-label="Warehouse templates"]')?.textContent).toBe("Warehouse templatesDeep Blue S");
+    expect(confirm).not.toHaveBeenCalled();
+
+    await click(buttonIn(popup, "Don't delete")!);
+    await settle();
+    expect(inUse()).toBeNull();
+    expect(deleteInventoryItem).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it("removes it from every use it showed, then deletes it", async () => {
+    const { deleteInventoryItem } = await pressDeleteOnSilk([PILLOW, TEMPLATE]);
+    vi.mocked(deleteInventoryItem).mockResolvedValueOnce({ ok: true, removedFrom: 2 } as never);
+    await click(buttonIn(inUse(), "Remove from all 2 and delete")!);
+    await settle();
+    expect(deleteInventoryItem).toHaveBeenCalledWith({ itemId: 1, removeFrom: ["pillow:6", "template:15"] });
+    expect(toast.success).toHaveBeenCalledWith("Removed from 2 places and deleted");
+    expect(inUse()).toBeNull();
+  });
+
+  it("stays open with the new list when something started using it meanwhile", async () => {
+    const { deleteInventoryItem } = await pressDeleteOnSilk([PILLOW]);
+    const later = { key: "pillow:8", kind: "pillow", label: "Premium M pillow", removable: true };
+    vi.mocked(deleteInventoryItem).mockResolvedValueOnce({ ok: false, uses: [PILLOW, later] } as never);
+    await click(buttonIn(inUse(), "Remove and delete")!);
+    await settle();
+    expect(inUse()?.querySelector('[role="alert"]')?.textContent).toContain("Something else started using it");
+    expect(inUse()?.textContent).toContain("Premium M pillow");
+    expect(buttonIn(inUse(), "Remove from all 2 and delete")).not.toBeNull();
+  });
+
+  it("won't take it off a product: it asks for Products first", async () => {
+    await pressDeleteOnSilk([PILLOW, PRODUCT]);
+    expect(inUse()!.querySelector('[aria-label="Products"]')?.textContent).toBe("ProductsSilk Cover · M");
+    expect(inUse()!.textContent).toContain("It's also in Products. Take it off that product there first");
+    expect(buttonIn(inUse(), "Remove and delete")!.disabled).toBe(true);
+  });
+});
+
 describe("Inventory stock out sale id", () => {
   async function addCustomPillowToStockOut() {
     await openCustomPillow();
@@ -340,9 +463,56 @@ describe("Inventory add drawer", () => {
     expect(dialog()).toBeNull();
 
     await click(buttonIn(document.body, "Add inventory item")!);
-    expect(document.querySelector<HTMLInputElement>("#add-item-name-0")!.value).toBe("cover");
+    expect(document.querySelector<HTMLInputElement>("#add-item-name-0")!.value).toBe("");
     expect(document.querySelector("#add-item-name-1")).toBeNull();
     expect(dialog()!.textContent).not.toContain("Name is required");
+  });
+
+  it("asks for no subtype, which nothing would show, and previews what a new name becomes", async () => {
+    await click(buttonIn(document.body, "Add inventory item")!);
+    expect(document.querySelector("#add-item-subtype-0")).toBeNull();
+    expect(dialog()!.textContent).not.toContain("Subtype");
+
+    typeField(document.querySelector<HTMLInputElement>("#add-item-name-0")!, "Green Full");
+    expect(dialog()!.textContent).toContain("Shows as Green Full Cover, size M");
+    expect(dialog()!.textContent).toContain("A new product.");
+  });
+
+  it("offers the category's names and says when a name adds a size to one", async () => {
+    await click(buttonIn(document.body, "Add inventory item")!);
+    const options = [...document.querySelectorAll<HTMLOptionElement>("#add-item-names-0 option")].map((o) => o.value);
+    expect(options).toEqual(["Satin", "Silk"]);
+
+    typeField(document.querySelector<HTMLInputElement>("#add-item-name-0")!, "Satin");
+    expect(dialog()!.textContent).toContain("Adds a size to Satin Cover, which has S.");
+  });
+
+  it("refuses a size the name already has, before anything is sent", async () => {
+    const { addInventoryItem } = await import("../actions");
+    await click(buttonIn(document.body, "Add inventory item")!);
+    typeField(document.querySelector<HTMLInputElement>("#add-item-name-0")!, "Silk");
+    expect(dialog()!.textContent).toContain("Silk Cover already has size M. Stock in on it instead.");
+
+    await act(async () => void dialog()!.querySelector("form")!.requestSubmit());
+    expect(dialog()!.textContent).toContain("Item 1: Silk Cover already has size M. Stock in on it instead.");
+    expect(addInventoryItem).not.toHaveBeenCalled();
+  });
+
+  it("warns when a name differs from an existing one only by its capitals", async () => {
+    await click(buttonIn(document.body, "Add inventory item")!);
+    typeField(document.querySelector<HTMLInputElement>("#add-item-name-0")!, "silk");
+    expect(dialog()!.textContent).toContain('"Silk" already exists. Type it the same way to add a size to it');
+  });
+});
+
+describe("Inventory item label", () => {
+  it("shows a stored subtype on the item while its family keeps the name alone", async () => {
+    await realtimeReload([SILK, SATIN, HOLLOW, VACUUM, item(6, "cover", "Green", "M", "Full Cover")]);
+    await click(tile("Covers")!);
+    const covers = dialogTitled("Covers")!;
+    expect(covers.textContent).toContain("Green (Full Cover)");
+    expect(buttonIn(covers, "Toggle Green")).not.toBeNull();
+    expect(buttonIn(covers, "Toggle Green (Full Cover)")).toBeNull();
   });
 });
 

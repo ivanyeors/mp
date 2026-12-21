@@ -8,16 +8,21 @@ import { loadTemplateKeys, templateIdsForKey } from '@/lib/filling-templates/mem
 import { combineTemplateSaleLines } from '@/lib/inventory/template-sale-lines'
 import { loadFillingTemplatePack } from '@/lib/filling-templates/pack'
 import { alterationBaseId, assertConvertible, stockInRows, type StockItem } from '@/lib/inventory/alteration-stock'
+import { findItemUses, removeItemUses } from '@/lib/inventory/item-uses'
 import { setProductBaseImage, syncItemImageToProducts } from '@/lib/ecommerce/item-image-sync'
 import { resolveAddonImageUrls } from '@/lib/results/addon-images'
 import { listInventoryFamilies } from '@/lib/ecommerce/shop-listings'
-import { familiesWithoutCost, toCents, withoutCost, type CostingPrices, type InventoryFamily } from '@/lib/ecommerce/inventory-families'
+import { familiesWithoutCost, familyTitle, toCents, withoutCost, type CostingPrices, type InventoryFamily } from '@/lib/ecommerce/inventory-families'
 
 const ItemQtySchema = z.object({
   itemId: z.number().int().positive(),
   quantity: z.number().int().positive(),
 })
-const DeleteItemSchema = z.object({ itemId: z.number().int().positive() })
+const DeleteItemSchema = z.object({
+  itemId: z.number().int().positive(),
+  removeFrom: z.array(z.string().min(1).max(80)).max(500).optional(),
+})
+const ItemIdSchema = z.object({ itemId: z.number().int().positive() })
 const RenameItemSchema = z.object({
   itemId: z.number().int().positive(),
   name: z.string().trim().min(1, 'Name is required').max(120),
@@ -51,7 +56,6 @@ const AddItemSchema = z.object({
   category: CategoryEnum,
   name: z.string().trim().min(1, 'Name is required').max(120),
   size: z.string().trim().min(1, 'Size must not be empty').max(60).optional(),
-  subtype: z.string().trim().min(1, 'Subtype must not be empty').max(120).optional(),
   alterationOfItemId: z
     .union([z.number(), z.string()])
     .transform((v) => {
@@ -128,6 +132,18 @@ async function onHandOf(admin: ReturnType<typeof supabaseAdmin>, itemId: number)
   const { data, error } = await admin.from('inventory_balances').select('on_hand').eq('item_id', itemId).maybeSingle()
   if (error) throw new Error(error.message)
   return Number(data?.on_hand ?? 0)
+}
+
+async function clearStockLeftOnDelete(admin: ReturnType<typeof supabaseAdmin>, itemId: number) {
+  const leftover = await onHandOf(admin, itemId)
+  if (leftover === 0) return
+  const { error } = await admin.from('inventory_transactions').insert({
+    item_id: itemId,
+    quantity_signed: -leftover,
+    reason: 'adjustment',
+    metadata: { cleared_on_re_add: true },
+  })
+  if (error) throw new Error(error.message)
 }
 
 // ponytail: read-then-insert, so two conversions from the same base at the same instant can both
@@ -277,10 +293,30 @@ export async function listFillingTemplates(kind: 'pillow' | 'bolster', key: stri
   return { ok: true, templates: data ?? [] }
 }
 
+export async function listInventoryItemUses(input: z.infer<typeof ItemIdSchema>) {
+  await assertAdmin('inventory')
+  const parsed = ItemIdSchema.parse(input)
+  return { uses: await findItemUses(supabaseAdmin(), parsed.itemId) }
+}
+
 export async function deleteInventoryItem(input: z.infer<typeof DeleteItemSchema>) {
   await assertAdmin('inventory')
   const parsed = DeleteItemSchema.parse(input)
   const admin = supabaseAdmin()
+
+  const { data: active, error: activeError } = await admin
+    .from('items')
+    .select('id')
+    .eq('id', parsed.itemId)
+    .eq('is_active', true)
+    .maybeSingle()
+  if (activeError) throw new Error(activeError.message)
+  if (!active) throw new Error('Item not found or already inactive')
+
+  const uses = await findItemUses(admin, parsed.itemId)
+  const confirmed = new Set(parsed.removeFrom ?? [])
+  if (uses.some((use) => !use.removable || !confirmed.has(use.key))) return { ok: false as const, uses }
+  await removeItemUses(admin, parsed.itemId, uses)
 
   const { data, error } = await admin
     .from('items')
@@ -295,7 +331,7 @@ export async function deleteInventoryItem(input: z.infer<typeof DeleteItemSchema
 
   await admin.from('item_prices').delete().eq('item_id', parsed.itemId)
 
-  return { ok: true }
+  return { ok: true as const, removedFrom: uses.length }
 }
 
 export async function renameInventoryItem(input: z.infer<typeof RenameItemSchema>) {
@@ -447,7 +483,6 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
           : rawSize
       )
       : null
-  const normalizedSubtype = parsed.subtype?.trim() ? parsed.subtype.trim() : null
   const normalizedName = parsed.name
   const normalizedAlterationName = parsed.alterationName?.trim() ? parsed.alterationName.trim() : null
 
@@ -489,13 +524,22 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
     if (priceErr) throw new Error(priceErr.message)
   }
 
+  const alreadyThere = 'That name already has this size. Stock in on it instead.'
+  let sameSize = admin.from('items').select('id').eq('category', parsed.category).eq('name', normalizedName).eq('is_active', true)
+  sameSize = normalizedSize === null ? sameSize.is('size', null) : sameSize.eq('size', normalizedSize)
+  const { data: sameSizeRows, error: sameSizeErr } = await sameSize
+  if (sameSizeErr) throw new Error(sameSizeErr.message)
+  if (Array.isArray(sameSizeRows) && sameSizeRows.length > 0) {
+    throw new Error(`${familyTitle(parsed.category, normalizedName)} ${normalizedSize ? `already has size ${normalizedSize}` : 'already exists'}. Stock in on it instead.`)
+  }
+
   const { data: item, error: insertErr } = await admin
     .from('items')
     .insert({
       category: parsed.category,
       name: normalizedName,
       size: normalizedSize,
-      subtype: normalizedSubtype,
+      subtype: null,
       alteration_of_item_id: parsed.alterationOfItemId ?? null,
       alteration_name: normalizedAlterationName,
       is_active: true,
@@ -513,7 +557,7 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
         .eq('name', normalizedName)
 
       q = normalizedSize === null ? q.is('size', null) : q.eq('size', normalizedSize)
-      q = normalizedSubtype === null ? q.is('subtype', null) : q.eq('subtype', normalizedSubtype)
+      q = q.is('subtype', null)
 
       const { data: existing, error: existingErr } = await q.maybeSingle<ExistingItemRow>()
       if (existingErr) throw new Error(existingErr.message)
@@ -532,6 +576,7 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
         if (reviveErr) throw new Error(reviveErr.message)
 
         await savePrices(Number(revived.id))
+        await clearStockLeftOnDelete(admin, Number(revived.id))
 
         if (parsed.initialStock > 0) {
           await insertStockIn(
@@ -544,7 +589,7 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
         return { ok: true, item: revived }
       }
 
-      throw new Error('An item with the same category, size, subtype, and name already exists.')
+      throw new Error(alreadyThere)
     }
     throw new Error(insertErr.message)
   }
