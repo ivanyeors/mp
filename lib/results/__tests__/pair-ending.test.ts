@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import * as shared from "@/app/api/results/__tests__/paired-build.fakes";
 import { cascadeEnding, loadEndingPlan } from "../pair-ending";
 
 type Row = Record<string, unknown>;
@@ -65,5 +66,58 @@ describe("loadEndingPlan + cascadeEnding", () => {
       intentAmount: 99,
       partner: null,
     });
+  });
+});
+
+describe("cascadeEnding says whether it ended the partner", () => {
+  const admin = shared.fakeAdmin as unknown as SupabaseClient;
+  const plan = { releaseHold: true, cascadeTo: "b" };
+  const cascadeUpdate = (_patch: unknown, filters: string[]) => filters.includes("status=in.(held,assigned)");
+  const partner = () => shared.row("mp_config_responses", "b");
+
+  beforeEach(() => {
+    shared.resetDb({ mp_config_responses: pair("cancelled", "assigned") });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("true when the update ended the partner", async () => {
+    expect(await cascadeEnding(admin, plan, "cancelled")).toBe(true);
+    expect(partner()?.status).toBe("cancelled");
+  });
+
+  it("false when there is no partner to end", async () => {
+    expect(await cascadeEnding(admin, { releaseHold: true, cascadeTo: null }, "cancelled")).toBe(false);
+    expect(shared.db.log.filter((q) => q.op === "update")).toEqual([]);
+  });
+
+  it("false when the update errors, and the partner is left as it was", async () => {
+    shared.db.faults.push({
+      table: "mp_config_responses",
+      op: "update",
+      error: { code: "55P03", message: "lock timeout" },
+      when: cascadeUpdate,
+    });
+    expect(await cascadeEnding(admin, plan, "cancelled")).toBe(false);
+    expect(partner()?.status).toBe("assigned");
+    expect(console.error).toHaveBeenCalledWith("Paired build cascade failed", "b", expect.objectContaining({ code: "55P03" }));
+  });
+
+  it("false when the partner already moved on, so the update matched no row", async () => {
+    partner()!.status = "cancelled";
+    const direct = await shared.fakeAdmin
+      .from("mp_config_responses")
+      .update({ status: "cancelled" })
+      .eq("id", "b")
+      .in("status", ["held", "assigned"])
+      .select("id");
+    expect(direct).toMatchObject({ data: [], error: null });
+    expect(await cascadeEnding(admin, plan, "cancelled")).toBe(false);
+  });
+
+  it("keeps the update itself: the partner's id, its live statuses and the new status", async () => {
+    await cascadeEnding(admin, plan, "declined");
+    expect(shared.db.log.filter((q) => q.op === "update")).toEqual([
+      { table: "mp_config_responses", op: "update", filters: ["id=eq.b", "status=in.(held,assigned)"], patch: { status: "declined" } },
+    ]);
   });
 });

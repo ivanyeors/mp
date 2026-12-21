@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
+import { recordResultWork, resultIdsOfOrder } from "@/lib/results/staff-work-record";
 import { markStaffOrderPaid } from "@/lib/staff-orders/mark-paid";
 import { PaidHowSchema } from "@/lib/staff-orders/shared";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -38,6 +39,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     entityId: id,
     before: { paid_at: null },
     after: { paid_at: outcome.paidAt, paid: how, warnings: outcome.warnings },
+  });
+  await recordResultWork({
+    ctx,
+    resultIds: await resultIdsOfOrder(id),
+    action: "result.marked_paid",
+    after: { order_id: id, paid_at: outcome.paidAt, paid: how.kind },
   });
 
   return NextResponse.json({ ok: true, paid_at: outcome.paidAt, method: outcome.method, warnings: outcome.warnings });

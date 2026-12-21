@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { AdminContext } from "@/lib/auth/admin";
-import { getWorkingAs } from "@/lib/staff/working-as";
+import { actingProfile } from "@/lib/staff/working-as";
 
 export interface AdminActionInput {
   actor: (Pick<AdminContext, "userId" | "email"> & { memberId?: string }) | null;
@@ -11,12 +11,21 @@ export interface AdminActionInput {
   after?: unknown;
 }
 
+async function profileOf(memberId: string | undefined) {
+  if (!memberId) return null;
+  try {
+    return await actingProfile(memberId);
+  } catch {
+    return null;
+  }
+}
+
 export async function adminActionRecorded(input: AdminActionInput): Promise<boolean> {
   try {
     const admin = supabaseAdmin();
-    const workingAs = input.actor?.memberId ? await getWorkingAs(input.actor.memberId) : null;
+    const profile = await profileOf(input.actor?.memberId);
     const { error } = await admin.from("admin_audit_log").insert({
-      ...(workingAs ? { actor_profile_id: workingAs.id } : {}),
+      ...(profile ? { actor_profile_id: profile.id } : {}),
       actor_id: input.actor?.userId ?? null,
       actor_email: input.actor?.email ?? null,
       action: input.action,

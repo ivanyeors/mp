@@ -15,6 +15,7 @@ import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from 
 import { discountRowOf } from "@/lib/results/discount";
 import { assignKeepsDropped, awaitsPaymentRequest } from "@/lib/results/dropped-assignment";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
+import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { holdAtAccept, isCompanion, pickPartner } from "@/lib/results/paired-build";
 import { getPublicOrigin } from "@/lib/site-url";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -47,7 +48,7 @@ async function waitingPartner(
     payment_intent_id: string | null;
   },
 ) {
-  if (!row.paired_build_id) return { ok: true as const, paired: null, hold: holdAtAccept(row, []) };
+  if (!row.paired_build_id) return { ok: true as const, paired: null, partnerId: null, hold: holdAtAccept(row, []) };
   const { data: others, error } = await admin
     .from("mp_config_responses")
     .select(ROW_COLUMNS)
@@ -72,7 +73,7 @@ async function waitingPartner(
     partner?.status === "assigned" && partner.final_amount != null
       ? { label: pairLine(partner), total: Number(partner.final_amount) }
       : null;
-  return { ok: true as const, paired, hold };
+  return { ok: true as const, paired, partnerId: paired ? (partner?.id ?? null) : null, hold };
 }
 
 function shortagesOf(row: { source: string | null; shipping_address: unknown }, build: AssignedBuildOk) {
@@ -103,7 +104,7 @@ async function moveOutOfDropped(
     updated_at: string | null;
   },
   build: AssignedBuildOk,
-): Promise<{ ok: true; paired: { label: string; total: number } | null; saved: number; sent: number } | Refusal> {
+): Promise<{ ok: true; paired: { label: string; total: number } | null; saved: number; sent: number; movedIds: string[] } | Refusal> {
   const total = build.pricing.total;
   const shortages = [...shortagesOf(row, build)];
   const life = transitionResult(
@@ -192,6 +193,7 @@ async function moveOutOfDropped(
     paired: partner && partnerTotal != null ? { label: pairLine(partner), total: partnerTotal } : null,
     saved: sum((m) => Number(m.final_amount ?? 0)),
     sent: sum((m) => m.total),
+    movedIds: moved.map((m) => m.id),
   };
 }
 
@@ -245,15 +247,18 @@ export async function POST(
   let paired: { label: string; total: number } | null = null;
   let priceChanged: { saved: number; sent: number } | null = null;
   let hold = holdAtAccept(row, []);
+  let requestedFor: Array<string | null>;
   if (fromDropped) {
     const moved = await moveOutOfDropped(admin, row, build);
     if (!moved.ok) return NextResponse.json({ error: moved.error }, { status: moved.status });
     paired = moved.paired;
+    requestedFor = moved.movedIds;
     if (moved.saved !== moved.sent) priceChanged = { saved: moved.saved, sent: moved.sent };
   } else {
     const partner = await waitingPartner(admin, row);
     if (!partner.ok) return NextResponse.json({ error: partner.error }, { status: partner.status });
     paired = partner.paired;
+    requestedFor = [id, partner.partnerId];
     hold = partner.hold;
     if (storedFinal == null || Math.abs(storedFinal - build.pricing.total) >= 0.005) {
       const { data: updated, error: priceErr } = await admin
@@ -339,6 +344,21 @@ export async function POST(
       emailStatus = "failed";
     }
   }
+
+  await recordResultWork({
+    ctx: await currentStaff(),
+    resultIds: requestedFor,
+    action: "result.request_payment",
+    before: { status: row.status, final_amount: storedFinal },
+    after: {
+      status: "assigned",
+      moved_from_dropped: fromDropped,
+      repriced,
+      final_amount: build.pricing.total,
+      paired_total: paired?.total ?? null,
+      email: emailStatus,
+    },
+  });
 
   return NextResponse.json({
     ok: true,

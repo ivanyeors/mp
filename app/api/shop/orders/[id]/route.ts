@@ -7,6 +7,7 @@ import { deductStockWhenSold } from "@/lib/ecommerce/order-stock";
 import { whyStatusChangeRefused } from "@/lib/staff-orders/result-status-guard";
 import { releaseCancelledOrderPoints } from "@/lib/staff-orders/points";
 import { closeOpenCheckout } from "@/lib/stripe/close-checkout";
+import { currentStaff, recordResultWork, resultIdsOfOrder } from "@/lib/results/staff-work-record";
 
 export const runtime = "nodejs";
 
@@ -90,6 +91,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
   }
 
+  const dropping = cancellingUnpaid ? await resultIdsOfOrder(id, "awaiting_payment") : [];
   let write = admin.from("orders").update(update).eq("id", id);
   if (cancellingUnpaid) {
     write = write.is("paid_at", null);
@@ -110,6 +112,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   if (data.status === "cancelled" && statusBefore !== "cancelled" && !data.paid_at) {
     await releaseCancelledOrderPoints(admin, id);
+    await recordResultWork({
+      ctx: await currentStaff(),
+      resultIds: dropping,
+      action: "result.dropped_by_order_cancel",
+      before: { status: "awaiting_payment", order_id: id },
+      after: { status: "held", order_id: null, order_number: data.order_number ?? null },
+    });
   }
 
   const stock = await deductStockWhenSold(admin, id, statusBefore, data.status);

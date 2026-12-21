@@ -9,6 +9,7 @@ import { cardRequestExpiry, cardRequestPath, isAwaitingCard } from "@/lib/result
 import { cardHoldLines } from "@/lib/results/card-hold-lines";
 import { renewCardRequest } from "@/lib/results/card-request-expire";
 import { heldResultLabel } from "@/lib/results/hold-authorised";
+import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { getPublicOrigin } from "@/lib/site-url";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -17,6 +18,17 @@ export const dynamic = "force-dynamic";
 
 const COLUMNS =
   "id, status, payment_intent_id, authorized_amount, currency, customer_email, access_token, product_type, suggested_size, suggested_tier, suggested_length, paired_build_id, updated_at";
+
+async function buildsAskedForCard(admin: ReturnType<typeof supabaseAdmin>, anchorId: string, paired: boolean) {
+  if (!paired) return [anchorId];
+  try {
+    const { data, error } = await admin.from("mp_config_responses").select(COLUMNS).eq("paired_build_id", anchorId);
+    if (error) return [anchorId];
+    return [anchorId, (data ?? []).find((r) => r.id !== anchorId && isAwaitingCard(r))?.id];
+  } catch {
+    return [anchorId];
+  }
+}
 
 const expiryDate = (at: Date) =>
   new Intl.DateTimeFormat("en-SG", { timeZone: "Asia/Singapore", day: "numeric", month: "long", year: "numeric" }).format(at);
@@ -45,6 +57,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not renew the link" }, { status: 500 });
   }
+  await recordResultWork({
+    ctx: await currentStaff(),
+    resultIds: await buildsAskedForCard(admin, anchorId, anchor.paired_build_id != null),
+    action: "result.card_request",
+    after: { sent_to: null, link_copied: true },
+  });
   return NextResponse.json({
     ok: true,
     url: `${getPublicOrigin(req)}${cardRequestPath(anchorId, anchor.access_token)}`,
@@ -87,6 +105,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   anchor.updated_at = now.toISOString();
 
   const companion = (family ?? []).find((r) => r.id !== anchorId && isAwaitingCard(r)) ?? null;
+  const recordRenewal = async (sentTo: string | null) =>
+    recordResultWork({
+      ctx: await currentStaff(),
+      resultIds: [anchorId, companion?.id],
+      action: "result.card_request",
+      after: { sent_to: sentTo, resent: true },
+    });
   const label = heldResultLabel(anchor);
   try {
     const copy = await loadEmailCopy(RESULT_EMAIL_COPY.card_request);
@@ -109,7 +134,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
   } catch (e) {
     console.error(`[results/card-request] email failed for ${anchorId}`, e);
+    await recordRenewal(null);
     return NextResponse.json({ error: "The email could not be sent. Copy the link instead." }, { status: 502 });
   }
+  await recordRenewal(anchor.customer_email);
   return NextResponse.json({ ok: true, sentTo: anchor.customer_email });
 }

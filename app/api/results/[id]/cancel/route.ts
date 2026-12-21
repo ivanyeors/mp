@@ -11,6 +11,7 @@ import {
   loadEndingPlan,
   notifyCompanionRemoved,
 } from "@/lib/results/pair-ending";
+import { recordResultWork } from "@/lib/results/staff-work-record";
 import { getPublicOrigin } from "@/lib/site-url";
 
 export const runtime = "nodejs";
@@ -107,11 +108,12 @@ export async function POST(
     );
   }
 
-  await cascadeEnding(admin, plan, "cancelled");
+  const pairedCancelled = (await cascadeEnding(admin, plan, "cancelled")) ? plan.cascadeTo : null;
   await notifyCompanionRemoved(admin, { companion: row, partner: plan.partner, origin: getPublicOrigin(req) });
 
+  const actor = await getAdminContext();
   await recordAdminAction({
-    actor: await getAdminContext(),
+    actor,
     action: "result.cancel",
     entityType: "mp_config_response",
     entityId: id,
@@ -122,8 +124,15 @@ export async function POST(
       forced: force,
       releaseError,
       reason: reason ?? null,
-      ...(plan.cascadeTo ? { pairedCancelled: plan.cascadeTo } : {}),
+      ...(pairedCancelled ? { pairedCancelled } : {}),
     },
+  });
+  await recordResultWork({
+    ctx: actor,
+    resultIds: [pairedCancelled],
+    action: "result.cancel",
+    before: { status: plan.partner?.status ?? null },
+    after: { status: "cancelled", paired_with: id, reason: reason ?? null },
   });
 
   return NextResponse.json({

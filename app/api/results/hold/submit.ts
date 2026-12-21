@@ -79,6 +79,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { getPublicOrigin } from "@/lib/site-url";
 import { isAwaitingCard, savedWithoutCard } from "@/lib/results/awaiting-card";
 import { buildOfStoredMix } from "@/lib/results/dropped-assignment";
+import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { MIN_CHARGE } from "@/lib/staff-orders/shared";
 import { errorTextWithoutStripeRequestId } from "@/lib/stripe/error-text";
 import {
@@ -1162,6 +1163,25 @@ export async function submitResult(
 
   if (!input.deferred) {
     await stitchShopperVisitor(admin, req, { email: input.email, customerId });
+  }
+
+  const staffWork = onStaffDevice ? await currentStaff() : null;
+  const companionId = paired && companion?.ok ? paired.responseId : null;
+  if (measuredBy.type === "staff" && measuredBy.staffId) {
+    await recordResultWork({
+      ctx: staffWork,
+      resultIds: [assisted ? null : resultId, companionPrior ? null : companionId],
+      action: "result.measured_by_set",
+      after: { measured_by_type: "staff", measured_by_staff_id: measuredBy.staffId },
+    });
+  }
+  if (handover) {
+    await recordResultWork({
+      ctx: staffWork,
+      resultIds: [resultId, companionId],
+      action: "result.card_request",
+      after: { at_hold: true, amount: holdTotal },
+    });
   }
 
   return {
