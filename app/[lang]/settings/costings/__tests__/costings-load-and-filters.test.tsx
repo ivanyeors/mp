@@ -140,6 +140,7 @@ vi.mock("@/components/ui/select", () => ({
 }));
 
 const { default: CostingsPage } = await import("../page");
+const { PageCanEditProvider } = await import("@/components/settings/page-can-edit");
 const { POST: saveRoute } = await import("../save/route");
 const { toast } = await import("sonner");
 
@@ -199,7 +200,13 @@ beforeEach(() => {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(<CostingsPage />));
+  act(() =>
+    root!.render(
+      <PageCanEditProvider canEdit>
+        <CostingsPage />
+      </PageCanEditProvider>,
+    ),
+  );
 });
 afterEach(async () => {
   act(() => root?.unmount());
@@ -821,5 +828,51 @@ describe("Costings sticky save bar", () => {
     act(() => stickyButton("Refresh")!.focus());
     scrollHeader(false);
     expect(document.activeElement?.id).toBe("costings-refresh");
+  });
+});
+
+describe("Costings without Costings Edit", () => {
+  beforeEach(() => {
+    act(() =>
+      root!.render(
+        <PageCanEditProvider canEdit={false}>
+          <CostingsPage />
+        </PageCanEditProvider>,
+      ),
+    );
+  });
+
+  it("shows the same prices with no Save, and a grid that opens no editor", async () => {
+    await db.loads[0].answer([item(1, "cover")]);
+    expect(text()).toContain("MSRP $20.00");
+    expect(saveButton()).toBeUndefined();
+    expect(document.querySelector("#costings-save")).toBeNull();
+    expect(refreshButton()).toBeDefined();
+    expect(document.querySelector("#costings-parts table")?.getAttribute("aria-readonly")).toBe("true");
+
+    const cell = document.querySelector<HTMLElement>('#costings-parts td[aria-label$=" MSRP"]')!;
+    await act(async () => {
+      cell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    await act(async () => {
+      cell.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    expect(document.querySelector('#costings-parts td[aria-label$=" MSRP"] input')).toBeNull();
+    expect(text()).not.toContain("Tap a cell to change it.");
+  });
+
+  it("opens a part's prices on a phone with every price field disabled", async () => {
+    await db.loads[0].answer([item(1, "cover")]);
+    const row = document.querySelector<HTMLElement>("#costings-parts button[data-row-target]")!;
+    await click(row);
+    await settle();
+    const fields = [...document.querySelectorAll<HTMLInputElement>('input[aria-label*=" for Part 1"]')];
+    expect(fields.map((f) => f.getAttribute("aria-label"))).toEqual([
+      "Cost price for Part 1 Covers",
+      "MSRP for Part 1 Covers",
+      "Compare-at for Part 1 Covers",
+    ]);
+    expect(fields.every((f) => f.disabled)).toBe(true);
+    expect(text()).not.toContain("Enter dollars.");
   });
 });

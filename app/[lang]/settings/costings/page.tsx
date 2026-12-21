@@ -15,6 +15,7 @@ import {
   pageActionDockedClassName,
 } from "@/components/ui/page-actions";
 import { useMobileDockActions } from "@/components/ui/page-dock-actions";
+import { usePageCanEdit } from "@/components/settings/page-can-edit";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { SheetGrid, type SheetColumn, type SheetEdit } from "@/components/ui/sheet-grid";
@@ -394,6 +395,7 @@ const subscribeToNothing = () => () => {};
 const readLocationSearch = () => window.location.search;
 
 export default function CostingsPage() {
+  const canEdit = usePageCanEdit();
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const settingsPath = useCallback((path: string) => withLocale(path, locale), [locale]);
@@ -1556,9 +1558,11 @@ export default function CostingsPage() {
               <Button variant="secondary" data-focus-twin="costings-refresh" onClick={refresh} disabled={saving}>
                 Refresh
               </Button>
-              <Button data-focus-twin="costings-save" onClick={save} disabled={saving || !isDirty}>
-                {saving ? "Saving…" : "Save"}
-              </Button>
+              {canEdit ? (
+                <Button data-focus-twin="costings-save" onClick={save} disabled={saving || !isDirty}>
+                  {saving ? "Saving…" : "Save"}
+                </Button>
+              ) : null}
             </div>
           </div>
         </div>
@@ -1581,14 +1585,16 @@ export default function CostingsPage() {
             >
               Refresh
             </Button>
-            <Button
-              id="costings-save"
-              className="hidden md:inline-flex"
-              onClick={save}
-              disabled={saving || !isDirty}
-            >
-              {saving ? "Saving…" : "Save"}
-            </Button>
+            {canEdit ? (
+              <Button
+                id="costings-save"
+                className="hidden md:inline-flex"
+                onClick={save}
+                disabled={saving || !isDirty}
+              >
+                {saving ? "Saving…" : "Save"}
+              </Button>
+            ) : null}
           </PageActions>
         </div>
         {draftNotice}
@@ -1835,6 +1841,7 @@ export default function CostingsPage() {
                       value={(rowKey, colKey) => (draft[rowKey] ?? EMPTY_DRAFT_ROW)[colKey as keyof DraftRow]}
                       isDirty={isPartCellDirty}
                       onChange={handleGridChange}
+                      readOnly={!canEdit}
                     />
                   </div>
                   <MobileList>
@@ -1879,7 +1886,8 @@ export default function CostingsPage() {
                 : "Part"}
             </SheetTitle>
             <SheetDescription>
-              {partSheetLabel ? `${partSheetLabel.categoryTitle}. ` : null}Enter dollars. Leave a field blank to clear it.
+              {partSheetLabel ? `${partSheetLabel.categoryTitle}. ` : null}
+              {canEdit ? "Enter dollars. Leave a field blank to clear it." : null}
             </SheetDescription>
           </SheetHeader>
           {partSheetItem ? (
@@ -1895,6 +1903,7 @@ export default function CostingsPage() {
                     placeholder={field === "compareAt" ? "(optional)" : "0.00"}
                     onChange={(value) => handleInputChange(rowKey, field, value)}
                     onBlur={() => handleBlur(rowKey, field)}
+                    disabled={!canEdit}
                     ariaLabel={`${col.label} for ${getInventoryItemDisplayLabel(partSheetItem)}`}
                   />
                 );
@@ -1970,6 +1979,7 @@ export default function CostingsPage() {
                       placeholder="0.00"
                       onChange={(value) => handleInputChange(activeFamily.row.key, "msrp", value)}
                       onBlur={() => handleBlur(activeFamily.row.key, "msrp")}
+                      disabled={!canEdit}
                       ariaLabel={`MSRP for ${activeFamily.row.label}`}
                     />
                     <PriceInput
@@ -1980,6 +1990,7 @@ export default function CostingsPage() {
                       placeholder="(optional)"
                       onChange={(value) => handleInputChange(activeFamily.row.key, "compareAt", value)}
                       onBlur={() => handleBlur(activeFamily.row.key, "compareAt")}
+                      disabled={!canEdit}
                       ariaLabel={`Compare-at for ${activeFamily.row.label}`}
                     />
                   </div>
@@ -2123,7 +2134,7 @@ export default function CostingsPage() {
         </SheetContent>
       </Sheet>
 
-      {isDirty ? (
+      {isDirty && canEdit ? (
         <MobileStickyActionBar>
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
@@ -2236,6 +2247,7 @@ function PriceInput({
   onChange,
   onBlur,
   ariaLabel,
+  disabled,
 }: {
   label: string;
   value: string;
@@ -2243,6 +2255,7 @@ function PriceInput({
   onChange: (value: string) => void;
   onBlur: () => void;
   ariaLabel: string;
+  disabled: boolean;
 }) {
   return (
     <div className="space-y-2">
@@ -2256,6 +2269,7 @@ function PriceInput({
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
           onBlur={onBlur}
+          disabled={disabled}
           className="pl-6"
           aria-label={ariaLabel}
         />

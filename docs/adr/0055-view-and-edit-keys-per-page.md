@@ -60,6 +60,8 @@ directions were weighed:
 - An AST test (generalising `lib/auth/__tests__/customers-write-guard.test.ts`) fails if a page's
   write path is guarded by its View key alone.
 - Pages pass `canEdit` from the server, as Customers does. There is no client permissions hook.
+  `usePageCanEdit` only carries a value the page's server layout computed; it is not a client
+  permission check.
 - The Roles grid shows View and Edit ticks per role, and indented tab rows. Each catalog entry
   carries one "what this unlocks" line.
 - Edit is enforced on the server only. Browser reads under row-level security are SELECT-only, and

@@ -25,7 +25,13 @@ vi.mock("@/lib/locations", async (importOriginal) => ({
 }));
 vi.mock("@/components/rules-engine/workbench-lazy", () => ({ RulesEngineWorkbenchLazy: () => null }));
 
-type Props = { canEdit?: boolean; canEditCategories?: boolean; couriers?: { canEdit: boolean } | null };
+type Props = {
+  canEdit?: boolean;
+  canEditCategories?: boolean;
+  canSeeCost?: boolean;
+  canSetCost?: boolean;
+  couriers?: { canEdit: boolean } | null;
+};
 type Page = (props: { params: Promise<object>; searchParams: Promise<object>; children?: null }) => Promise<unknown>;
 
 async function propsOf(load: () => Promise<{ default: unknown }>, permissions: Permission[], params: object = {}) {
@@ -65,6 +71,21 @@ describe("each Store page hands its client canEdit from its Edit key", () => {
     expect((await propsOf(editor, ["products"], { id: "p1" })).canEdit).toBe(false);
     expect((await propsOf(editor, ["products", "products-edit"], { id: "p1" })).canEdit).toBe(true);
     expect(new Set(guardedBy())).toEqual(new Set(["products"]));
+  });
+
+  it("Product editor: costings shows the variant cost, and only costings-edit lets the editor send it", async () => {
+    expect(await propsOf(editor, ["products", "products-edit"], { id: "p1" })).toMatchObject({
+      canSeeCost: false,
+      canSetCost: false,
+    });
+    expect(await propsOf(editor, ["products", "products-edit", "costings"], { id: "p1" })).toMatchObject({
+      canSeeCost: true,
+      canSetCost: false,
+    });
+    expect(await propsOf(editor, ["products", "products-edit", "costings", "costings-edit"], { id: "p1" })).toMatchObject({
+      canSeeCost: true,
+      canSetCost: true,
+    });
   });
 
   it("Configure: configure alone is read-only, configure-edit can edit", async () => {

@@ -31,14 +31,14 @@ import type { OverlayMappingItem } from "@/lib/product-builder/overlays";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { getApiErrorMessage } from "@/lib/utils";
-import { useConfigureEdit } from "./configure-edit";
+import { usePageCanEdit } from "@/components/settings/page-can-edit";
 
 export type OverlayItem = OverlayMappingItem;
 
 // ponytail: fetches on mount — the tab only mounts when opened, so the Products
 // list pays nothing for it.
 export function ProductVisualize() {
-  const canEdit = useConfigureEdit();
+  const canEdit = usePageCanEdit();
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const settingsPath = useCallback(

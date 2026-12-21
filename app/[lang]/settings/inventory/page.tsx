@@ -13,6 +13,7 @@ import {
   pageActionWideClassName,
 } from "@/components/ui/page-actions";
 import { useMobileDockActions } from "@/components/ui/page-dock-actions";
+import { usePageCanEdit } from "@/components/settings/page-can-edit";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
@@ -131,7 +132,13 @@ type AddInventoryEntry = {
   msrp: string;
 };
 type Group = { key: string; title: string; items: Item[] };
-type CostingState = { canSeeCost: boolean; prices: Record<number, CostingPrices>; families: InventoryFamily[] };
+type CostingState = {
+  canSeeCost: boolean;
+  canSetCost: boolean;
+  canPushToProducts: boolean;
+  prices: Record<number, CostingPrices>;
+  families: InventoryFamily[];
+};
 const NO_PRICES: CostingPrices = { costCents: null, msrpCents: null };
 
 const createDefaultEntry = (): AddInventoryEntry => ({
@@ -147,6 +154,7 @@ const createDefaultEntry = (): AddInventoryEntry => ({
 });
 
 export default function InventoryPage() {
+  const canEdit = usePageCanEdit();
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const router = useRouter();
@@ -463,6 +471,7 @@ export default function InventoryPage() {
   };
 
   const canSeeCost = costing?.canSeeCost === true;
+  const canSetCost = costing?.canSetCost === true;
 
   const handleItemsCreated = (created: Array<{ id: number; draft: AddInventoryDraft }>) => {
     const unpriced = created.filter(({ draft }) =>
@@ -476,7 +485,7 @@ export default function InventoryPage() {
       toast.success(added);
       return;
     }
-    if (!canSeeCost) {
+    if (!canSetCost) {
       toast.success(added, {
         description: "Products can't sell it until someone with Costings access adds its cost and MSRP.",
       });
@@ -809,17 +818,22 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
     cart.pillows.reduce((sum, line) => sum + Number(line.quantity ?? 0), 0) +
     Object.values(cart.parts).reduce((a, b) => a + b, 0);
 
-  useMobileDockActions([
-    { id: "refresh", title: "Refresh", icon: RotateCw, onClick: () => void load() },
-    { id: "add", title: "Add inventory", icon: Plus, onClick: () => setAddDrawerOpen(true) },
-    {
-      id: "stock-out",
-      title: `Stock out (${cartCount})`,
-      icon: PackageMinus,
-      onClick: () => setCartOpen(true),
-      badge: cartCount > 0,
-    },
-  ]);
+  const refreshAction = { id: "refresh", title: "Refresh", icon: RotateCw, onClick: () => void load() };
+  useMobileDockActions(
+    canEdit
+      ? [
+          refreshAction,
+          { id: "add", title: "Add inventory", icon: Plus, onClick: () => setAddDrawerOpen(true) },
+          {
+            id: "stock-out",
+            title: `Stock out (${cartCount})`,
+            icon: PackageMinus,
+            onClick: () => setCartOpen(true),
+            badge: cartCount > 0,
+          },
+        ]
+      : [refreshAction],
+  );
 
   if (loading) return <div className="text-sm text-muted-foreground">Loading…</div>;
 
@@ -831,21 +845,25 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
           <Button variant="secondary" className={pageActionClassName} onClick={() => void load()}>
             Refresh
           </Button>
-          <Button
-            className={pageActionClassName}
-            onClick={() => setAddDrawerOpen(true)}
-            aria-label="Add inventory item"
-          >
-            Add inventory
-          </Button>
-          <Button
-            className={pageActionWideClassName}
-            onClick={() => setCartOpen(true)}
-            aria-label="Open stock out"
-          >
-            <PackageMinus aria-hidden />
-            Stock out ({cartCount})
-          </Button>
+          {canEdit ? (
+            <>
+              <Button
+                className={pageActionClassName}
+                onClick={() => setAddDrawerOpen(true)}
+                aria-label="Add inventory item"
+              >
+                Add inventory
+              </Button>
+              <Button
+                className={pageActionWideClassName}
+                onClick={() => setCartOpen(true)}
+                aria-label="Open stock out"
+              >
+                <PackageMinus aria-hidden />
+                Stock out ({cartCount})
+              </Button>
+            </>
+          ) : null}
         </PageActions>
       </div>
 
@@ -855,6 +873,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
           slug="mpillow-basic"
           imageUrls={composedImageUrls}
           setImageUrls={setComposedImageUrls}
+          canEdit={canEdit}
         />
         <div className="grid grid-cols-5 gap-2 md:grid-cols-6 md:gap-3">
           {['XS','S','M','L','XL'].map(sz => (
@@ -862,15 +881,17 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
               key={sz}
               label={sz}
               available={Number(buildable[sz] ?? 0)}
-              onSelect={() => incrementPillowSelection(sz)}
+              onSelect={canEdit ? () => incrementPillowSelection(sz) : undefined}
             />
           ))}
-          <CustomBuildTile
-            label="Custom"
-            phoneLabel="Custom pillow"
-            className="col-span-5"
-            onOpen={openCustomPillowDrawer}
-          />
+          {canEdit ? (
+            <CustomBuildTile
+              label="Custom"
+              phoneLabel="Custom pillow"
+              className="col-span-5"
+              onOpen={openCustomPillowDrawer}
+            />
+          ) : null}
         </div>
       </section>
 
@@ -880,6 +901,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
           slug="mpillow-premium"
           imageUrls={composedImageUrls}
           setImageUrls={setComposedImageUrls}
+          canEdit={canEdit}
         />
         <div className="grid grid-cols-5 gap-2 md:grid-cols-6 md:gap-3">
           {['XS','S','M','L','XL'].map(sz => (
@@ -887,7 +909,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
               key={`premium-${sz}`}
               label={sz}
               available={Number(premiumBuildable[sz] ?? 0)}
-              onSelect={() => openSellDrawerForPillow(sz, "premium", "linen")}
+              onSelect={canEdit ? () => openSellDrawerForPillow(sz, "premium", "linen") : undefined}
             />
           ))}
         </div>
@@ -899,6 +921,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
           slug="mbolster"
           imageUrls={composedImageUrls}
           setImageUrls={setComposedImageUrls}
+          canEdit={canEdit}
         />
         <div className="grid grid-cols-3 gap-2 md:grid-cols-6 md:gap-3">
           {([
@@ -911,15 +934,17 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
               label="Bolster"
               detail={length}
               available={Number(available ?? 0)}
-              onSelect={() => incrementPillowSelection(variant)}
+              onSelect={canEdit ? () => incrementPillowSelection(variant) : undefined}
             />
           ))}
-          <CustomBuildTile
-            label="Custom bolster"
-            phoneLabel="Custom bolster"
-            className="col-span-3"
-            onOpen={openCustomBolsterDrawer}
-          />
+          {canEdit ? (
+            <CustomBuildTile
+              label="Custom bolster"
+              phoneLabel="Custom bolster"
+              className="col-span-3"
+              onOpen={openCustomBolsterDrawer}
+            />
+          ) : null}
         </div>
       </section>
 
@@ -1202,7 +1227,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
         onCreate={handleCreateItem}
         onCreated={handleItemsCreated}
         items={items}
-        canSeeCost={canSeeCost}
+        canSetCost={canSetCost}
       />
 
       <PushToProductsDialog
@@ -1230,6 +1255,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
         onRename={handleRenameItem}
         costing={costing}
         onPush={setPushFamily}
+        canEdit={canEdit}
       />
 
       <CustomPillowDrawer
@@ -1324,13 +1350,13 @@ function NewItemPreview({ category, name, size, items }: { category: ItemCategor
   );
 }
 
-function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, canSeeCost }: {
+function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, canSetCost }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreate: (draft: AddInventoryDraft) => Promise<number>;
   onCreated: (created: Array<{ id: number; draft: AddInventoryDraft }>) => void;
   items: Item[];
-  canSeeCost: boolean;
+  canSetCost: boolean;
 }) {
   const [entries, setEntries] = useState<AddInventoryEntry[]>([createDefaultEntry()]);
   const [saving, setSaving] = useState(false);
@@ -1526,7 +1552,7 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
         if (entry.alterationName.trim()) payload.alterationName = entry.alterationName.trim();
       }
 
-      if (canSeeCost && parsedCost !== undefined) {
+      if (canSetCost && parsedCost !== undefined) {
         payload.costPrice = parsedCost;
       }
 
@@ -1936,7 +1962,7 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
                         autoComplete="off"
                       />
                     </div>
-                    {canSeeCost ? (
+                    {canSetCost ? (
                       <div className="space-y-1">
                         <label className="text-sm font-medium" htmlFor={`add-item-cost-${index}`}>
                           Cost price
@@ -2028,12 +2054,25 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
   );
 }
 
-function BaseImageControl({ name, current, title, save }: {
+function BaseImageControl({ name, current, title, save, canEdit }: {
   name: string;
   current: string | undefined;
   title: string;
   save: (assetId: string | null, url: string | null) => Promise<unknown>;
+  canEdit: boolean;
 }) {
+  const thumb = current ? (
+    <img src={current} alt="" className="h-full w-9 object-cover max-md:w-11" />
+  ) : (
+    <ImageIcon className="h-4 w-4" />
+  );
+  if (!canEdit) {
+    return current ? (
+      <span className="flex h-8 shrink-0 overflow-hidden rounded-md border max-md:h-11" title={title}>
+        {thumb}
+      </span>
+    ) : null;
+  }
   const apply = (assetId: string | null, url: string | null) =>
     save(assetId, url)
       .then(() => toast.success(url ? "Image set on the item and its storefront product." : "Image cleared"))
@@ -2051,11 +2090,7 @@ function BaseImageControl({ name, current, title, save }: {
           title={title}
           className={cn("max-md:min-w-11", current && "overflow-hidden p-0")}
         >
-          {current ? (
-            <img src={current} alt="" className="h-full w-9 object-cover max-md:w-11" />
-          ) : (
-            <ImageIcon className="h-4 w-4" />
-          )}
+          {thumb}
         </Button>
       </ImagePicker>
       {current && (
@@ -2067,14 +2102,16 @@ function BaseImageControl({ name, current, title, save }: {
   );
 }
 
-function FamilyImageControl({ name, itemIds, imageUrls, setImageUrls }: {
+function FamilyImageControl({ name, itemIds, imageUrls, setImageUrls, canEdit }: {
   name: string;
   itemIds: number[];
   imageUrls: Record<number, string>;
   setImageUrls: Dispatch<SetStateAction<Record<number, string>>>;
+  canEdit: boolean;
 }) {
   return (
     <BaseImageControl
+      canEdit={canEdit}
       name={name}
       current={itemIds.map((id) => imageUrls[id]).find(Boolean)}
       title="This image is also the base image of its storefront product."
@@ -2098,13 +2135,22 @@ function BuildableTile({ label, detail, available, onSelect }: {
   label: string;
   detail?: string;
   available: number;
-  onSelect: () => void;
+  onSelect: (() => void) | undefined;
 }) {
   const disabled = available <= 0;
+  const tile = "flex flex-col rounded border px-1 py-2 text-center transition md:block md:p-3 md:text-left";
+  const body = (
+    <>
+      <div className={cn("text-xs text-muted-foreground", detail && "max-md:hidden")}>{label}</div>
+      <div className="text-lg font-semibold tabular-nums md:text-2xl">{available}</div>
+      {detail ? <div className="text-xs text-muted-foreground max-md:order-first md:mt-1">{detail}</div> : null}
+    </>
+  );
+  if (!onSelect) return <div className={tile}>{body}</div>;
   return (
     <div
       className={cn(
-        "flex flex-col rounded border px-1 py-2 text-center transition md:block md:p-3 md:text-left",
+        tile,
         disabled ? "opacity-50 cursor-not-allowed" : "hover:bg-muted/40 active:bg-press cursor-pointer",
       )}
       role="button"
@@ -2113,9 +2159,7 @@ function BuildableTile({ label, detail, available, onSelect }: {
       onClick={() => { if (!disabled) onSelect(); }}
       onKeyDown={(e) => { if (!disabled && (e.key === 'Enter' || e.key === ' ')) onSelect(); }}
     >
-      <div className={cn("text-xs text-muted-foreground", detail && "max-md:hidden")}>{label}</div>
-      <div className="text-lg font-semibold tabular-nums md:text-2xl">{available}</div>
-      {detail ? <div className="text-xs text-muted-foreground max-md:order-first md:mt-1">{detail}</div> : null}
+      {body}
     </div>
   );
 }
@@ -2149,16 +2193,18 @@ function CustomBuildTile({ label, phoneLabel, className, onOpen }: {
   );
 }
 
-function ComposedSectionHeading({ label, slug, imageUrls, setImageUrls }: {
+function ComposedSectionHeading({ label, slug, imageUrls, setImageUrls, canEdit }: {
   label: string;
   slug: ComposedProductSlug;
   imageUrls: Partial<Record<ComposedProductSlug, string>>;
   setImageUrls: Dispatch<SetStateAction<Partial<Record<ComposedProductSlug, string>>>>;
+  canEdit: boolean;
 }) {
   return (
     <div className="flex items-center gap-2">
       <div className="text-sm text-muted-foreground">{label}</div>
       <BaseImageControl
+        canEdit={canEdit}
         name={label}
         current={imageUrls[slug]}
         title="Base image of this shop product"
@@ -2246,11 +2292,12 @@ function FamilyPipelineActions({ name, variants, prices, canSeeCost, family, to 
   );
 }
 
-function FamilyPushBar({ name, family, canSeeCost, onPush }: {
+function FamilyPushBar({ name, family, canSeeCost, onPush, canPush }: {
   name: string;
   family: InventoryFamily | null;
   canSeeCost: boolean;
   onPush: (family: InventoryFamily) => void;
+  canPush: boolean;
 }) {
   if (!family || family.push === "pushed") return null;
   const unsynced = unsyncedSizes(family.category, family.sizes);
@@ -2277,18 +2324,20 @@ function FamilyPushBar({ name, family, canSeeCost, onPush }: {
             : "Priced in Costings. Ready for Products."}
         </p>
       )}
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="h-8 shrink-0 gap-1.5 px-2.5"
-        aria-label={partial ? `Add new sizes of ${name} to Products` : `Push ${name} to Products`}
-        disabled={waiting}
-        onClick={() => onPush(family)}
-      >
-        <PackagePlus className="h-4 w-4" />
-        {partial ? "Add sizes" : "Push to Products"}
-      </Button>
+      {canPush ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-8 shrink-0 gap-1.5 px-2.5"
+          aria-label={partial ? `Add new sizes of ${name} to Products` : `Push ${name} to Products`}
+          disabled={waiting}
+          onClick={() => onPush(family)}
+        >
+          <PackagePlus className="h-4 w-4" />
+          {partial ? "Add sizes" : "Push to Products"}
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -2364,7 +2413,7 @@ function ItemInUseDialog({ inUse, removing, onKeep, onRemoveAll }: {
   );
 }
 
-function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, onSelectVariant, onDelete, onRename, costing, onPush }: {
+function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, onSelectVariant, onDelete, onRename, costing, onPush, canEdit }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   group: Group | null;
@@ -2376,6 +2425,7 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
   onRename: (itemId: number, name: string) => Promise<void>;
   costing: CostingState | null;
   onPush: (family: InventoryFamily) => void;
+  canEdit: boolean;
 }) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -2549,7 +2599,9 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
       <SheetContent side="right" className="w-full sm:max-w-md">
         <SheetHeader>
           <SheetTitle>{group?.title ?? 'Part'}</SheetTitle>
-          <SheetDescription>Enter stock in/out quantities per variant.</SheetDescription>
+          <SheetDescription>
+            {canEdit ? "Enter stock in/out quantities per variant." : "Stock on hand per variant."}
+          </SheetDescription>
         </SheetHeader>
         <div className="mt-4 space-y-4 px-4">
           {variantsGroupedByName.map(({ name, variants, totalOnHand }) => (
@@ -2596,6 +2648,7 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                   itemIds={variants.map((v) => v.id)}
                   imageUrls={itemImageUrls}
                   setImageUrls={setItemImageUrls}
+                  canEdit={canEdit}
                 />
                 <CollapsibleTrigger asChild>
                   <button
@@ -2607,7 +2660,13 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                   </button>
                 </CollapsibleTrigger>
                 </div>
-                <FamilyPushBar name={name} family={familyOf(variants)} canSeeCost={costing?.canSeeCost === true} onPush={onPush} />
+                <FamilyPushBar
+                  name={name}
+                  family={familyOf(variants)}
+                  canSeeCost={costing?.canSeeCost === true}
+                  onPush={onPush}
+                  canPush={canEdit && costing?.canPushToProducts === true}
+                />
                 <CollapsibleContent>
                   <div className="space-y-3 border-t p-3">
                     {variants.map((variant) => {
@@ -2651,71 +2710,75 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                               <div className="mt-1 text-xs text-muted-foreground">On hand: {onHand}</div>
                               {costing ? <CostingLine item={variant} prices={costing.prices[variant.id] ?? NO_PRICES} /> : null}
                             </div>
-                            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                              {isRenaming ? (
-                                <>
-                                  <Button size="sm" onClick={() => saveRename(variant.id)} disabled={renameSaving}>
-                                    {renameSaving ? "Saving…" : "Save"}
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => {
-                                      setRenamingId(null);
-                                      setRenameValue("");
-                                      setRenameError(null);
-                                    }}
-                                    disabled={renameSaving}
-                                  >
-                                    Cancel
-                                  </Button>
-                                </>
-                              ) : (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => {
-                                      setRenamingId(variant.id);
-                                      setRenameValue(defaultRenameValue);
-                                      setRenameError(null);
-                                    }}
-                                    disabled={renameSaving}
-                                  >
-                                    Rename
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    onClick={() => onSelectVariant(variant.id)}
-                                    disabled={renameSaving}
-                                  >
-                                    Add
-                                  </Button>
-                                </>
-                              )}
+                            {canEdit ? (
+                              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                                {isRenaming ? (
+                                  <>
+                                    <Button size="sm" onClick={() => saveRename(variant.id)} disabled={renameSaving}>
+                                      {renameSaving ? "Saving…" : "Save"}
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => {
+                                        setRenamingId(null);
+                                        setRenameValue("");
+                                        setRenameError(null);
+                                      }}
+                                      disabled={renameSaving}
+                                    >
+                                      Cancel
+                                    </Button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => {
+                                        setRenamingId(variant.id);
+                                        setRenameValue(defaultRenameValue);
+                                        setRenameError(null);
+                                      }}
+                                      disabled={renameSaving}
+                                    >
+                                      Rename
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      onClick={() => onSelectVariant(variant.id)}
+                                      disabled={renameSaving}
+                                    >
+                                      Add
+                                    </Button>
+                                  </>
+                                )}
+                              </div>
+                            ) : null}
+                          </div>
+                          {canEdit ? (
+                            <div className="mt-3 flex items-center gap-3 pr-12">
+                              <Input
+                                type="number"
+                                placeholder="In"
+                                aria-label={`Stock in for ${description}`}
+                                min={0}
+                                value={qtyByItem[variant.id] ?? ''}
+                                onChange={(e) => setQtyByItem(prev => ({ ...prev, [variant.id]: e.target.value }))}
+                                className="min-w-0 flex-1 sm:w-28 sm:flex-none"
+                              />
+                              <Input
+                                type="number"
+                                placeholder="Out"
+                                aria-label={`Stock out for ${description}`}
+                                min={0}
+                                value={outQtyByItem[variant.id] ?? ''}
+                                onChange={(e) => setOutQtyByItem(prev => ({ ...prev, [variant.id]: e.target.value }))}
+                                className="min-w-0 flex-1 sm:w-28 sm:flex-none"
+                              />
                             </div>
-                          </div>
-                          <div className="mt-3 flex items-center gap-3 pr-12">
-                            <Input
-                              type="number"
-                              placeholder="In"
-                              aria-label={`Stock in for ${description}`}
-                              min={0}
-                              value={qtyByItem[variant.id] ?? ''}
-                              onChange={(e) => setQtyByItem(prev => ({ ...prev, [variant.id]: e.target.value }))}
-                              className="min-w-0 flex-1 sm:w-28 sm:flex-none"
-                            />
-                            <Input
-                              type="number"
-                              placeholder="Out"
-                              aria-label={`Stock out for ${description}`}
-                              min={0}
-                              value={outQtyByItem[variant.id] ?? ''}
-                              onChange={(e) => setOutQtyByItem(prev => ({ ...prev, [variant.id]: e.target.value }))}
-                              className="min-w-0 flex-1 sm:w-28 sm:flex-none"
-                            />
-                          </div>
+                          ) : null}
                           {baseId ? (
                             <div
                               role={baseShort ? "alert" : undefined}
@@ -2724,34 +2787,36 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                               {baseHint}
                             </div>
                           ) : null}
-                          <button
-                            type="button"
-                            className="absolute bottom-3 right-3 flex min-h-11 min-w-11 items-center justify-center rounded-full border border-border bg-background/90 p-1 text-muted-foreground shadow-sm transition hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
-                            aria-label={`Delete ${description}`}
-                            disabled={deletingId === variant.id}
-                            onClick={async (event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              setDeletingId(variant.id);
-                              try {
-                                const { uses } = await listInventoryItemUses({ itemId: variant.id });
-                                if (uses.length > 0) {
-                                  setInUse({ itemId: variant.id, description, uses });
-                                  return;
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              className="absolute bottom-3 right-3 flex min-h-11 min-w-11 items-center justify-center rounded-full border border-border bg-background/90 p-1 text-muted-foreground shadow-sm transition hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
+                              aria-label={`Delete ${description}`}
+                              disabled={deletingId === variant.id}
+                              onClick={async (event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                setDeletingId(variant.id);
+                                try {
+                                  const { uses } = await listInventoryItemUses({ itemId: variant.id });
+                                  if (uses.length > 0) {
+                                    setInUse({ itemId: variant.id, description, uses });
+                                    return;
+                                  }
+                                  const confirmed = typeof window === 'undefined' ? true : window.confirm(`Delete ${description}? This cannot be undone.`);
+                                  if (!confirmed) return;
+                                  const outcome = await onDelete(variant.id);
+                                  if (outcome.status === "in_use") setInUse({ itemId: variant.id, description, uses: outcome.uses, changed: true });
+                                } catch (error) {
+                                  toast.error(error instanceof Error ? error.message : "Couldn't check where it's used.");
+                                } finally {
+                                  setDeletingId(null);
                                 }
-                                const confirmed = typeof window === 'undefined' ? true : window.confirm(`Delete ${description}? This cannot be undone.`);
-                                if (!confirmed) return;
-                                const outcome = await onDelete(variant.id);
-                                if (outcome.status === "in_use") setInUse({ itemId: variant.id, description, uses: outcome.uses, changed: true });
-                              } catch (error) {
-                                toast.error(error instanceof Error ? error.message : "Couldn't check where it's used.");
-                              } finally {
-                                setDeletingId(null);
-                              }
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                              }}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          ) : null}
                         </div>
                       );
                     })}
@@ -2761,13 +2826,15 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
             </Collapsible>
           ))}
         </div>
-        <SheetFooter className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:border-t max-md:bg-background/95 max-md:backdrop-blur">
-          <div className="flex w-full gap-2">
-            <Button onClick={onSaveAll} disabled={!hasPositive || overdrawsBase || saving} className="flex-1">
-              {saving ? 'Saving…' : 'Save'}
-            </Button>
-          </div>
-        </SheetFooter>
+        {canEdit ? (
+          <SheetFooter className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:border-t max-md:bg-background/95 max-md:backdrop-blur">
+            <div className="flex w-full gap-2">
+              <Button onClick={onSaveAll} disabled={!hasPositive || overdrawsBase || saving} className="flex-1">
+                {saving ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
+          </SheetFooter>
+        ) : null}
         <ItemInUseDialog
           inUse={inUse}
           removing={removingUses}

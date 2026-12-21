@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CostingPrices, FamilySize, InventoryFamily } from "@/lib/ecommerce/inventory-families";
 
 type Row = Record<string, unknown>;
-type CostingState = { canSeeCost: boolean; prices: Record<number, CostingPrices>; families: InventoryFamily[] };
+type CostingState = {
+  canSeeCost: boolean;
+  canSetCost: boolean;
+  canPushToProducts: boolean;
+  prices: Record<number, CostingPrices>;
+  families: InventoryFamily[];
+};
 
 const coverFamily = (name: string, size: FamilySize): InventoryFamily => ({
   key: `cover\u0000${name}`,
@@ -80,6 +86,7 @@ vi.mock("@/lib/supabase/client", () => {
 });
 
 const { default: InventoryPage } = await import("../page");
+const { PageCanEditProvider } = await import("@/components/settings/page-can-edit");
 
 let root: Root | null = null;
 afterEach(async () => {
@@ -89,12 +96,18 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-async function mountWith(costing: CostingState) {
+async function mountWith(costing: CostingState, canEdit = true) {
   h.costing = costing;
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(<InventoryPage />));
+  act(() =>
+    root!.render(
+      <PageCanEditProvider canEdit={canEdit}>
+        <InventoryPage />
+      </PageCanEditProvider>,
+    ),
+  );
   await until(() => coversTile()?.textContent?.includes("need") ? true : null);
 }
 
@@ -120,6 +133,8 @@ const buttonIn = (root: ParentNode, label: string) =>
 describe("Inventory for a role with inventory but not costings", () => {
   const hidden: CostingState = {
     canSeeCost: false,
+    canSetCost: false,
+    canPushToProducts: true,
     prices: { 1: { costCents: null, msrpCents: 3900, costHidden: true }, 2: { costCents: null, msrpCents: 4200 } },
     families: [
       coverFamily("Silk", { itemId: 1, size: "M", costCents: null, msrpCents: 3900, costHidden: true, productId: null }),
@@ -163,6 +178,8 @@ describe("Inventory for a role with inventory but not costings", () => {
 describe("Inventory for a role with costings keeps today's view", () => {
   const visible: CostingState = {
     canSeeCost: true,
+    canSetCost: true,
+    canPushToProducts: true,
     prices: { 1: { costCents: 1250, msrpCents: 3900 }, 2: { costCents: null, msrpCents: null } },
     families: [
       coverFamily("Silk", { itemId: 1, size: "M", costCents: 1250, msrpCents: 3900, productId: null }),
@@ -190,3 +207,79 @@ describe("Inventory for a role with costings keeps today's view", () => {
     expect(drawer.textContent).not.toContain("Waiting on Costings");
   });
 });
+
+const seesCost: CostingState = {
+  canSeeCost: true,
+  canSetCost: true,
+  canPushToProducts: true,
+  prices: { 1: { costCents: 1250, msrpCents: 3900 }, 2: { costCents: null, msrpCents: null } },
+  families: [
+    coverFamily("Silk", { itemId: 1, size: "M", costCents: 1250, msrpCents: 3900, productId: null }),
+    coverFamily("Satin", { itemId: 2, size: "S", costCents: null, msrpCents: null, productId: null }),
+  ],
+};
+
+describe("Inventory for a role that sees cost in Costings but cannot change it", () => {
+  it("shows the cost, and has no cost price input when adding an item", async () => {
+    await mountWith({ ...seesCost, canSetCost: false });
+    const drawer = await openCovers();
+    expect(drawer.textContent).toMatch(/Cost \S*12\.50/);
+    await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await settle();
+    const sheet = await openAddItem();
+    expect(sheet.querySelector("#add-item-cost-0")).toBeNull();
+    expect(sheet.querySelector("#add-item-msrp-0")).not.toBeNull();
+  });
+});
+
+describe("Inventory without Inventory Edit", () => {
+  const roleButtons = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="button"]')].map((el) => el.textContent?.trim() ?? "");
+
+  it("shows the same stock with no Add inventory, no Stock out and no tile that adds to a stock out", async () => {
+    await mountWith(seesCost, false);
+    expect(button("Add inventory item")).toBeNull();
+    expect(button("Open stock out")).toBeNull();
+    expect(document.body.textContent).toContain("Select pillows");
+    expect(document.body.textContent).not.toContain("Configure…");
+    expect(roleButtons().filter((t) => /^(XS|S|M|L|XL|Bolster)/.test(t))).toEqual([]);
+    expect(roleButtons().some((t) => t.startsWith("Covers"))).toBe(true);
+  });
+
+  it("opens a part with its stock, cost and MSRP, and nothing that changes them", async () => {
+    await mountWith(seesCost, false);
+    const drawer = await openCovers();
+    expect(drawer.textContent).toContain("On hand: 50");
+    expect(drawer.textContent).toMatch(/Cost \S*12\.50/);
+    expect(drawer.textContent).toContain("Stock on hand per variant.");
+    expect(drawer.querySelectorAll("input")).toHaveLength(0);
+    const labels = [...drawer.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());
+    for (const forbidden of [/^Rename$/, /^Add$/, /^Save$/, /^Delete /, /^Push .* to Products$/, /^Add new sizes/]) {
+      expect(labels.filter((l) => forbidden.test(l ?? ""))).toEqual([]);
+    }
+    expect(drawer.textContent).toContain("Ready for Products");
+  });
+
+  it("with Edit, the same drawer has the stock fields, Rename, Delete, Save and Push", async () => {
+    await mountWith(seesCost, true);
+    const drawer = await openCovers();
+    expect(drawer.querySelectorAll('input[aria-label^="Stock in for"]')).toHaveLength(2);
+    expect(buttonIn(drawer, "Push Silk to Products")).not.toBeNull();
+    const texts = [...drawer.querySelectorAll("button")].map((b) => b.textContent?.trim());
+    expect(texts).toContain("Rename");
+    expect(texts).toContain("Save");
+    expect(drawer.querySelectorAll('button[aria-label^="Delete "]')).toHaveLength(2);
+  });
+});
+
+describe("Inventory for a role with Inventory Edit but not Products Edit", () => {
+  it("shows the push bar's state with no Push to Products button", async () => {
+    await mountWith({ ...seesCost, canPushToProducts: false });
+    const drawer = await openCovers();
+    expect(drawer.querySelectorAll('input[aria-label^="Stock in for"]')).toHaveLength(2);
+    expect(buttonIn(drawer, "Push Silk to Products")).toBeNull();
+    expect(drawer.querySelector('button[aria-label$=" to Products"]')).toBeNull();
+    expect(drawer.textContent).toContain("Ready for Products");
+  });
+});
+

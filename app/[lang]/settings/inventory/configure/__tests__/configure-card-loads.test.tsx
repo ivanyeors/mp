@@ -70,7 +70,7 @@ vi.mock("@/lib/supabase/client", () => {
 });
 
 const { default: ConfigureCardPage } = await import("../[card]/page");
-const { ConfigureEditProvider } = await import("../configure-edit");
+const { PageCanEditProvider } = await import("@/components/settings/page-can-edit");
 
 let requests: Request[] = [];
 let auto: (url: string, method: string) => unknown = () => undefined;
@@ -91,9 +91,9 @@ async function mount(card: string, strict = false) {
   document.body.append(host);
   root = createRoot(host);
   const page = (
-    <ConfigureEditProvider canEdit>
+    <PageCanEditProvider canEdit>
       <ConfigureCardPage />
-    </ConfigureEditProvider>
+    </PageCanEditProvider>
   );
   act(() => root!.render(strict ? <StrictMode>{page}</StrictMode> : page));
   await settle();

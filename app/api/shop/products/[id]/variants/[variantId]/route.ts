@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { adminCanSeeCost, requireAdmin } from "@/lib/auth/admin";
+import { adminCanSeeCost, adminCanSetCost, requireAdmin } from "@/lib/auth/admin";
 import { withoutCostPrice } from "@/lib/ecommerce/admin/products";
 import { syncProductToStripeSafe } from "@/lib/stripe/sync";
 import { stripePriceIdColumn } from "@/lib/stripe/mode";
@@ -39,8 +39,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const canSeeCost = await adminCanSeeCost();
-  if (!canSeeCost && parsed.data.cost_price != null) {
+  const [canSeeCost, canSetCost] = await Promise.all([adminCanSeeCost(), adminCanSetCost()]);
+  if (!canSetCost && parsed.data.cost_price != null) {
     return NextResponse.json({ error: COST_REFUSED }, { status: 403 });
   }
 
@@ -48,7 +48,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { data: product } = await admin.from("products").select("is_auto_generated").eq("id", id).single();
   const update = { ...parsed.data };
-  if (!canSeeCost) delete update.cost_price;
+  if (!canSetCost) delete update.cost_price;
   if (product?.is_auto_generated) {
     delete update.price;
     delete update.cost_price;

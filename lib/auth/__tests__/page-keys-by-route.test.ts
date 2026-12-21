@@ -68,7 +68,8 @@ const PAGES: [string[], Permission[]][] = [
     [`${S}/shipping/couriers`, "app/api/settings/easyship", "app/api/shop/shipping/settings/route.ts"],
     ["shipping-couriers", "shipping-couriers-edit"],
   ],
-  [[`${S}/costings`], ["costings"]],
+  [[`${S}/costings`], ["costings", "costings-edit"]],
+  [[`${S}/discounts`, "app/api/shop/coupons", "app/api/settings/discounts"], ["discounts", "discounts-edit"]],
   [[`${S}/page-builder`, "app/api/landing-sections"], ["page-builder"]],
   [["app/api/site-settings"], ["media"]],
   [[`${S}/appointments`, "app/api/settings/appointments", "app/api/settings/readjustments"], ["appointments", "appointments-edit"]],
@@ -88,7 +89,7 @@ const PAGES: [string[], Permission[]][] = [
   ],
   [["app/api/admin/roles"], ["users-roles", "users-roles-edit"]],
   [[`${S}/analytics`], ["analytics", "analytics-edit"]],
-  [[`${S}/inventory/actions.ts`], ["inventory"]],
+  [[`${S}/inventory/actions.ts`], ["inventory", "inventory-edit"]],
 ];
 
 describe("each page's routes are guarded by that page's key", () => {

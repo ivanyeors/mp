@@ -34,7 +34,7 @@ import {
   type SoftBodySettings,
 } from "@/lib/spatial-fillings/soft-body-settings";
 import { cn, getApiErrorMessage } from "@/lib/utils";
-import { useConfigureEdit } from "./configure-edit";
+import { usePageCanEdit } from "@/components/settings/page-can-edit";
 
 const ROUTE = "/settings/product-builder/soft-body";
 const DIMENSIONS_ROUTE = "/settings/product-builder/dimensions";
@@ -101,7 +101,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const seconds = (steps: number) => String(Number((steps / 60).toFixed(2)));
 
 export function SoftBodySection({ settingsPath }: { settingsPath: (path: string) => string }) {
-  const canEdit = useConfigureEdit();
+  const canEdit = usePageCanEdit();
   const [saved, setSaved] = useState<Payload | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [draft, setDraft] = useState<SoftBodySettings>(SOFT_BODY_DEFAULTS);
@@ -454,7 +454,7 @@ function SliderRow({
   onChange: (value: number) => void;
 }) {
   const id = useId();
-  const canEdit = useConfigureEdit();
+  const canEdit = usePageCanEdit();
   const { min, max, step } = SOFT_BODY_RANGES[rangeKey];
   const text = display(value);
   return (
