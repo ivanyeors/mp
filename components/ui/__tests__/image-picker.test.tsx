@@ -41,16 +41,17 @@ const fetchMock = vi.fn((url: string, init?: RequestInit) => {
 
 const selected = vi.fn();
 let root: Root | null = null;
-function mount() {
+function mount(canUpload = true) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(<ImagePicker onSelect={selected} />));
+  act(() => root!.render(<ImagePicker canUpload={canUpload} onSelect={selected} />));
 }
 const flush = () => act(async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 });
 const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text)!;
+const dialogText = () => document.querySelector("[role=dialog]")?.textContent ?? "";
 const open = async () => {
   await act(async () => button("Browse Media").click());
   await flush();
@@ -162,6 +163,36 @@ describe("ImagePicker", () => {
     expect(classes).toContain("flex-col");
     expect(classes).toContain("sm:flex-row");
     expect(classes.filter((c) => c === "flex-row" || c === "items-center" || c === "justify-between")).toEqual([]);
+  });
+
+  it("offers no Upload, Drive or drop to a role with Media View only (no media-edit), and still picks from the library", async () => {
+    mount(false);
+    await open();
+    await land(["a"]);
+    expect(button("Upload")).toBeUndefined();
+    expect(button("Drive")).toBeUndefined();
+    expect(document.querySelector("[role=dialog] input[type=file]")).toBeNull();
+    expect(dialogText()).toContain("Pick an image from the Media Library below.");
+    expect(dialogText()).not.toContain("Upload or drop");
+
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.assign(drop, { dataTransfer: { files: [new File(["x"], "fresh.png", { type: "image/png" })], types: ["Files"] } });
+    await act(async () => void document.querySelector("[role=dialog]")!.dispatchEvent(drop));
+    await flush();
+    expect(fetchMock.mock.calls.some(([url, init]) => url === "/api/media" && init?.method === "POST")).toBe(false);
+    expect(dialogText()).not.toContain("Drop image to upload");
+
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((b) => b.textContent?.includes("a.png"))!.click());
+    expect(selected).toHaveBeenCalledWith({ assetId: "a", url: "https://cdn.test/a.png", alt: null });
+  });
+
+  it("offers Upload and Drive to a role with Media: make changes (media-edit)", async () => {
+    mount(true);
+    await open();
+    expect(button("Upload")).toBeDefined();
+    expect(button("Drive")).toBeDefined();
+    expect(document.querySelector("[role=dialog] input[type=file]")).not.toBeNull();
+    expect(dialogText()).toContain("Upload or drop an image to attach it, or pick one below.");
   });
 
   it("shows the latest load when an older one lands after it", async () => {

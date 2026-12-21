@@ -55,7 +55,7 @@ export async function GET(req: Request) {
 }
 
 export async function PUT(req: Request) {
-  const denied = await requireAdmin("media");
+  const denied = await requireAdmin("media-edit");
   if (denied) return denied;
 
   try {
@@ -122,7 +122,7 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const denied = await requireAdmin("media");
+  const denied = await requireAdmin("media-edit");
   if (denied) return denied;
 
   const { searchParams } = new URL(req.url);

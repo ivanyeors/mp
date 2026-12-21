@@ -237,7 +237,7 @@ function CategoryRow({
     );
 }
 
-export function CategoriesManager({ canEdit }: { canEdit: boolean }) {
+export function CategoriesManager({ canEdit, canUpload }: { canEdit: boolean; canUpload: boolean }) {
     const [categories, setCategories] = useState<CategoryWithMeta[]>([]);
     const [loading, setLoading] = useState(true);
     const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -532,6 +532,7 @@ export function CategoriesManager({ canEdit }: { canEdit: boolean }) {
                                 </div>
                                 <div className="flex flex-col gap-1.5">
                                     <ImagePicker
+                                        canUpload={canUpload}
                                         onSelect={(s) =>
                                             setForm((prev) => ({
                                                 ...prev,

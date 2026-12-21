@@ -68,7 +68,7 @@ const apiFiles = [
 ];
 for (const file of apiFiles) {
   const src = read(file);
-  assert.match(src, /requireAdmin\("faq"\)/, `${file} must gate faq`);
+  assert.match(src, /requireAdmin\("faq(-edit)?"\)/, `${file} must gate faq`);
 }
 assert.equal(roleHasPermission("owner", "faq"), true);
 assert.equal(roleHasPermission("viewer", "faq"), false);

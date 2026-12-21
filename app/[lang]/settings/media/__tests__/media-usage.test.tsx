@@ -76,7 +76,7 @@ describe("Media gallery usage badge", () => {
     const fetchMock = mockFetch();
     vi.stubGlobal("XMLHttpRequest", UploadAnswersNewFile);
     URL.createObjectURL = vi.fn(() => "blob:preview");
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => (badge("Hero shot") === "Unused" ? true : null));
 
     act(() => cardButton("Hero shot")!.click());
@@ -95,7 +95,7 @@ describe("Media gallery usage badge", () => {
 
   it("drops that usage once the file is replaced everywhere", async () => {
     const fetchMock = mockFetch();
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await until(() => (badge("Hero shot") === "Unused" ? true : null));
     act(() => cardButton("Hero shot")!.click());
     await until(() => (badge("Hero shot") === "1 use" ? true : null));
@@ -128,7 +128,7 @@ describe("Media gallery usage badge", () => {
       tags: [],
     };
     const fetchMock = mockFetch({ ok: true, usages: {}, byAssetId: { v1: [usage] } });
-    await mount(<MediaPage initialData={seeded([video, ...assets])} />);
+    await mount(<MediaPage initialData={seeded([video, ...assets])} canEdit />);
 
     await until(() => (badge("Fitting walkthrough") === "1 use" ? true : null));
     expect(badge("Hero shot")).toBe("Unused");

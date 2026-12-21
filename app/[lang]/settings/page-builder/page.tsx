@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { listLandingSectionRows } from "@/lib/landing-sections";
 import { draftSections, summarisePending } from "@/lib/page-builder/draft";
 import { isSlideInPageKey } from "@/lib/slide-in-pages/pages";
@@ -19,7 +20,9 @@ export default async function PageBuilderRoute({
 }) {
   const [{ lang }, query] = await Promise.all([params, searchParams]);
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
-  await requireAdminPage("page-builder", locale);
+  const ctx = await requireAdminPage("page-builder", locale);
+  const canEdit = hasPermission(ctx, "page-builder-edit");
+  const canUpload = hasPermission(ctx, "media-edit");
 
   const page = typeof query.page === "string" ? query.page : undefined;
   if (page && isSlideInPageKey(page)) {
@@ -33,6 +36,8 @@ export default async function PageBuilderRoute({
             ? { sections: slideInSectionViews(page, rows, "draft"), pending: summariseSlideInPending(page, rows) }
             : undefined
         }
+        canEdit={canEdit}
+        canUpload={canUpload}
       />
     );
   }
@@ -45,6 +50,8 @@ export default async function PageBuilderRoute({
           ? { ok: true, sections: draftSections(rows), pending: summarisePending(rows) }
           : undefined
       }
+      canEdit={canEdit}
+      canUpload={canUpload}
     />
   );
 }

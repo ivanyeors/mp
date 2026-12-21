@@ -62,7 +62,7 @@ const variantDialog = () =>
 async function addVariant(canSeeCost: boolean, canSetCost = false) {
   await act(async () =>
     root!.render(
-      <ProductEditorClient
+      <ProductEditorClient canUpload
         initialData={{ product: { ok: true, row: product } }}
         categories={[]}
         stripeMode="test"

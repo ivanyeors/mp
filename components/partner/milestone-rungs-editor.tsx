@@ -7,7 +7,7 @@ type RungRow = {
   perk_label: string | null;
 };
 
-export async function MilestoneRungsEditor() {
+export async function MilestoneRungsEditor({ canEdit }: { canEdit: boolean }) {
   const admin = supabaseAdmin();
   const { data } = await admin
     .from("milestone_rungs")
@@ -55,6 +55,7 @@ export async function MilestoneRungsEditor() {
         </table>
       </div>
 
+      {canEdit ? (
       <form
         action={upsertMilestoneRung}
         className="mt-6 grid max-w-xl grid-cols-1 gap-4 rounded-lg border p-4 sm:grid-cols-2"
@@ -86,6 +87,7 @@ export async function MilestoneRungsEditor() {
           </button>
         </div>
       </form>
+      ) : null}
     </div>
   );
 }

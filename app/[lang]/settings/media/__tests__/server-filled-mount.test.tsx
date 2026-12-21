@@ -44,7 +44,7 @@ describe("Media gallery mount", () => {
     const fetchMock = mockFetch();
     await mount(
       <StrictMode>
-        <MediaPage initialData={seeded} />
+        <MediaPage initialData={seeded} canEdit />
       </StrictMode>,
     );
     expect(requested(fetchMock)).toEqual(["/api/media-assets/duplicates", "/api/media/usage"]);
@@ -56,7 +56,7 @@ describe("Media gallery mount", () => {
     const fetchMock = mockFetch();
     await mount(
       <StrictMode>
-        <MediaPage initialData={seeded} initialTab="landing" />
+        <MediaPage initialData={seeded} initialTab="landing" canEdit />
       </StrictMode>,
     );
     expect(requested(fetchMock)).toEqual(["/api/media-assets/duplicates", "/api/media/usage", "/api/site-settings"]);
@@ -64,7 +64,7 @@ describe("Media gallery mount", () => {
 
   it("reads the files and folders too when the server could not", async () => {
     const fetchMock = mockFetch();
-    await mount(<MediaPage initialData={null} />);
+    await mount(<MediaPage initialData={null} canEdit />);
     expect(requested(fetchMock)).toEqual(["/api/media-assets", "/api/media-assets/duplicates", "/api/media-folders", "/api/media/usage"]);
     expect(cardButton("Hero shot")).not.toBeNull();
   });

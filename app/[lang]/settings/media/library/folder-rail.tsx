@@ -24,6 +24,7 @@ type FolderNavProps = {
   onChange: (folder: string) => void;
   onRename: (folder: MediaFolderRow) => void;
   onDelete: (folder: MediaFolderRow) => void;
+  canEdit: boolean;
 };
 
 export function folderLabel(value: string, folders: MediaFolderRow[]): string {
@@ -172,6 +173,7 @@ export function FolderRail({
   onRename,
   onDelete,
   onCreate,
+  canEdit,
 }: FolderNavProps & { onCreate: (name: string) => Promise<MediaFolderRow | null> }) {
   return (
     <nav aria-label="Folders" className="space-y-2">
@@ -187,11 +189,11 @@ export function FolderRail({
             count={counts.byFolder[folder.id] ?? 0}
             active={value === folder.id}
             onSelect={() => onChange(folder.id)}
-            menu={<FolderMenu folder={folder} onRename={onRename} onDelete={onDelete} />}
+            menu={canEdit ? <FolderMenu folder={folder} onRename={onRename} onDelete={onDelete} /> : undefined}
           />
         ))}
       </ul>
-      <NewFolderField onCreate={onCreate} />
+      {canEdit ? <NewFolderField onCreate={onCreate} /> : null}
     </nav>
   );
 }
@@ -204,6 +206,7 @@ export function FolderSelect({
   onRename,
   onDelete,
   onRequestCreate,
+  canEdit,
 }: FolderNavProps & { onRequestCreate: () => void }) {
   const current = folders.find((f) => f.id === value) ?? null;
   const option = (key: string, label: string, count: number) => (
@@ -227,6 +230,7 @@ export function FolderSelect({
           {folders.map((f) => option(f.id, f.name, counts.byFolder[f.id] ?? 0))}
         </SelectContent>
       </Select>
+      {canEdit ? (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="icon" className="size-9 shrink-0" aria-label="Folder options">
@@ -253,6 +257,7 @@ export function FolderSelect({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      ) : null}
     </>
   );
 }

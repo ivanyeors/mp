@@ -30,12 +30,14 @@ export function PublishBar({
   onDiscarded,
   endpoint = "/api/landing-sections/publish",
   liveLabel = "the live site",
+  readOnly = false,
 }: {
   pending: PendingSummary;
   onPublished: () => void;
   onDiscarded: () => void;
   endpoint?: string;
   liveLabel?: string;
+  readOnly?: boolean;
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -81,6 +83,8 @@ export function PublishBar({
         {describePending(pending)}
       </span>
 
+      {readOnly ? null : (
+      <>
       <Button
         variant="ghost"
         size="sm"
@@ -127,6 +131,8 @@ export function PublishBar({
           </div>
         </DialogContent>
       </Dialog>
+      </>
+      )}
     </div>
   );
 }

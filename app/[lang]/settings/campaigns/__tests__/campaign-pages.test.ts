@@ -199,6 +199,17 @@ describe("a completed campaign's page", () => {
   });
 });
 
+describe("Upload in image blocks", () => {
+  it("is offered on both campaign pages only to Staff with media-edit", async () => {
+    h.permissions = ["campaigns", "campaigns-edit", "media"];
+    expect((await savedPage()).canUpload).toBe(false);
+    expect((await newPage({})).canUpload).toBe(false);
+    h.permissions = ["campaigns", "campaigns-edit", "media", "media-edit"];
+    expect((await savedPage()).canUpload).toBe(true);
+    expect((await newPage({})).canUpload).toBe(true);
+  });
+});
+
 describe("the campaign pages hand the editor canEdit and canSend", () => {
   type Can = { canEdit: boolean; canSend: boolean };
   it.each([

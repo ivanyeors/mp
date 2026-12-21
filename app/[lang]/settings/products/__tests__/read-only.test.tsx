@@ -110,6 +110,7 @@ async function mount(initialTab: string, canEdit: boolean, canEditCategories: bo
         stripeMode="test"
         canEdit={canEdit}
         canEditCategories={canEditCategories}
+        canUpload={canEditCategories}
       />,
     ),
   );

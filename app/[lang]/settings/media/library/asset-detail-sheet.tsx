@@ -103,6 +103,7 @@ type DetailProps = {
   onReferencesMoved: () => void;
   onReplace: (asset: LibraryAsset) => void;
   onDelete: (asset: LibraryAsset) => void;
+  canEdit: boolean;
 };
 
 export function AssetDetailSheet({
@@ -228,6 +229,7 @@ function AssetDetailBody({
   onReferencesMoved,
   onReplace,
   onDelete,
+  canEdit,
 }: DetailProps & {
   asset: LibraryAsset;
   draft: Draft;
@@ -464,6 +466,7 @@ function AssetDetailBody({
           <SectionTitle>
             <span id="asset-edit-title">Details</span>
           </SectionTitle>
+          <fieldset disabled={!canEdit} className="min-w-0 space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="asset-name">Name</Label>
             <Input id="asset-name" value={draft.name} onChange={(e) => onDraftChange({ name: e.target.value })} />
@@ -507,19 +510,22 @@ function AssetDetailBody({
                   <li key={tag}>
                     <Badge variant="secondary" className="gap-1 text-xs">
                       {tag}
-                      <button
-                        type="button"
-                        onClick={() => onDraftChange({ tags: draft.tags.filter((t) => t !== tag) })}
-                        className="-mr-1 inline-flex size-5 items-center justify-center rounded-sm transition-colors hover:text-destructive active:bg-press max-md:size-8"
-                        aria-label={`Remove tag ${tag}`}
-                      >
-                        <span aria-hidden>×</span>
-                      </button>
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          onClick={() => onDraftChange({ tags: draft.tags.filter((t) => t !== tag) })}
+                          className="-mr-1 inline-flex size-5 items-center justify-center rounded-sm transition-colors hover:text-destructive active:bg-press max-md:size-8"
+                          aria-label={`Remove tag ${tag}`}
+                        >
+                          <span aria-hidden>×</span>
+                        </button>
+                      ) : null}
                     </Badge>
                   </li>
                 ))}
               </ul>
             )}
+            {canEdit ? (
             <Input
               id="asset-tag-input"
               value={draft.tagInput}
@@ -533,16 +539,22 @@ function AssetDetailBody({
               list="media-known-tags"
               placeholder="Type a tag and press Enter"
             />
+            ) : draft.tags.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No tags</p>
+            ) : null}
             <datalist id="media-known-tags">
               {knownTags.map((t) => (
                 <option key={t} value={t} />
               ))}
             </datalist>
           </div>
-          <Button size="sm" onClick={() => void save()} disabled={saving || !dirty}>
-            {saving && <Loader2 className="animate-spin" aria-hidden />}
-            Save
-          </Button>
+          </fieldset>
+          {canEdit ? (
+            <Button size="sm" onClick={() => void save()} disabled={saving || !dirty}>
+              {saving && <Loader2 className="animate-spin" aria-hidden />}
+              Save
+            </Button>
+          ) : null}
         </section>
 
         <section className="space-y-2" aria-labelledby="asset-uses-title">
@@ -595,6 +607,7 @@ function AssetDetailBody({
           )}
         </section>
 
+        {canEdit ? (
         <div className="flex flex-col gap-2 border-t pt-4">
           {usages.length > 0 && canReplace(asset) && (
             <Button variant="outline" className="w-full justify-start" onClick={() => onReplace(asset)}>
@@ -613,6 +626,7 @@ function AssetDetailBody({
             Delete
           </Button>
         </div>
+        ) : null}
       </div>
     </>
   );

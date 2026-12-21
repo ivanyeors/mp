@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { getAllFaqCategoriesAdmin, getAllFaqItemsAdmin } from "@/lib/faq";
 import { listProductPickerOptions } from "@/lib/ecommerce/admin/product-picker";
 import SettingsFaqPage from "./faq-client";
@@ -13,7 +14,7 @@ export default async function FaqSettingsRoute({
 }) {
   const { lang } = await params;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
-  await requireAdminPage("faq", locale);
+  const ctx = await requireAdminPage("faq", locale);
 
   const [categories, items, products] = await Promise.all([
     getAllFaqCategoriesAdmin(),
@@ -28,6 +29,7 @@ export default async function FaqSettingsRoute({
         items: { ok: true, rows: items },
       }}
       products={products}
+      canEdit={hasPermission(ctx, "faq-edit")}
     />
   );
 }

@@ -83,16 +83,18 @@ function SortableCategoryRow({
   onToggleVisible,
   onDelete,
   onSave,
+  canEdit,
 }: {
   category: CategoryRow;
   index: number;
+  canEdit: boolean;
   expanded: boolean;
   onToggleExpand: () => void;
   onToggleVisible: () => void;
   onDelete: () => void;
   onSave: (labels: FaqLocalizedText, key: string) => void;
 }) {
-  const { ref, isDragging, handleRef } = useSortable({ id: category.id, index });
+  const { ref, isDragging, handleRef } = useSortable({ id: category.id, index, disabled: !canEdit });
   const [labels, setLabels] = useState(category.labels);
   const [key, setKey] = useState(category.key);
   const [seen, setSeen] = useState(category);
@@ -109,21 +111,29 @@ function SortableCategoryRow({
     >
       <Collapsible open={expanded} onOpenChange={onToggleExpand}>
         <div className="flex items-center gap-2 px-3 py-2.5 max-md:px-1 max-md:py-1">
-          <button
-            ref={handleRef}
-            className="cursor-grab min-h-11 min-w-11 inline-flex touch-none items-center justify-center rounded-md text-muted-foreground hover:text-foreground active:cursor-grabbing active:bg-press"
-            aria-label="Drag to reorder"
-          >
-            <GripVertical className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onToggleVisible}
-            className={iconButtonClassName}
-            aria-label={category.visible ? "Hide category" : "Show category"}
-          >
-            {category.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-          </button>
+          {canEdit ? (
+            <>
+              <button
+                ref={handleRef}
+                className="cursor-grab min-h-11 min-w-11 inline-flex touch-none items-center justify-center rounded-md text-muted-foreground hover:text-foreground active:cursor-grabbing active:bg-press"
+                aria-label="Drag to reorder"
+              >
+                <GripVertical className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onToggleVisible}
+                className={iconButtonClassName}
+                aria-label={category.visible ? "Hide category" : "Show category"}
+              >
+                {category.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+              </button>
+            </>
+          ) : (
+            <span className={iconButtonClassName} aria-label={category.visible ? "Shown" : "Hidden"} role="img">
+              {category.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+            </span>
+          )}
           <div className="min-w-0 flex-1 max-md:hidden">
             <span className="block truncate text-sm font-medium">
               {category.labels["en-US"] ?? category.key}
@@ -144,14 +154,16 @@ function SortableCategoryRow({
               <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`} />
             </button>
           </CollapsibleTrigger>
-          <button
-            type="button"
-            onClick={onDelete}
-            className={deleteButtonClassName}
-            aria-label="Delete category"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={onDelete}
+              className={deleteButtonClassName}
+              aria-label="Delete category"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          ) : null}
           <CollapsibleTrigger asChild>
             <button type="button" className={`${iconButtonClassName} max-md:hidden`}>
               <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
@@ -162,7 +174,7 @@ function SortableCategoryRow({
           <div className="space-y-3 border-t px-3 py-3">
             <div className="space-y-1.5">
               <Label className="text-xs">Key</Label>
-              <Input value={key} onChange={(e) => setKey(slugify(e.target.value))} />
+              <Input value={key} disabled={!canEdit} onChange={(e) => setKey(slugify(e.target.value))} />
             </div>
             <Tabs defaultValue="en-US">
               <TabsList>
@@ -176,15 +188,18 @@ function SortableCategoryRow({
                 <TabsContent key={loc} value={loc} className="mt-2">
                   <Label className="text-xs">Label</Label>
                   <Input
+                    disabled={!canEdit}
                     value={labels[loc] ?? ""}
                     onChange={(e) => setLabels((prev) => ({ ...prev, [loc]: e.target.value }))}
                   />
                 </TabsContent>
               ))}
             </Tabs>
-            <Button size="sm" onClick={() => onSave(labels, key)}>
-              Save category
-            </Button>
+            {canEdit ? (
+              <Button size="sm" onClick={() => onSave(labels, key)}>
+                Save category
+              </Button>
+            ) : null}
           </div>
         </CollapsibleContent>
       </Collapsible>
@@ -194,11 +209,13 @@ function SortableCategoryRow({
 
 function ItemEditor({
   item,
+  canEdit,
   onSave,
   onDelete,
   onToggleVisible,
 }: {
   item: ItemRow;
+  canEdit: boolean;
   onSave: (patch: Partial<ItemRow>) => void;
   onDelete: () => void;
   onToggleVisible: () => void;
@@ -218,14 +235,20 @@ function ItemEditor({
       <div
         className={`flex items-center gap-2 rounded-md border px-3 py-2 max-md:rounded-none max-md:border-0 max-md:px-0 max-md:py-0.5 ${!item.visible ? "opacity-60" : ""}`}
       >
-        <button
-          type="button"
-          onClick={onToggleVisible}
-          className={iconButtonClassName}
-          aria-label={item.visible ? "Hide question" : "Show question"}
-        >
-          {item.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-        </button>
+        {canEdit ? (
+          <button
+            type="button"
+            onClick={onToggleVisible}
+            className={iconButtonClassName}
+            aria-label={item.visible ? "Hide question" : "Show question"}
+          >
+            {item.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+          </button>
+        ) : (
+          <span className={iconButtonClassName} aria-label={item.visible ? "Shown" : "Hidden"} role="img">
+            {item.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+          </span>
+        )}
         <CollapsibleTrigger asChild>
           <button
             type="button"
@@ -238,14 +261,16 @@ function ItemEditor({
             />
           </button>
         </CollapsibleTrigger>
-        <button
-          type="button"
-          onClick={onDelete}
-          className={deleteButtonClassName}
-          aria-label="Delete question"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        {canEdit ? (
+          <button
+            type="button"
+            onClick={onDelete}
+            className={deleteButtonClassName}
+            aria-label="Delete question"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
         <CollapsibleTrigger asChild>
           <button type="button" className={`${iconButtonClassName} max-md:hidden`}>
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
@@ -256,7 +281,7 @@ function ItemEditor({
         <div className="mt-2 space-y-3 rounded-md border bg-muted/20 p-3 max-md:mb-2 max-md:border-0">
           <div className="space-y-1.5">
             <Label className="text-xs">Slug (URL anchor)</Label>
-            <Input value={slug} onChange={(e) => setSlug(slugify(e.target.value))} />
+            <Input value={slug} disabled={!canEdit} onChange={(e) => setSlug(slugify(e.target.value))} />
           </div>
           <Tabs defaultValue="en-US">
             <TabsList>
@@ -271,6 +296,7 @@ function ItemEditor({
                 <div className="space-y-1.5">
                   <Label className="text-xs">Question</Label>
                   <Input
+                    disabled={!canEdit}
                     value={content[loc]?.question ?? ""}
                     onChange={(e) =>
                       setContent((prev) => ({
@@ -284,6 +310,7 @@ function ItemEditor({
                   <Label className="text-xs">Answer (markdown)</Label>
                   <Textarea
                     rows={5}
+                    disabled={!canEdit}
                     value={content[loc]?.answer ?? ""}
                     onChange={(e) =>
                       setContent((prev) => ({
@@ -296,12 +323,11 @@ function ItemEditor({
               </TabsContent>
             ))}
           </Tabs>
-          <Button
-            size="sm"
-            onClick={() => onSave({ slug, content })}
-          >
-            Save question
-          </Button>
+          {canEdit ? (
+            <Button size="sm" onClick={() => onSave({ slug, content })}>
+              Save question
+            </Button>
+          ) : null}
         </div>
       </CollapsibleContent>
     </Collapsible>
@@ -316,9 +342,11 @@ export type FaqInitialData = {
 export default function SettingsFaqPage({
   initialData,
   products,
+  canEdit,
 }: {
   initialData: FaqInitialData;
   products: ProductPickerOption[] | null;
+  canEdit: boolean;
 }) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -516,7 +544,7 @@ export default function SettingsFaqPage({
             </div>
           </TabsContent>
           <TabsContent value="page">
-            <PageFaqsPanel locale={locale} products={products} />
+            <PageFaqsPanel locale={locale} products={products} canEdit={canEdit} />
           </TabsContent>
         </Tabs>
       </div>
@@ -556,7 +584,7 @@ export default function SettingsFaqPage({
           <section className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">Categories</h2>
-              <AddCategoryDialog onAdd={addCategory} />
+              {canEdit ? <AddCategoryDialog onAdd={addCategory} /> : null}
             </div>
             <DragDropProvider onDragEnd={handleCategoryDragEnd}>
               <div className="space-y-2">
@@ -565,6 +593,7 @@ export default function SettingsFaqPage({
                     key={cat.id}
                     category={cat}
                     index={index}
+                    canEdit={canEdit}
                     expanded={expandedCatId === cat.id}
                     onToggleExpand={() =>
                       setExpandedCatId((prev) => (prev === cat.id ? null : cat.id))
@@ -584,16 +613,19 @@ export default function SettingsFaqPage({
               <div key={cat.id} className="space-y-2 rounded-xl border p-4 max-md:px-3 max-md:py-2">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="min-w-0 font-medium">{cat.labels["en-US"] ?? cat.key}</h3>
-                  <Button size="sm" variant="outline" onClick={() => addItem(cat.id)}>
-                    <Plus className="mr-1.5 h-3.5 w-3.5" />
-                    Add question
-                  </Button>
+                  {canEdit ? (
+                    <Button size="sm" variant="outline" onClick={() => addItem(cat.id)}>
+                      <Plus className="mr-1.5 h-3.5 w-3.5" />
+                      Add question
+                    </Button>
+                  ) : null}
                 </div>
                 <div className="space-y-2 max-md:space-y-0 max-md:divide-y max-md:border-t">
                   {(itemsByCategory.get(cat.id) ?? []).map((item) => (
                     <ItemEditor
                       key={item.id}
                       item={item}
+                      canEdit={canEdit}
                       onSave={(patch) => saveItem(item.id, patch)}
                       onDelete={() => deleteItem(item)}
                       onToggleVisible={() => toggleItemVisible(item)}
@@ -609,7 +641,7 @@ export default function SettingsFaqPage({
         </TabsContent>
 
         <TabsContent value="page">
-          <PageFaqsPanel locale={locale} products={products} />
+          <PageFaqsPanel locale={locale} products={products} canEdit={canEdit} />
         </TabsContent>
       </Tabs>
     </div>

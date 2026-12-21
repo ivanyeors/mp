@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { COMMISSION_RELEASE_WINDOW_DAYS } from "@/lib/commissions";
 import { MilestoneRungsEditor } from "@/components/partner/milestone-rungs-editor";
 import { PartnerSelfPurchaseEditor } from "@/components/settings/partner-self-purchase-editor";
@@ -18,7 +19,8 @@ export default async function PartnerCommissionsPage({
   const { lang } = await params;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
 
-  await requireAdminPage("partner-commissions", locale);
+  const ctx = await requireAdminPage("partner-commissions", locale);
+  const canEdit = hasPermission(ctx, "partner-commissions-edit");
 
   return (
     <div className="mx-auto w-full max-w-4xl">
@@ -44,12 +46,12 @@ export default async function PartnerCommissionsPage({
         A new pool or discount applies to customisations held from now on. One already held keeps
         what it was held with.
       </p>
-      <PartnerTermsEditor />
+      <PartnerTermsEditor canEdit={canEdit} />
 
       <div className="mt-10 space-y-10">
-        <MilestoneRungsEditor />
-        <PartnerSelfPurchaseEditor />
-        <PartnerPayouts />
+        <MilestoneRungsEditor canEdit={canEdit} />
+        <PartnerSelfPurchaseEditor canEdit={canEdit} />
+        <PartnerPayouts canEdit={canEdit} />
         <AdminReferralRows />
       </div>
     </div>

@@ -90,6 +90,7 @@ async function mount(canEdit: boolean) {
         stripeMode="test"
         ai={{ on: true, configured: true }}
         canEdit={canEdit}
+        canUpload={canEdit}
       />,
     ),
   );

@@ -58,7 +58,7 @@ const RestoreSchema = z.object({ snapshotId: z.string().uuid() });
 export async function POST(req: Request, { params }: Params) {
   let ctx;
   try {
-    ctx = await requireAdminContext("page-builder");
+    ctx = await requireAdminContext("page-builder-edit");
   } catch (res) {
     return res as NextResponse;
   }

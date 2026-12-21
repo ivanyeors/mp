@@ -146,6 +146,7 @@ import { CampaignResultsPanel } from "./results-panel";
 import { COMPLETE_LABEL, CompleteCampaignDialog } from "./complete-campaign-dialog";
 import { keepSendingBlocker } from "@/lib/email-campaigns/keep-sending";
 import { completedBadge, completionOf, type FinalResults } from "@/lib/email-campaigns/completion";
+import { MediaUploadProvider } from "@/components/ui/media-upload";
 
 export type SegmentOption = { id: string; name: string; customersHref?: string | null };
 
@@ -246,6 +247,7 @@ export function CampaignEditor({
     audienceNote: initialNote = null,
     segmentsUnread = false,
     canCreateSegments = false,
+    canUpload = false,
     slotBefore = null,
     final = null,
     canEdit,
@@ -268,6 +270,7 @@ export function CampaignEditor({
     audienceNote?: string | null;
     segmentsUnread?: boolean;
     canCreateSegments?: boolean;
+    canUpload?: boolean;
     slotBefore?: SlotBefore | null;
     final?: Pick<FinalResults, "finalAt" | "countedAt"> | null;
     canEdit: boolean;
@@ -1594,6 +1597,7 @@ export function CampaignEditor({
                 </TabsList>
 
                 <TabsContent value="write" forceMount className="data-[state=inactive]:hidden">
+                    <MediaUploadProvider canUpload={canUpload}>
                     <CampaignAiContext.Provider value={inChinese ? null : campaignAi}>
                         <ChineseEditingContext.Provider value={chineseEditing}>
                         <BlockEditorRoot
@@ -1695,6 +1699,7 @@ export function CampaignEditor({
                         </BlockEditorRoot>
                         </ChineseEditingContext.Provider>
                     </CampaignAiContext.Provider>
+                    </MediaUploadProvider>
                 </TabsContent>
 
                 <TabsContent value="send" forceMount data-own-undo className="flex flex-col gap-6 data-[state=inactive]:hidden">

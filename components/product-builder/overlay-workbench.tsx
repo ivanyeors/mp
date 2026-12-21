@@ -87,11 +87,13 @@ export function OverlayWorkbench({
   busy = false,
   onSave,
   onRemove,
+  canUpload,
 }: {
   items: OverlayMappingItem[];
   busy?: boolean;
   onSave: (itemIds: number[], overlay: OverlayDraft) => void;
   onRemove: (itemIds: number[]) => void;
+  canUpload: boolean;
 }) {
   const [selection, setSelection] = useState<{ family: string; itemId: number | null } | null>(
     null,
@@ -194,6 +196,7 @@ export function OverlayWorkbench({
         busy={busy}
         onSave={onSave}
         onRemove={onRemove}
+        canUpload={canUpload}
       />
     </div>
   );
@@ -338,6 +341,7 @@ function OverlayStage({
   busy,
   onSave,
   onRemove,
+  canUpload,
 }: {
   family: OverlayFamily;
   targets: OverlayMappingItem[];
@@ -345,6 +349,7 @@ function OverlayStage({
   busy: boolean;
   onSave: (itemIds: number[], overlay: OverlayDraft) => void;
   onRemove: (itemIds: number[]) => void;
+  canUpload: boolean;
 }) {
   const item = targets.find(overlayShips) ?? targets.find((t) => t.mapping) ?? targets[0]!;
   const mapping = item.mapping;
@@ -532,7 +537,7 @@ function OverlayStage({
             </Button>
           </div>
           {mode === "image" && (
-            <ImagePicker onSelect={(sel) => onSave(targetIds, { assetId: sel.assetId, fit })}>
+            <ImagePicker canUpload={canUpload} onSelect={(sel) => onSave(targetIds, { assetId: sel.assetId, fit })}>
               <Button type="button" size="sm" variant="outline" disabled={busy}>
                 <ImageIcon className="mr-1.5 h-3.5 w-3.5" />
                 {mapping?.media_asset_id ? "Change image" : "Pick image"}

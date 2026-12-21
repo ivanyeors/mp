@@ -61,7 +61,7 @@ describe("Blog editor load", () => {
   it("fetches nothing on mount in Strict Mode when the server sent the post", async () => {
     await mount(
       <StrictMode>
-        <BlogEditorPage initialData={{ ok: true, row: row("Sent with the page") }} />
+        <BlogEditorPage canUpload initialData={{ ok: true, row: row("Sent with the page") }} canEdit />
       </StrictMode>,
     );
     expect(calls()).toEqual([]);
@@ -69,7 +69,7 @@ describe("Blog editor load", () => {
   });
 
   it("loads the post on mount when the server read failed", async () => {
-    await mount(<BlogEditorPage />);
+    await mount(<BlogEditorPage canUpload canEdit />);
     expect(calls()).toEqual(["GET /api/blogs/b1"]);
     expect(spinning()).toBe(false);
     expect(field("From the server")).toBe(true);
@@ -77,13 +77,13 @@ describe("Blog editor load", () => {
 
   it("stops the spinner and says so when that load fails", async () => {
     fetchMock.mockRejectedValueOnce(new Error("offline"));
-    await mount(<BlogEditorPage />);
+    await mount(<BlogEditorPage canUpload canEdit />);
     expect(spinning()).toBe(false);
     expect(toastError).toHaveBeenCalledWith("Couldn't load this post.");
   });
 
   it("reloads the post after a save, and keeps the form when that reload fails", async () => {
-    await mount(<BlogEditorPage initialData={{ ok: true, row: row("Sent with the page") }} />);
+    await mount(<BlogEditorPage canUpload initialData={{ ok: true, row: row("Sent with the page") }} canEdit />);
     await act(async () => button("Save").click());
     expect(calls()).toEqual(["PATCH /api/blogs/b1", "GET /api/blogs/b1"]);
     expect(field("From the server")).toBe(true);

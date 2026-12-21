@@ -20,7 +20,7 @@ describe("togglePermission", () => {
 
   it("follows requires chains", () => {
     const r = togglePermission(set(), "categories", true);
-    expect(r.ok && [...r.next].sort()).toEqual(["categories", "media", "products"]);
+    expect(r.ok && [...r.next].sort()).toEqual(["categories", "media", "media-edit", "products"]);
   });
 
   it("blocks unticking a page another ticked page uses", () => {

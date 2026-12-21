@@ -147,8 +147,12 @@ export type PartnersInitialData = {
 
 export default function PartnersSettingsPage({
   initialData,
+  canEdit,
+  canUpload,
 }: {
   initialData?: PartnersInitialData;
+  canEdit: boolean;
+  canUpload: boolean;
 }) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? "en-US";
@@ -485,7 +489,7 @@ export default function PartnersSettingsPage({
             ))}
           </div>
 
-          <div className="space-y-4">
+          <fieldset disabled={!canEdit} className="min-w-0 space-y-4">
             {activeLocale === "en-US" ? (
               <div className="space-y-1.5">
                 <Label>Hero image</Label>
@@ -499,16 +503,19 @@ export default function PartnersSettingsPage({
                     placeholder="Image URL or pick from media…"
                     className="flex-1"
                   />
-                  <ImagePicker
-                    onSelect={(s) => {
-                      setHeroImage(s.url);
-                      setHeroAssetId(s.assetId);
-                    }}
-                  >
-                    <Button type="button" variant="outline" size="sm">
-                      Browse
-                    </Button>
-                  </ImagePicker>
+                  {canEdit ? (
+                    <ImagePicker
+                      canUpload={canUpload}
+                      onSelect={(s) => {
+                        setHeroImage(s.url);
+                        setHeroAssetId(s.assetId);
+                      }}
+                    >
+                      <Button type="button" variant="outline" size="sm">
+                        Browse
+                      </Button>
+                    </ImagePicker>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -559,7 +566,8 @@ export default function PartnersSettingsPage({
                 value={activeContent.body ?? ""}
                 onChange={(v) => updateActiveContent({ body: v ?? "" })}
                 height={280}
-                preview="edit"
+                preview={canEdit ? "edit" : "preview"}
+                hideToolbar={!canEdit}
                 commands={isMobile ? MOBILE_MD_COMMANDS : undefined}
                 extraCommands={isMobile ? MOBILE_MD_EXTRA_COMMANDS : undefined}
               />
@@ -612,16 +620,18 @@ export default function PartnersSettingsPage({
                 onCheckedChange={(checked) => updateActiveContent({ showMarquee: checked })}
               />
             </div>
-          </div>
+          </fieldset>
 
-          <Button onClick={handleSavePage} disabled={savingPage}>
-            {savingPage ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="mr-2 h-4 w-4" />
-            )}
-            Save Work With Us
-          </Button>
+          {canEdit ? (
+            <Button onClick={handleSavePage} disabled={savingPage}>
+              {savingPage ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="mr-2 h-4 w-4" />
+              )}
+              Save Work With Us
+            </Button>
+          ) : null}
         </TabsContent>
 
         <TabsContent value="locations" className="space-y-4 pt-4">
@@ -629,10 +639,12 @@ export default function PartnersSettingsPage({
             <p className="text-sm text-muted-foreground">
               {partners.length} location{partners.length === 1 ? "" : "s"}
             </p>
-            <Button size="sm" onClick={() => openPartnerDialog()}>
-              <Plus className="mr-2 h-4 w-4" />
-              Add location
-            </Button>
+            {canEdit ? (
+              <Button size="sm" onClick={() => openPartnerDialog()}>
+                <Plus className="mr-2 h-4 w-4" />
+                Add location
+              </Button>
+            ) : null}
           </div>
 
           <DragDropProvider onDragEnd={handlePartnerDragEnd}>
@@ -647,10 +659,12 @@ export default function PartnersSettingsPage({
                     index={index}
                     label={partner.name}
                     className="flex flex-wrap items-center gap-3 rounded-lg border p-3 max-md:flex-nowrap max-md:gap-1 max-md:px-1 max-md:py-1.5"
+                    disabled={!canEdit}
                   >
                     {(grip) => (
                       <>
                         {grip}
+                        {canEdit ? (
                         <div className="flex items-center gap-1 max-md:hidden">
                           <Button
                             type="button"
@@ -673,6 +687,7 @@ export default function PartnersSettingsPage({
                             <ChevronDown className="h-4 w-4" />
                           </Button>
                         </div>
+                        ) : null}
 
                         <div className="flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded border bg-muted max-md:hidden">
                           {partner.logo_url ? (
@@ -699,7 +714,9 @@ export default function PartnersSettingsPage({
                               </span>
                             ) : null}
                             {partner.type !== "own" && !partner.visible ? (
-                              <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground md:hidden">
+                              <span
+                                className={`shrink-0 whitespace-nowrap text-xs text-muted-foreground ${canEdit ? "md:hidden" : ""}`}
+                              >
                                 Hidden
                               </span>
                             ) : null}
@@ -725,6 +742,8 @@ export default function PartnersSettingsPage({
                           ) : null}
                         </div>
 
+                        {canEdit ? (
+                        <>
                         <div className="flex items-center gap-1 max-md:hidden">
                           {partner.type === "own" ? null : (
                             <Button
@@ -814,6 +833,8 @@ export default function PartnersSettingsPage({
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
+                        </>
+                        ) : null}
                       </>
                     )}
                   </SortableRow>
@@ -836,25 +857,28 @@ export default function PartnersSettingsPage({
             data-color-mode={resolvedTheme === "dark" ? "dark" : "light"}
           >
             <Label>
-              Agreement in Markdown<span className="max-md:hidden"> (live preview)</span>
+              Agreement in Markdown{canEdit ? <span className="max-md:hidden"> (live preview)</span> : null}
             </Label>
             <MDEditor
               value={agreementMd}
               onChange={(v) => setAgreementMd(v ?? "")}
               height={460}
-              preview={isMobile ? "edit" : "live"}
+              preview={!canEdit ? "preview" : isMobile ? "edit" : "live"}
+              hideToolbar={!canEdit}
               commands={isMobile ? MOBILE_MD_COMMANDS : undefined}
               extraCommands={isMobile ? MOBILE_MD_EXTRA_COMMANDS : undefined}
             />
           </div>
-          <Button onClick={handleSaveAgreement} disabled={savingAgreement}>
-            {savingAgreement ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="mr-2 h-4 w-4" />
-            )}
-            Save agreement
-          </Button>
+          {canEdit ? (
+            <Button onClick={handleSaveAgreement} disabled={savingAgreement}>
+              {savingAgreement ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="mr-2 h-4 w-4" />
+              )}
+              Save agreement
+            </Button>
+          ) : null}
         </TabsContent>
       </Tabs>
 
@@ -941,6 +965,7 @@ export default function PartnersSettingsPage({
                       className="flex-1"
                     />
                     <ImagePicker
+                      canUpload={canUpload}
                       onSelect={(s) =>
                         setPartnerForm((f) => ({
                           ...f,

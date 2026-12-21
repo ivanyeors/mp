@@ -11,7 +11,7 @@ export async function DELETE(
     req: Request,
     { params }: { params: Promise<{ path: string }> }
 ) {
-    const denied = await requireAdmin("media");
+    const denied = await requireAdmin("media-edit");
     if (denied) return denied;
 
     const { path } = await params;

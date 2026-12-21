@@ -9,7 +9,7 @@ import { recordAdminAction } from "@/lib/auth/audit";
 const MAX_COMMISSION_POOL = 1000;
 
 export async function updatePartnerTerms(formData: FormData): Promise<void> {
-  const actor = await assertAdmin("partner-commissions");
+  const actor = await assertAdmin("partner-commissions-edit");
   const admin = supabaseAdmin();
 
   const partnerId = String(formData.get("partner_id") ?? "");

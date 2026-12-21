@@ -58,6 +58,7 @@ import {
   type InventoryFamily,
 } from "@/lib/ecommerce/inventory-families";
 import { ImagePicker } from "@/components/ui/image-picker";
+import { useCanUploadMedia } from "@/components/ui/media-upload";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -2061,6 +2062,7 @@ function BaseImageControl({ name, current, title, save, canEdit }: {
   save: (assetId: string | null, url: string | null) => Promise<unknown>;
   canEdit: boolean;
 }) {
+  const canUpload = useCanUploadMedia();
   const thumb = current ? (
     <img src={current} alt="" className="h-full w-9 object-cover max-md:w-11" />
   ) : (
@@ -2082,7 +2084,7 @@ function BaseImageControl({ name, current, title, save, canEdit }: {
 
   return (
     <div className="flex shrink-0 items-center gap-1 max-md:gap-2">
-      <ImagePicker onSelect={(sel) => void apply(sel.assetId, sel.url)}>
+      <ImagePicker canUpload={canUpload} onSelect={(sel) => void apply(sel.assetId, sel.url)}>
         <Button
           size="sm"
           variant="outline"
