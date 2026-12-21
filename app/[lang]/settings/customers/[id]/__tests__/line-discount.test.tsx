@@ -59,6 +59,7 @@ const OPTIONS = {
 
 let root: Root | null = null;
 let priced: Array<{ goods: Array<Record<string, unknown>> }>;
+let posted: Array<Record<string, unknown>>;
 
 const json = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => body });
 
@@ -94,6 +95,7 @@ beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     priced = [];
+    posted = [];
     vi.stubGlobal(
         "fetch",
         vi.fn((url: string, init?: RequestInit) => {
@@ -121,6 +123,16 @@ beforeEach(() => {
                         total: 32 - off,
                         delivery: { kind: "studio", locationName: "Studio" },
                     },
+                });
+            }
+            if (url === "/api/staff-orders") {
+                posted.push(JSON.parse(String(init?.body)));
+                return json({
+                    ok: true,
+                    order: { id: "o-1", order_number: "MP-20261221-0001", total: 0 },
+                    link: { url: "https://custom.mpillow.com/en-sg/pay/t", expires_at: "2026-12-28T04:00:00.000Z" },
+                    emailed: null,
+                    paid: { ok: true, method: "free", warnings: [] },
                 });
             }
             return json({ ok: true, payments: [] });
@@ -156,6 +168,27 @@ describe("a line's discount in the Create order dialog", () => {
         act(() => window.dispatchEvent(new Event("pagehide")));
         const kept = parseOrderDraft(JSON.parse(localStorage.getItem(`${DRAFT_PREFIX}${orderDraftKey(MEI.id)}`)!).data);
         expect(kept?.form.lines).toEqual([{ kind: "goods", id: "v-case", quantity: 1, discount: { kind: "percent", value: 100 } }]);
+    });
+
+    it("makes a free order without asking how it was paid, and sends no payment link", async () => {
+        mount();
+        await click(await button("Add Pillow case"));
+        await click(await button("Add discount…"));
+        typeField(await percentInput(), "100");
+        await click(await button("Apply"));
+        const create = await button("Create free order");
+        expect(create.textContent).toContain("$0.00");
+        expect(document.body.textContent).toContain("Nothing to pay: the order is free, so it skips Stripe");
+        expect([...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Already paid")).toBe(false);
+        expect(document.querySelector('[aria-label="Email the payment link"]')).toBeNull();
+
+        await click(create);
+        await until(() => posted.length > 0);
+        expect(posted[0]).toMatchObject({ send_email: false });
+        expect(posted[0]).not.toHaveProperty("paid");
+        await until(() => document.body.textContent?.includes("Order #MP-20261221-0001 created, free"));
+        expect(document.body.textContent).toContain("Nothing to pay, so no payment link was made for it.");
+        expect(document.querySelector("#pay-link")).toBeNull();
     });
 
     it("takes dollars off, refusing more than the line comes to", async () => {

@@ -29,6 +29,16 @@ describe("orderJourney", () => {
     );
   });
 
+  it("says a free order is confirmed without being a sale", () => {
+    const hint = (o: JourneyOrder) => orderJourney(o).steps.find((s) => s.status === "confirmed")!.hint;
+    expect(hint(order({ status: "confirmed", paid_at: "2026-12-02T00:00:00Z", payment_method: "stripe" }))).toBe(
+      "Paid. This is when it counts as a sale.",
+    );
+    expect(hint(order({ status: "confirmed", paid_at: "2026-12-02T00:00:00Z", payment_method: "free" }))).toBe(
+      "Free, so nothing was paid and it is not a sale.",
+    );
+  });
+
   it("is complete only at delivered", () => {
     expect(orderJourney(order({ status: "shipped" })).complete).toBe(false);
     const done = orderJourney(order({ status: "delivered", delivered_at: "2026-12-05T00:00:00Z" }));

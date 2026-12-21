@@ -9,6 +9,7 @@ import {
     Clock,
     Copy,
     CreditCard,
+    Gift,
     Landmark,
     Link2,
     Loader2,
@@ -23,7 +24,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { QrSvg } from "@/components/ui/qr-svg";
-import { isOutsideStripeMethod, OUTSIDE_STRIPE_METHOD_LABELS } from "@/lib/ecommerce/outside-stripe";
+import {
+    FREE_ORDER_LABEL,
+    FREE_ORDER_METHOD,
+    isOutsideStripeMethod,
+    OUTSIDE_STRIPE_METHOD_LABELS,
+} from "@/lib/ecommerce/outside-stripe";
 import { formatCurrency } from "@/lib/i18n/currencies";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
@@ -81,6 +87,7 @@ function methodTitle(method: string | null): string {
     if (method === "cash") return "Paid in cash";
     if (method === "bank_transfer") return "Paid by PayNow or bank transfer";
     if (method === "stripe") return "Paid by an earlier Stripe payment";
+    if (method === FREE_ORDER_METHOD) return FREE_ORDER_LABEL;
     return "Paid another way";
 }
 
@@ -88,6 +95,7 @@ function MethodIcon({ method, className, strokeWidth }: { method: string | null;
     if (method === "cash") return <Banknote className={className} strokeWidth={strokeWidth} />;
     if (method === "bank_transfer") return <Landmark className={className} strokeWidth={strokeWidth} />;
     if (method === "stripe") return <CreditCard className={className} strokeWidth={strokeWidth} />;
+    if (method === FREE_ORDER_METHOD) return <Gift className={className} strokeWidth={strokeWidth} />;
     return <BadgeCheck className={className} strokeWidth={strokeWidth} />;
 }
 
@@ -97,7 +105,9 @@ function methodLabel(method: string | null): string {
 }
 
 const markedLine = (view: Extract<PayLinkView, { kind: "markedPaid" }>) =>
-    `${view.by ?? "Staff"} marked it paid: ${methodLabel(view.method)}`;
+    view.method === FREE_ORDER_METHOD
+        ? `${view.by ?? "Staff"} confirmed it: free, nothing to pay`
+        : `${view.by ?? "Staff"} marked it paid: ${methodLabel(view.method)}`;
 
 function StatusBox({
     tone,
@@ -448,13 +458,15 @@ export function PaymentLinkCard({
                         <>
                             <div className="flex flex-wrap items-center gap-2">
                                 <Badge variant="outline" className={NEUTRAL_BADGE}>
-                                    Marked paid by staff
+                                    {view.method === FREE_ORDER_METHOD ? "Free" : "Marked paid by staff"}
                                 </Badge>
                                 <span className="text-muted-foreground">{date(view.paidAt)}</span>
                             </div>
                             <StatusBox tone="neutral" icon={<BadgeCheck className="size-4" />} title={markedLine(view)} />
                             <p className="border-t pt-3 text-xs text-muted-foreground">
-                                The link stopped working when it was marked paid.
+                                {view.method === FREE_ORDER_METHOD
+                                    ? "The link was never needed: there was nothing to pay."
+                                    : "The link stopped working when it was marked paid."}
                             </p>
                         </>
                     ) : (

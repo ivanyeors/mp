@@ -13,12 +13,18 @@ import { paymentIntentCapturedAt, stripeTime } from "@/lib/stripe/money-time";
 import { loadPayLinkRow } from "@/lib/staff-orders/link";
 import { pointsWereReturned } from "@/lib/staff-orders/points";
 import { settleResultOrder } from "@/lib/staff-orders/result-settlement";
-import { OUTSIDE_STRIPE_METHOD_LABELS, OUTSIDE_STRIPE_SOURCE } from "@/lib/ecommerce/outside-stripe";
-import { PAYABLE_STATUSES, type PaidHow } from "@/lib/staff-orders/shared";
+import {
+  FREE_ORDER_METHOD,
+  OUTSIDE_STRIPE_METHOD_LABELS,
+  OUTSIDE_STRIPE_SOURCE,
+} from "@/lib/ecommerce/outside-stripe";
+import { PAYABLE_STATUSES, isFreeTotal, type PaidHow } from "@/lib/staff-orders/shared";
 import { checkStripePayment, ledgerOwners } from "@/lib/staff-orders/stripe-payments";
 import { checkoutState, retrieveCheckout } from "@/lib/stripe/close-checkout";
 
 export type MarkPaidActor = { userId: string; email: string };
+
+export type SettleHow = PaidHow | { kind: "free" };
 
 export type MarkPaidOptions = {
   outsideDatedAt?: { at: Date; because: "result_created" };
@@ -137,9 +143,19 @@ function outsidePayment(
   };
 }
 
+function freePayment(actor: MarkPaidActor, now: Date): Payment {
+  return {
+    paidAt: now.toISOString(),
+    method: FREE_ORDER_METHOD,
+    reference: null,
+    ledgerMetadata: {},
+    timeline: `Confirmed by ${actor.email} with nothing to pay: the order is free, so no money moved.`,
+  };
+}
+
 async function closeOpenCheckout(
   order: OrderRow,
-  how: PaidHow,
+  how: SettleHow,
   stripe: () => Stripe,
 ): Promise<MarkPaidOutcome | null> {
   if (!order.stripe_session_id) return null;
@@ -178,7 +194,7 @@ async function closeCheckoutOpenedMeanwhile(
 export async function markStaffOrderPaid(
   admin: SupabaseClient,
   orderId: string,
-  how: PaidHow,
+  how: SettleHow,
   actor: MarkPaidActor,
   now: Date = new Date(),
   opts: MarkPaidOptions = {},
@@ -198,11 +214,15 @@ export async function markStaffOrderPaid(
     return refuse(409, "The points used on this order went back to the customer, so it can't be paid at this total. Make a new order.");
   }
 
+  const free = isFreeTotal(Number(order.total));
+
   let stripeClient: Stripe | null = null;
   const stripe = () => (stripeClient ??= getStripe());
 
   let payment: Payment;
-  if (how.kind === "stripe") {
+  if (free) {
+    payment = freePayment(actor, now);
+  } else if (how.kind === "stripe") {
     let client: Stripe;
     try {
       client = stripe();
@@ -212,8 +232,10 @@ export async function markStaffOrderPaid(
     const checked = await stripePayment(admin, client, order, how.payment_intent_id, actor);
     if ("ok" in checked) return checked;
     payment = checked;
-  } else {
+  } else if (how.kind === "outside") {
     payment = outsidePayment(how, actor, now, opts.outsideDatedAt);
+  } else {
+    return refuse(409, "This order has something to pay, so it can't be confirmed as free.");
   }
 
   const stillOpen = await closeOpenCheckout(order, how, stripe);
@@ -251,26 +273,28 @@ export async function markStaffOrderPaid(
     return refuse(status, message);
   };
 
-  let recorded: boolean;
-  try {
-    ({ recorded } = await recordLedgerEntry(admin, orderId, {
-      type: "charge",
-      amount: Number(order.total),
-      currency: order.currency ?? "SGD",
-      stripeObjectId: payment.reference,
-      metadata: payment.ledgerMetadata,
-      occurredAt: payment.paidAt,
-    }));
-  } catch (err) {
-    return undo(500, `The payment could not be recorded, so the order was not marked paid: ${errorText(err)}`);
+  if (!free) {
+    let recorded: boolean;
+    try {
+      ({ recorded } = await recordLedgerEntry(admin, orderId, {
+        type: "charge",
+        amount: Number(order.total),
+        currency: order.currency ?? "SGD",
+        stripeObjectId: payment.reference,
+        metadata: payment.ledgerMetadata,
+        occurredAt: payment.paidAt,
+      }));
+    } catch (err) {
+      return undo(500, `The payment could not be recorded, so the order was not marked paid: ${errorText(err)}`);
+    }
+    if (!recorded && payment.reference) {
+      const owner = await ledgerOwners(admin, [payment.reference])
+        .then((owners) => owners.get(payment.reference!))
+        .catch(() => undefined);
+      if (owner !== orderId) return undo(409, "That Stripe payment already belongs to another order or customisation.");
+    }
+    await rollupOrderMoney(admin, orderId);
   }
-  if (!recorded && payment.reference) {
-    const owner = await ledgerOwners(admin, [payment.reference])
-      .then((owners) => owners.get(payment.reference!))
-      .catch(() => undefined);
-    if (owner !== orderId) return undo(409, "That Stripe payment already belongs to another order or customisation.");
-  }
-  await rollupOrderMoney(admin, orderId);
   await closeCheckoutOpenedMeanwhile(admin, orderId, closedSession, stripe);
 
   const warnings: string[] = [];

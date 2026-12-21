@@ -342,6 +342,14 @@ stock exactly as a shop Order does, because it is settled the same way:
    (`oversold`), to retry from the Order page. A link payment that lands on an
    Order already marked paid is flagged `paid_twice` and left off its ledger,
    for Staff to refund in Stripe; it deducts nothing.
+5. **Free** (ADR 0072): an Order that comes to S$0.00 (every line 100% off,
+   say) is settled by `POST /api/staff-orders` at once, through
+   `markStaffOrderPaid` with `{ kind: "free" }`, instead of steps 2 to 4. It
+   takes its stock as step 4 does, with `payment_method = 'free'` and **no**
+   ledger row, so it is not a Sale. Its link opens no Checkout and is never
+   emailed. **Cancel order** sets it `cancelled` with no refund, gives back
+   its coupon use, recomputes the Customer's stats and cancels any label, as a
+   full refund does; Staff restock what comes back.
 
 `POST /api/shop/orders`, which wrote an Order already sold at prices from the
 request body, was retired with this change.

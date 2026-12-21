@@ -1,4 +1,9 @@
-import { isOutsideStripeMethod, OUTSIDE_STRIPE_METHOD_LABELS } from "@/lib/ecommerce/outside-stripe";
+import {
+  FREE_ORDER_LABEL,
+  FREE_ORDER_METHOD,
+  isOutsideStripeMethod,
+  OUTSIDE_STRIPE_METHOD_LABELS,
+} from "@/lib/ecommerce/outside-stripe";
 
 export type InvoiceOrder = {
   id: string;
@@ -65,6 +70,7 @@ const cents = (n: number) => Math.round(n * 100) / 100;
 export function paidHowLabel(method: string | null): string {
   if (method === "stripe") return "Online payment (Stripe)";
   if (isOutsideStripeMethod(method)) return OUTSIDE_STRIPE_METHOD_LABELS[method];
+  if (method === FREE_ORDER_METHOD) return FREE_ORDER_LABEL;
   return "Paid";
 }
 

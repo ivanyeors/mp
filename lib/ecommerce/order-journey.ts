@@ -1,4 +1,5 @@
 import type { OrderStatus } from "@/lib/types/ecommerce";
+import { FREE_ORDER_METHOD } from "@/lib/ecommerce/outside-stripe";
 import { isSelfCollectAddress } from "@/lib/shipping/self-collect";
 
 export type JourneyPhase = "Payment" | "Fulfilment" | "Complete";
@@ -33,6 +34,7 @@ export interface JourneyOrder {
   shipping_address: unknown;
   created_at?: string | null;
   paid_at?: string | null;
+  payment_method?: string | null;
   shipped_at?: string | null;
   delivered_at?: string | null;
 }
@@ -63,12 +65,12 @@ export function isJourneyStatus(status: OrderStatus): boolean {
   return JOURNEY_STATUSES.includes(status);
 }
 
-function stepHint(status: OrderStatus, selfCollect: boolean): string {
+function stepHint(status: OrderStatus, selfCollect: boolean, free: boolean): string {
   switch (status) {
     case "pending":
       return "Order placed, waiting for payment.";
     case "confirmed":
-      return "Paid. This is when it counts as a sale.";
+      return free ? "Free, so nothing was paid and it is not a sale." : "Paid. This is when it counts as a sale.";
     case "processing":
       return "Being built or packed.";
     case "shipped":
@@ -118,7 +120,7 @@ export function orderJourney(order: JourneyOrder): OrderJourney {
       status,
       phase: PHASE[status] ?? "Fulfilment",
       marker: status === JOURNEY_START ? "start" : status === JOURNEY_FINAL ? "final" : null,
-      hint: stepHint(status, selfCollect),
+      hint: stepHint(status, selfCollect, order.payment_method === FREE_ORDER_METHOD),
       state,
       at: reached ? stepTime(status, order) : null,
     };

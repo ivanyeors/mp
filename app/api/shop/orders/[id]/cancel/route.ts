@@ -4,12 +4,15 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { refundPayment } from "@/lib/stripe/refunds";
 import { closeOpenCheckout } from "@/lib/stripe/close-checkout";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
+import { updateCustomerStats } from "@/lib/ecommerce/customers";
+import { decrementCouponUsage } from "@/lib/ecommerce/discounts";
+import { scheduleLabelCancel } from "@/lib/shipping/schedule-labels";
 import {
   refundableAmount,
   cancelRefundIdempotencyKey,
   isPaidOrder,
 } from "@/lib/ecommerce/admin-refund";
-import { paidOutsideStripe } from "@/lib/ecommerce/outside-stripe";
+import { isFreeOrder, paidOutsideStripe } from "@/lib/ecommerce/outside-stripe";
 import { releaseCancelledOrderPoints } from "@/lib/staff-orders/points";
 
 export const runtime = "nodejs";
@@ -24,7 +27,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const { data: order, error } = await admin
     .from("orders")
     .select(
-      "id, order_number, payment_reference, paid_at, payment_method, total, amount_refunded, amount_captured, currency, status, stripe_session_id"
+      "id, order_number, payment_reference, paid_at, payment_method, total, amount_refunded, amount_captured, currency, status, stripe_session_id, coupon_id, customer_id"
     )
     .eq("id", orderId)
     .single();
@@ -50,6 +53,44 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       },
       { status: 400 },
     );
+  }
+
+  if (isFreeOrder(order)) {
+    const { data: updated, error: updErr } = await admin
+      .from("orders")
+      .update({ status: "cancelled", cancelled_at: new Date().toISOString() })
+      .eq("id", orderId)
+      .eq("payment_method", order.payment_method)
+      .eq("status", order.status)
+      .not("paid_at", "is", null)
+      .select("*")
+      .maybeSingle();
+    if (updErr) return NextResponse.json({ error: updErr.message }, { status: 500 });
+    if (!updated) {
+      return NextResponse.json(
+        { error: "This order changed while it was being cancelled. Refresh the page and try again." },
+        { status: 409 },
+      );
+    }
+    await releaseCancelledOrderPoints(admin, orderId);
+    scheduleLabelCancel(admin, orderId);
+    if (order.coupon_id) {
+      await decrementCouponUsage(order.coupon_id).catch((err) =>
+        console.error(`[cancel] Coupon usage decrement failed for ${orderId}:`, err),
+      );
+    }
+    if (order.customer_id) {
+      await updateCustomerStats(order.customer_id).catch((err) =>
+        console.error(`[cancel] Customer stats update failed for ${orderId}:`, err),
+      );
+    }
+    await addOrderTimelineEvent(
+      orderId,
+      "cancelled",
+      "Staff cancelled a free order — no money moved. Its stock was taken out when it was confirmed: restock what comes back.",
+      {}
+    );
+    return NextResponse.json({ ok: true, refunded: false, row: updated });
   }
 
   if (isPaidOrder(order)) {

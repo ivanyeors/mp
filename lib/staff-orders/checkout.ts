@@ -10,7 +10,14 @@ import { isStaffBuildSnapshot } from "@/lib/staff-orders/build-snapshot";
 import { savedBuildsShortage } from "@/lib/staff-orders/builds";
 import { checkGoodsStock } from "@/lib/staff-orders/quote";
 import { loadPayLinkByToken, payLinkUrl, type LoadedPayLink } from "@/lib/staff-orders/link";
-import { STAFF_ORDER_PURPOSE, mergeQuantities, payLinkState, round2, type PayLinkState } from "@/lib/staff-orders/shared";
+import {
+  STAFF_ORDER_PURPOSE,
+  isFreeTotal,
+  mergeQuantities,
+  payLinkState,
+  round2,
+  type PayLinkState,
+} from "@/lib/staff-orders/shared";
 
 export type OpenCheckoutOutcome =
   | { ok: true; url: string }
@@ -58,6 +65,9 @@ export async function openStaffOrderCheckout(
 
   const state = payLinkState(order, link, now);
   if (state !== "payable") return { ok: false, status: 409, error: stateMessage(state), state };
+  if (isFreeTotal(Number(order.total))) {
+    return { ok: false, status: 409, error: "There's nothing to pay on this order. Please contact us and we'll confirm it." };
+  }
 
   const stripe = getStripe();
   const previous = order.stripe_session_id;
