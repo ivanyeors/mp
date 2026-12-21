@@ -66,7 +66,6 @@ export const COPY = {
     away: "Got away",
     turquoise: (v: number) => `Turquoise star +${n(v)}`,
     turquoiseTap: (v: number) => `+${n(v)}`,
-    turquoiseCount: (hits: number, of: number) => `${n(hits)}/${n(of)}`,
   },
   finish: { counting: "Counting your stardust" },
   result: {

@@ -21,12 +21,6 @@ export function Callouts({ pool }: { pool: CalloutPool }) {
         className="absolute whitespace-nowrap text-base font-bold text-[#c9fff8] [text-shadow:0_1px_8px_rgba(6,10,36,0.75)]"
         style={{ opacity: 0, left: 0, top: 0, transform: "translate(-50%, -50%)" }}
       />
-      <span
-        ref={pool.put("count")}
-        data-callout="count"
-        className="absolute whitespace-nowrap text-xs font-semibold tabular-nums text-[#c9fff8]/80 [text-shadow:0_1px_6px_rgba(6,10,36,0.85)]"
-        style={{ opacity: 0, left: 0, top: 0, transform: "translate(-50%, -50%)" }}
-      />
       {Array.from({ length: WORD_SLOTS }, (_, i) => (
         <span
           key={`w${i}`}

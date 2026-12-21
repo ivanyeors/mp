@@ -215,6 +215,8 @@ describe("Star catch, the round", () => {
     expect(button("Say hello to the sheep")).toBeUndefined();
     expect(button("Pick a flower")).toBeUndefined();
     expect($("[data-part=field]")?.className).toContain("touch-none");
+    expect($("[data-callout=mash]")).not.toBeNull();
+    expect($("[data-callout=count]")).toBeNull();
     act(() => scene.frame());
     expect($("[data-part=ready]")?.textContent).toBe("Ready");
     expect(scene.fx.beat).toHaveBeenCalledTimes(1);

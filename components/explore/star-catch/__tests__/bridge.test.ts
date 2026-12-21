@@ -26,9 +26,7 @@ function rig(opts: { reducedMotion?: boolean } = {}) {
   taps.forEach((el, i) => pool.putAt("taps", i)(el));
   words.forEach((el, i) => pool.putAt("words", i)(el));
   const mash = document.createElement("span");
-  const count = document.createElement("span");
   pool.put("mash")(mash);
-  pool.put("count")(count);
   const round: Round = createRound(RULES, SEED, "wide");
   const queue: { t: number; events: SimEvent[]; cues: StarCatchCue[] }[] = [];
   let now = 1000;
@@ -54,7 +52,7 @@ function rig(opts: { reducedMotion?: boolean } = {}) {
     bridge.frame();
   };
   const wordTexts = () => words.map((w) => w.textContent ?? "");
-  return { fake, scene, pool, live, taps, words, mash, count, round, store, bridge, frame, next, wordTexts, setNow: (t: number) => (now = 1000 + t) };
+  return { fake, scene, pool, live, taps, words, mash, round, store, bridge, frame, next, wordTexts, setNow: (t: number) => (now = 1000 + t) };
 }
 
 const firstOf = (r: Rig, kind: StarKind, from = 0) => r.round.stars.find((s) => s.kind === kind && s.spawnMs >= from)!;
@@ -248,21 +246,15 @@ describe("bridge: turquoise stars", () => {
     expect(r.live.textContent).toBe("");
   });
 
-  it("the count shows lightly by the star while it is in play, and goes when it is caught", () => {
+  it("no tap count shows by the star while it is mashed: the pool has no place for one", () => {
     const s = firstOf(r, "turquoise");
     const t = s.spawnMs + 800;
     r.frame(t);
-    expect(r.count.style.opacity === "" || r.count.style.opacity === "0").toBe(true);
     mashTo(r, s, t, 7);
     r.frame(t + 800);
-    expect(r.count.textContent).toBe(`7/${HITS}`);
-    expect(r.count.style.opacity).toBe("1");
-    const drawn = r.bridge.drawn().stars.find((x) => x.id === s.index)!;
-    expect(Math.abs(parseFloat(r.count.style.left) - drawn.x)).toBeLessThan(30);
-    expect(parseFloat(r.count.style.top)).toBeGreaterThan(drawn.y);
-    r.round.caught[s.index] = true;
-    r.frame(t + 900);
-    expect(r.count.style.opacity).toBe("0");
+    expect(Object.keys(r.pool)).not.toContain("count");
+    const shown = [...r.taps, ...r.words, r.mash, r.live].map((el) => el.textContent ?? "");
+    expect(shown.filter((text) => /\d+\s*\/\s*\d+/.test(text))).toEqual([]);
   });
 
   it("the last tap absorbs it, shows the star's whole stardust once, and says it once", () => {
@@ -298,15 +290,13 @@ describe("bridge: turquoise stars", () => {
     expect(r.live.textContent).toBe(COPY.live.turquoiseAway(0));
   });
 
-  it("the round's end hides the count and passes turquoise catches to the finish", () => {
+  it("the round's end passes turquoise catches to the finish", () => {
     const s = firstOf(r, "turquoise");
     r.frame(s.spawnMs + 800);
     mashTo(r, s, s.spawnMs + 800, 3);
     r.frame(s.spawnMs + 900);
-    expect(r.count.style.opacity).toBe("1");
     r.round.caughtBy.turquoise = 1;
     r.frame(60_000, [], [{ type: "end" }]);
-    expect(r.count.style.opacity).toBe("0");
     expect(r.fake.fx.finish).toHaveBeenCalledWith(expect.objectContaining({ turquoise: 1 }));
   });
 });
