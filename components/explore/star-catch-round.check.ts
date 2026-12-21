@@ -460,8 +460,8 @@ export async function fullRound(browser: Browser, opts: Opts) {
   assert.ok(card.top >= 0 && card.left >= 0 && card.right <= opts.width && card.bottom <= opts.height, `the card is inside the viewport (${JSON.stringify(card)})`);
   assert.deepEqual(
     await page.$$eval("[data-star-catch-card] [data-action]", (els) => els.map((e) => e.getAttribute("data-action"))),
-    ["start", "board", "close"],
-    "once Start appears the card offers Start, Leaderboard and Close, and nothing that explains the game",
+    ["start", "close"],
+    "once Start appears a first-time visitor's card offers Start and Close: no Leaderboard before a first play, and nothing that explains the game",
   );
   assert.doesNotMatch(await page.locator("[data-star-catch-card]").innerText(), /how to play/i, "the card has no How to play");
   await page.click('[data-star-catch-card] [data-action="start"]');
@@ -554,7 +554,17 @@ export async function fullRound(browser: Browser, opts: Opts) {
   assert.deepEqual(restAfter, restBefore, "after leaving round 2, the page is back to its resting state");
   assert.doesNotMatch(await words(page), FORBIDDEN, "after leaving round 2, nothing in the page names the game");
   await shot(page, opts, "after-close");
-  console.log(`ok   ${opts.label}: during the round the header is inert and unreachable, Tab reaches only Leave and the field, focus held on Leave for 2 s, no request before the tap, the field blocks the menu${opts.phone ? ", pinch and swipe" : ""}; after Play again the field holds focus and Escape leaves round 2; after that the page is as before the tap`);
+  await toCard(page, opts);
+  await waitForStart(page);
+  await page.waitForSelector('[data-star-catch-card] [data-action="board"]', { timeout: 10_000 });
+  assert.deepEqual(
+    await page.$$eval("[data-star-catch-card] [data-action]", (els) => els.map((e) => e.getAttribute("data-action"))),
+    ["start", "board", "close"],
+    "after a round finished in this visit the card offers Start, Leaderboard and Close",
+  );
+  await shot(page, opts, "card-returning");
+  await page.keyboard.press("Escape");
+  console.log(`ok   ${opts.label}: during the round the header is inert and unreachable, Tab reaches only Leave and the field, focus held on Leave for 2 s, no request before the tap, the field blocks the menu${opts.phone ? ", pinch and swipe" : ""}; after Play again the field holds focus and Escape leaves round 2; after that the page is as before the tap, and the next card offers the Leaderboard`);
   await context.close();
 }
 

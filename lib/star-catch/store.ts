@@ -64,7 +64,7 @@ export type StarCatchError = "start" | "rest" | "off" | "stale" | "save" | "save
 
 export type StarCatchSnapshot =
   | { phase: "hidden" }
-  | { phase: "invited"; best: number | null }
+  | { phase: "invited"; best: number | null; played: boolean }
   | { phase: "starting"; field: FieldId; step: "request" }
   | { phase: "starting"; field: FieldId; step: "countdown"; beat: 0 | 1 | 2 }
   | { phase: "playing"; field: FieldId; hud: StarCatchHud }
@@ -366,6 +366,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
   let rect: ViewRect | null = null;
   let knownBest: number | null = null;
   let bestAsked = false;
+  let played = false;
   let live: Live | null = null;
   let saving: Saving | null = null;
   let lastResult: Extract<StarCatchSnapshot, { phase: "result" }> | null = null;
@@ -662,6 +663,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
   }
 
   function beginSaving(runId: string, taps: number[], local: Result, deadline: number): void {
+    played = true;
     const s: Saving = {
       runId,
       taps,
@@ -1004,7 +1006,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
     getServerSnapshot: () => HIDDEN,
     open: guard(() => {
       if (snap.phase !== "hidden") return;
-      set({ phase: "invited", best: knownBest });
+      set({ phase: "invited", best: knownBest, played });
       askBest();
     }, undefined),
     dismiss: guard(() => {
@@ -1099,7 +1101,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
             return;
           }
           reset();
-          set({ phase: "invited", best: knownBest });
+          set({ phase: "invited", best: knownBest, played });
           askBest();
           return;
         case "stale":
@@ -1171,7 +1173,7 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
         return;
       }
       reset();
-      set({ phase: "invited", best: knownBest });
+      set({ phase: "invited", best: knownBest, played });
       askBest();
     }, undefined),
     dispose: () => {

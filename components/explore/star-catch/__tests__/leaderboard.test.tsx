@@ -182,8 +182,13 @@ async function invite() {
   await wait(OPEN_MS);
 }
 
+function returning(best = 2050) {
+  actions.readStarCatchBoard.mockImplementationOnce(async () => board({ range: "all", best }));
+}
+
 async function boardFromCard(reply?: StarCatchBoardReply) {
   if (reply) actions.readStarCatchBoard.mockResolvedValue(reply);
+  returning();
   await invite();
   await click($('[data-star-catch-card] [data-action="board"]'));
   await wait(10);
@@ -899,5 +904,69 @@ describe("second review", () => {
     await wait(10);
     expect(phase()).toBe("hidden");
     expect(dialog()).toBeNull();
+  });
+});
+
+describe("the card offers the leaderboard only after the first play", () => {
+  const cardControls = () =>
+    [...document.querySelectorAll("[data-star-catch-card] button, [data-star-catch-card] a")].map((b) => b.textContent?.trim() || b.getAttribute("aria-label"));
+  const card = () => $("[data-star-catch-card]");
+
+  it("a first-time visitor, with no best on this browser or account, gets Start and Close and no Leaderboard", async () => {
+    await invite();
+    expect(actions.readStarCatchBoard).toHaveBeenCalledWith({ range: "all" });
+    expect(cardControls()).toEqual(["Start", "Close"]);
+    expect($('[data-star-catch-card] [data-action="board"]')).toBeNull();
+    expect(card()?.textContent).not.toMatch(/leaderboard/i);
+    expect(card()?.textContent).not.toContain("Your best");
+  });
+
+  it("a viewer whose best is known gets Leaderboard beside Start, with the best shown quietly", async () => {
+    returning(3840);
+    await invite();
+    expect(cardControls()).toEqual(["Start", "Leaderboard", "Close"]);
+    expect($("[data-star-catch-card] [data-part=best]")?.textContent).toBe("Your best: 3,840 stardust");
+    await click($('[data-star-catch-card] [data-action="board"]'));
+    await wait(10);
+    expect(stage()).toBe("board");
+  });
+
+  it("a round finished in this visit offers it on the next card, even at 0 stardust with no best; the result keeps its Leaderboard", async () => {
+    const zero = result({ score: 0, catchScore: 0 });
+    await playRound({ state: "done", ...placed(zero, { best: { before: null, isNew: false } }) });
+    expect(stage()).toBe("result");
+    expect(button("Leaderboard")).toBeTruthy();
+    await wait(1000);
+    await click(button("Close"));
+    await wait(600);
+    await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
+    await act(async () => scene.options!.onSheepArrive?.());
+    await wait(OPEN_MS);
+    expect(card()?.textContent).not.toContain("Your best");
+    expect(cardControls()).toEqual(["Start", "Leaderboard", "Close"]);
+  });
+
+  it("a round left before the end does not count as a play", async () => {
+    await invite();
+    await click(button("Start"));
+    await wait(0);
+    await frames(3000);
+    await click(button("Leave the round"));
+    await click(button("Press again to leave"));
+    await wait(600);
+    await act(async () => scene.options!.onSheep({ x: 1, y: 1 }));
+    await act(async () => scene.options!.onSheepArrive?.());
+    await wait(OPEN_MS);
+    expect(cardControls()).toEqual(["Start", "Close"]);
+  });
+
+  it("the sign-in return still opens the board, or the claimed result with its Leaderboard, for a browser that never opened the card", async () => {
+    await returnSignedIn({ state: "nothing" });
+    expect(stage()).toBe("board");
+    act(() => root.unmount());
+    root = createRoot(host);
+    await returnSignedIn(claimed());
+    expect(stage()).toBe("result");
+    expect(button("Leaderboard")).toBeTruthy();
   });
 });

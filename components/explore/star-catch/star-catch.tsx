@@ -61,6 +61,7 @@ export function StarCatch({ game, locale }: { game: StarCatchGame; locale: Local
       <InviteCard
         card={game.card}
         best={snap.phase === "invited" ? snap.best : null}
+        board={snap.phase === "invited" && (snap.best !== null || snap.played)}
         reducedMotion={game.reducedMotion}
         onStart={game.start}
         onBoard={game.openBoard}

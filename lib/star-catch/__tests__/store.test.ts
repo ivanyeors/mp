@@ -85,20 +85,20 @@ describe("hidden and invited", () => {
   it("open goes to invited and reads the best once; a failed read leaves it null and asks again next time", async () => {
     const r = rig();
     r.store.open();
-    expect(r.snap()).toEqual({ phase: "invited", best: null });
+    expect(r.snap()).toEqual({ phase: "invited", best: null, played: false });
     expect(r.board.inputs).toEqual([{ range: "all" }]);
     await r.board.fail();
-    expect(r.snap()).toEqual({ phase: "invited", best: null });
+    expect(r.snap()).toEqual({ phase: "invited", best: null, played: false });
     r.store.dismiss();
     expect(phase(r)).toBe("hidden");
     r.store.open();
     expect(r.board.count).toBe(2);
     await r.board.reply(boardOk("all", 3840));
-    expect(r.snap()).toEqual({ phase: "invited", best: 3840 });
+    expect(r.snap()).toEqual({ phase: "invited", best: 3840, played: false });
     r.store.dismiss();
     r.store.open();
     expect(r.board.count).toBe(2);
-    expect(r.snap()).toEqual({ phase: "invited", best: 3840 });
+    expect(r.snap()).toEqual({ phase: "invited", best: 3840, played: false });
   });
 
   it("start goes from invited straight to the round, and close returns to hidden", async () => {
@@ -1151,7 +1151,7 @@ describe("after a round", () => {
     await r.finish.reply(done(replay(RULES, SEED, "wide", [])?.result as Result, { best: { before: 700, isNew: false } }));
     expect(phase(r)).toBe("result");
     r.store.playAgain();
-    expect(r.snap()).toEqual({ phase: "invited", best: 700 });
+    expect(r.snap()).toEqual({ phase: "invited", best: 700, played: true });
     r.store.start(rectFor("wide"));
     expect(phase(r)).toBe("starting:request");
 
@@ -1207,7 +1207,37 @@ describe("after a round", () => {
     await toResult(r, { best: { before: 5000, isNew: false } });
     r.store.dismiss();
     r.store.open();
-    expect(r.snap()).toEqual({ phase: "invited", best: 5000 });
+    expect(r.snap()).toEqual({ phase: "invited", best: 5000, played: true });
+  });
+
+  it("a round that ends marks the visit as played, even with no stardust and no best; a failed start or leaving mid-round does not", async () => {
+    const r = rig();
+    r.store.open();
+    expect(r.snap()).toEqual({ phase: "invited", best: null, played: false });
+    r.store.start(rectFor("wide"));
+    await r.start.reply({ state: "unavailable" });
+    r.store.dismiss();
+    r.store.open();
+    expect(r.snap()).toEqual({ phase: "invited", best: null, played: false });
+    r.store.dismiss();
+    await toPlaying(r, SEED);
+    r.store.leave();
+    r.store.leave();
+    expect(phase(r)).toBe("hidden");
+    r.store.open();
+    expect(r.snap()).toEqual({ phase: "invited", best: null, played: false });
+    r.store.dismiss();
+    await toPlaying(r, SEED);
+    await endRound(r);
+    expect(phase(r)).toBe("finishing");
+    await r.finish.reply({ state: "rejected" });
+    expect(phase(r)).toBe("error:refused");
+    r.store.dismiss();
+    r.store.open();
+    expect(r.snap()).toEqual({ phase: "invited", best: null, played: true });
+    const fresh = rig();
+    fresh.store.open();
+    expect(fresh.snap()).toEqual({ phase: "invited", best: null, played: false });
   });
 
   it("name: without the action the save fails softly; Not now goes to result off the board; Add your name comes back", async () => {
@@ -1335,7 +1365,7 @@ describe("malformed and unknown replies go to that call's failure state", () => 
     const r = rig();
     r.store.open();
     await r.board.reply({ ...(make() as object), range: "all" } as never);
-    expect(r.snap()).toEqual({ phase: "invited", best: null });
+    expect(r.snap()).toEqual({ phase: "invited", best: null, played: false });
     r.store.openBoard("week");
     await r.board.reply(make() as never);
     expect(r.snap()).toMatchObject({ phase: "board", board: "failed" });

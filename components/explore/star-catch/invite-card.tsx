@@ -23,6 +23,7 @@ const APPEAR = "animate-in fade-in-0 fill-mode-both";
 export function InviteCard({
   card,
   best,
+  board,
   reducedMotion,
   onStart,
   onBoard,
@@ -31,6 +32,7 @@ export function InviteCard({
 }: {
   card: CardState | null;
   best: number | null;
+  board: boolean;
   reducedMotion: boolean;
   onStart(): void;
   onBoard(): void;
@@ -108,14 +110,16 @@ export function InviteCard({
           {ready ? (
             <>
               <div className={cn("flex min-w-0 flex-1", !reducedMotion && cn(APPEAR, "duration-500 motion-reduce:animate-none"))}>{start}</div>
-              <button
-                type="button"
-                onClick={onBoard}
-                data-action="board"
-                className={cn(TEXT_LINK, !reducedMotion && cn(APPEAR, "duration-500 motion-reduce:animate-none"))}
-              >
-                {COPY.invite.board}
-              </button>
+              {board ? (
+                <button
+                  type="button"
+                  onClick={onBoard}
+                  data-action="board"
+                  className={cn(TEXT_LINK, !reducedMotion && cn(APPEAR, "duration-500 motion-reduce:animate-none"))}
+                >
+                  {COPY.invite.board}
+                </button>
+              ) : null}
             </>
           ) : (
             <span aria-hidden="true" data-part="waiting" className="mx-auto flex gap-2">

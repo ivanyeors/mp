@@ -70,6 +70,16 @@ const props = (): ComponentProps<typeof ExploreExperience> => ({
   look: { hour: null, rain: null },
 });
 
+const bestBoard = {
+  state: "ok",
+  range: "all",
+  rows: [],
+  players: 1,
+  best: 3840,
+  wouldRank: null,
+  resetsAt: "2026-12-21T00:00:00+08:00",
+  viewer: { kind: "guest" },
+};
 const started = { state: "started", runId: RUN, seed: SEED, field: "wide", durationMs: 60000, guest: true, best: 3840 };
 const result = (over: Partial<Result> = {}): Result => ({ ...replay(RULES, SEED, "wide", [])!.result, ...over });
 const done = (r: Result, best = { before: 3840 as number | null, isNew: false }) => ({
@@ -185,17 +195,27 @@ describe("Star catch, the card", () => {
     expect($("[data-upright]")?.textContent).toBe("Turn your phone upright to play");
   });
 
-  it("the card explains nothing: no How to play control and no rules, only Start, Leaderboard and Close", async () => {
+  it("the card explains nothing: no How to play control and no rules; a first-time visitor gets only Start and Close, a returning one Start, Leaderboard and Close", async () => {
     await invite();
-    const card = $("[data-star-catch-card]")!;
+    let card = $("[data-star-catch-card]")!;
     expect(card.getAttribute("data-star-catch-card")).toBe("invited");
-    const controls = [...card.querySelectorAll("button, a")].map((b) => b.textContent?.trim() || b.getAttribute("aria-label"));
-    expect(controls).toEqual(["Start", "Leaderboard", "Close"]);
+    const controls = () => [...$("[data-star-catch-card]")!.querySelectorAll("button, a")].map((b) => b.textContent?.trim() || b.getAttribute("aria-label"));
+    expect(controls()).toEqual(["Start", "Close"]);
+    expect(card.textContent).not.toMatch(/how to play|combo|gold|rainbow|×/iu);
+    await click(button("Close"));
+    await wait(600);
+    act(() => root.unmount());
+    root = createRoot(host);
+    actions.readStarCatchBoard.mockResolvedValueOnce(bestBoard);
+    await invite();
+    card = $("[data-star-catch-card]")!;
+    expect(controls()).toEqual(["Start", "Leaderboard", "Close"]);
     expect(card.textContent).not.toMatch(/how to play|combo|gold|rainbow|×/iu);
     expect(button("How to play")).toBeUndefined();
   });
 
   it("from the hidden button, the card opens and the Leaderboard link opens the leaderboard", async () => {
+    actions.readStarCatchBoard.mockResolvedValueOnce(bestBoard);
     await act(async () => root.render(<ExploreExperience {...props()} />));
     await wait(0);
     await click(button("Say hello to the sheep"));
@@ -738,6 +758,7 @@ describe("Star catch, when the field stops fitting", () => {
 
 describe("Star catch, focus and keys", () => {
   it("the card opens on its title, Start's arrival does not take focus, and the tab order is Start, Leaderboard, Close", async () => {
+    actions.readStarCatchBoard.mockResolvedValueOnce(bestBoard);
     await invite();
     expect(document.activeElement).toBe($("[data-star-catch-card] h2"));
     expect(document.activeElement?.textContent).toBe("Star catch");
