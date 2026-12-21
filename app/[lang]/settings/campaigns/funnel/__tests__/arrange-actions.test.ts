@@ -7,7 +7,7 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 
 type Seg = { id: string; name: string; params: Record<string, string>; needsReview: boolean };
 const h = vi.hoisted(() => ({
-  permissions: new Set<string>(["campaigns", "customers-edit"]),
+  permissions: new Set<string>(["campaigns", "campaigns-edit", "customers-edit"]),
   segments: [] as Seg[],
   campaigns: [] as { campaign: Campaign; stats: unknown }[],
   read: 0,
@@ -81,7 +81,7 @@ const camp = (n: number, name: string, segment: number, started = false) => ({
 });
 
 beforeEach(() => {
-  h.permissions = new Set(["campaigns", "customers-edit"]);
+  h.permissions = new Set(["campaigns", "campaigns-edit", "customers-edit"]);
   h.segments = [
     { id: id(1), name: "Lead", params: { stage: "lead" }, needsReview: false },
     { id: id(2), name: "got A", params: { campaign: `${id(10)}:sent` }, needsReview: false },
@@ -99,8 +99,8 @@ beforeEach(() => {
 const swap = { campaignId: id(12), stage: "lead" as const, after: { campaignId: id(10), did: "sent" as const }, before: id(11) };
 
 describe("moveFunnelEmail", () => {
-  it("is guarded by campaigns, before anything is read", async () => {
-    h.permissions = new Set(["customers", "customers-edit"]);
+  it("is guarded by campaigns-edit, before anything is read", async () => {
+    h.permissions = new Set(["campaigns", "customers", "customers-edit"]);
     await expect(moveFunnelEmail(swap)).rejects.toThrow("Forbidden");
     expect(h.read).toBe(0);
   });
@@ -147,7 +147,7 @@ describe("moveFunnelEmail", () => {
   });
 
   it("refuses, with nothing written, a move that needs a Segment created by someone who may not create one", async () => {
-    h.permissions = new Set(["campaigns"]);
+    h.permissions = new Set(["campaigns", "campaigns-edit"]);
     const res = await moveFunnelEmail(swap);
     expect(res.ok).toBe(false);
     expect(!res.ok && res.error).toContain("only someone who can edit Customers");

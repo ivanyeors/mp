@@ -280,6 +280,7 @@ export type ResultDetailInitialData = {
   customerId?: string | null;
   customer?: ResultCustomerSummary | null;
   sizingPhotos?: ResultSizingPhoto[] | null;
+  canEdit: boolean;
   canViewCustomers?: boolean;
   canEditCustomer?: boolean;
   customerLinkedByStaff?: boolean;
@@ -387,6 +388,7 @@ export default function ResultDetailPage({
   const id = params?.id;
 
   const [seed] = useState(() => deriveSeed(initialData));
+  const canEdit = initialData?.canEdit === true;
   const [finishing, setFinishing] = useState(initialData?.finishRequested === true);
   const customer = initialData?.customer ?? null;
 
@@ -503,10 +505,10 @@ export default function ResultDetailPage({
   const isBolster = row ? isMbolsterResult(row) : false;
   const measured = hasMeasurements(row?.data);
   const sizeKey = productType === "bolster" ? assignLength : assignSize;
-  const finishable = row ? finishesDraft(row) : false;
+  const finishable = row && canEdit ? finishesDraft(row) : false;
   const finishingDraft = finishable && finishing;
   if (finishingDraft && productType === "bolster" && !assignLength) setAssignLength("medium");
-  const mixMode = row ? (finishingDraft ? "assign" : fillingMixMode(row)) : "view";
+  const mixMode = row && canEdit ? (finishingDraft ? "assign" : fillingMixMode(row)) : "view";
   const canEditMix = mixMode !== "view";
 
   const scope = `${productType}:${assignSize}:${assignTier}:${assignLength}`;
@@ -550,13 +552,14 @@ export default function ResultDetailPage({
   }
   const hasSavedMix = savedMix.pillow.length > 0 || savedMix.bolster.length > 0;
   const canReconfigure =
+    canEdit &&
     productType === "pillow" &&
     !row?.order_id &&
     (row?.status === "held" || row?.status === "assigned") &&
     Boolean(row?.assigned_size ?? row?.suggested_size) &&
     Boolean(row?.assigned_tier ?? row?.suggested_tier);
   const canCancel =
-    !row?.order_id && (row?.status === "held" || row?.status === "assigned");
+    canEdit && !row?.order_id && (row?.status === "held" || row?.status === "assigned");
   const assignFacts = row
     ? {
         status: row.status ?? null,
@@ -1191,7 +1194,7 @@ export default function ResultDetailPage({
     );
   }
 
-  const requestPaymentControls = (
+  const requestPaymentControls = canEdit ? (
     <>
       <Button variant="secondary" onClick={requestPayment} disabled={requestingPayment || assigning || savingMix}>
         {requestingPayment ? "Sending…" : "Request payment"}
@@ -1210,7 +1213,7 @@ export default function ResultDetailPage({
         </div>
       )}
     </>
-  );
+  ) : null;
 
   const sizeTierFields = (
     <>
@@ -1582,7 +1585,7 @@ export default function ResultDetailPage({
               {cancelling ? "Cancelling…" : "Cancel result"}
             </Button>
           )}
-          {isBolster ? null : (
+          {isBolster || !canEdit ? null : (
             <Button
               className={cn(pageActionWideClassName, pageActionDockedClassName)}
               onClick={save}
@@ -1637,7 +1640,7 @@ export default function ResultDetailPage({
               the link was last shown, sent or opened.
             </p>
           </div>
-          {cardLink ? (
+          {!canEdit ? null : cardLink ? (
             <div className="max-w-sm">
               <CardRequestPanel resultId={id} url={cardLink.url} email={cardLink.email} />
             </div>
@@ -1649,7 +1652,7 @@ export default function ResultDetailPage({
         </Card>
       )}
 
-      {row.status === "accepted" ? <FinishOrderCard resultId={row.id} onFinished={load} /> : null}
+      {row.status === "accepted" && canEdit ? <FinishOrderCard resultId={row.id} onFinished={load} /> : null}
 
       {cancelDialogOpen && (
         <Card className="border-destructive/40 p-4 space-y-3">
@@ -1825,7 +1828,7 @@ export default function ResultDetailPage({
             </>
           ) : (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+              <fieldset disabled={!canEdit} className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
                 {productType === "bolster" ? (
                   <Field label="Length">
                     <Select
@@ -1847,7 +1850,7 @@ export default function ResultDetailPage({
                 ) : (
                   sizeTierFields
                 )}
-              </div>
+              </fieldset>
 
               <Collapsible defaultOpen className="rounded-lg border">
                 <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-medium transition-colors hover:bg-muted/50 active:bg-press">
@@ -2178,7 +2181,9 @@ export default function ResultDetailPage({
           {paired?.role === "anchor" ? (
             <AnchorAnswersCard answers={paired.answers} anchorHref={to(`/settings/results/${paired.id}`)} />
           ) : null}
-          <ResultMeasuredByCard note={measuredByRule.note}>{measuredByInput}</ResultMeasuredByCard>
+          <fieldset disabled={!canEdit} className="min-w-0">
+            <ResultMeasuredByCard note={measuredByRule.note}>{measuredByInput}</ResultMeasuredByCard>
+          </fieldset>
         </>
       ) : (
         <ResultMeasurementsCard
@@ -2190,7 +2195,8 @@ export default function ResultDetailPage({
           deleting={deleting}
           saving={saving}
           onRefreshSuggestion={refreshSuggestion}
-          onDelete={resultAwaitsPayment(row) ? undefined : deleteRow}
+          onDelete={!canEdit || resultAwaitsPayment(row) ? undefined : deleteRow}
+          readOnly={!canEdit}
           measuredBy={measuredByInput}
           measuredByNote={measuredByRule.note}
         />
@@ -2311,7 +2317,7 @@ export default function ResultDetailPage({
         )}
       </div>
 
-      {resultAwaitsPayment(row) ? null : (
+      {!canEdit || resultAwaitsPayment(row) ? null : (
         <Button
           variant="outline"
           className={cn(

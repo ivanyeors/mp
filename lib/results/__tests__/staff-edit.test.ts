@@ -40,8 +40,8 @@ describe("staffEditableResult", () => {
 describe("the reconfigure route", () => {
   const src = readFileSync("app/api/results/[id]/reconfigure/route.ts", "utf8");
 
-  it("is Staff-only with the results permission", () => {
-    expect(src).toMatch(/requireAdmin\("results"\)/);
+  it("is Staff-only with results-edit", () => {
+    expect(src).toMatch(/requireAdmin\("results-edit"\)/);
   });
 
   it("shares the one editability rule rather than restating it", () => {
@@ -76,9 +76,9 @@ describe("the reconfigure route", () => {
 describe("the staff-edit loader", () => {
   const src = readFileSync("lib/results/staff-edit.ts", "utf8");
 
-  it("is Staff-gated and narrowed to results, so a viewer cannot open the editor", () => {
+  it("is Staff-gated and narrowed to results-edit, so a viewer cannot open the editor", () => {
     expect(src).toMatch(/getAdminContext\(\)/);
-    expect(src).toMatch(/hasPermission\(staff, "results"\)/);
+    expect(src).toMatch(/hasPermission\(staff, "results-edit"\)/);
   });
 
   it("returns null rather than throwing, so a bad link falls through to the configurator", () => {

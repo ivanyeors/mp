@@ -24,7 +24,7 @@ const PaidAtTheCounter = z.object({
 });
 
 export async function POST(req: Request) {
-  const denied = await requireAdmin("orders");
+  const denied = await requireAdmin("orders-edit");
   if (denied) return denied;
   const ctx = await getAdminContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

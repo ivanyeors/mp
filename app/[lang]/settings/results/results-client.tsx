@@ -269,12 +269,14 @@ export type ResultsInitialData = {
 
 export default function ResultsPage({
   initialData,
+  canEdit,
   canOpenCustomers = false,
   canLinkCustomers = false,
   canNamePillows = false,
   canMarkPaid = false,
 }: {
   initialData?: ResultsInitialData;
+  canEdit: boolean;
   canOpenCustomers?: boolean;
   canLinkCustomers?: boolean;
   canNamePillows?: boolean;
@@ -900,7 +902,7 @@ export default function ResultsPage({
               Unlink customer…
             </DropdownMenuItem>
           ) : null}
-          {finishId ? (
+          {finishId && canEdit ? (
             <DropdownMenuItem onSelect={() => router.push(`${to(`/settings/results/${finishId}`)}?finish=1#assignment`)}>
               <PencilRuler className="h-4 w-4" />
               Finish customisation…
@@ -912,7 +914,7 @@ export default function ResultsPage({
               Record in-store payment…
             </DropdownMenuItem>
           ) : null}
-          {withTelegram ? (
+          {withTelegram && canEdit ? (
             <DropdownMenuItem
               disabled={row.is_final || Boolean(sending[row.id]) || telegramBusy}
               onSelect={() => void pressSend([row])}
@@ -921,39 +923,43 @@ export default function ResultsPage({
               {telegramLabel(row)}
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem
-            disabled={
-              Boolean(requestingPayment[row.id]) ||
-              row.status !== "assigned" ||
-              !row.customer_email
-            }
-            onSelect={() => void requestPayment(row)}
-          >
-            <Send className="h-4 w-4" />
-            Request payment
-          </DropdownMenuItem>
-          {row.status !== "assigned" ? (
-            <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
-              Only an assigned build can be paid for
-            </DropdownMenuLabel>
-          ) : !row.customer_email ? (
-            <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
-              No customer email on file
-            </DropdownMenuLabel>
+          {canEdit ? (
+            <>
+              <DropdownMenuItem
+                disabled={
+                  Boolean(requestingPayment[row.id]) ||
+                  row.status !== "assigned" ||
+                  !row.customer_email
+                }
+                onSelect={() => void requestPayment(row)}
+              >
+                <Send className="h-4 w-4" />
+                Request payment
+              </DropdownMenuItem>
+              {row.status !== "assigned" ? (
+                <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
+                  Only an assigned build can be paid for
+                </DropdownMenuLabel>
+              ) : !row.customer_email ? (
+                <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
+                  No customer email on file
+                </DropdownMenuLabel>
+              ) : null}
+              <DropdownMenuItem
+                disabled={Boolean(archiving[row.id]) || Boolean(archiveBlocked)}
+                onSelect={() => void setArchived([entry], !archived)}
+              >
+                {archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+                {archived ? "Unarchive result" : "Archive result"}
+              </DropdownMenuItem>
+              {archiveBlocked ? (
+                <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
+                  {archiveBlocked}
+                </DropdownMenuLabel>
+              ) : null}
+            </>
           ) : null}
-          <DropdownMenuItem
-            disabled={Boolean(archiving[row.id]) || Boolean(archiveBlocked)}
-            onSelect={() => void setArchived([entry], !archived)}
-          >
-            {archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-            {archived ? "Unarchive result" : "Archive result"}
-          </DropdownMenuItem>
-          {archiveBlocked ? (
-            <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
-              {archiveBlocked}
-            </DropdownMenuLabel>
-          ) : null}
-          {resultAwaitsPayment(row) ? null : (
+          {!canEdit || resultAwaitsPayment(row) ? null : (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -980,7 +986,8 @@ export default function ResultsPage({
   const actionButton = (entry: ResultsEntry, className?: string) => {
     const member = actionMember(entry);
     const row = member.row;
-    const kind: RowActionKind = rowAction(memberInput(member));
+    const wanted: RowActionKind = rowAction(memberInput(member));
+    const kind: RowActionKind = canEdit || wanted === "open_order" ? wanted : "open";
     const press = () => {
       if (kind === "assign_build") router.push(`${to(`/settings/results/${row.id}`)}#assignment`);
       else if (kind === "open_order" && row.order_id) router.push(to(`/settings/orders/${row.order_id}`));
@@ -1346,38 +1353,44 @@ export default function ResultsPage({
                   Select all
                 </label>
               </div>
-              <Select value={bulkLocation} onValueChange={setBulkLocation}>
-                <SelectTrigger className="w-full md:w-[180px]">
-                  <SelectValue placeholder="Set location…" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">—</SelectItem>
-                  {locations.map((loc) => (
-                    <SelectItem key={loc.id} value={loc.id}>
-                      {loc.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {canEdit ? (
+                <Select value={bulkLocation} onValueChange={setBulkLocation}>
+                  <SelectTrigger className="w-full md:w-[180px]">
+                    <SelectValue placeholder="Set location…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">—</SelectItem>
+                    {locations.map((loc) => (
+                      <SelectItem key={loc.id} value={loc.id}>
+                        {loc.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
               <PageActions className="w-full md:w-auto">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className={pageActionClassName}
-                  disabled={bulkBusy || telegramBusy}
-                  onClick={() => void bulkSetLocation()}
-                >
-                  Set location
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className={pageActionClassName}
-                  disabled={bulkBusy || telegramBusy}
-                  onClick={() => void bulkSend()}
-                >
-                  Send to Telegram
-                </Button>
+                {canEdit ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className={pageActionClassName}
+                      disabled={bulkBusy || telegramBusy}
+                      onClick={() => void bulkSetLocation()}
+                    >
+                      Set location
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className={pageActionClassName}
+                      disabled={bulkBusy || telegramBusy}
+                      onClick={() => void bulkSend()}
+                    >
+                      Send to Telegram
+                    </Button>
+                  </>
+                ) : null}
                 <Button
                   size="sm"
                   variant="secondary"
@@ -1387,27 +1400,31 @@ export default function ResultsPage({
                 >
                   Export CSV
                 </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className={pageActionClassName}
-                  disabled={bulkBusy || telegramBusy}
-                  onClick={() => void bulkArchive(tab !== "archived")}
-                >
-                  {tab === "archived" ? "Unarchive" : "Archive"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  className={pageActionClassName}
-                  disabled={bulkBusy || telegramBusy || deletableEntries.length === 0}
-                  onClick={() => {
-                    setDeleteTarget(null);
-                    setDeleteDialogOpen(true);
-                  }}
-                >
-                  Delete
-                </Button>
+                {canEdit ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className={pageActionClassName}
+                      disabled={bulkBusy || telegramBusy}
+                      onClick={() => void bulkArchive(tab !== "archived")}
+                    >
+                      {tab === "archived" ? "Unarchive" : "Archive"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      className={pageActionClassName}
+                      disabled={bulkBusy || telegramBusy || deletableEntries.length === 0}
+                      onClick={() => {
+                        setDeleteTarget(null);
+                        setDeleteDialogOpen(true);
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  </>
+                ) : null}
               </PageActions>
             </div>
           )}
@@ -1531,7 +1548,7 @@ export default function ResultsPage({
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
                           {actionButton(entry, "px-3")}
-                          {tab === "to_do" ? telegramButton(row) : null}
+                          {tab === "to_do" && canEdit ? telegramButton(row) : null}
                           {rowMenu(entry, isDeleting, tab !== "to_do")}
                         </div>
                       </TableCell>

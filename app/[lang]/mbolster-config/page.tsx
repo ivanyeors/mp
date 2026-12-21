@@ -49,7 +49,7 @@ export default async function MbolsterConfigPage({ params, searchParams }: Props
     readDiscoverySourceCatalog().then((catalog) => discoverySourceChoices(catalog, locale)),
   ]);
 
-  const canTakePayment = Boolean(staffCtx && hasPermission(staffCtx, "results") && hasPermission(staffCtx, "orders"));
+  const canTakePayment = Boolean(staffCtx && hasPermission(staffCtx, "results-edit") && hasPermission(staffCtx, "orders-edit"));
   const [servicePrices, measuringProfile, bolsterLimits, studios] = await Promise.all([
     loadServiceFees(supabaseAdmin()).catch(() => null),
     staffCtx ? actingProfile(staffCtx.memberId) : Promise.resolve(null),
@@ -79,7 +79,7 @@ export default async function MbolsterConfigPage({ params, searchParams }: Props
           faqTitle: faq?.title ?? null,
           faqItems: faq?.items ?? [],
         }}
-        staffAssist={Boolean(staffCtx && hasPermission(staffCtx, "results"))}
+        staffAssist={Boolean(staffCtx && hasPermission(staffCtx, "results-edit"))}
         staffDevice={Boolean(staffCtx)}
         canTakePayment={canTakePayment}
         studios={studios}

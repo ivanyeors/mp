@@ -57,7 +57,7 @@ afterEach(() => {
   host?.remove();
 });
 
-const OWNER = ["campaigns", "customers", "email-templates", "api-configs"];
+const OWNER = ["campaigns", "campaigns-edit", "customers", "email-templates", "api-configs"];
 
 async function show(view: FunnelView, stage: LifecycleStage, permissions: string[] = OWNER) {
   host = document.createElement("div");

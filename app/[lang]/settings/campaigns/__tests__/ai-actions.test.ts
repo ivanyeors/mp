@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ permissions: new Set<string>(["campaigns"]), audit: vi.fn() }));
+const h = vi.hoisted(() => ({ permissions: new Set<string>(["campaigns", "campaigns-edit"]), audit: vi.fn() }));
 
 vi.mock("@/lib/auth/admin", () => ({
   assertAdmin: vi.fn(async (permission: string) => {
@@ -22,12 +22,12 @@ const CAMPAIGN = "5a1d3c2e-7b4f-4e6a-9c8d-0f1e2d3c4b5a";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.permissions = new Set(["campaigns"]);
+  h.permissions = new Set(["campaigns", "campaigns-edit"]);
 });
 
 describe("keepAiDraft", () => {
-  it("refuses Staff without campaigns, before anything is written", async () => {
-    h.permissions = new Set(["customers"]);
+  it("refuses Staff without campaigns-edit, before anything is written", async () => {
+    h.permissions = new Set(["campaigns", "customers"]);
     await expect(keepAiDraft(DRAFT, CAMPAIGN)).rejects.toThrow("Forbidden");
     expect(h.audit).not.toHaveBeenCalled();
   });

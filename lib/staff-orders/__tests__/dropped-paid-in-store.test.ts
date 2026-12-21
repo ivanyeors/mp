@@ -7,7 +7,7 @@ type Row = Record<string, unknown>;
 
 const h = vi.hoisted(() => ({
   db: {} as Record<string, Array<Record<string, unknown>>>,
-  perms: ["results", "orders"] as string[],
+  perms: ["results", "results-edit", "orders", "orders-edit"] as string[],
   emails: vi.fn(),
   stats: vi.fn(),
   coupon: vi.fn(),
@@ -335,7 +335,7 @@ beforeEach(() => {
   h.retrieved.length = 0;
   h.broken = null;
   h.unreadable = null;
-  h.perms = ["results", "orders"];
+  h.perms = ["results", "results-edit", "orders", "orders-edit"];
   h.coupon.mockResolvedValue(true);
   h.stats.mockResolvedValue(undefined);
 });
@@ -1210,9 +1210,18 @@ describe("what it refuses, making nothing", () => {
 
   it("Staff without the Orders permission", async () => {
     seed([droppedPillow()]);
-    h.perms = ["results"];
+    h.perms = ["results", "results-edit"];
     expect((await record()).status).toBe(403);
     expect((await quote()).status).toBe(403);
+    expect(h.db.orders).toEqual([]);
+  });
+
+  it("Staff who can see Orders and Results but change neither", async () => {
+    seed([droppedPillow()]);
+    for (const perms of [["results", "orders", "orders-edit"], ["results", "results-edit", "orders"]]) {
+      h.perms = perms;
+      expect((await record()).status).toBe(403);
+    }
     expect(h.db.orders).toEqual([]);
   });
 

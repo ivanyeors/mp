@@ -143,7 +143,7 @@ const mount = async (rows: unknown[], tab = "to_do") => {
   root = createRoot(host);
   await act(async () =>
     root!.render(
-      <ResultsPage
+      <ResultsPage canEdit
         initialData={{
           responses: { ok: true, rows: rows as never, locations: [{ id: LOCATION, name: "Mpillow Studio" }], count: rows.length, limit: 200, offset: 0 },
           staff: { ok: true, rows: [{ id: STAFF_ID, name: "Wei", memberId: "m1" }] },

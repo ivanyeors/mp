@@ -70,7 +70,7 @@ const MUM = "22222222-2222-4222-8222-222222222222";
 const STAFF: StaffCtx = {
   userId: "u-1",
   email: "staff@x.test",
-  permissions: new Set(["results", "customers", "customers-edit", "customer-fittings"]),
+  permissions: new Set(["results", "results-edit", "customers", "customers-edit", "customer-fittings"]),
 };
 
 const ANSWERS = {

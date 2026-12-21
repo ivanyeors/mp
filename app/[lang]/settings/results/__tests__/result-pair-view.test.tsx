@@ -74,6 +74,7 @@ function bolsterPage(
     },
     assignPrep: null,
     fillingItems: [],
+    canEdit: true,
     fillingMix: null,
   };
 }
@@ -111,6 +112,7 @@ function anchorPage(): ResultDetailInitialData {
     },
     assignPrep: null,
     fillingItems: [],
+    canEdit: true,
     fillingMix: null,
   };
 }

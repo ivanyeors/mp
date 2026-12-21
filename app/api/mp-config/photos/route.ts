@@ -49,7 +49,7 @@ export async function POST(req: Request) {
 
   const access = await requireResultAccess(authRow, parsed.data.token ?? null, {
     draftOnly: true,
-    staffPermissions: ["results"],
+    staffPermissions: ["results-edit"],
   });
   if (!access.ok) return access.response;
 

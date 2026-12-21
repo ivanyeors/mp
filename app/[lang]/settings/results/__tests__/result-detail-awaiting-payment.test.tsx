@@ -107,6 +107,7 @@ const mount = async (response: Record<string, unknown>, order: Record<string, un
             },
             assignPrep: null,
             fillingItems: [],
+            canEdit: true,
             fillingMix: null,
           } as never
         }

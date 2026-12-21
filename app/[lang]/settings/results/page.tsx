@@ -47,11 +47,12 @@ export default async function ResultsRoute({
       <ResultsPage
         initialData={initialData}
         canOpenCustomers={hasPermission(ctx, "customers")}
-        canLinkCustomers={hasPermission(ctx, "customers-edit")}
+        canLinkCustomers={hasPermission(ctx, "customers-edit") && hasPermission(ctx, "results-edit")}
         canNamePillows={hasPermission(ctx, "customer-fittings")}
-        canMarkPaid={hasPermission(ctx, "orders")}
+        canEdit={hasPermission(ctx, "results-edit")}
+        canMarkPaid={hasPermission(ctx, "results-edit") && hasPermission(ctx, "orders-edit")}
       />
-      <ReviewSlaSection initial={sla} />
+      <ReviewSlaSection initial={sla} canEdit={hasPermission(ctx, "results-edit")} />
     </div>
   );
 }

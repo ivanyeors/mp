@@ -113,7 +113,7 @@ beforeEach(() => {
   h.ctx = {
     userId: "u-1",
     email: "staff@x.test",
-    permissions: new Set(["results", "customers", "customers-edit", "customer-fittings"]),
+    permissions: new Set(["results", "results-edit", "customers", "customers-edit", "customer-fittings"]),
   };
   h.db = {
     customers: [
@@ -131,10 +131,12 @@ beforeEach(() => {
 });
 
 describe("POST /api/results/[id]/customer — who may", () => {
-  it("needs customers-edit and results", async () => {
-    h.ctx!.permissions = new Set(["results", "customers"]);
+  it("needs customers-edit and results-edit", async () => {
+    h.ctx!.permissions = new Set(["results", "results-edit", "customers"]);
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: true })).status).toBe(403);
     h.ctx!.permissions = new Set(["customers", "customers-edit"]);
+    expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: true })).status).toBe(403);
+    h.ctx!.permissions = new Set(["results", "customers", "customers-edit"]);
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: true })).status).toBe(403);
     h.ctx = null;
     expect((await post({ mode: "link", customerId: BOUGHT, marketingEmail: true })).status).toBe(401);
@@ -469,7 +471,7 @@ describe("POST /api/results/[id]/customer — whose pillow it is", () => {
   });
 
   it("needs customer-fittings to name whose pillow it is", async () => {
-    h.ctx!.permissions = new Set(["results", "customers", "customers-edit"]);
+    h.ctx!.permissions = new Set(["results", "results-edit", "customers", "customers-edit"]);
     const res = await post({ mode: "link", customerId: BOUGHT, marketingEmail: false, pillowFor: { newName: "Mei" } });
     expect(res.status).toBe(403);
     expect(sleepersOf(BOUGHT)).toHaveLength(1);
