@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useOncePerKey } from "@/hooks/use-once-per-key";
 import type { MemberRow, RoleRow } from "@/lib/auth/members";
 import type { Permission } from "@/lib/auth/permissions";
 import type { PolicyActor } from "@/lib/auth/role-policy";
@@ -110,6 +111,14 @@ export function RolesTab({
     syncUrl({ scope: next, lens: activeLens });
     if (activeLens === "work") work.show(next);
   };
+
+  useOncePerKey(scope === picked ? null : picked, (gone) => {
+    const next = { scope: "all", lens: activeLens };
+    setPicked("all");
+    if (new URL(window.location.href).searchParams.get("role") === gone) syncUrl(next);
+    else onViewChange?.(next);
+    if (activeLens === "work") work.show("all");
+  });
 
   const selectLens = (next: string) => {
     const value: RolesLens = next === "work" ? "work" : "access";
