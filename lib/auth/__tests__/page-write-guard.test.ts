@@ -3,7 +3,7 @@ import { basename, join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { editKeyOf } from "@/lib/auth/page-tabs";
-import { applyRequires, isPermission, type Permission } from "@/lib/auth/permissions";
+import { ADMIN_PERMISSIONS, applyRequires, isPermission, type Permission } from "@/lib/auth/permissions";
 
 const S = "app/[lang]/settings";
 
@@ -248,6 +248,7 @@ function writePaths(fileName: string, src: string, writeGets: ReadonlySet<string
 
   const entry = (name: string): WritePath["kind"] | null =>
     isRoute && (WRITE_METHODS.has(name) || writeGets.has(name)) ? "route" : useServerFile ? "action" : null;
+  const anyEntry: WritePath["kind"] | null = isRoute ? "route" : useServerFile ? "action" : null;
 
   for (const s of sf.statements) {
     if (ts.isFunctionDeclaration(s) && exported(s)) {
@@ -256,7 +257,10 @@ function writePaths(fileName: string, src: string, writeGets: ReadonlySet<string
       if (kind) add(name, kind, s, s.body);
     } else if (ts.isVariableStatement(s) && exported(s)) {
       for (const d of s.declarationList.declarations) {
-        if (!ts.isIdentifier(d.name)) continue;
+        if (!ts.isIdentifier(d.name)) {
+          if (anyEntry) add(d.name.getText(sf), anyEntry, d, undefined, "a destructured export; write each handler in this file");
+          continue;
+        }
         const kind = entry(d.name.text);
         if (!kind) continue;
         let init = d.initializer;
@@ -264,8 +268,11 @@ function writePaths(fileName: string, src: string, writeGets: ReadonlySet<string
         if (isFunctionLike(init)) add(d.name.text, kind, d, init.body);
         else add(d.name.text, kind, d, undefined, "not a function written in this file");
       }
-    } else if (ts.isExportDeclaration(s) && s.exportClause && ts.isNamedExports(s.exportClause)) {
+    } else if (ts.isExportDeclaration(s) && !s.isTypeOnly && !(s.exportClause && ts.isNamedExports(s.exportClause))) {
+      if (anyEntry) add("*", anyEntry, s, undefined, "export * hides its handlers; write each handler in this file");
+    } else if (ts.isExportDeclaration(s) && !s.isTypeOnly && s.exportClause && ts.isNamedExports(s.exportClause)) {
       for (const spec of s.exportClause.elements) {
+        if (spec.isTypeOnly) continue;
         const kind = entry(spec.name.text);
         if (!kind) continue;
         const local = (spec.propertyName ?? spec.name).text;
@@ -301,8 +308,17 @@ function writePaths(fileName: string, src: string, writeGets: ReadonlySet<string
 
 const reaches = (key: string, edit: Permission) => isPermission(key) && applyRequires([key]).has(edit);
 
+const EDIT_KEYS: ReadonlySet<Permission> = new Set(ADMIN_PERMISSIONS.flatMap((k) => editKeyOf(k) ?? []));
+const reachesAnEdit = (key: string) => isPermission(key) && [...applyRequires([key])].some((k) => EDIT_KEYS.has(k));
+
 const checksEdit = (p: WritePath, edit: Permission) =>
-  !p.unreadable && p.guards.some((g) => SINGLE_KEY_GUARDS.has(g.fn) && g.keys.some((k) => reaches(k, edit)));
+  !p.unreadable &&
+  p.guards.some(
+    (g) => g.keys.some((k) => reaches(k, edit)) && (SINGLE_KEY_GUARDS.has(g.fn) || g.keys.every(reachesAnEdit)),
+  );
+
+const checksView = (p: WritePath, view: Permission) =>
+  !p.unreadable && p.guards.length > 0 && p.guards.every((g) => g.keys.includes(view) && !g.keys.some(reachesAnEdit));
 
 const leftOnView = (p: WritePath, view: Permission, edit: Permission) =>
   p.guards.some((g) => g.keys.includes(view)) && !checksEdit(p, edit);
@@ -387,7 +403,10 @@ describe("each page's write paths check its Edit key (or its tab's)", () => {
     for (const read of row.reads ?? []) {
       const p = all.find((x) => x.id === read);
       expect(p, `${read} is listed as a read; it must exist`).toBeDefined();
-      expect(p!.guards.length, `${read} reads, so it checks ${row.view}`).toBeGreaterThan(0);
+      const view = ownerOf(row, p!.file)?.view ?? row.view;
+      expect(checksView(p!, view), `${read} reads, so it checks ${view} and no Edit key; checks ${describeGuards(p!)}`).toBe(
+        true,
+      );
     }
     expect(ids, "a pass is not an empty scan").toEqual(expect.arrayContaining([...(row.finds ?? [])]));
 
@@ -462,8 +481,24 @@ describe("writePaths and checksEdit", () => {
     ]);
   });
 
-  it("does not accept an any-of guard", () => {
+  it("accepts an any-of guard only when every key it lists reaches an Edit key", () => {
     expect(ok(`export async function POST() { await requireAnyAdmin(["customers-edit", "orders"]); }`)).toEqual([false]);
+    expect(ok(`export async function POST() { await requireAnyAdmin(["customers-edit", "orders-edit"]); }`)).toEqual([true]);
+    expect(ok(`export async function POST() { await assertAnyAdmin(["orders-edit", "customer-import"]); }`)).toEqual([true]);
+    expect(ok(`export async function POST() { await requireAnyAdmin(["orders-edit", "inventory-edit"]); }`)).toEqual([false]);
+  });
+
+  it("passes a read only on its View key", () => {
+    const read = (guard: string) =>
+      one(`"use server"; export async function getX() { await ${guard}; }`, `${ANALYTICS}/x.ts`).map((p) =>
+        checksView(p, "analytics"),
+      );
+    expect(read(`assertAdmin("analytics")`)).toEqual([true]);
+    expect(read(`assertAnyAdmin(["analytics", "orders"])`)).toEqual([true]);
+    expect(read(`assertAdmin("analytics-edit")`)).toEqual([false]);
+    expect(read(`assertAnyAdmin(["analytics", "orders-edit"])`)).toEqual([false]);
+    expect(read(`assertAdmin("orders")`)).toEqual([false]);
+    expect(one(`"use server"; export async function getX() { return 1; }`, `${ANALYTICS}/x.ts`).map((p) => checksView(p, "analytics"))).toEqual([false]);
   });
 
   it("follows a helper and a key constant in the same file", () => {
@@ -481,6 +516,13 @@ describe("writePaths and checksEdit", () => {
     expect(ok(`async function h() { await requireAdmin("customers"); } export { h as PUT };`)).toEqual([false]);
     expect(one(`export { POST } from "./shared";`)[0].unreadable).toMatch(/re-exported/);
     expect(one(`export const DELETE = makeHandler("customers-edit");`)[0].unreadable).toMatch(/not a function/);
+    expect(one(`export const { POST } = makeRoute("customers-edit");`)[0].unreadable).toMatch(/destructured/);
+    expect(one(`"use server"; export const [addNote] = actions;`, `${S}/customers/actions.ts`)[0].unreadable).toMatch(/destructured/);
+    expect(one(`export * from "./shared";`)[0].unreadable).toMatch(/export \*/);
+    expect(one(`export * as handlers from "./shared";`)[0].unreadable).toMatch(/export \*/);
+    expect(one(`"use server"; export * from "./shared";`, `${S}/customers/actions.ts`)[0].unreadable).toMatch(/export \*/);
+    expect(one(`export type * from "./types"; export type { T } from "./types";`)).toEqual([]);
+    expect(one(`export const { a } = x; export * from "./y";`, "lib/x.ts")).toEqual([]);
   });
 
   it("treats every export of a use-server file as a write, and only those", () => {
