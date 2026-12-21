@@ -37,7 +37,7 @@ const UpsertSchema = z.union([
 ])
 
 export async function POST(req: NextRequest) {
-  const denied = await requireAdmin('configure')
+  const denied = await requireAdmin('configure-edit')
   if (denied) return denied
 
   const json = await req.json().catch(() => null)
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
 const DeleteSchema = z.object({ itemIds: ItemIdsSchema })
 
 export async function DELETE(req: NextRequest) {
-  const denied = await requireAdmin('configure')
+  const denied = await requireAdmin('configure-edit')
   if (denied) return denied
 
   const json = await req.json().catch(() => null)

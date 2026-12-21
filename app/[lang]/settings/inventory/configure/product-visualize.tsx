@@ -31,12 +31,14 @@ import type { OverlayMappingItem } from "@/lib/product-builder/overlays";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { getApiErrorMessage } from "@/lib/utils";
+import { useConfigureEdit } from "./configure-edit";
 
 export type OverlayItem = OverlayMappingItem;
 
 // ponytail: fetches on mount — the tab only mounts when opened, so the Products
 // list pays nothing for it.
 export function ProductVisualize() {
+  const canEdit = useConfigureEdit();
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const settingsPath = useCallback(
@@ -157,18 +159,18 @@ export function ProductVisualize() {
       ) : (
         <OverlayWorkbench
           items={items}
-          busy={saving}
+          busy={saving || !canEdit}
           onSave={(itemIds, overlay) => void save(itemIds, overlay)}
           onRemove={(itemIds) => void remove(itemIds)}
         />
       )}
 
-      <FillingVisualsSection settingsPath={settingsPath} />
+      <FillingVisualsSection settingsPath={settingsPath} canEdit={canEdit} />
     </div>
   );
 }
 
-function FillingVisualsSection({ settingsPath }: { settingsPath: (path: string) => string }) {
+function FillingVisualsSection({ settingsPath, canEdit }: { settingsPath: (path: string) => string; canEdit: boolean }) {
   const [subtypes, setSubtypes] = useState<string[]>([]);
   const [overrides, setOverrides] = useState<ColorOverrideRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -262,6 +264,7 @@ function FillingVisualsSection({ settingsPath }: { settingsPath: (path: string) 
               <FillingVisualRow
                 key={`${row.subtype}-${row.color}`}
                 row={row}
+                canEdit={canEdit}
                 onSave={(color) => void save(row.subtype, color)}
                 onClear={() => void clear(row.subtype)}
               />
@@ -282,10 +285,12 @@ function FillingVisualsSection({ settingsPath }: { settingsPath: (path: string) 
 
 function FillingVisualRow({
   row,
+  canEdit,
   onSave,
   onClear,
 }: {
   row: EffectiveFillingColor;
+  canEdit: boolean;
   onSave: (color: string) => void;
   onClear: () => void;
 }) {
@@ -327,10 +332,11 @@ function FillingVisualRow({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => draft !== row.color && onSave(draft)}
+            disabled={!canEdit}
             className="h-8 w-10 cursor-pointer rounded border bg-transparent p-0.5"
             aria-label={`${row.subtype} color override`}
           />
-          {row.overridden && (
+          {canEdit && row.overridden && (
             <Button
               type="button"
               size="sm"

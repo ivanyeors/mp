@@ -39,7 +39,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("products");
+  const denied = await requireAdmin("products-edit");
   if (denied) return denied;
 
   const { id } = await params;
@@ -89,7 +89,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("products");
+  const denied = await requireAdmin("products-edit");
   if (denied) return denied;
 
   const { id } = await params;

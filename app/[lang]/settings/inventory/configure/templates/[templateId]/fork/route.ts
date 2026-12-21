@@ -38,7 +38,7 @@ const ForkSchema = z.object({
 })
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ templateId: string }> }) {
-  const denied = await requireAdmin('configure')
+  const denied = await requireAdmin('configure-edit')
   if (denied) return denied
 
   const { templateId } = await ctx.params

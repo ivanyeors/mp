@@ -7,7 +7,8 @@ import { readLiveSnapshot, syncEasyship, webhookEndpoint } from "@/lib/easyship/
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-const guard = (req: Request) => requireBearerOrAdmin(req, "EASYSHIP_SYNC_TOKEN", "shipping");
+const see = (req: Request) => requireBearerOrAdmin(req, "EASYSHIP_SYNC_TOKEN", "shipping-couriers");
+const change = (req: Request) => requireBearerOrAdmin(req, "EASYSHIP_SYNC_TOKEN", "shipping-couriers-edit");
 
 function view(cfg: EasyshipConfig) {
   const { webhook_secret_token, ...sync } = cfg.sync;
@@ -15,7 +16,7 @@ function view(cfg: EasyshipConfig) {
 }
 
 export async function GET(req: Request) {
-  const denied = await guard(req);
+  const denied = await see(req);
   if (denied) return denied;
   try {
     const cfg = await readEasyshipConfig();
@@ -42,7 +43,7 @@ async function runSync(cfg: EasyshipConfig) {
 }
 
 export async function PUT(req: Request) {
-  const denied = await guard(req);
+  const denied = await change(req);
   if (denied) return denied;
   const body = await req.json().catch(() => null);
   const parsed = EasyshipSettingsInputSchema.safeParse(body);
@@ -59,7 +60,7 @@ export async function PUT(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const denied = await guard(req);
+  const denied = await change(req);
   if (denied) return denied;
   try {
     const { report, next } = await runSync(await readEasyshipConfig());

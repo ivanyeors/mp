@@ -70,9 +70,12 @@ import {
 } from "@/lib/results/queue-row";
 import {
   hasMeasuredBy,
+  measuredByAnswer,
+  measuredByAsk,
   measuredByColumns,
   parseMeasuredBy,
   type MeasuredBy,
+  type MeasuredByAsk,
 } from "@/lib/results/measured-by";
 import type { PaymentReminderView } from "@/lib/payment-reminders";
 import {
@@ -606,7 +609,7 @@ export default function ResultsPage({
       if (sendLoop.current) return;
       const missing = unsent.filter((r) => !hasMeasuredBy(r));
       if (missing.length > 0) {
-        setAskedValue("");
+        setAskedValue(missing.some((r) => measuredByAsk(r) === "any") ? "" : "by_user");
         setAskMeasuredBy({ targets: unsent, missing: new Set(missing.map((r) => r.id)) });
         return;
       }
@@ -631,8 +634,9 @@ export default function ResultsPage({
     try {
       const ready: MpConfigResponseRow[] = [];
       for (const row of askMeasuredBy.targets) {
+        const answer = measuredByAnswer(row, measuredBy);
         if (!askMeasuredBy.missing.has(row.id)) ready.push(row);
-        else if (await saveMeasuredBy(row, measuredBy)) ready.push({ ...row, ...measuredByColumns(measuredBy) });
+        else if (answer && (await saveMeasuredBy(row, answer))) ready.push({ ...row, ...measuredByColumns(answer) });
       }
       setAskMeasuredBy(null);
       for (const row of ready) await sendToTelegram(row);
@@ -1097,7 +1101,16 @@ export default function ResultsPage({
     );
   };
 
-  const askedForCount = askMeasuredBy?.missing.size ?? 0;
+  const asked = askMeasuredBy ? askMeasuredBy.targets.filter((r) => askMeasuredBy.missing.has(r.id)) : [];
+  const askedAs = (ask: MeasuredByAsk) => asked.filter((r) => measuredByAsk(r) === ask);
+  const namesOf = (rows: MpConfigResponseRow[]) => rows.map((r) => safeString(r.data?.name) || "—").join(", ");
+  const asCustomer = askedAs("customer");
+  const notSendable = askedAs("owner_or_admin");
+  const askedForCount = askedAs("any").length;
+  const asCustomerNote =
+    askMeasuredBy?.targets.length === 1
+      ? "Finished without anyone recorded as measuring, so it counts as the customer's and carries no measurement fee."
+      : `${namesOf(asCustomer)}: finished without anyone recorded as measuring, so it counts as the customer's and carries no measurement fee. Sent as by user.`;
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -1111,18 +1124,28 @@ export default function ResultsPage({
           <DialogHeader>
             <DialogTitle>Who measured?</DialogTitle>
             <DialogDescription>
-              {askedForCount === 1 && askMeasuredBy?.targets.length === 1
-                ? "The group post says who measured. Choose them to send this result."
-                : `${askedForCount} of the ${askMeasuredBy?.targets.length ?? 0} results to send have nobody chosen. This applies to those ${askedForCount} only.`}
+              {askedForCount === 0
+                ? "The group post says who measured."
+                : askedForCount === 1 && askMeasuredBy?.targets.length === 1
+                  ? "The group post says who measured. Choose them to send this result."
+                  : `${askedForCount} of the ${askMeasuredBy?.targets.length ?? 0} results to send have nobody chosen. This applies to those ${askedForCount} only.`}
             </DialogDescription>
           </DialogHeader>
-          <MeasuredBySelect
-            value={askedValue}
-            staff={staffRows}
-            disabled={staffLoading || askBusy}
-            onChange={setAskedValue}
-            className="w-full"
-          />
+          {askedForCount + asCustomer.length > 0 ? (
+            <MeasuredBySelect
+              value={askedValue}
+              staff={askedForCount > 0 ? staffRows : []}
+              disabled={staffLoading || askBusy}
+              onChange={setAskedValue}
+              className="w-full"
+            />
+          ) : null}
+          {asCustomer.length > 0 ? <p className="text-sm text-muted-foreground">{asCustomerNote}</p> : null}
+          {notSendable.length > 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Not sent: {namesOf(notSendable)}. Only an Owner or Admin can choose who measured it, on the Result.
+            </p>
+          ) : null}
           <DialogFooter>
             <Button type="button" variant="secondary" disabled={askBusy} onClick={() => setAskMeasuredBy(null)}>
               Cancel

@@ -18,12 +18,14 @@ import {
   type PouchCatalogEntry,
 } from "@/lib/spatial-fillings/dimension-overrides";
 import { getApiErrorMessage } from "@/lib/utils";
+import { useConfigureEdit } from "./configure-edit";
 
 const ROUTE = "/settings/product-builder/dimensions";
 
 type Body = Record<string, unknown>;
 
 export function DimensionsSection({ settingsPath }: { settingsPath: (path: string) => string }) {
+  const canEdit = useConfigureEdit();
   const [payload, setPayload] = useState<DimensionsPayload | null>(null);
 
   const load = useCallback(async () => {
@@ -118,7 +120,7 @@ export function DimensionsSection({ settingsPath }: { settingsPath: (path: strin
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       ) : (
-        <>
+        <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
           <AllowanceEditor
             storedPct={payload.loftAllowancePct}
             allowance={payload.loftAllowance}
@@ -164,7 +166,7 @@ export function DimensionsSection({ settingsPath }: { settingsPath: (path: strin
             onSaveAll={(items) => saveAll("neck", items, "neck support rows")}
             onReset={(size) => mutate("DELETE", { kind: "neck", size }, "Neck support back to the code default")}
           />
-        </>
+        </fieldset>
       )}
     </div>
   );
@@ -191,6 +193,7 @@ function AllowanceEditor({
   onSave: (pct: number) => Promise<boolean>;
   onReset: () => Promise<boolean>;
 }) {
+  const canEdit = useConfigureEdit();
   const effectivePct = Math.round(allowance * 100);
   const [draft, setDraft] = useState(String(effectivePct));
   const draftPct = Number(draft);
@@ -232,10 +235,12 @@ function AllowanceEditor({
           <span className="text-sm text-muted-foreground">%</span>
         </div>
         <SourceBadge source={storedPct === null ? "default" : "configured"} />
-        <Button type="button" size="sm" disabled={!dirty} onClick={() => void onSave(draftPct)}>
-          Save
-        </Button>
-        {storedPct !== null && (
+        {canEdit && (
+          <Button type="button" size="sm" disabled={!dirty} onClick={() => void onSave(draftPct)}>
+            Save
+          </Button>
+        )}
+        {canEdit && storedPct !== null && (
           <Button type="button" size="sm" variant="ghost" onClick={() => void onReset()}>
             <RotateCcw className="mr-1 h-3.5 w-3.5" />
             Use default ({Math.round(LOFT_ALLOWANCE * 100)} %)
@@ -371,6 +376,7 @@ function DimensionSheet({
   onSaveAll: (items: { id: string; body: Body }[]) => Promise<string[]>;
   onReset: (id: string) => Promise<boolean>;
 }) {
+  const canEdit = useConfigureEdit();
   const [edits, setEdits] = useState<Record<string, Draft>>({});
   const [saving, setSaving] = useState(false);
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
@@ -411,23 +417,25 @@ function DimensionSheet({
           <h4 className="text-sm font-semibold">{title}</h4>
           <InfoTip label={`About ${title}`}>{blurb}</InfoTip>
         </div>
-        <div className="flex items-center gap-2">
-          {dirty.length > 0 && (
-            <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => setEdits({})}>
-              Discard
+        {canEdit && (
+          <div className="flex items-center gap-2">
+            {dirty.length > 0 && (
+              <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => setEdits({})}>
+                Discard
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              disabled={saving || dirty.length === 0 || errorCount === dirty.length}
+              title={errorCount ? `${errorCount} row(s) have errors and won't be saved` : undefined}
+              onClick={() => void save()}
+            >
+              {saving && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
+              Save{dirty.length ? ` ${dirty.length - errorCount} row${dirty.length - errorCount === 1 ? "" : "s"}` : ""}
             </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            disabled={saving || dirty.length === 0 || errorCount === dirty.length}
-            title={errorCount ? `${errorCount} row(s) have errors and won't be saved` : undefined}
-            onClick={() => void save()}
-          >
-            {saving && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
-            Save{dirty.length ? ` ${dirty.length - errorCount} row${dirty.length - errorCount === 1 ? "" : "s"}` : ""}
-          </Button>
-        </div>
+          </div>
+        )}
       </div>
       <SheetGrid
         label={title}
@@ -440,7 +448,7 @@ function DimensionSheet({
               {entry.header}
               <div className="mt-1 flex items-center gap-1 md:hidden">
                 <SourceBadge source={entry.source} />
-                {entry.source === "configured" && (
+                {canEdit && entry.source === "configured" && (
                   <Button
                     type="button"
                     size="icon"
@@ -485,7 +493,7 @@ function DimensionSheet({
                 {result && "error" in result && <div className="text-[10px] text-destructive mt-1">{result.error}</div>}
               </td>
               <td className="px-3 py-1.5 text-right max-md:hidden">
-                {entry.source === "configured" && (
+                {canEdit && entry.source === "configured" && (
                   <Button
                     type="button"
                     size="sm"

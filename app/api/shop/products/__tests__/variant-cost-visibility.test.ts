@@ -85,7 +85,7 @@ const { default: ProductsPage } = await import("@/app/[lang]/settings/products/p
 const { default: ProductEditorPage } = await import("@/app/[lang]/settings/products/[id]/page");
 const { default: DiscountEditorPage } = await import("@/app/[lang]/settings/discounts/[id]/page");
 
-const MARKETING: Permission[] = ["products", "categories", "media", "page-builder", "blogs"];
+const MARKETING: Permission[] = ["products", "products-edit", "categories", "media", "page-builder", "blogs"];
 const signInWith = (permissions: Iterable<Permission>) => {
   h.permissions = new Set(permissions);
 };

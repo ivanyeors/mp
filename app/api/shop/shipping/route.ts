@@ -75,7 +75,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const denied = await requireAdmin("shipping");
+  const denied = await requireAdmin("shipping-edit");
   if (denied) return denied;
 
   const body = await req.json().catch(() => null);

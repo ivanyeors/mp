@@ -67,6 +67,7 @@ async function addVariant(canSeeCost: boolean) {
         categories={[]}
         stripeMode="test"
         canSeeCost={canSeeCost}
+        canEdit
       />,
     ),
   );

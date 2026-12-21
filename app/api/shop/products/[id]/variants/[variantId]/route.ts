@@ -29,7 +29,7 @@ const UpdateVariantSchema = z.object({
 }).partial();
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string; variantId: string }> }) {
-  const denied = await requireAdmin("products");
+  const denied = await requireAdmin("products-edit");
   if (denied) return denied;
 
   const { id, variantId } = await params;
@@ -85,7 +85,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string; variantId: string }> }) {
-  const denied = await requireAdmin("products");
+  const denied = await requireAdmin("products-edit");
   if (denied) return denied;
 
   const { variantId } = await params;

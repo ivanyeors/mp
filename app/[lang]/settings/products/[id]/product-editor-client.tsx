@@ -135,12 +135,14 @@ export function ProductEditorClient({
     ai = AI_OFF,
     stripeMode,
     canSeeCost = false,
+    canEdit,
 }: {
     initialData?: ProductEditorInitialData;
     categories: ProductCategory[];
     ai?: AiWritingAvailability;
     stripeMode: StripeMode;
     canSeeCost?: boolean;
+    canEdit: boolean;
 }) {
     const { id } = useParams<{ id: string }>();
 
@@ -608,43 +610,49 @@ export function ProductEditorClient({
                         onDiscard={() => productAi.clear("description")}
                     />
                 ) : null}
-                <div className="space-y-1.5">
-                    <Label htmlFor={`title-${locale}`}>Title</Label>
-                    <Input
-                        id={`title-${locale}`}
-                        value={loc.title}
-                        onChange={(e) => updateContent(locale, "title", e.target.value)}
-                        placeholder="Product title"
-                    />
-                </div>
-                <div className="space-y-1.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                        <Label htmlFor={`desc-${locale}`}>Short description</Label>
-                        <Meter
-                            n={displayWidth(loc.description ?? "")}
-                            range={PRODUCT_SEO_TARGETS.shortDescription}
-                            title={l.counts === "characters" ? "Characters, a Chinese character counting as two" : "Characters"}
+                <fieldset disabled={!canEdit} className="min-w-0 space-y-4">
+                    <div className="space-y-1.5">
+                        <Label htmlFor={`title-${locale}`}>Title</Label>
+                        <Input
+                            id={`title-${locale}`}
+                            value={loc.title}
+                            onChange={(e) => updateContent(locale, "title", e.target.value)}
+                            placeholder="Product title"
                         />
                     </div>
-                    <Textarea
-                        id={`desc-${locale}`}
-                        value={loc.description ?? ""}
-                        onChange={(e) => updateContent(locale, "description", e.target.value)}
-                        placeholder="One or two sentences, shown on shop listings and under the title"
-                        rows={2}
-                    />
-                </div>
-                <div className="space-y-1.5">
-                    <Label id={`body-${locale}-label`} htmlFor={`body-${locale}`}>Body</Label>
-                    <MarkdownEditor
-                        id={`body-${locale}`}
-                        aria-labelledby={`body-${locale}-label`}
-                        value={loc.body ?? ""}
-                        onChange={(val) => updateContent(locale, "body", val)}
-                        placeholder="What it is, who it's for, how it fits and how to care for it. Shown in the Description tab."
-                        counts={l.counts}
-                    />
-                </div>
+                    <div className="space-y-1.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                            <Label htmlFor={`desc-${locale}`}>Short description</Label>
+                            <Meter
+                                n={displayWidth(loc.description ?? "")}
+                                range={PRODUCT_SEO_TARGETS.shortDescription}
+                                title={l.counts === "characters" ? "Characters, a Chinese character counting as two" : "Characters"}
+                            />
+                        </div>
+                        <Textarea
+                            id={`desc-${locale}`}
+                            value={loc.description ?? ""}
+                            onChange={(e) => updateContent(locale, "description", e.target.value)}
+                            placeholder="One or two sentences, shown on shop listings and under the title"
+                            rows={2}
+                        />
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label id={`body-${locale}-label`} htmlFor={`body-${locale}`}>Body</Label>
+                        {canEdit ? (
+                            <MarkdownEditor
+                                id={`body-${locale}`}
+                                aria-labelledby={`body-${locale}-label`}
+                                value={loc.body ?? ""}
+                                onChange={(val) => updateContent(locale, "body", val)}
+                                placeholder="What it is, who it's for, how it fits and how to care for it. Shown in the Description tab."
+                                counts={l.counts}
+                            />
+                        ) : (
+                            <Textarea id={`body-${locale}`} value={loc.body ?? ""} readOnly rows={8} />
+                        )}
+                    </div>
+                </fieldset>
             </div>
         );
     };
@@ -658,7 +666,7 @@ export function ProductEditorClient({
     }
 
     return (
-        <div className={`space-y-6 ${mobileStickyActionBarSpacerClassName}`}>
+        <div className={canEdit ? `space-y-6 ${mobileStickyActionBarSpacerClassName}` : "space-y-6"}>
             <div className="flex items-center justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-semibold">
@@ -666,10 +674,12 @@ export function ProductEditorClient({
                     </h1>
                     <p className="text-sm text-muted-foreground mt-0.5">/{slug}</p>
                 </div>
-                <Button onClick={handleSave} disabled={saving} size="sm" className="max-md:hidden">
-                    <Save className="mr-2 h-4 w-4" />
-                    {saving ? "Saving…" : "Save"}
-                </Button>
+                {canEdit ? (
+                    <Button onClick={handleSave} disabled={saving} size="sm" className="max-md:hidden">
+                        <Save className="mr-2 h-4 w-4" />
+                        {saving ? "Saving…" : "Save"}
+                    </Button>
+                ) : null}
             </div>
 
             {isAutoGenerated && (
@@ -702,7 +712,7 @@ export function ProductEditorClient({
                                             ))}
                                         </TabsList>
                                     </div>
-                                    {ai.on ? (
+                                    {ai.on && canEdit ? (
                                         <WriteWithClaude
                                             key={contentLocale}
                                             ai={ai}
@@ -724,12 +734,14 @@ export function ProductEditorClient({
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
                             <CardTitle>Images</CardTitle>
-                            <ImagePicker onSelect={addImage}>
-                                <Button variant="outline" size="sm" type="button">
-                                    <Plus className="mr-2 h-4 w-4" />
-                                    Add image
-                                </Button>
-                            </ImagePicker>
+                            {canEdit ? (
+                                <ImagePicker onSelect={addImage}>
+                                    <Button variant="outline" size="sm" type="button">
+                                        <Plus className="mr-2 h-4 w-4" />
+                                        Add image
+                                    </Button>
+                                </ImagePicker>
+                            ) : null}
                         </CardHeader>
                         <CardContent>
                             {images.length === 0 ? (
@@ -762,7 +774,7 @@ export function ProductEditorClient({
                                                     </Badge>
                                                 )}
                                             </div>
-                                            {images.length > 1 && (
+                                            {canEdit && images.length > 1 && (
                                                 <div className="absolute bottom-1 inset-x-1 flex justify-between">
                                                     <button
                                                         type="button"
@@ -784,14 +796,16 @@ export function ProductEditorClient({
                                                     </button>
                                                 </div>
                                             )}
-                                            <button
-                                                type="button"
-                                                aria-label="Remove image"
-                                                onClick={() => deleteImage(img.id)}
-                                                className="absolute top-1 right-1 flex min-h-11 min-w-11 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm active:opacity-80"
-                                            >
-                                                <Trash2 className="h-3 w-3" />
-                                            </button>
+                                            {canEdit ? (
+                                                <button
+                                                    type="button"
+                                                    aria-label="Remove image"
+                                                    onClick={() => deleteImage(img.id)}
+                                                    className="absolute top-1 right-1 flex min-h-11 min-w-11 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm active:opacity-80"
+                                                >
+                                                    <Trash2 className="h-3 w-3" />
+                                                </button>
+                                            ) : null}
                                         </div>
                                     ))}
                                 </div>
@@ -810,7 +824,7 @@ export function ProductEditorClient({
                                         />
                                     </button>
                                 </CollapsibleTrigger>
-                                {!isAutoGenerated && (
+                                {canEdit && !isAutoGenerated && (
                                     <Button variant="outline" size="sm" type="button" onClick={openAddVariant}>
                                         <Plus className="mr-2 h-4 w-4" />
                                         Add variant
@@ -839,12 +853,13 @@ export function ProductEditorClient({
                                                                     <input
                                                                         type="checkbox"
                                                                         checked={v.is_active}
+                                                                        disabled={!canEdit}
                                                                         onChange={() => toggleVariantActive(v)}
                                                                         className="h-4 w-4 rounded border-border accent-primary"
                                                                     />
                                                                     Active
                                                                 </label>
-                                                                {!isAutoGenerated && (
+                                                                {canEdit && !isAutoGenerated && (
                                                                     <Button
                                                                         variant="ghost"
                                                                         size="icon"
@@ -920,7 +935,9 @@ export function ProductEditorClient({
                                                             <TableCell className="text-center">
                                                                 <input
                                                                     type="checkbox"
+                                                                    aria-label={`${v.title || "Variant"} active`}
                                                                     checked={v.is_active}
+                                                                    disabled={!canEdit}
                                                                     onChange={() => toggleVariantActive(v)}
                                                                     className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
                                                                 />
@@ -931,9 +948,9 @@ export function ProductEditorClient({
                                                                     size="sm"
                                                                     onClick={() => openEditVariant(v)}
                                                                 >
-                                                                    Edit
+                                                                    {canEdit ? "Edit" : "View"}
                                                                 </Button>
-                                                                {!isAutoGenerated && (
+                                                                {canEdit && !isAutoGenerated && (
                                                                     <Button
                                                                         variant="ghost"
                                                                         size="sm"
@@ -970,7 +987,7 @@ export function ProductEditorClient({
                                     value={status}
                                     onValueChange={(v) => setStatus(v as ProductStatus)}
                                 >
-                                    <SelectTrigger id="status-select">
+                                    <SelectTrigger disabled={!canEdit} id="status-select">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -980,10 +997,12 @@ export function ProductEditorClient({
                                     </SelectContent>
                                 </Select>
                             </div>
-                            <Button onClick={handleSave} disabled={saving} className="w-full max-md:hidden">
-                                <Save className="mr-2 h-4 w-4" />
-                                {saving ? "Saving…" : "Save product"}
-                            </Button>
+                            {canEdit ? (
+                                <Button onClick={handleSave} disabled={saving} className="w-full max-md:hidden">
+                                    <Save className="mr-2 h-4 w-4" />
+                                    {saving ? "Saving…" : "Save product"}
+                                </Button>
+                            ) : null}
                         </CardContent>
                     </Card>
 
@@ -1020,15 +1039,17 @@ export function ProductEditorClient({
                                     </Badge>
                                 </div>
                             </div>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                className="w-full"
-                                onClick={handleSyncToStripe}
-                                disabled={syncingStripe}
-                            >
-                                {syncingStripe ? "Syncing…" : "Sync to Stripe"}
-                            </Button>
+                            {canEdit ? (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="w-full"
+                                    onClick={handleSyncToStripe}
+                                    disabled={syncingStripe}
+                                >
+                                    {syncingStripe ? "Syncing…" : "Sync to Stripe"}
+                                </Button>
+                            ) : null}
                         </CardContent>
                     </Card>
 
@@ -1036,87 +1057,92 @@ export function ProductEditorClient({
                         <CardHeader>
                             <CardTitle>Organization</CardTitle>
                         </CardHeader>
-                        <CardContent className="space-y-4">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="category-select">Category</Label>
-                                <Select
-                                    value={categoryId ?? "__none__"}
-                                    onValueChange={(v) => setCategoryId(v === "__none__" ? null : v)}
-                                >
-                                    <SelectTrigger id="category-select">
-                                        <SelectValue placeholder="No category" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="__none__">No category</SelectItem>
-                                        {categories.map((cat) => (
-                                            <SelectItem key={cat.id} value={cat.id}>
-                                                {getCategoryName(cat)}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            <div className="space-y-1.5">
-                                <Label htmlFor="tag-input">Tags</Label>
-                                <div className="flex flex-wrap gap-1.5 mb-1.5 max-md:gap-2">
-                                    {tags.map((tag) => (
-                                        <Badge key={tag} variant="secondary" className="gap-1 text-xs max-md:min-h-11 max-md:pr-0 max-md:pl-3 max-md:text-sm">
-                                            {tag}
-                                            <button
-                                                type="button"
-                                                onClick={() => removeTag(tag)}
-                                                className="ml-0.5 hover:text-destructive transition-colors active:text-destructive max-md:ml-0 max-md:flex max-md:size-11 max-md:items-center max-md:justify-center"
-                                                aria-label={`Remove tag ${tag}`}
-                                            >
-                                                ×
-                                            </button>
-                                        </Badge>
-                                    ))}
+                        <CardContent>
+                            <fieldset disabled={!canEdit} className="min-w-0 space-y-4">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="category-select">Category</Label>
+                                    <Select
+                                        value={categoryId ?? "__none__"}
+                                        onValueChange={(v) => setCategoryId(v === "__none__" ? null : v)}
+                                    >
+                                        <SelectTrigger disabled={!canEdit} id="category-select">
+                                            <SelectValue placeholder="No category" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="__none__">No category</SelectItem>
+                                            {categories.map((cat) => (
+                                                <SelectItem key={cat.id} value={cat.id}>
+                                                    {getCategoryName(cat)}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
-                                <Input
-                                    id="tag-input"
-                                    value={tagInput}
-                                    onChange={(e) => setTagInput(e.target.value)}
-                                    onKeyDown={addTag}
-                                    placeholder="Type a tag and press Enter"
-                                    className="text-base md:text-sm"
-                                />
-                            </div>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="type-select">Product type</Label>
-                                <Select
-                                    value={productType}
-                                    onValueChange={(v) => setProductType(v as ProductType)}
-                                >
-                                    <SelectTrigger id="type-select">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="pillow">Pillow</SelectItem>
-                                        <SelectItem value="bolster">Bolster</SelectItem>
-                                        <SelectItem value="accessory">Accessory</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="tag-input">Tags</Label>
+                                    <div className="flex flex-wrap gap-1.5 mb-1.5 max-md:gap-2">
+                                        {tags.map((tag) => (
+                                            <Badge key={tag} variant="secondary" className="gap-1 text-xs max-md:min-h-11 max-md:pr-0 max-md:pl-3 max-md:text-sm">
+                                                {tag}
+                                                {canEdit ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeTag(tag)}
+                                                        className="ml-0.5 hover:text-destructive transition-colors active:text-destructive max-md:ml-0 max-md:flex max-md:size-11 max-md:items-center max-md:justify-center"
+                                                        aria-label={`Remove tag ${tag}`}
+                                                    >
+                                                        ×
+                                                    </button>
+                                                ) : null}
+                                            </Badge>
+                                        ))}
+                                    </div>
+                                    <Input
+                                        id="tag-input"
+                                        value={tagInput}
+                                        onChange={(e) => setTagInput(e.target.value)}
+                                        onKeyDown={addTag}
+                                        placeholder="Type a tag and press Enter"
+                                        className="text-base md:text-sm"
+                                    />
+                                </div>
 
-                            <div className="flex items-center gap-2.5">
-                                <input
-                                    type="checkbox"
-                                    id="featured-checkbox"
-                                    checked={featured}
-                                    onChange={(e) => setFeatured(e.target.checked)}
-                                    className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
-                                />
-                                <Label htmlFor="featured-checkbox" className="cursor-pointer max-md:min-h-11 max-md:flex-1 max-md:active:opacity-60">
-                                    Featured product
-                                </Label>
-                            </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="type-select">Product type</Label>
+                                    <Select
+                                        value={productType}
+                                        onValueChange={(v) => setProductType(v as ProductType)}
+                                    >
+                                        <SelectTrigger disabled={!canEdit} id="type-select">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="pillow">Pillow</SelectItem>
+                                            <SelectItem value="bolster">Bolster</SelectItem>
+                                            <SelectItem value="accessory">Accessory</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                <div className="flex items-center gap-2.5">
+                                    <input
+                                        type="checkbox"
+                                        id="featured-checkbox"
+                                        checked={featured}
+                                        onChange={(e) => setFeatured(e.target.checked)}
+                                        className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                                    />
+                                    <Label htmlFor="featured-checkbox" className="cursor-pointer max-md:min-h-11 max-md:flex-1 max-md:active:opacity-60">
+                                        Featured product
+                                    </Label>
+                                </div>
+                            </fieldset>
                         </CardContent>
                     </Card>
 
                     <SeoCard
+                        canEdit={canEdit}
                         slug={slug}
                         onSlug={setSlug}
                         slugLocked={isAutoGenerated}
@@ -1133,10 +1159,10 @@ export function ProductEditorClient({
             <Dialog open={variantDialogOpen} onOpenChange={setVariantDialogOpen}>
                 <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle>{editingVariant ? "Edit variant" : "Add variant"}</DialogTitle>
+                        <DialogTitle>{!canEdit ? "Variant" : editingVariant ? "Edit variant" : "Add variant"}</DialogTitle>
                     </DialogHeader>
 
-                    <div className="grid grid-cols-2 gap-4 py-2">
+                    <fieldset disabled={!canEdit} className="min-w-0 grid grid-cols-2 gap-4 py-2">
                         <div className="col-span-2 space-y-1.5">
                             <Label htmlFor="vf-title">Title</Label>
                             <Input
@@ -1285,25 +1311,29 @@ export function ProductEditorClient({
                                 <Label htmlFor="vf-active" className="cursor-pointer max-md:min-h-11 max-md:flex-1">Active</Label>
                             </div>
                         </div>
-                    </div>
+                    </fieldset>
 
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setVariantDialogOpen(false)}>
-                            Cancel
+                            {canEdit ? "Cancel" : "Close"}
                         </Button>
-                        <Button onClick={handleVariantSave} disabled={variantSaving}>
-                            {variantSaving ? "Saving…" : editingVariant ? "Update" : "Add variant"}
-                        </Button>
+                        {canEdit ? (
+                            <Button onClick={handleVariantSave} disabled={variantSaving}>
+                                {variantSaving ? "Saving…" : editingVariant ? "Update" : "Add variant"}
+                            </Button>
+                        ) : null}
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
-            <MobileStickyActionBar>
-                <Button size="lg" className="w-full" onClick={handleSave} disabled={saving}>
-                    <Save className="mr-2 h-4 w-4" />
-                    {saving ? "Saving…" : "Save product"}
-                </Button>
-            </MobileStickyActionBar>
+            {canEdit ? (
+                <MobileStickyActionBar>
+                    <Button size="lg" className="w-full" onClick={handleSave} disabled={saving}>
+                        <Save className="mr-2 h-4 w-4" />
+                        {saving ? "Saving…" : "Save product"}
+                    </Button>
+                </MobileStickyActionBar>
+            ) : null}
         </div>
     );
 }

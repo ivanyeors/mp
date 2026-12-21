@@ -7,7 +7,7 @@ import { assertAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 
 function requireAuth() {
-  return assertAdmin("products");
+  return assertAdmin("products-edit");
 }
 
 export async function deleteProduct(id: string) {

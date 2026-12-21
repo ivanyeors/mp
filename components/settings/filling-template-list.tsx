@@ -117,10 +117,10 @@ export function FillingTemplateTable({
   renaming: boolean;
   isUnauthored: (t: FillingTemplateListRow) => boolean;
   onSelect: (id: number) => void;
-  onStartRename: (id: number) => void;
+  onStartRename?: (id: number) => void;
   onCancelRename: () => void;
   onRename: (id: number, name: string) => void;
-  onToggleActive: (id: number, active: boolean) => void;
+  onToggleActive?: (id: number, active: boolean) => void;
 }) {
   if (!templates.length) return null;
   const sharedCount = templates.filter((t) => (t.keys?.length ?? 1) > 1).length;
@@ -168,16 +168,18 @@ export function FillingTemplateTable({
                       >
                         {t.name}
                       </button>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="shrink-0"
-                        onClick={() => onStartRename(t.id)}
-                        aria-label={`Rename ${t.name}`}
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
+                      {onStartRename ? (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="shrink-0"
+                          onClick={() => onStartRename(t.id)}
+                          aria-label={`Rename ${t.name}`}
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
+                      ) : null}
                       {isUnauthored(t) && <UnauthoredBadge sections={t.sections ?? []} />}
                     </div>
                     <TemplateScopeChips
@@ -191,7 +193,8 @@ export function FillingTemplateTable({
               <TableCell>
                 <Switch
                   checked={t.is_active}
-                  onCheckedChange={(checked) => onToggleActive(t.id, checked)}
+                  disabled={!onToggleActive}
+                  onCheckedChange={(checked) => onToggleActive?.(t.id, checked)}
                   aria-label={`${t.name} active`}
                 />
               </TableCell>

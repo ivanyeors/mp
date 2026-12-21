@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/auth/admin";
 export const runtime = "nodejs";
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string; imageId: string }> }) {
-  const denied = await requireAdmin("products");
+  const denied = await requireAdmin("products-edit");
   if (denied) return denied;
 
   const { imageId } = await params;

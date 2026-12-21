@@ -45,7 +45,7 @@ async function respond(settings: ShippingSettings) {
 }
 
 export async function GET() {
-  const denied = await requireAdmin("shipping");
+  const denied = await requireAdmin("shipping-couriers");
   if (denied) return denied;
 
   const { data, error } = await supabaseAdmin()
@@ -58,7 +58,7 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
-  const denied = await requireAdmin("shipping");
+  const denied = await requireAdmin("shipping-couriers-edit");
   if (denied) return denied;
 
   const parsed = ShippingSettingsSchema.safeParse(await req.json().catch(() => null));

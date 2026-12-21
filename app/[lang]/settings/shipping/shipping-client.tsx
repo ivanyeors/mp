@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
-import { Plus, Pencil, Trash2, Truck, Loader2, Save, ChevronRight, AlertTriangle, Globe } from "lucide-react";
+import { Plus, Pencil, Trash2, Truck, Loader2, Save, ChevronRight, AlertTriangle, Globe, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -239,6 +239,7 @@ export type CouriersStatus = {
     unboxed: string[];
     unreadable: string | null;
     href: string;
+    canEdit: boolean;
 };
 
 function couriersSummary(c: CouriersStatus): string {
@@ -251,11 +252,15 @@ function couriersSummary(c: CouriersStatus): string {
 export default function SettingsShippingPage({
     initialData,
     couriers,
+    environment,
     studios,
+    canEdit,
 }: {
     initialData?: ShippingInitialData;
-    couriers: CouriersStatus;
+    couriers: CouriersStatus | null;
+    environment: "sandbox" | "production" | null;
     studios: CollectStudio[];
+    canEdit: boolean;
 }) {
     const [methods, setMethods] = useState<ShippingMethod[]>(initialData?.rows ?? []);
     const [loading, setLoading] = useState(!initialData);
@@ -384,10 +389,12 @@ export default function SettingsShippingPage({
                         <Globe className="mr-2 h-4 w-4" />
                         Coverage
                     </Button>
-                    <Button size="sm" onClick={openCreate}>
-                        <Plus className="mr-2 h-4 w-4" />
-                        Add method
-                    </Button>
+                    {canEdit ? (
+                        <Button size="sm" onClick={openCreate}>
+                            <Plus className="mr-2 h-4 w-4" />
+                            Add method
+                        </Button>
+                    ) : null}
                 </div>
             </div>
 
@@ -395,34 +402,37 @@ export default function SettingsShippingPage({
                 open={coverageOpen}
                 onOpenChange={setCoverageOpen}
                 methods={methods}
-                environment={couriers.environment}
+                environment={environment}
                 onMethodsChanged={fetchMethods}
+                canEdit={canEdit}
             />
 
-            <Link href={couriers.href} className="group block">
-                <Card className="transition-colors hover:bg-accent/50 group-active:bg-press">
-                    <CardContent className="flex items-center gap-3 py-4 max-md:py-0">
-                        <Truck className="h-5 w-5 shrink-0 text-muted-foreground" />
-                        <div className="min-w-0 flex-1">
-                            <p className="font-medium">Couriers</p>
-                            <p className="text-sm text-muted-foreground">{couriersSummary(couriers)}</p>
-                            {couriers.unreadable && (
-                                <p className="text-sm text-destructive">
-                                    Courier settings can&apos;t be read, so live rates are off: {couriers.unreadable}
-                                </p>
-                            )}
-                            {couriers.unboxed.length > 0 && (
-                                <p className="text-sm text-amber-700 dark:text-amber-400">
-                                    No box for {couriers.unboxed.join(", ")}: live rates are off for these. Set one under Boxes › Used for.
-                                </p>
-                            )}
-                        </div>
-                        <span className="flex shrink-0 items-center gap-1 text-sm font-medium">
-                            Manage <ChevronRight className="h-4 w-4" />
-                        </span>
-                    </CardContent>
-                </Card>
-            </Link>
+            {couriers ? (
+                <Link href={couriers.href} className="group block">
+                    <Card className="transition-colors hover:bg-accent/50 group-active:bg-press">
+                        <CardContent className="flex items-center gap-3 py-4 max-md:py-0">
+                            <Truck className="h-5 w-5 shrink-0 text-muted-foreground" />
+                            <div className="min-w-0 flex-1">
+                                <p className="font-medium">Couriers</p>
+                                <p className="text-sm text-muted-foreground">{couriersSummary(couriers)}</p>
+                                {couriers.unreadable && (
+                                    <p className="text-sm text-destructive">
+                                        Courier settings can&apos;t be read, so live rates are off: {couriers.unreadable}
+                                    </p>
+                                )}
+                                {couriers.unboxed.length > 0 && (
+                                    <p className="text-sm text-amber-700 dark:text-amber-400">
+                                        No box for {couriers.unboxed.join(", ")}: live rates are off for these. Set one under Boxes › Used for.
+                                    </p>
+                                )}
+                            </div>
+                            <span className="flex shrink-0 items-center gap-1 text-sm font-medium">
+                                {couriers.canEdit ? "Manage" : "View"} <ChevronRight className="h-4 w-4" />
+                            </span>
+                        </CardContent>
+                    </Card>
+                </Link>
+            ) : null}
 
             {loading ? (
                 <div className="flex items-center justify-center py-24">
@@ -432,10 +442,12 @@ export default function SettingsShippingPage({
                 <EmptyState
                     icon={Truck}
                     action={
-                        <Button size="sm" onClick={openCreate}>
-                            <Plus className="mr-2 h-4 w-4" />
-                            Add method
-                        </Button>
+                        canEdit ? (
+                            <Button size="sm" onClick={openCreate}>
+                                <Plus className="mr-2 h-4 w-4" />
+                                Add method
+                            </Button>
+                        ) : undefined
                     }
                 >
                     No shipping methods yet.
@@ -512,18 +524,24 @@ export default function SettingsShippingPage({
                                         className="max-md:min-w-11"
                                         onClick={() => openEdit(method)}
                                     >
-                                        <Pencil className="mr-1.5 h-3.5 w-3.5 max-md:mr-0" />
-                                        <span className="max-md:sr-only">Edit</span>
+                                        {canEdit ? (
+                                            <Pencil className="mr-1.5 h-3.5 w-3.5 max-md:mr-0" />
+                                        ) : (
+                                            <Eye className="mr-1.5 h-3.5 w-3.5 max-md:mr-0" />
+                                        )}
+                                        <span className="max-md:sr-only">{canEdit ? "Edit" : "View"}</span>
                                     </Button>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        aria-label={`Delete ${getMethodName(method)}`}
-                                        className="text-destructive hover:text-destructive hover:bg-destructive/10 max-md:min-w-11"
-                                        onClick={() => setDeleteTarget(method)}
-                                    >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
+                                    {canEdit ? (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            aria-label={`Delete ${getMethodName(method)}`}
+                                            className="text-destructive hover:text-destructive hover:bg-destructive/10 max-md:min-w-11"
+                                            onClick={() => setDeleteTarget(method)}
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </Button>
+                                    ) : null}
                                 </div>
                             </CardContent>
                         </Card>
@@ -535,7 +553,7 @@ export default function SettingsShippingPage({
                 <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
                     <SheetHeader>
                         <SheetTitle>
-                            {editingId ? "Edit shipping method" : "New shipping method"}
+                            {!canEdit ? "Shipping method" : editingId ? "Edit shipping method" : "New shipping method"}
                         </SheetTitle>
                     </SheetHeader>
 
@@ -556,290 +574,297 @@ export default function SettingsShippingPage({
                             </TabsList>
 
                             {LOCALES.map((loc) => (
-                                <TabsContent key={loc.key} value={loc.key} className="space-y-4 pt-4">
-                                    <div className="space-y-1.5">
-                                        <Label>Name</Label>
-                                        <Input
-                                            value={form[loc.short]?.name ?? ""}
-                                            onChange={(e) =>
-                                                setLocale(loc.short, "name", e.target.value)
-                                            }
-                                            placeholder={
-                                                loc.short === "en"
-                                                    ? "e.g. Standard Delivery"
-                                                    : "e.g. 标准快递"
-                                            }
-                                        />
-                                    </div>
+                                <TabsContent key={loc.key} value={loc.key} className="pt-4">
+                                    <fieldset disabled={!canEdit} className="min-w-0 space-y-4">
+                                        <div className="space-y-1.5">
+                                            <Label>Name</Label>
+                                            <Input
+                                                value={form[loc.short]?.name ?? ""}
+                                                onChange={(e) =>
+                                                    setLocale(loc.short, "name", e.target.value)
+                                                }
+                                                placeholder={
+                                                    loc.short === "en"
+                                                        ? "e.g. Standard Delivery"
+                                                        : "e.g. 标准快递"
+                                                }
+                                            />
+                                        </div>
 
-                                    <div className="space-y-1.5">
-                                        <Label>Description</Label>
-                                        <Textarea
-                                            value={form[loc.short]?.description ?? ""}
-                                            onChange={(e) =>
-                                                setLocale(loc.short, "description", e.target.value)
-                                            }
-                                            rows={2}
-                                            placeholder={
-                                                loc.short === "en"
-                                                    ? "e.g. Delivered via Pos Malaysia"
-                                                    : ""
-                                            }
-                                        />
-                                    </div>
+                                        <div className="space-y-1.5">
+                                            <Label>Description</Label>
+                                            <Textarea
+                                                value={form[loc.short]?.description ?? ""}
+                                                onChange={(e) =>
+                                                    setLocale(loc.short, "description", e.target.value)
+                                                }
+                                                rows={2}
+                                                placeholder={
+                                                    loc.short === "en"
+                                                        ? "e.g. Delivered via Pos Malaysia"
+                                                        : ""
+                                                }
+                                            />
+                                        </div>
 
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor={`estimated_days_${loc.short}`}>Delivery time</Label>
-                                        <Input
-                                            id={`estimated_days_${loc.short}`}
-                                            value={form[loc.short]?.estimated_days ?? ""}
-                                            onChange={(e) =>
-                                                setLocale(
-                                                    loc.short,
-                                                    "estimated_days",
-                                                    e.target.value
-                                                )
-                                            }
-                                            placeholder={loc.short === "en" ? "e.g. About 2 weeks" : "e.g. 约2周"}
-                                            className="text-base md:text-sm"
-                                        />
-                                        <p className="text-xs text-muted-foreground">
-                                            {form.rate_source === "easyship" && !form.collect_location_id
-                                                ? "Shown to shoppers instead of the courier's estimate. Leave empty to show the courier's."
-                                                : "Shown to shoppers under the method's name."}
-                                        </p>
-                                    </div>
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor={`estimated_days_${loc.short}`}>Delivery time</Label>
+                                            <Input
+                                                id={`estimated_days_${loc.short}`}
+                                                value={form[loc.short]?.estimated_days ?? ""}
+                                                onChange={(e) =>
+                                                    setLocale(
+                                                        loc.short,
+                                                        "estimated_days",
+                                                        e.target.value
+                                                    )
+                                                }
+                                                placeholder={loc.short === "en" ? "e.g. About 2 weeks" : "e.g. 约2周"}
+                                                className="text-base md:text-sm"
+                                            />
+                                            <p className="text-xs text-muted-foreground">
+                                                {form.rate_source === "easyship" && !form.collect_location_id
+                                                    ? "Shown to shoppers instead of the courier's estimate. Leave empty to show the courier's."
+                                                    : "Shown to shoppers under the method's name."}
+                                            </p>
+                                        </div>
+                                    </fieldset>
                                 </TabsContent>
                             ))}
                         </Tabs>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="slug">Slug</Label>
-                            <Input
-                                id="slug"
-                                value={form.slug}
-                                onChange={(e) => setField("slug", e.target.value)}
-                                placeholder="e.g. standard-delivery"
-                                className="text-base md:text-sm"
-                            />
-                            <p className="text-xs text-muted-foreground">
-                                Lowercase letters, numbers and hyphens only.
-                            </p>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label>Delivery</Label>
-                            <Select
-                                value={form.collect_location_id || DELIVERED}
-                                onValueChange={(v) =>
-                                    setForm((prev) =>
-                                        v === DELIVERED
-                                            ? { ...prev, collect_location_id: "" }
-                                            : { ...prev, collect_location_id: v, rate_source: "flat" },
-                                    )
-                                }
-                            >
-                                <SelectTrigger className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value={DELIVERED}>Delivered to the customer&apos;s address</SelectItem>
-                                    {studios.map((st) => (
-                                        <SelectItem key={st.id} value={st.id}>
-                                            Self-collect at {st.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <p className="text-xs text-muted-foreground">
-                                {form.collect_location_id
-                                    ? "Offered on customisations only. The customer gives a name instead of an address, and the order carries the studio's address, so no courier label is bought."
-                                    : studios.length === 0
-                                      ? "Self-collect needs one of your own studios with an address. Add it on the Partners page."
-                                      : "Self-collect is offered on customisations only, never in shop checkout."}
-                            </p>
-                        </div>
-
-                        {!form.collect_location_id && (
-                            <div className="space-y-4 rounded-lg border p-4">
-                                <div className="space-y-1.5">
-                                    <Label>Pricing</Label>
-                                    <Select
-                                        value={form.rate_source}
-                                        onValueChange={(v) => setField("rate_source", v as ShippingRateSource)}
-                                    >
-                                        <SelectTrigger className="w-full">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="flat">Flat rate</SelectItem>
-                                            <SelectItem value="easyship">Live courier rate</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                    <p className="text-xs text-muted-foreground">
-                                        {form.rate_source === "easyship"
-                                            ? "Priced per cart and address from live courier rates. Set up the connection in Shipping › Couriers."
-                                            : "Everyone in the method's countries pays the same rate."}
-                                    </p>
-                                </div>
-
-                                {form.rate_source === "easyship" && (
-                                    <>
-                                        <div className="space-y-1.5">
-                                            <Label>Courier</Label>
-                                            <Select
-                                                value={form.easyship_strategy}
-                                                onValueChange={(v) => setField("easyship_strategy", v as EasyshipStrategy)}
-                                            >
-                                                <SelectTrigger className="w-full">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {(Object.keys(STRATEGY_LABELS) as EasyshipStrategy[]).map((k) => (
-                                                        <SelectItem key={k} value={k}>
-                                                            {STRATEGY_LABELS[k]}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-
-                                        {form.easyship_strategy === "courier" && (
-                                            <CourierServicePicker
-                                                value={form.easyship_courier_service_id}
-                                                onChange={(id) => setField("easyship_courier_service_id", id)}
-                                                country={form.countries[0] ?? "SG"}
-                                            />
-                                        )}
-
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <div className="space-y-1.5">
-                                                <Label htmlFor="markup_percent">Markup (%)</Label>
-                                                <Input
-                                                    id="markup_percent"
-                                                    type="number"
-                                                    step="1"
-                                                    value={form.markup_percent}
-                                                    onChange={(e) => setField("markup_percent", e.target.value)}
-                                                />
-                                            </div>
-                                            <div className="space-y-1.5">
-                                                <Label htmlFor="markup_fixed">Markup ({CURRENCY_SYMBOL})</Label>
-                                                <Input
-                                                    id="markup_fixed"
-                                                    type="number"
-                                                    step="0.5"
-                                                    value={form.markup_fixed}
-                                                    onChange={(e) => setField("markup_fixed", e.target.value)}
-                                                />
-                                            </div>
-                                        </div>
-                                        <p className="-mt-2 text-xs text-muted-foreground">
-                                            Negative values subsidise shipping; the price never goes below zero.
-                                        </p>
-
-                                        <div className="space-y-1.5">
-                                            <Label>Rounding</Label>
-                                            <Select
-                                                value={form.rate_rounding}
-                                                onValueChange={(v) => setField("rate_rounding", v)}
-                                            >
-                                                <SelectTrigger className="w-full">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {ROUNDING_OPTIONS.map((o) => (
-                                                        <SelectItem key={o.value} value={o.value}>
-                                                            {o.label}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        )}
-
-                        <div className="grid grid-cols-2 gap-4">
-                            {form.rate_source !== "easyship" && (
+                        <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
                             <div className="space-y-1.5">
-                                <Label htmlFor="base_rate">Base rate ({CURRENCY_SYMBOL})</Label>
+                                <Label htmlFor="slug">Slug</Label>
                                 <Input
-                                    id="base_rate"
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    value={form.base_rate}
-                                    onChange={(e) => setField("base_rate", e.target.value)}
-                                    placeholder="e.g. 8.00"
+                                    id="slug"
+                                    value={form.slug}
+                                    onChange={(e) => setField("slug", e.target.value)}
+                                    placeholder="e.g. standard-delivery"
+                                    className="text-base md:text-sm"
                                 />
+                                <p className="text-xs text-muted-foreground">
+                                    Lowercase letters, numbers and hyphens only.
+                                </p>
                             </div>
+
+                            <div className="space-y-1.5">
+                                <Label>Delivery</Label>
+                                <Select
+                                    value={form.collect_location_id || DELIVERED}
+                                    onValueChange={(v) =>
+                                        setForm((prev) =>
+                                            v === DELIVERED
+                                                ? { ...prev, collect_location_id: "" }
+                                                : { ...prev, collect_location_id: v, rate_source: "flat" },
+                                        )
+                                    }
+                                >
+                                    <SelectTrigger disabled={!canEdit} className="w-full">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value={DELIVERED}>Delivered to the customer&apos;s address</SelectItem>
+                                        {studios.map((st) => (
+                                            <SelectItem key={st.id} value={st.id}>
+                                                Self-collect at {st.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <p className="text-xs text-muted-foreground">
+                                    {form.collect_location_id
+                                        ? "Offered on customisations only. The customer gives a name instead of an address, and the order carries the studio's address, so no courier label is bought."
+                                        : studios.length === 0
+                                          ? "Self-collect needs one of your own studios with an address. Add it on the Partners page."
+                                          : "Self-collect is offered on customisations only, never in shop checkout."}
+                                </p>
+                            </div>
+
+                            {!form.collect_location_id && (
+                                <div className="space-y-4 rounded-lg border p-4">
+                                    <div className="space-y-1.5">
+                                        <Label>Pricing</Label>
+                                        <Select
+                                            value={form.rate_source}
+                                            onValueChange={(v) => setField("rate_source", v as ShippingRateSource)}
+                                        >
+                                            <SelectTrigger disabled={!canEdit} className="w-full">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="flat">Flat rate</SelectItem>
+                                                <SelectItem value="easyship">Live courier rate</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                        <p className="text-xs text-muted-foreground">
+                                            {form.rate_source === "easyship"
+                                                ? "Priced per cart and address from live courier rates. Set up the connection in Shipping › Couriers."
+                                                : "Everyone in the method's countries pays the same rate."}
+                                        </p>
+                                    </div>
+
+                                    {form.rate_source === "easyship" && (
+                                        <>
+                                            <div className="space-y-1.5">
+                                                <Label>Courier</Label>
+                                                <Select
+                                                    value={form.easyship_strategy}
+                                                    onValueChange={(v) => setField("easyship_strategy", v as EasyshipStrategy)}
+                                                >
+                                                    <SelectTrigger disabled={!canEdit} className="w-full">
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {(Object.keys(STRATEGY_LABELS) as EasyshipStrategy[]).map((k) => (
+                                                            <SelectItem key={k} value={k}>
+                                                                {STRATEGY_LABELS[k]}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+
+                                            {form.easyship_strategy === "courier" && (
+                                                <CourierServicePicker
+                                                    value={form.easyship_courier_service_id}
+                                                    onChange={(id) => setField("easyship_courier_service_id", id)}
+                                                    country={form.countries[0] ?? "SG"}
+                                                />
+                                            )}
+
+                                            <div className="grid grid-cols-2 gap-4">
+                                                <div className="space-y-1.5">
+                                                    <Label htmlFor="markup_percent">Markup (%)</Label>
+                                                    <Input
+                                                        id="markup_percent"
+                                                        type="number"
+                                                        step="1"
+                                                        value={form.markup_percent}
+                                                        onChange={(e) => setField("markup_percent", e.target.value)}
+                                                    />
+                                                </div>
+                                                <div className="space-y-1.5">
+                                                    <Label htmlFor="markup_fixed">Markup ({CURRENCY_SYMBOL})</Label>
+                                                    <Input
+                                                        id="markup_fixed"
+                                                        type="number"
+                                                        step="0.5"
+                                                        value={form.markup_fixed}
+                                                        onChange={(e) => setField("markup_fixed", e.target.value)}
+                                                    />
+                                                </div>
+                                            </div>
+                                            <p className="-mt-2 text-xs text-muted-foreground">
+                                                Negative values subsidise shipping; the price never goes below zero.
+                                            </p>
+
+                                            <div className="space-y-1.5">
+                                                <Label>Rounding</Label>
+                                                <Select
+                                                    value={form.rate_rounding}
+                                                    onValueChange={(v) => setField("rate_rounding", v)}
+                                                >
+                                                    <SelectTrigger disabled={!canEdit} className="w-full">
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {ROUNDING_OPTIONS.map((o) => (
+                                                            <SelectItem key={o.value} value={o.value}>
+                                                                {o.label}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
                             )}
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="free_above">Free shipping above ({CURRENCY_SYMBOL})</Label>
-                                <Input
-                                    id="free_above"
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    value={form.free_above}
-                                    onChange={(e) => setField("free_above", e.target.value)}
-                                    placeholder="e.g. 150.00"
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                    Leave empty for no free shipping.
-                                </p>
-                            </div>
-                        </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                {form.rate_source !== "easyship" && (
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="base_rate">Base rate ({CURRENCY_SYMBOL})</Label>
+                                    <Input
+                                        id="base_rate"
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={form.base_rate}
+                                        onChange={(e) => setField("base_rate", e.target.value)}
+                                        placeholder="e.g. 8.00"
+                                    />
+                                </div>
+                                )}
 
-                        <div className="space-y-2">
-                            <Label>Countries</Label>
-                            <CountryPicker key={editingId ?? "new"} value={form.countries} onChange={(next) => setField("countries", next)} />
-                            {form.rate_source === "flat" &&
-                                new Set(form.countries.map((c) => findCountry(c)?.region)).size > 1 && (
-                                    <p className="text-xs text-amber-700 dark:text-amber-400">
-                                        A flat rate charges every one of these countries the same, and couriers charge
-                                        far countries several times more. Use a live courier rate for these.
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="free_above">Free shipping above ({CURRENCY_SYMBOL})</Label>
+                                    <Input
+                                        id="free_above"
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={form.free_above}
+                                        onChange={(e) => setField("free_above", e.target.value)}
+                                        placeholder="e.g. 150.00"
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Leave empty for no free shipping.
                                     </p>
-                                )}
-                            <p className="text-xs text-muted-foreground">
-                                Checkout offers every country an active method lists. Use Coverage to see where your
-                                couriers deliver.
-                            </p>
-                        </div>
+                                </div>
+                            </div>
 
-                        <div className="flex items-center justify-between rounded-lg border px-4 py-3">
-                            <div className="space-y-0.5">
-                                <Label htmlFor="is_active" className="font-medium">
-                                    Active
-                                </Label>
+                            <div className="space-y-2">
+                                <Label>Countries</Label>
+                                <CountryPicker key={editingId ?? "new"} value={form.countries} onChange={(next) => setField("countries", next)} />
+                                {form.rate_source === "flat" &&
+                                    new Set(form.countries.map((c) => findCountry(c)?.region)).size > 1 && (
+                                        <p className="text-xs text-amber-700 dark:text-amber-400">
+                                            A flat rate charges every one of these countries the same, and couriers charge
+                                            far countries several times more. Use a live courier rate for these.
+                                        </p>
+                                    )}
                                 <p className="text-xs text-muted-foreground">
-                                    Show this method to customers at checkout.
+                                    Checkout offers every country an active method lists. Use Coverage to see where your
+                                    couriers deliver.
                                 </p>
                             </div>
-                            <Switch
-                                id="is_active"
-                                checked={form.is_active}
-                                onCheckedChange={(v) => setField("is_active", v)}
-                            />
-                        </div>
 
-                        <div className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:border-t max-md:bg-background/95 max-md:pt-3 max-md:pr-[4.25rem] max-md:pb-[calc(0.75rem+var(--safe-bottom))] max-md:pl-4 max-md:backdrop-blur">
-                            <Button
-                                className="w-full"
-                                onClick={handleSave}
-                                disabled={saving}
-                            >
-                                {saving ? (
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                ) : (
-                                    <Save className="mr-2 h-4 w-4" />
-                                )}
-                                {saving ? "Saving…" : "Save shipping method"}
-                            </Button>
-                        </div>
+                            <div className="flex items-center justify-between rounded-lg border px-4 py-3">
+                                <div className="space-y-0.5">
+                                    <Label htmlFor="is_active" className="font-medium">
+                                        Active
+                                    </Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        Show this method to customers at checkout.
+                                    </p>
+                                </div>
+                                <Switch
+                                    id="is_active"
+                                    checked={form.is_active}
+                                    disabled={!canEdit}
+                                    onCheckedChange={(v) => setField("is_active", v)}
+                                />
+                            </div>
+                        </fieldset>
+
+                        {canEdit ? (
+                            <div className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:border-t max-md:bg-background/95 max-md:pt-3 max-md:pr-[4.25rem] max-md:pb-[calc(0.75rem+var(--safe-bottom))] max-md:pl-4 max-md:backdrop-blur">
+                                <Button
+                                    className="w-full"
+                                    onClick={handleSave}
+                                    disabled={saving}
+                                >
+                                    {saving ? (
+                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    ) : (
+                                        <Save className="mr-2 h-4 w-4" />
+                                    )}
+                                    {saving ? "Saving…" : "Save shipping method"}
+                                </Button>
+                            </div>
+                        ) : null}
                     </div>
                 </SheetContent>
             </Sheet>

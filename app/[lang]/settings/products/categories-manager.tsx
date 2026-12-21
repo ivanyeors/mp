@@ -123,6 +123,7 @@ interface CategoryRowProps {
     onToggleExpand: (id: string) => void;
     onEdit: (cat: CategoryWithMeta) => void;
     onDelete: (cat: CategoryWithMeta) => void;
+    canEdit: boolean;
 }
 
 function CategoryRow({
@@ -132,6 +133,7 @@ function CategoryRow({
     onToggleExpand,
     onEdit,
     onDelete,
+    canEdit,
 }: CategoryRowProps) {
     const hasChildren = (category.children?.length ?? 0) > 0;
     const isExpanded = expandedIds.has(category.id);
@@ -143,7 +145,7 @@ function CategoryRow({
             <tr className="hover:bg-muted/30 transition-colors border-b last:border-b-0">
                 <td className={`px-3 py-2.5 ${indentClass}`}>
                     <div className="flex items-center gap-1.5">
-                        <GripVertical className="h-4 w-4 text-muted-foreground/40 shrink-0 cursor-grab" />
+                        {canEdit ? <GripVertical className="h-4 w-4 text-muted-foreground/40 shrink-0 cursor-grab" /> : null}
                         {hasChildren ? (
                             <button
                                 type="button"
@@ -195,24 +197,28 @@ function CategoryRow({
                         </Badge>
                     )}
                 </td>
-                <td className="px-3 py-2.5 text-right space-x-1 whitespace-nowrap">
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="min-h-11 min-w-11"
-                        onClick={() => onEdit(category)}
-                    >
-                        <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="min-h-11 min-w-11 text-destructive hover:text-destructive"
-                        onClick={() => onDelete(category)}
-                    >
-                        <Trash2 className="h-4 w-4" />
-                    </Button>
-                </td>
+                {canEdit ? (
+                    <td className="px-3 py-2.5 text-right space-x-1 whitespace-nowrap">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="min-h-11 min-w-11"
+                            aria-label={`Edit ${getDisplayName(category)}`}
+                            onClick={() => onEdit(category)}
+                        >
+                            <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="min-h-11 min-w-11 text-destructive hover:text-destructive"
+                            aria-label={`Delete ${getDisplayName(category)}`}
+                            onClick={() => onDelete(category)}
+                        >
+                            <Trash2 className="h-4 w-4" />
+                        </Button>
+                    </td>
+                ) : null}
             </tr>
             {isExpanded &&
                 (category.children ?? []).map((child) => (
@@ -224,13 +230,14 @@ function CategoryRow({
                         onToggleExpand={onToggleExpand}
                         onEdit={onEdit}
                         onDelete={onDelete}
+                        canEdit={canEdit}
                     />
                 ))}
         </>
     );
 }
 
-export function CategoriesManager() {
+export function CategoriesManager({ canEdit }: { canEdit: boolean }) {
     const [categories, setCategories] = useState<CategoryWithMeta[]>([]);
     const [loading, setLoading] = useState(true);
     const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -402,9 +409,11 @@ export function CategoriesManager() {
                         Organise your products into a hierarchy of categories.
                     </InfoTip>
                 </div>
-                <Button size="sm" className="w-full sm:w-auto" onClick={openCreate}>
-                    <Plus className="mr-2 h-4 w-4" /> Add category
-                </Button>
+                {canEdit ? (
+                    <Button size="sm" className="w-full sm:w-auto" onClick={openCreate}>
+                        <Plus className="mr-2 h-4 w-4" /> Add category
+                    </Button>
+                ) : null}
             </div>
 
             {loading ? (
@@ -424,7 +433,7 @@ export function CategoriesManager() {
                                 <th className="px-3 py-3 text-left font-medium hidden sm:table-cell">Slug</th>
                                 <th className="px-3 py-3 text-left font-medium hidden md:table-cell">Products</th>
                                 <th className="px-3 py-3 text-left font-medium hidden sm:table-cell">Status</th>
-                                <th className="px-3 py-3 text-right font-medium">Actions</th>
+                                {canEdit ? <th className="px-3 py-3 text-right font-medium">Actions</th> : null}
                             </tr>
                         </thead>
                         <tbody>
@@ -437,6 +446,7 @@ export function CategoriesManager() {
                                     onToggleExpand={toggleExpand}
                                     onEdit={openEdit}
                                     onDelete={setDeleteTarget}
+                                    canEdit={canEdit}
                                 />
                             ))}
                         </tbody>
