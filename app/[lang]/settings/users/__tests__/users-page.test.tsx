@@ -101,7 +101,7 @@ describe("Users & permissions page: in-page tabs come from the registry", () => 
 
   it("the Owner gets every tab, the Roles tab can be edited, and it opens on All roles", async () => {
     const { tabs, el, html } = await open(ADMIN_PERMISSIONS, { tab: "roles" }, true);
-    expect(tabs).toEqual(["Members", "Staff profiles", "Roles", "Telegram"]);
+    expect(tabs).toEqual(["Members", "Staff profiles", "Roles", "Telegram", "Access", "Staff work"]);
     expect(el.props.initialTab).toBe("roles");
     expect(h.listRoles).toHaveBeenCalledTimes(1);
     expect(html).toContain("All roles");

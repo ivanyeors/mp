@@ -5,6 +5,7 @@ import { resolveTab, visibleTabs } from "@/lib/auth/page-tabs";
 import { hasPermission } from "@/lib/auth/permissions";
 import { directoryRoles } from "@/lib/auth/role-summary";
 import { listStaffProfiles } from "@/lib/staff/admin";
+import { defaultStaffWorkRange, staffWorkSummary } from "@/lib/staff/work";
 import { listTelegramLinks } from "@/lib/telegram/operators";
 import { UsersClient } from "./users-client";
 import { parseRolesView, type RolesViewParams } from "./tabs";
@@ -31,10 +32,16 @@ export default async function UsersPermissionsPage({
     listStaffProfiles({ includeArchived: true }).catch(() => null),
     listTelegramLinks().catch(() => null),
   ]);
+  const initialTab = resolveTab("users", query.tab, ctx.permissions) ?? "members";
+  const rolesView = parseRolesView(query, { canSeeStaffWork, roleIds: roles?.map((r) => r.id) ?? [] });
+  const staffWork =
+    canSeeStaffWork && initialTab === "roles" && rolesView.lens === "work"
+      ? await staffWorkSummary({ range: defaultStaffWorkRange(), scope: rolesView.scope }).catch(() => null)
+      : null;
 
   return (
     <UsersClient
-      initialTab={resolveTab("users", query.tab, ctx.permissions) ?? "members"}
+      initialTab={initialTab}
       tabs={tabs.map(({ id, label }) => ({ id, label }))}
       actor={{
         memberId: ctx.memberId,
@@ -44,7 +51,8 @@ export default async function UsersPermissionsPage({
       }}
       canEditRoles={hasPermission(ctx, "users-roles-edit")}
       canSeeStaffWork={canSeeStaffWork}
-      initialRolesView={parseRolesView(query, { canSeeStaffWork, roleIds: roles?.map((r) => r.id) ?? [] })}
+      initialRolesView={rolesView}
+      initialStaffWork={staffWork}
       initialMembers={members ?? undefined}
       initialRoles={roles ? directoryRoles(ctx, roles) : undefined}
       initialProfiles={profiles ?? undefined}

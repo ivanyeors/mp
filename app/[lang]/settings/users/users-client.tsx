@@ -12,6 +12,7 @@ import { MembersTab } from "./members-tab";
 import { RolesTab } from "./roles-tab";
 import { ProfilesTab } from "./profiles-tab";
 import type { StaffProfile } from "@/lib/staff/admin";
+import type { StaffWorkSummary } from "@/lib/staff/work";
 import { TelegramAccessTab } from "./telegram-tab";
 import type { RolesView, UsersTab } from "./tabs";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -123,6 +124,7 @@ export function UsersClient({
   canEditRoles,
   canSeeStaffWork,
   initialRolesView,
+  initialStaffWork = null,
   initialMembers,
   initialRoles,
   initialProfiles,
@@ -134,6 +136,7 @@ export function UsersClient({
   canEditRoles: boolean;
   canSeeStaffWork: boolean;
   initialRolesView: RolesView;
+  initialStaffWork?: StaffWorkSummary | null;
   initialMembers?: MemberRow[];
   initialRoles?: DirectoryRole[];
   initialProfiles?: StaffProfile[];
@@ -240,8 +243,10 @@ export function UsersClient({
               canEditRoles={canEditRoles}
               canSeeStaffWork={canSeeStaffWork}
               initialView={initialRolesView}
+              initialStaffWork={initialStaffWork}
               setRoles={directory.updateGrants}
               onShowMembers={() => selectTab("members")}
+              onShowProfiles={() => selectTab("profiles")}
             />
           </TabsContent>
         ) : null}
