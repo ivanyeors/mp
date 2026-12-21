@@ -9,9 +9,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectGroupLabel, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { formatAdminDateTime } from "@/lib/format/admin-date";
-import type { MemberRow, RoleRow } from "@/lib/auth/members";
-import { ADMIN_PERMISSIONS } from "@/lib/auth/permissions";
+import type { MemberRow } from "@/lib/auth/members";
 import type { PolicyActor } from "@/lib/auth/role-policy";
+import type { RoleSummary } from "@/lib/auth/role-summary";
 import type { StaffProfile } from "@/lib/staff/admin";
 import type { TelegramLinkRow } from "@/lib/telegram/operators";
 import {
@@ -39,6 +39,7 @@ async function call(url: string, method: "POST" | "PATCH" | "DELETE", body?: unk
 
 export function TelegramAccessTab({
   actor,
+  canEdit,
   links,
   setLinks,
   profiles,
@@ -46,11 +47,12 @@ export function TelegramAccessTab({
   roles,
 }: {
   actor: PolicyActor;
+  canEdit: boolean;
   links: TelegramLinkRow[];
   setLinks: (update: (rows: TelegramLinkRow[]) => TelegramLinkRow[]) => void;
   profiles: StaffProfile[];
   members: MemberRow[];
-  roles: RoleRow[];
+  roles: readonly RoleSummary[];
 }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [issued, setIssued] = useState<IssuedCode | null>(null);
@@ -65,7 +67,7 @@ export function TelegramAccessTab({
     const profile = profileById.get(profileId);
     const member = profile ? memberById.get(profile.memberId) : undefined;
     const role = member ? roleById.get(member.roleId) : undefined;
-    const grants = new Set<string>(role ? (role.grants_all ? ADMIN_PERMISSIONS : role.permissions) : []);
+    const grants = new Set<string>(role?.telegramActions ?? []);
     return { profile, member, role, grants };
   };
 
@@ -182,48 +184,52 @@ export function TelegramAccessTab({
 
       <GoogleReviewsCard />
 
-      <SocialInboxCard />
+      <SocialInboxCard canEdit={canEdit} />
 
-      <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-1.5 text-sm">
-          <p className="font-medium">Preview in Telegram</p>
-          <InfoTip label="About Preview in Telegram">
-            Sends sample review and message cards to the measurements group so everyone sees how they will look.
-            Tapping a button, or replying to the sample message, tells each person whether they are set up. Nothing
-            is posted to Google or sent to a customer.
-          </InfoTip>
-        </div>
-        <Button variant="outline" onClick={sendPreview} disabled={previewing} className="shrink-0">
-          {previewing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-          Send preview
-        </Button>
-      </Card>
+      {canEdit ? (
+        <>
+          <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-1.5 text-sm">
+              <p className="font-medium">Preview in Telegram</p>
+              <InfoTip label="About Preview in Telegram">
+                Sends sample review and message cards to the measurements group so everyone sees how they will look.
+                Tapping a button, or replying to the sample message, tells each person whether they are set up. Nothing
+                is posted to Google or sent to a customer.
+              </InfoTip>
+            </div>
+            <Button variant="outline" onClick={sendPreview} disabled={previewing} className="shrink-0">
+              {previewing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+              Send preview
+            </Button>
+          </Card>
 
-      <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
-        <div className="flex-1 space-y-2">
-          <label htmlFor="tg-profile" className="text-sm font-medium">
-            Link a staff profile
-          </label>
-          <Select value="" onValueChange={(id) => void linkProfile(id)}>
-            <SelectTrigger id="tg-profile" className="w-full" disabled={linking || !pickerGroups.length}>
-              <SelectValue placeholder={pickerGroups.length ? "Pick a profile…" : "Every profile is linked"} />
-            </SelectTrigger>
-            <SelectContent>
-              {pickerGroups.map((g) => (
-                <div key={g.member.id}>
-                  <SelectGroupLabel>{g.member.email}</SelectGroupLabel>
-                  {g.profiles.map((p) => (
-                    <SelectItem key={p.id} value={p.id} textValue={p.name}>
-                      {p.name}
-                    </SelectItem>
+          <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
+            <div className="flex-1 space-y-2">
+              <label htmlFor="tg-profile" className="text-sm font-medium">
+                Link a staff profile
+              </label>
+              <Select value="" onValueChange={(id) => void linkProfile(id)}>
+                <SelectTrigger id="tg-profile" className="w-full" disabled={linking || !pickerGroups.length}>
+                  <SelectValue placeholder={pickerGroups.length ? "Pick a profile…" : "Every profile is linked"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {pickerGroups.map((g) => (
+                    <div key={g.member.id}>
+                      <SelectGroupLabel>{g.member.email}</SelectGroupLabel>
+                      {g.profiles.map((p) => (
+                        <SelectItem key={p.id} value={p.id} textValue={p.name}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                    </div>
                   ))}
-                </div>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        {linking ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : null}
-      </Card>
+                </SelectContent>
+              </Select>
+            </div>
+            {linking ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : null}
+          </Card>
+        </>
+      ) : null}
 
       {issued ? (
         <Card className="space-y-3 border-primary/40 p-4">
@@ -303,7 +309,7 @@ export function TelegramAccessTab({
                   </span>
                 </div>
 
-                {beyond.length ? (
+                {canEdit && beyond.length ? (
                   <p className="text-xs text-muted-foreground">
                     This link can {beyond.map((a) => telegramActionLabel(a).toLowerCase()).join(" and ")}, which your role
                     doesn&apos;t have. Ask an Owner or Admin to change it.
@@ -330,7 +336,7 @@ export function TelegramAccessTab({
                       >
                         <Checkbox
                           checked={checked}
-                          disabled={frozen || (!!why && !checked)}
+                          disabled={!canEdit || frozen || (!!why && !checked)}
                           onCheckedChange={(v) => void setAction(link, a, v === true)}
                         />
                         {telegramActionLabel(a)}
@@ -342,28 +348,30 @@ export function TelegramAccessTab({
                   })}
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" size="sm" disabled={frozen} onClick={() => patch(link, { action: "new_link_code" })}>
-                    New code
-                  </Button>
-                  {telegramLinked ? (
-                    <Button variant="outline" size="sm" disabled={frozen} onClick={() => patch(link, { action: "unlink" })}>
-                      Unlink
+                {canEdit ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" disabled={frozen} onClick={() => patch(link, { action: "new_link_code" })}>
+                      New code
                     </Button>
-                  ) : null}
-                  <Button
-                    variant={link.is_active ? "outline" : "default"}
-                    size="sm"
-                    disabled={frozen}
-                    onClick={() => patch(link, { is_active: !link.is_active })}
-                  >
-                    {link.is_active ? "Turn off" : "Turn on"}
-                  </Button>
-                  <Button variant="ghost" size="sm" disabled={frozen} onClick={() => remove(link)} className="max-md:ml-auto">
-                    Remove
-                  </Button>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin self-center text-muted-foreground" /> : null}
-                </div>
+                    {telegramLinked ? (
+                      <Button variant="outline" size="sm" disabled={frozen} onClick={() => patch(link, { action: "unlink" })}>
+                        Unlink
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant={link.is_active ? "outline" : "default"}
+                      size="sm"
+                      disabled={frozen}
+                      onClick={() => patch(link, { is_active: !link.is_active })}
+                    >
+                      {link.is_active ? "Turn off" : "Turn on"}
+                    </Button>
+                    <Button variant="ghost" size="sm" disabled={frozen} onClick={() => remove(link)} className="max-md:ml-auto">
+                      Remove
+                    </Button>
+                    {busy ? <Loader2 className="h-4 w-4 animate-spin self-center text-muted-foreground" /> : null}
+                  </div>
+                ) : null}
               </Card>
             );
           })}

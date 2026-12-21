@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { MemberRow, RoleRow } from "@/lib/auth/members";
+import { hasGrants, type DirectoryRole } from "@/lib/auth/role-summary";
 import type { Permission } from "@/lib/auth/permissions";
 import type { PolicyActor } from "@/lib/auth/role-policy";
 import type { TelegramLinkRow } from "@/lib/telegram/operators";
@@ -11,8 +12,9 @@ import { MembersTab } from "./members-tab";
 import { RolesTab } from "./roles-tab";
 import { ProfilesTab } from "./profiles-tab";
 import type { StaffProfile } from "@/lib/staff/admin";
+import type { StaffWorkSummary } from "@/lib/staff/work";
 import { TelegramAccessTab } from "./telegram-tab";
-import { parseUsersTab, type UsersTab } from "./tabs";
+import { rolesViewQuery, type RolesView, type UsersTab } from "./tabs";
 import { InfoTip } from "@/components/ui/info-tip";
 
 export type SerializedActor = {
@@ -22,26 +24,54 @@ export type SerializedActor = {
   permissions: Permission[];
 };
 
-function useDirectory(initialMembers?: MemberRow[], initialRoles?: RoleRow[]) {
+function useDirectory(initialMembers?: MemberRow[], initialRoles?: DirectoryRole[]) {
   const [members, setMembers] = useState<MemberRow[]>(initialMembers ?? []);
-  const [roles, setRoles] = useState<RoleRow[]>(initialRoles ?? []);
+  const [roles, setRoles] = useState<DirectoryRole[]>(initialRoles ?? []);
+  const [grants, setGrants] = useState<RoleRow[]>(() => (initialRoles ?? []).filter(hasGrants));
   const [loading, setLoading] = useState(!initialMembers || !initialRoles);
   const skipFirstFetch = useRef(initialMembers != null && initialRoles != null);
+  const latestRoles = useRef(0);
+  const latestReload = useRef(0);
+
+  const fetchDirectory = useCallback(async () => {
+    const res = await fetch("/api/admin/users");
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(payload?.error ?? "Couldn't load members.");
+    return { members: (payload?.members ?? []) as MemberRow[], roles: (payload?.roles ?? []) as DirectoryRole[] };
+  }, []);
 
   const reload = useCallback(async () => {
+    const id = ++latestReload.current;
+    const rolesId = ++latestRoles.current;
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/users");
-      const payload = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(payload?.error ?? "Couldn't load members.");
-      setMembers((payload?.members ?? []) as MemberRow[]);
-      setRoles((payload?.roles ?? []) as RoleRow[]);
+      const next = await fetchDirectory();
+      if (id === latestReload.current) {
+        setMembers(next.members);
+        setGrants(next.roles.filter(hasGrants));
+      }
+      if (rolesId === latestRoles.current) setRoles(next.roles);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't load members.");
+      if (id === latestReload.current) toast.error(e instanceof Error ? e.message : "Couldn't load members.");
     } finally {
-      setLoading(false);
+      if (id === latestReload.current) setLoading(false);
     }
-  }, []);
+  }, [fetchDirectory]);
+
+  const updateGrants = useCallback(
+    (update: (rows: RoleRow[]) => RoleRow[]) => {
+      setGrants(update);
+      const id = ++latestRoles.current;
+      void fetchDirectory()
+        .then((next) => {
+          if (id === latestRoles.current) setRoles(next.roles);
+        })
+        .catch((e: unknown) => {
+          if (id === latestRoles.current) toast.error(e instanceof Error ? e.message : "Couldn't load members.");
+        });
+    },
+    [fetchDirectory],
+  );
 
   useEffect(() => {
     if (skipFirstFetch.current) {
@@ -52,11 +82,11 @@ function useDirectory(initialMembers?: MemberRow[], initialRoles?: RoleRow[]) {
   }, [reload]);
 
   const counted = useMemo(
-    () => roles.map((r) => ({ ...r, memberCount: members.filter((m) => m.roleId === r.id).length })),
-    [roles, members],
+    () => grants.map((r) => ({ ...r, memberCount: members.filter((m) => m.roleId === r.id).length })),
+    [grants, members],
   );
 
-  return { members, setMembers, roles: counted, setRoles, loading, reload };
+  return { members, setMembers, roles, grants: counted, updateGrants, loading, reload };
 }
 
 function useProfiles(initial?: StaffProfile[]) {
@@ -85,18 +115,32 @@ function useProfiles(initial?: StaffProfile[]) {
   return { rows, setRows, reload };
 }
 
+export type UsersTabDef = { id: UsersTab; label: string };
+
 export function UsersClient({
   initialTab,
+  tabs,
   actor: serializedActor,
+  canEdit,
+  canEditRoles,
+  canSeeStaffWork,
+  initialRolesView,
+  initialStaffWork = null,
   initialMembers,
   initialRoles,
   initialProfiles,
   initialTelegram,
 }: {
   initialTab: UsersTab;
+  tabs: readonly UsersTabDef[];
   actor: SerializedActor;
+  canEdit: boolean;
+  canEditRoles: boolean;
+  canSeeStaffWork: boolean;
+  initialRolesView: RolesView;
+  initialStaffWork?: StaffWorkSummary | null;
   initialMembers?: MemberRow[];
-  initialRoles?: RoleRow[];
+  initialRoles?: DirectoryRole[];
   initialProfiles?: StaffProfile[];
   initialTelegram?: TelegramLinkRow[];
 }) {
@@ -132,11 +176,18 @@ export function UsersClient({
     return counts;
   }, [profiles.rows]);
 
+  const rolesView = useRef<Pick<RolesView, "scope" | "lens">>(initialRolesView);
+  const shows = (id: UsersTab) => tabs.some((t) => t.id === id);
   const selectTab = (next: string) => {
-    const value = parseUsersTab(next);
+    const value = tabs.find((t) => t.id === next)?.id ?? tabs[0]?.id ?? "members";
     setTab(value);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", value);
+    const query = value === "roles" ? rolesViewQuery(rolesView.current) : { role: null, show: null, profile: null };
+    for (const [k, v] of Object.entries(query)) {
+      if (v) url.searchParams.set(k, v);
+      else url.searchParams.delete(k);
+    }
     window.history.replaceState(null, "", url);
   };
 
@@ -152,14 +203,16 @@ export function UsersClient({
 
       <Tabs value={tab} onValueChange={selectTab}>
         <TabsList>
-          <TabsTrigger value="members">Members</TabsTrigger>
-          <TabsTrigger value="profiles">Staff profiles</TabsTrigger>
-          <TabsTrigger value="roles">Roles</TabsTrigger>
-          <TabsTrigger value="telegram">Telegram</TabsTrigger>
+          {tabs.map((t) => (
+            <TabsTrigger key={t.id} value={t.id}>
+              {t.label}
+            </TabsTrigger>
+          ))}
         </TabsList>
         <TabsContent value="members" className="pt-4">
           <MembersTab
             actor={actor}
+            canEdit={canEdit}
             members={directory.members}
             setMembers={directory.setMembers}
             roles={directory.roles}
@@ -179,6 +232,7 @@ export function UsersClient({
         </TabsContent>
         <TabsContent value="profiles" className="space-y-6 pt-4">
           <ProfilesTab
+            canEdit={canEdit}
             members={directory.members}
             roles={directory.roles}
             profiles={profiles.rows}
@@ -188,18 +242,30 @@ export function UsersClient({
             onMoved={() => void reloadLinks()}
           />
         </TabsContent>
-        <TabsContent value="roles" forceMount className="pt-4 data-[state=inactive]:hidden">
-          <RolesTab
-            actor={actor}
-            roles={directory.roles}
-            members={directory.members}
-            setRoles={directory.setRoles}
-            onShowMembers={() => selectTab("members")}
-          />
-        </TabsContent>
+        {shows("roles") ? (
+          <TabsContent value="roles" forceMount className="pt-4 data-[state=inactive]:hidden">
+            <RolesTab
+              actor={actor}
+              roles={directory.grants}
+              members={directory.members}
+              profiles={profiles.rows}
+              canEditRoles={canEditRoles}
+              canSeeStaffWork={canSeeStaffWork}
+              initialView={initialRolesView}
+              initialStaffWork={initialStaffWork}
+              setRoles={directory.updateGrants}
+              onShowMembers={() => selectTab("members")}
+              onShowProfiles={() => selectTab("profiles")}
+              onViewChange={(view) => {
+                rolesView.current = view;
+              }}
+            />
+          </TabsContent>
+        ) : null}
         <TabsContent value="telegram" forceMount className="pt-4 data-[state=inactive]:hidden">
           <TelegramAccessTab
             actor={actor}
+            canEdit={canEdit}
             links={links}
             setLinks={setLinks}
             profiles={profiles.rows}

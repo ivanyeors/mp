@@ -18,7 +18,7 @@ Apply the page-slice rule (`issues/README.md`) to:
 | Configure | `configure-edit` | `inventory/configure/{save,templates,unpromoted}` routes, `product-builder/{mappings,dimensions,soft-body,filling-visuals}` routes |
 | Rules Engine | `rules-engine-edit` | `/api/settings/rules-engine/*` writes |
 | Shipping | `shipping-edit` | `/api/shop/shipping*` writes, settings PUT |
-| Shipping › Couriers | `shipping-couriers-edit` | `/api/settings/easyship` POST/PUT. Couriers hidden without `shipping-couriers`. The `easyship` skill's settings API calls keep working for the owner (`grants_all`). |
+| Shipping › Couriers | `shipping-couriers-edit` | `/api/settings/easyship` POST/PUT. Couriers hidden without `shipping-couriers` through the tab registry (`resolveTab`/`visibleTabs`, `lib/auth/page-tabs.ts`, ADR 0074); its sub-route refuses with `requireAdminPage("shipping-couriers")`. The `easyship` skill's settings API calls keep working for the owner (`grants_all`). |
 
 Variant cost on Products is slice 10, not this one.
 

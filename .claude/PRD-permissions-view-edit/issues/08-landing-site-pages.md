@@ -24,12 +24,16 @@ Apply the page-slice rule (`issues/README.md`) to:
 
 **`requires: media`.** Page Builder, Blogs, Partners, Products and Campaigns require `media` because they mount the image picker. Picking an image is a read, and uploading is a write. So `<page>-edit` for those pages requires `media-edit`, and their View keys keep requiring `media`. Without this, an editor could not upload.
 
+**Inventory and Configure require Media (owner decision 13, 2026-12-21; moved here from slice 01).** In the same change that moves Media writes to `media-edit`, add `media` to the `requires` of `inventory` and `configure` (their image picker reads the library), extend the "pages that pick images require Media" catalog test with both, and give the seed `staff` (fulfilment) role `media`, View only. Plain `media` must be View-only before any role gains it: `normalizeRolePermissions` adds `requires` on every role save. Add a migration that gives `media` (never `media-edit`) to every custom role holding `inventory` or `configure`, in its own file, **applied after this build is promoted**: on the code live today `media` still allows Media writes and `/api/site-settings` writes, so applying it earlier would hand those to Fulfilment. Until it is applied, such roles' image picker fails as it does today.
+
 ## Acceptance criteria
 
 - [ ] `page-write-guard.test.ts` gains these folders, shown failing before and passing after.
 - [ ] Catalog test: every page whose View requires `media` has an Edit key that requires `media-edit`.
 - [ ] Route-gate tests: Media View-only can list media but gets 403 on upload; Partner commissions View-only gets 403 on a payout action.
 - [ ] Preview screenshots as a View-only role.
+- [ ] Catalog test: `inventory` and `configure` require `media`; seed fulfilment holds `media` and not `media-edit`; a role save that closes over `requires` adds `media` only.
+- [ ] The Media migration is its own file, named and documented as applied after promote; it never grants `media-edit`.
 - [ ] `reviewer` subagent verdict recorded.
 
 ## Blocked by

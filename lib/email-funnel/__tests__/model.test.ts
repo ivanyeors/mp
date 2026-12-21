@@ -395,7 +395,7 @@ describe("each step's state", () => {
     expect(stepOf(view, "loyal", "aftercare.checkup_reminder").state.state).toBe("off_in_settings");
     expect(stepOf(view, "lead", "lead.quote_emails").state.state).toBe("on");
     expect(stepOf(view, "new", "new.order_emails").state.state).toBe("on");
-    expect(stepOf(view, "lead", "lead.draft_reminders").href).toBe("/settings/general");
+    expect(stepOf(view, "lead", "lead.draft_reminders").href).toBe("/settings/results");
   });
 
   it("times the Check-up from the switches' months", () => {
@@ -615,7 +615,7 @@ describe("results numbers", () => {
   it("shows a missing Automatic count as not counted, not 0", () => {
     const view = buildFunnel(facts({ automatic: { "new.review_request": { sent: 30, outcome: 6 }, "lead.draft_reminders": null } }));
     const lead = stageOf(view, "lead").results.rows.find((r) => r.kind === "automatic" && r.stepId === "lead.draft_reminders");
-    expect(lead).toMatchObject({ counted: false, sent: null, outcome: null, outcomeLabel: "Drafts finished afterwards" });
+    expect(lead).toMatchObject({ counted: false, sent: null, outcome: null, outcomeLabel: "Drafts finished afterwards", href: "/settings/results" });
     const review = stageOf(view, "new").results.rows.find((r) => r.kind === "automatic" && r.stepId === "new.review_request");
     expect(review).toMatchObject({ counted: true, sent: 30, outcome: 6 });
     const checkup = stageOf(view, "loyal").results.rows.find((r) => r.kind === "automatic" && r.stepId === "aftercare.checkup_reminder");

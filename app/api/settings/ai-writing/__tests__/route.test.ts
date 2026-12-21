@@ -37,14 +37,14 @@ const put = (body: unknown) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.permissions = new Set(["api-configs"]);
+  h.permissions = new Set(["api-configs", "api-configs-edit"]);
   h.stored = null;
   h.readFails = false;
 });
 
 describe("AI writing settings route", () => {
-  it("needs api-configs", async () => {
-    h.permissions = new Set(["campaigns"]);
+  it("needs api-configs-edit: api-configs alone is 403", async () => {
+    h.permissions = new Set(["api-configs"]);
     expect((await put(AI_WRITING_DEFAULTS)).status).toBe(403);
     expect(h.save).not.toHaveBeenCalled();
   });

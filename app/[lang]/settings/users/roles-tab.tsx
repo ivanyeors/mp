@@ -1,541 +1,352 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Loader2, Lock, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { cn } from "@/lib/utils";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { MemberRow, RoleRow } from "@/lib/auth/members";
-import {
-  ADMIN_PERMISSIONS,
-  PERMISSION_CATALOG,
-  isPermission,
-  type Permission,
-  type PermissionEntry,
-} from "@/lib/auth/permissions";
-import { canDeleteRole, canEditRole, type PolicyActor } from "@/lib/auth/role-policy";
+import type { Permission } from "@/lib/auth/permissions";
+import type { PolicyActor } from "@/lib/auth/role-policy";
 import { samePermissions, togglePermission } from "@/lib/auth/permission-matrix";
+import type { StaffProfile } from "@/lib/staff/admin";
+import type { StaffWorkSummary } from "@/lib/staff/work";
+import { cn } from "@/lib/utils";
+import { heldBy, listNames, roleMode, rowChanges } from "./roles-access";
+import { PhoneCompare, RolePhoneList, RolesCompare, type RoleAccessState } from "./roles-compare";
+import { CreateRoleDialog, DeleteRoleDialog, RoleDetailsDialog } from "./roles-dialogs";
+import { Banner, READ_ONLY_BANNER, RoleAccessEditor } from "./roles-editor";
+import { AllRolesHeader, RoleHeader } from "./roles-header";
+import { RolesRail, RolesScopeSelect } from "./roles-rail";
+import { CompareSaveBar, RoleSaveBar } from "./roles-save-bar";
+import { StaffWorkPanel, useStaffWork } from "./staff-work-panel";
+import { rolesViewQuery, type RolesLens, type RolesView } from "./tabs";
 
-const GROUPS: { group: string; entries: PermissionEntry[] }[] = (() => {
-  const out: { group: string; entries: PermissionEntry[] }[] = [];
-  for (const e of PERMISSION_CATALOG as readonly PermissionEntry[]) {
-    const last = out.at(-1);
-    if (last?.group === e.group) last.entries.push(e);
-    else out.push({ group: e.group, entries: [e] });
+const LENSES: readonly { value: RolesLens; label: string }[] = [
+  { value: "access", label: "Access" },
+  { value: "work", label: "Staff work" },
+];
+
+type OpenDialog = { kind: "create" } | { kind: "details"; id: string } | { kind: "delete"; id: string } | null;
+
+type Saved = { ok: true; role: RoleRow } | { ok: false; error: string };
+
+async function patchPermissions(role: RoleRow, permissions: ReadonlySet<Permission>): Promise<Saved> {
+  const fallback = `Couldn't save ${role.name}.`;
+  try {
+    const res = await fetch(`/api/admin/roles/${role.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ permissions: [...permissions] }),
+    });
+    const payload = await res.json().catch(() => null);
+    if (!res.ok || !payload?.role) return { ok: false, error: payload?.error ?? fallback };
+    return { ok: true, role: payload.role as RoleRow };
+  } catch {
+    return { ok: false, error: fallback };
   }
-  return out;
-})();
+}
 
-const held = (role: RoleRow): Set<Permission> =>
-  new Set(role.grants_all ? ADMIN_PERMISSIONS : role.permissions.filter(isPermission));
-
-type Cell = { checked: boolean; disabled: boolean; why: string | null };
+export type RolesTabProps = {
+  actor: PolicyActor;
+  roles: RoleRow[];
+  members: MemberRow[];
+  profiles: StaffProfile[];
+  canEditRoles: boolean;
+  canSeeStaffWork: boolean;
+  initialView: RolesView;
+  initialStaffWork: StaffWorkSummary | null;
+  setRoles: (update: (roles: RoleRow[]) => RoleRow[]) => void;
+  onShowMembers: () => void;
+  onShowProfiles: () => void;
+  onViewChange?: (view: { scope: string; lens: RolesLens }) => void;
+};
 
 export function RolesTab({
   actor,
   roles,
   members,
+  profiles,
+  canEditRoles,
+  canSeeStaffWork,
+  initialView,
+  initialStaffWork,
   setRoles,
   onShowMembers,
-}: {
-  actor: PolicyActor;
-  roles: RoleRow[];
-  members: MemberRow[];
-  setRoles: (update: (roles: RoleRow[]) => RoleRow[]) => void;
-  onShowMembers: () => void;
-}) {
+  onShowProfiles,
+  onViewChange,
+}: RolesTabProps) {
+  const [picked, setPicked] = useState<string>(initialView.scope);
+  const [lens, setLens] = useState<RolesLens>(initialView.lens);
+  const [comparing, setComparing] = useState(false);
+  const [pair, setPair] = useState<[string, string] | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Set<Permission>>>({});
-  const [saving, setSaving] = useState<string | null>(null);
-  const [mobileRoleId, setMobileRoleId] = useState<string>("");
-  const [detailId, setDetailId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
+  const [dialog, setDialog] = useState<OpenDialog>(null);
+  const work = useStaffWork({ initial: initialStaffWork, scope: initialView.scope, lens: initialView.lens });
 
-  const editable = useMemo(
-    () => new Map(roles.map((r) => [r.id, canEditRole(actor, r, r.permissions.filter(isPermission))])),
-    [actor, roles],
-  );
+  const role = picked === "all" ? null : (roles.find((r) => r.id === picked) ?? null);
+  const scope = role ? role.id : "all";
+  const activeLens: RolesLens = canSeeStaffWork ? lens : "access";
 
-  const current = (role: RoleRow) => drafts[role.id] ?? held(role);
-  const dirty = (role: RoleRow) => !!drafts[role.id] && !samePermissions(drafts[role.id], held(role));
+  const states: RoleAccessState[] = roles.map((r) => {
+    const saved = heldBy(r);
+    const draft = drafts[r.id];
+    return { role: r, mode: roleMode(actor, r, canEditRoles), saved, current: draft ?? saved, busy: saving.has(r.id), dirty: !!draft };
+  });
+  const dirty = new Set(states.filter((s) => s.dirty).map((s) => s.role.id));
 
-  const cell = (role: RoleRow, key: Permission): Cell => {
-    if (role.grants_all) return { checked: true, disabled: true, why: "Built-in: always every page" };
-    const edit = editable.get(role.id);
-    if (edit && !edit.ok) return { checked: current(role).has(key), disabled: true, why: edit.error };
-    if (!actor.grantsAll && !actor.permissions.has(key)) {
-      return { checked: current(role).has(key), disabled: true, why: "Your role doesn't have this page." };
+  const syncUrl = (next: { scope: string; lens: RolesLens }) => {
+    onViewChange?.(next);
+    const url = new URL(window.location.href);
+    for (const [k, v] of Object.entries(rolesViewQuery(next))) {
+      if (v) url.searchParams.set(k, v);
+      else url.searchParams.delete(k);
     }
-    return { checked: current(role).has(key), disabled: saving === role.id, why: null };
+    window.history.replaceState(null, "", url);
   };
 
-  const toggle = (role: RoleRow, key: Permission, on: boolean) => {
-    const result = togglePermission(current(role), key, on);
-    if (!result.ok) return toast.error(result.reason);
+  const selectScope = (next: string) => {
+    setPicked(next);
+    setComparing(false);
+    syncUrl({ scope: next, lens: activeLens });
+    if (activeLens === "work") work.show(next);
+  };
+
+  const selectLens = (next: string) => {
+    const value: RolesLens = next === "work" ? "work" : "access";
+    setLens(value);
+    syncUrl({ scope, lens: value });
+    if (value === "work") work.show(scope);
+  };
+
+  const toggle = (r: RoleRow, key: Permission, on: boolean) => {
+    const saved = heldBy(r);
+    const result = togglePermission(drafts[r.id] ?? saved, key, on);
+    if (!result.ok) {
+      toast.error(result.reason);
+      return;
+    }
     if (result.note) toast.info(result.note);
-    setDrafts((d) => ({ ...d, [role.id]: result.next }));
-  };
-
-  const discard = (role: RoleRow) =>
     setDrafts((d) => {
       const next = { ...d };
-      delete next[role.id];
+      if (samePermissions(result.next, saved)) delete next[r.id];
+      else next[r.id] = result.next;
+      return next;
+    });
+  };
+
+  const discard = (ids: readonly string[]) =>
+    setDrafts((d) => {
+      const next = { ...d };
+      for (const id of ids) delete next[id];
       return next;
     });
 
-  async function save(role: RoleRow) {
-    setSaving(role.id);
-    try {
-      const res = await fetch(`/api/admin/roles/${role.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ permissions: [...current(role)] }),
-      });
-      const payload = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(payload?.error ?? "Couldn't save.");
-      setRoles((rs) => rs.map((r) => (r.id === role.id ? (payload.role as RoleRow) : r)));
-      discard(role);
-      toast.success(`${role.name} saved`);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't save.");
-    } finally {
-      setSaving(null);
+  const replaceRole = (next: RoleRow) => setRoles((rs) => rs.map((r) => (r.id === next.id ? { ...r, ...next } : r)));
+
+  async function save(ids: readonly string[]) {
+    const list = states.filter((s) => ids.includes(s.role.id) && s.dirty);
+    if (!list.length) return;
+    setSaving(new Set(list.map((s) => s.role.id)));
+    const done: string[] = [];
+    const failed: { name: string; error: string }[] = [];
+    for (const s of list) {
+      const result = await patchPermissions(s.role, s.current);
+      if (result.ok) {
+        done.push(s.role.name);
+        replaceRole(result.role);
+        discard([s.role.id]);
+      } else {
+        failed.push({ name: s.role.name, error: result.error });
+      }
+    }
+    setSaving(new Set());
+    if (list.length === 1 && failed.length) toast.error(failed[0].error);
+    else if (!failed.length) toast.success(`${listNames(done)} saved`);
+    else {
+      const head = done.length ? `${listNames(done)} saved. ` : "";
+      toast.error(head + failed.map((f) => `Couldn't save ${f.name}: ${f.error}`).join(" "));
     }
   }
 
-  const saveBar = (role: RoleRow) =>
-    dirty(role) ? (
-      <div className="flex items-center justify-center gap-1">
-        <Button size="sm" className="h-7 px-2 text-xs" disabled={saving === role.id} onClick={() => save(role)}>
-          {saving === role.id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Save"}
-        </Button>
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => discard(role)}>
-          Discard
-        </Button>
-      </div>
-    ) : null;
-
-  const mobileRole = roles.find((r) => r.id === mobileRoleId) ?? roles.find((r) => !r.grants_all) ?? roles[0];
-  const detail = roles.find((r) => r.id === detailId) ?? null;
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          Members get exactly the pages their role has. New pages are off for custom roles until you turn them on.
-        </p>
-        <Button size="sm" onClick={() => setCreating(true)} className="shrink-0">
-          <Plus className="mr-1 h-4 w-4" /> New role
-        </Button>
-      </div>
-
-      {mobileRole ? (
-        <div className="space-y-3 sm:hidden">
-          <div className="flex items-center gap-2">
-            <Select value={mobileRole.id} onValueChange={setMobileRoleId}>
-              <SelectTrigger className="w-full min-w-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {roles.map((r) => (
-                  <SelectItem key={r.id} value={r.id} textValue={r.name}>
-                    {r.name} ({r.memberCount})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button variant="outline" size="sm" onClick={() => setDetailId(mobileRole.id)}>
-              Details
-            </Button>
-          </div>
-          {mobileRole.grants_all ? (
-            <p className="flex items-center gap-2 rounded-lg border p-3 text-sm text-muted-foreground">
-              <Lock className="h-4 w-4" /> {mobileRole.name} is built in and always has every page.
-            </p>
-          ) : null}
-          {GROUPS.map(({ group, entries }) => (
-            <div key={group} className="rounded-lg border">
-              <p className="border-b px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{group}</p>
-              {entries.map((e) => {
-                const c = cell(mobileRole, e.key);
-                return (
-                  <label
-                    key={e.key}
-                    className={cn("flex min-h-11 items-center gap-3 px-3 py-2 text-sm", c.disabled && "opacity-70")}
-                    title={c.why ?? undefined}
-                  >
-                    <Checkbox
-                      checked={c.checked}
-                      disabled={c.disabled}
-                      onCheckedChange={(v) => toggle(mobileRole, e.key, v === true)}
-                    />
-                    <span className="flex-1">{e.label}</span>
-                  </label>
-                );
-              })}
-            </div>
-          ))}
-          {dirty(mobileRole) ? (
-            <div className="sticky bottom-[calc(4rem+var(--safe-bottom))] flex justify-end gap-2 rounded-lg border bg-background p-2 shadow-sm">
-              <Button variant="ghost" size="sm" onClick={() => discard(mobileRole)}>
-                Discard
-              </Button>
-              <Button size="sm" disabled={saving === mobileRole.id} onClick={() => save(mobileRole)}>
-                Save {mobileRole.name}
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div className="hidden min-w-0 overflow-x-auto rounded-lg border sm:block">
-        <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr className="border-b bg-muted/40 align-bottom">
-              <th className="sticky left-0 z-10 min-w-48 bg-muted px-3 py-2 text-left font-medium">Page</th>
-              {roles.map((r) => (
-                <th key={r.id} className="min-w-28 px-2 py-2 text-center font-medium">
-                  <button
-                    type="button"
-                    onClick={() => setDetailId(r.id)}
-                    className="inline-flex items-center gap-1 rounded px-1 underline-offset-2 hover:underline"
-                  >
-                    {r.grants_all ? <Lock className="h-3 w-3 text-muted-foreground" aria-label="Built in" /> : null}
-                    {r.name}
-                  </button>
-                  <div className="mt-1 flex flex-col items-center gap-1">
-                    <span className="rounded-full border px-1.5 text-[11px] font-normal text-muted-foreground">
-                      {r.memberCount} {r.memberCount === 1 ? "Member" : "Members"}
-                    </span>
-                    {dirty(r) ? <span className="text-[11px] font-normal text-amber-600">Unsaved</span> : null}
-                    {saveBar(r)}
-                  </div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {GROUPS.map(({ group, entries }) => (
-              <Fragment key={group}>
-                <tr className="border-b bg-muted/20">
-                  <th
-                    colSpan={roles.length + 1}
-                    className="sticky left-0 px-3 py-1.5 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground"
-                  >
-                    {group}
-                  </th>
-                </tr>
-                {entries.map((e) => (
-                  <tr key={e.key} className="border-b last:border-b-0 hover:bg-muted/20">
-                    <td className="sticky left-0 z-10 bg-background px-3 py-2">{e.label}</td>
-                    {roles.map((r) => {
-                      const c = cell(r, e.key);
-                      return (
-                        <td key={r.id} className="px-2 py-2 text-center" title={c.why ?? undefined}>
-                          <Checkbox
-                            aria-label={`${r.name}: ${e.label}`}
-                            checked={c.checked}
-                            disabled={c.disabled}
-                            onCheckedChange={(v) => toggle(r, e.key, v === true)}
-                          />
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <RoleDetailSheet
-        actor={actor}
-        role={detail}
-        members={members}
-        onClose={() => setDetailId(null)}
-        onShowMembers={() => {
-          setDetailId(null);
-          onShowMembers();
-        }}
-        onSaved={(role) => setRoles((rs) => rs.map((r) => (r.id === role.id ? role : r)))}
-        onDeleted={(id) => {
-          setDetailId(null);
-          setRoles((rs) => rs.filter((r) => r.id !== id));
-        }}
-      />
-      <CreateRoleDialog
-        open={creating}
-        roles={roles}
-        onClose={() => setCreating(false)}
-        onCreated={(role) => {
-          setCreating(false);
-          setRoles((rs) => [...rs, role]);
-        }}
-      />
-    </div>
-  );
-}
-
-function RoleDetailSheet({
-  actor,
-  role,
-  members,
-  onClose,
-  onShowMembers,
-  onSaved,
-  onDeleted,
-}: {
-  actor: PolicyActor;
-  role: RoleRow | null;
-  members: MemberRow[];
-  onClose: () => void;
-  onShowMembers: () => void;
-  onSaved: (role: RoleRow) => void;
-  onDeleted: (id: string) => void;
-}) {
-  const [name, setName] = useState<string | null>(null);
-  const [description, setDescription] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const holders = role ? members.filter((m) => m.roleId === role.id) : [];
-  const edit = role ? canEditRole(actor, role, role.permissions.filter(isPermission)) : null;
-  const del = role ? canDeleteRole(actor, role, role.memberCount) : null;
-
-  const close = () => {
-    setName(null);
-    setDescription(null);
-    onClose();
+  const holdersOf = (id: string) => members.filter((m) => m.roleId === id);
+  const liveProfiles = profiles.filter((p) => !p.archivedAt);
+  const defaultPair = (): [string, string] => {
+    const ids = [...states.filter((s) => s.mode.kind !== "built-in"), ...states.filter((s) => s.mode.kind === "built-in")].map((s) => s.role.id);
+    return [ids[0] ?? "", ids[1] ?? ids[0] ?? ""];
   };
 
-  async function send(method: "PATCH" | "DELETE", body?: unknown) {
-    if (!role) return;
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/admin/roles/${role.id}`, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      const payload = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(payload?.error ?? "Something went wrong.");
-      if (method === "DELETE") {
-        toast.success(`${role.name} deleted`);
-        onDeleted(role.id);
-      } else {
-        toast.success(`${role.name} saved`);
-        onSaved(payload.role as RoleRow);
-      }
-      setName(null);
-      setDescription(null);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Something went wrong.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const nameValue = name ?? role?.name ?? "";
-  const descriptionValue = description ?? role?.description ?? "";
-  const changed = role && (nameValue.trim() !== role.name || descriptionValue.trim() !== (role.description ?? ""));
-
-  return (
-    <Sheet open={!!role} onOpenChange={(open) => (open ? null : close())}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-md">
-        {role ? (
-          <>
-            <SheetHeader>
-              <SheetTitle>{role.name}</SheetTitle>
-              <SheetDescription>
-                {role.grants_all ? "Built in: every page, including ones added later." : "Custom role."}
-              </SheetDescription>
-            </SheetHeader>
-            <div className="space-y-5 px-4 pb-6">
-              <div className="space-y-1.5">
-                <label htmlFor="role-name" className="text-sm font-medium">
-                  Name
-                </label>
-                <Input
-                  id="role-name"
-                  value={nameValue}
-                  disabled={!edit?.ok || busy}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="role-description" className="text-sm font-medium">
-                  Description
-                </label>
-                <Textarea
-                  id="role-description"
-                  rows={3}
-                  value={descriptionValue}
-                  disabled={!edit?.ok || busy}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </div>
-              {edit && !edit.ok ? <p className="text-xs text-muted-foreground">{edit.error}</p> : null}
-              {changed && edit?.ok ? (
-                <Button
-                  disabled={busy || !nameValue.trim()}
-                  onClick={() => send("PATCH", { name: nameValue.trim(), description: descriptionValue.trim() || null })}
-                >
-                  Save
-                </Button>
-              ) : null}
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium">
-                    {holders.length} {holders.length === 1 ? "Member" : "Members"}
-                  </p>
-                  <Button variant="link" size="sm" className="h-auto p-0" onClick={onShowMembers}>
-                    Open Members
-                  </Button>
-                </div>
-                {holders.length ? (
-                  <ul className="space-y-1 text-sm text-muted-foreground">
-                    {holders.map((m) => (
-                      <li key={m.id} className="break-all">
-                        {m.email}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-
-              {!role.is_system ? (
-                <div className="space-y-1.5 border-t pt-4">
-                  <Button
-                    variant="destructive"
-                    disabled={busy || !del?.ok}
-                    onClick={() => {
-                      if (window.confirm(`Delete ${role.name}?`)) void send("DELETE");
-                    }}
-                  >
-                    Delete role
-                  </Button>
-                  {del && !del.ok ? <p className="text-xs text-muted-foreground">{del.error}</p> : null}
-                </div>
-              ) : null}
-            </div>
-          </>
+  let header: ReactNode;
+  let access: ReactNode;
+  if (role) {
+    const state = states.find((s) => s.role.id === role.id)!;
+    const holders = holdersOf(role.id);
+    const holderIds = new Set(holders.map((m) => m.id));
+    const { added, removed } = rowChanges(state.saved, state.current);
+    header = (
+      <RoleHeader
+        actor={actor}
+        role={role}
+        mode={state.mode}
+        holders={holders}
+        profiles={liveProfiles.filter((p) => holderIds.has(p.memberId)).length}
+        canEditRoles={canEditRoles}
+        onBack={() => selectScope("all")}
+        onEditDetails={() => setDialog({ kind: "details", id: role.id })}
+        onDelete={() => setDialog({ kind: "delete", id: role.id })}
+        onShowMembers={onShowMembers}
+      />
+    );
+    access = (
+      <div className="space-y-4">
+        <RoleAccessEditor
+          actor={actor}
+          role={role}
+          mode={state.mode}
+          saved={state.saved}
+          current={state.current}
+          busy={state.busy}
+          onToggle={(key, on) => toggle(role, key, on)}
+        />
+        {state.dirty ? (
+          <RoleSaveBar
+            roleName={role.name}
+            added={added}
+            removed={removed}
+            busy={state.busy}
+            onSave={() => void save([role.id])}
+            onDiscard={() => discard([role.id])}
+          />
         ) : null}
-      </SheetContent>
-    </Sheet>
-  );
-}
-
-function CreateRoleDialog({
-  open,
-  roles,
-  onClose,
-  onCreated,
-}: {
-  open: boolean;
-  roles: RoleRow[];
-  onClose: () => void;
-  onCreated: (role: RoleRow) => void;
-}) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [from, setFrom] = useState("none");
-  const [busy, setBusy] = useState(false);
-
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    const source = roles.find((r) => r.id === from);
-    setBusy(true);
-    try {
-      const res = await fetch("/api/admin/roles", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          description: description || null,
-          permissions: source ? [...held(source)] : [],
-        }),
-      });
-      const payload = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(payload?.error ?? "Couldn't create the role.");
-      toast.success(`${name} created`);
-      setName("");
-      setDescription("");
-      setFrom("none");
-      onCreated(payload.role as RoleRow);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't create the role.");
-    } finally {
-      setBusy(false);
-    }
+      </div>
+    );
+  } else {
+    const unsaved = states.filter((s) => s.dirty);
+    header = (
+      <div className={cn(comparing && "max-md:hidden")}>
+        <AllRolesHeader
+          roles={roles.length}
+          members={members.length}
+          profiles={liveProfiles.length}
+          canEditRoles={canEditRoles}
+          onNewRole={() => setDialog({ kind: "create" })}
+        />
+      </div>
+    );
+    access = (
+      <>
+        {canEditRoles ? null : <Banner>{READ_ONLY_BANNER}</Banner>}
+        <div className="hidden space-y-4 md:block">
+          <RolesCompare actor={actor} states={states} onToggle={toggle} onOpenRole={selectScope} />
+          {unsaved.length ? (
+            <CompareSaveBar
+              dirty={unsaved.map((s) => {
+                const c = rowChanges(s.saved, s.current);
+                return { name: s.role.name, count: c.added.length + c.removed.length };
+              })}
+              busy={saving.size > 0}
+              onSave={() => void save(unsaved.map((s) => s.role.id))}
+              onDiscard={() => discard(unsaved.map((s) => s.role.id))}
+            />
+          ) : null}
+        </div>
+        {comparing ? (
+          <PhoneCompare
+            states={states}
+            pair={pair ?? defaultPair()}
+            onPair={setPair}
+            onBack={() => setComparing(false)}
+            onOpenRole={selectScope}
+          />
+        ) : (
+          <RolePhoneList states={states} onOpenRole={selectScope} onCompare={() => setComparing(true)} />
+        )}
+      </>
+    );
   }
 
+  const detailsRole = dialog?.kind === "details" ? roles.find((r) => r.id === dialog.id) : undefined;
+  const deleteRole = dialog?.kind === "delete" ? roles.find((r) => r.id === dialog.id) : undefined;
+
   return (
-    <Dialog open={open} onOpenChange={(o) => (o ? null : onClose())}>
-      <DialogContent>
-        <form onSubmit={create} className="space-y-4">
-          <DialogHeader>
-            <DialogTitle>New role</DialogTitle>
-            <DialogDescription>Starts with no pages unless you copy another role. Tick pages on the matrix after.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <label htmlFor="new-role-name" className="text-sm font-medium">
-              Name
-            </label>
-            <Input id="new-role-name" value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="new-role-description" className="text-sm font-medium">
-              Description
-            </label>
-            <Textarea
-              id="new-role-description"
-              rows={2}
-              maxLength={280}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="new-role-from" className="text-sm font-medium">
-              Start from
-            </label>
-            <Select value={from} onValueChange={setFrom}>
-              <SelectTrigger id="new-role-from" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">No pages</SelectItem>
-                {roles.map((r) => (
-                  <SelectItem key={r.id} value={r.id}>
-                    {r.name}&apos;s pages
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy || !name.trim()}>
-              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Create role
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <div className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+      <aside className="sticky top-4 hidden lg:block">
+        <RolesRail
+          roles={roles}
+          scope={scope}
+          dirty={dirty}
+          canEditRoles={canEditRoles}
+          onSelect={selectScope}
+          onNewRole={() => setDialog({ kind: "create" })}
+        />
+      </aside>
+      <div className="min-w-0 space-y-4">
+        <div className="hidden md:block lg:hidden">
+          <RolesScopeSelect roles={roles} scope={scope} dirty={dirty} onSelect={selectScope} />
+        </div>
+        {header}
+        {canSeeStaffWork ? (
+          <Tabs value={activeLens} onValueChange={selectLens}>
+            <TabsList variant="line">
+              {LENSES.map((l) => (
+                <TabsTrigger key={l.value} value={l.value}>
+                  {l.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <TabsContent value="access" className="space-y-4 pt-2">
+              {access}
+            </TabsContent>
+            <TabsContent value="work" className="space-y-4 pt-2">
+              <div className="md:hidden">
+                <RolesScopeSelect roles={roles} scope={scope} dirty={dirty} onSelect={selectScope} />
+              </div>
+              <StaffWorkPanel
+                work={work}
+                scope={scope}
+                roleName={role?.name ?? null}
+                onShowMembers={onShowMembers}
+                onShowProfiles={onShowProfiles}
+              />
+            </TabsContent>
+          </Tabs>
+        ) : (
+          access
+        )}
+      </div>
+
+      {dialog?.kind === "create" ? (
+        <CreateRoleDialog
+          roles={roles}
+          onClose={() => setDialog(null)}
+          onCreated={(created) => {
+            setDialog(null);
+            setRoles((rs) => [...rs, created]);
+            selectScope(created.id);
+          }}
+        />
+      ) : null}
+      {detailsRole ? (
+        <RoleDetailsDialog
+          role={detailsRole}
+          onClose={() => setDialog(null)}
+          onSaved={(next) => {
+            setDialog(null);
+            replaceRole(next);
+          }}
+        />
+      ) : null}
+      {deleteRole ? (
+        <DeleteRoleDialog
+          role={deleteRole}
+          onClose={() => setDialog(null)}
+          onDeleted={(id) => {
+            setDialog(null);
+            discard([id]);
+            setRoles((rs) => rs.filter((r) => r.id !== id));
+            selectScope("all");
+          }}
+        />
+      ) : null}
+    </div>
   );
 }

@@ -251,3 +251,12 @@ Every staff refund goes through `refundPayment` (`lib/stripe/refunds.ts:12`), fr
 - Slices live in `.claude/PRD-permissions-view-edit/issues/`.
 - Every slice that changes guards states its failing-then-passing check, per CLAUDE.md "Done means checked".
 - Slices touching money paths (`.claude/rules/money.md`: Costings, Discounts, refunds, Returns, Partner commissions, product variant prices) get the `reviewer` subagent's second check, and wait for the owner.
+
+## Owner decisions (2026-12-21, with PRD `staff-work-on-results`)
+
+10. **Build the whole PRD now**, with an in-page tab registry (`lib/auth/page-tabs.ts`, ADR 0074) so a tab row hides its tab, refuses its `?tab=` and skips its data.
+11. **Roles screen redesign** replaces slice 03's grid change: role list + Access / Staff work panel (`design-roles.md`), opening on Access, compare grid editable on desktop.
+12. **Company › Agents and Assets** get View + Edit (`company-edit`, `company-assets-edit`). Showroom is gone from the View-only list (key retired).
+13. **Inventory and Configure require Media**, like the other image-picker pages. Built in slice 08 (moved from 01 after review): plain `media` allows Media and site-settings writes until 08 makes it View-only, so its migration (Media for roles holding Inventory or Configure) is applied after promote, not with the day-one migration.
+14. **Saving a Filling Template from staff assist** takes `configure-edit` (was `inventory`); the day-one migration gives Configure and its Edit to roles holding Inventory.
+

@@ -567,7 +567,7 @@ function automaticTarget(step: FlowStep, key: string, title: string, numbers: Re
     const words = render?.templateId ? `${FUNNEL_PATHS.emailTemplates}/${encodeURIComponent(render.templateId)}` : null;
     if (words && ctx.canOpen(words)) actions.push({ label: "Edit words", href: ctx.to(words), primary: true });
     if (step.href !== FUNNEL_PATHS.emailTemplates && ctx.canOpen(step.href)) {
-        actions.push({ label: step.href === FUNNEL_PATHS.aftercare ? "Settings (Customers → Settings)" : "Settings (General)", href: ctx.to(step.href) });
+        actions.push({ label: step.href === FUNNEL_PATHS.aftercare ? "Settings (Customers → Settings)" : "Settings (Results → Review SLA)", href: ctx.to(step.href) });
     }
     const row = automaticRow(ctx.stage, step.key);
     return {

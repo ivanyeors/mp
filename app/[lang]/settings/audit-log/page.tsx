@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { withLocale } from "@/lib/i18n/routing";
 import { cn } from "@/lib/utils";
-import { ACCESS_ENTITY_TYPES, entityTypesFor, permissionDiff } from "@/lib/auth/audit-diff";
+import { ACCESS_ENTITY_TYPES, auditWithoutCost, entityTypesFor, permissionDiff } from "@/lib/auth/audit-diff";
 import { InfoTip } from "@/components/ui/info-tip";
 import { ChevronDown } from "lucide-react";
 import { EmptyState } from "@/components/settings/empty-state";
@@ -45,7 +46,8 @@ export default async function AuditLogPage({
   const { lang } = await params;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
 
-  await requireAdminPage("audit-log", locale);
+  const ctx = await requireAdminPage("audit-log", locale);
+  const canSeeCost = hasPermission(ctx, "costings");
 
   const raw = (await searchParams).entity;
   const wanted = Array.isArray(raw) ? raw[0] : raw;
@@ -58,7 +60,10 @@ export default async function AuditLogPage({
   const { data } = await query
     .order("created_at", { ascending: false })
     .limit(200);
-  const rows = (data ?? []) as AuditRow[];
+  const stored = (data ?? []) as AuditRow[];
+  const rows = canSeeCost
+    ? stored
+    : stored.map((r) => ({ ...r, before: auditWithoutCost(r.before), after: auditWithoutCost(r.after) }));
 
   const profileIds = [...new Set(rows.map((r) => r.actor_profile_id).filter((id): id is string => !!id))];
   const { data: profiles } = profileIds.length

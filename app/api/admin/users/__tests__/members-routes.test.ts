@@ -81,7 +81,7 @@ beforeEach(() => {
     admin_roles: [
       role(R.owner, "owner", [], true),
       role(R.admin, "admin", [], true),
-      role(R.people, "people", ["users", "orders", "results"]),
+      role(R.people, "people", ["users", "users-edit", "orders", "results"]),
       role(R.orders, "orders", ["orders"]),
       role(R.media, "media", ["media", "page-builder"]),
     ],
@@ -96,6 +96,42 @@ beforeEach(() => {
     mp_staff: [],
     mp_config_responses: [],
   };
+});
+
+describe("Members routes: users to read, users-edit to change", () => {
+  beforeEach(() => {
+    h.db.admin_roles.push(role("00000000-0000-4000-8000-0000000000a8", "viewer", ["users", "orders"]));
+    h.db.admin_users.push(
+      member("viewer1", "viewer@x.test", "00000000-0000-4000-8000-0000000000a8"),
+      member("inv3", "invited@x.test", R.orders, { auth_user_id: null }),
+    );
+  });
+  const call = (fn: typeof DELETE, id: string) =>
+    fn(new Request(`https://x.test/api/admin/users/${id}`, { method: "POST" }), { params: Promise.resolve({ id }) });
+
+  it("users without users-edit lists Members, and every change is 403 with nothing written", async () => {
+    signIn("viewer1");
+    expect((await GET()).status).toBe(200);
+    const before = JSON.stringify(h.db.admin_users);
+    for (const res of [
+      await patch("orders1", { is_active: false }),
+      await patch("orders1", { role_id: R.people }),
+      await invite({ email: "n@x.test", role_id: R.orders }),
+      await call(DELETE, "inv3"),
+      await call(RESEND, "inv3"),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "Forbidden" });
+    }
+    expect(JSON.stringify(h.db.admin_users)).toBe(before);
+    expect(h.db.admin_audit_log).toEqual([]);
+    expect(h.send).not.toHaveBeenCalled();
+  });
+
+  it("users-edit is served", async () => {
+    signIn("people1");
+    expect((await patch("orders1", { is_active: false })).status).toBe(200);
+  });
 });
 
 describe("PATCH /api/admin/users/[id]", () => {
@@ -128,12 +164,24 @@ describe("PATCH /api/admin/users/[id]", () => {
     expect((await res.json()).error).toBe("Only an Owner can grant Owner.");
   });
 
-  it("refuses a narrower manager assigning a role beyond their pages", async () => {
+  it("refuses a narrower manager assigning a role beyond their pages, naming no page without users-roles", async () => {
     signIn("people1");
     const res = await patch("orders1", { role_id: R.media });
     expect(res.status).toBe(403);
-    expect((await res.json()).error).toContain("pages you don't have: Media, Page Builder");
-    expect((await patch("media1", { is_active: false })).status).toBe(403);
+    expect((await res.json()).error).toBe("You can't give a role with pages you don't have.");
+    const holder = await patch("media1", { is_active: false });
+    expect(holder.status).toBe(403);
+    expect((await holder.json()).error).toBe("You can't change a Member whose role has pages you don't have.");
+  });
+
+  it("a narrower manager with users-roles is told which pages", async () => {
+    h.db.admin_roles.push(role("00000000-0000-4000-8000-0000000000a7", "lead", ["users", "users-edit", "users-roles", "orders"]));
+    h.db.admin_users.push(member("lead2", "lead2@x.test", "00000000-0000-4000-8000-0000000000a7"));
+    signIn("lead2");
+    const res = await patch("orders1", { role_id: R.media });
+    expect((await res.json()).error).toBe("You can't assign a role with pages you don't have: Media, Page Builder.");
+    const holder = await patch("media1", { is_active: false });
+    expect((await holder.json()).error).toBe("You can't change a Member holding a role with pages you don't have: Media, Page Builder.");
   });
 
   it("allows a permitted change and audits member.update with before/after", async () => {
@@ -211,6 +259,30 @@ describe("/api/admin/users", () => {
     expect(body.members.find((m: { id: string }) => m.id === "inv1").status).toBe("invited");
     expect(body.roles.map((r: { key: string }) => r.key).slice(0, 2)).toEqual(["owner", "admin"]);
     expect(body.roles.find((r: { key: string }) => r.key === "orders").memberCount).toBe(2);
+  });
+
+  it("GET without users-roles gives each role's name and answers, never its permissions", async () => {
+    signIn("people1");
+    const body = await (await GET()).json();
+    expect(body.roles.map((r: { key: string }) => r.key)).toEqual(["owner", "admin", "media", "orders", "people"]);
+    for (const r of body.roles) expect(Object.keys(r)).not.toContain("permissions");
+    const byKey = new Map(body.roles.map((r: { key: string }) => [r.key, r]));
+    expect(byKey.get("orders")).toMatchObject({ name: "Orders", assign: { ok: true }, holder: { ok: true }, telegramActions: [] });
+    expect(byKey.get("media")).toMatchObject({
+      assign: { ok: false, error: "You can't give a role with pages you don't have." },
+      holder: { ok: false, error: "You can't change a Member whose role has pages you don't have." },
+    });
+    expect(byKey.get("owner")).toMatchObject({ assign: { ok: false, error: "Only an Owner can grant Owner." } });
+  });
+
+  it("GET with users-roles keeps each role's permissions, alongside the same answers", async () => {
+    h.db.admin_roles.push(role("00000000-0000-4000-8000-0000000000a6", "lead", ["users", "users-roles", "orders"]));
+    h.db.admin_users.push(member("lead1", "lead@x.test", "00000000-0000-4000-8000-0000000000a6"));
+    signIn("lead1");
+    const body = await (await GET()).json();
+    for (const r of body.roles) expect(Array.isArray(r.permissions)).toBe(true);
+    expect(body.roles.find((r: { key: string }) => r.key === "media").permissions).toEqual(["media", "page-builder"]);
+    expect(body.roles.find((r: { key: string }) => r.key === "orders").assign).toEqual({ ok: true });
   });
 
   it("POST invites: Invited row, first profile, email, audit", async () => {

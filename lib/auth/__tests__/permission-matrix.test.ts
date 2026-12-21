@@ -63,6 +63,69 @@ describe("togglePermission", () => {
     });
   });
 
+  it("ticking Orders: make changes on a role without Orders ticks Orders, and says why", () => {
+    expect(togglePermission(set("results"), "orders-edit", true)).toEqual({
+      ok: true,
+      next: set("results", "orders-edit", "orders"),
+      note: "Also turned on Orders — Orders: make changes uses it.",
+    });
+  });
+
+  it("unticking Orders unticks its Edit and Refund money, and says why", () => {
+    expect(togglePermission(set("results", "orders", "orders-edit"), "orders", false)).toEqual({
+      ok: true,
+      next: set("results"),
+      note: "Also turned off Orders: make changes — it needs Orders.",
+    });
+    expect(togglePermission(set("orders", "orders-edit", "orders-refund"), "orders", false)).toEqual({
+      ok: true,
+      next: set(),
+      note: "Also turned off Orders: make changes, Refund money (Orders page) — they need Orders.",
+    });
+  });
+
+  it("unticking Users & permissions unticks its Edit, the Roles tab row and Staff work", () => {
+    const r = togglePermission(
+      set("results", "users", "users-edit", "users-roles", "users-roles-edit", "users-staff-work"),
+      "users",
+      false,
+    );
+    expect(r).toMatchObject({ ok: true, next: set("results") });
+    expect(r.ok && r.note).toBe(
+      "Also turned off Users & permissions: make changes, Roles (Users & permissions tab), " +
+        "Roles: make changes (Users & permissions tab), Staff work on Results — they need Users & permissions.",
+    );
+  });
+
+  it("unticking Users & permissions unticks Roles and Roles: make changes", () => {
+    expect(togglePermission(set("users", "users-roles", "users-roles-edit"), "users", false)).toEqual({
+      ok: true,
+      next: set(),
+      note: "Also turned off Roles (Users & permissions tab), Roles: make changes (Users & permissions tab) — they need Users & permissions.",
+    });
+  });
+
+  it("ticking Refund money ticks Orders: make changes and Orders; unticking Orders: make changes unticks Refund money", () => {
+    const on = togglePermission(set(), "orders-refund", true);
+    expect(on).toMatchObject({ ok: true, next: set("orders-refund", "orders", "orders-edit") });
+    expect(on.ok && on.note).toBe("Also turned on Orders, Orders: make changes — Refund money (Orders page) uses them.");
+    expect(togglePermission(set("orders", "orders-edit", "orders-refund"), "orders-edit", false)).toEqual({
+      ok: true,
+      next: set("orders"),
+      note: "Also turned off Refund money (Orders page) — it needs Orders: make changes.",
+    });
+  });
+
+  it("ticking Staff work ticks Roles, Users & permissions and Results; unticking Results unticks Staff work", () => {
+    const on = togglePermission(set(), "users-staff-work", true);
+    expect(on.ok && [...on.next].sort()).toEqual(["results", "users", "users-roles", "users-staff-work"]);
+    expect(togglePermission(set("results", "users", "users-roles", "users-staff-work"), "results", false)).toEqual({
+      ok: true,
+      next: set("users", "users-roles"),
+      note: "Also turned off Staff work on Results — it needs Results.",
+    });
+  });
+
   it("samePermissions ignores order", () => {
     expect(samePermissions(["a", "b"], ["b", "a"])).toBe(true);
     expect(samePermissions(["a"], ["a", "b"])).toBe(false);

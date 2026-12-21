@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import type { MemberRow, RoleRow } from "@/lib/auth/members";
+import type { MemberRow } from "@/lib/auth/members";
+import type { RoleSummary } from "@/lib/auth/role-summary";
 import type { StaffProfile } from "@/lib/staff/admin";
 
 async function send(url: string, method: "POST" | "PATCH", body: unknown): Promise<StaffProfile> {
@@ -24,6 +25,7 @@ async function send(url: string, method: "POST" | "PATCH", body: unknown): Promi
 }
 
 export function ProfilesTab({
+  canEdit,
   members,
   roles,
   profiles,
@@ -32,8 +34,9 @@ export function ProfilesTab({
   focusMemberId,
   onMoved,
 }: {
+  canEdit: boolean;
   members: MemberRow[];
-  roles: RoleRow[];
+  roles: readonly RoleSummary[];
   profiles: StaffProfile[];
   setProfiles: (update: (rows: StaffProfile[]) => StaffProfile[]) => void;
   linkedProfileIds: ReadonlySet<string>;
@@ -136,7 +139,7 @@ export function ProfilesTab({
                       </>
                     )}
                   </div>
-                  {editing?.id !== p.id ? (
+                  {canEdit && editing?.id !== p.id ? (
                     <div className="flex items-center gap-2 sm:flex-wrap">
                       {!p.archivedAt ? (
                         <>
@@ -200,38 +203,40 @@ export function ProfilesTab({
               ))}
               {own.length === 0 ? <li className="px-4 py-3 text-sm text-muted-foreground">No profiles.</li> : null}
             </ul>
-            <div className="border-t px-4 py-2.5">
-              {adding?.memberId === m.id ? (
-                <form
-                  className="flex items-center gap-2"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (await run(`new-${m.id}`, "/api/staff", "POST", { memberId: m.id, name: adding.name }, `${adding.name} added`)) {
-                      setAdding(null);
-                    }
-                  }}
-                >
-                  <Input
-                    autoFocus
-                    placeholder="Name"
-                    value={adding.name}
-                    maxLength={120}
-                    onChange={(e) => setAdding({ memberId: m.id, name: e.target.value })}
-                    className="h-8"
-                  />
-                  <Button type="submit" size="sm" disabled={!adding.name.trim() || busyId === `new-${m.id}`}>
-                    Add
+            {canEdit ? (
+              <div className="border-t px-4 py-2.5">
+                {adding?.memberId === m.id ? (
+                  <form
+                    className="flex items-center gap-2"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (await run(`new-${m.id}`, "/api/staff", "POST", { memberId: m.id, name: adding.name }, `${adding.name} added`)) {
+                        setAdding(null);
+                      }
+                    }}
+                  >
+                    <Input
+                      autoFocus
+                      placeholder="Name"
+                      value={adding.name}
+                      maxLength={120}
+                      onChange={(e) => setAdding({ memberId: m.id, name: e.target.value })}
+                      className="h-8"
+                    />
+                    <Button type="submit" size="sm" disabled={!adding.name.trim() || busyId === `new-${m.id}`}>
+                      Add
+                    </Button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(null)}>
+                      Cancel
+                    </Button>
+                  </form>
+                ) : (
+                  <Button size="sm" variant="ghost" onClick={() => setAdding({ memberId: m.id, name: "" })}>
+                    <Plus className="mr-1 h-3.5 w-3.5" /> Add profile
                   </Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(null)}>
-                    Cancel
-                  </Button>
-                </form>
-              ) : (
-                <Button size="sm" variant="ghost" onClick={() => setAdding({ memberId: m.id, name: "" })}>
-                  <Plus className="mr-1 h-3.5 w-3.5" /> Add profile
-                </Button>
-              )}
-            </div>
+                )}
+              </div>
+            ) : null}
           </Card>
         );
       })}

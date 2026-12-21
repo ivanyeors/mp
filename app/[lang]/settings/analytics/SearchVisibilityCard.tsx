@@ -62,10 +62,12 @@ function importedNote(lastDate: string | null, importedAt: string | null) {
 export function AiAnswersPanel({
   ai,
   annotations,
+  canEdit,
   onImported,
 }: {
   ai: AiAnswers | null;
   annotations?: Annotation[];
+  canEdit: boolean;
   onImported: () => void;
 }) {
   const [results, setResults] = useState<ImportResult[] | null>(null);
@@ -128,7 +130,9 @@ export function AiAnswersPanel({
         </div>
       ) : (
         <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-          No AI-answer reports imported yet. Neither Google nor Bing offers these through an API, so upload the exports below.
+          {canEdit
+            ? "No AI-answer reports imported yet. Neither Google nor Bing offers these through an API, so upload the exports below."
+            : "No AI-answer reports imported yet. Neither Google nor Bing offers these through an API."}
         </div>
       )}
 
@@ -156,52 +160,54 @@ export function AiAnswersPanel({
         </div>
       ) : null}
 
-      <div className="space-y-2 rounded-md border p-3">
-        <label className="block text-xs font-medium" htmlFor="ai-report-upload">
-          Upload exports (select several CSVs at once)
-        </label>
-        <input
-          id="ai-report-upload"
-          type="file"
-          accept=".csv,text/csv"
-          multiple
-          disabled={pending}
-          onChange={(e) => {
-            upload(e.target.files);
-            e.target.value = "";
-          }}
-          className="block w-full text-xs file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-xs max-md:file:min-h-11 active:file:bg-press"
-        />
-        <div className="text-xs text-muted-foreground">
-          Google: Search Console → Performance → Generative AI → Export (all files, including Filters.csv). Bing: Webmaster
-          Tools → AI Performance → Export. Re-uploading overlapping dates replaces them.
+      {canEdit ? (
+        <div className="space-y-2 rounded-md border p-3">
+          <label className="block text-xs font-medium" htmlFor="ai-report-upload">
+            Upload exports (select several CSVs at once)
+          </label>
+          <input
+            id="ai-report-upload"
+            type="file"
+            accept=".csv,text/csv"
+            multiple
+            disabled={pending}
+            onChange={(e) => {
+              upload(e.target.files);
+              e.target.value = "";
+            }}
+            className="block w-full text-xs file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-xs max-md:file:min-h-11 active:file:bg-press"
+          />
+          <div className="text-xs text-muted-foreground">
+            Google: Search Console → Performance → Generative AI → Export (all files, including Filters.csv). Bing: Webmaster
+            Tools → AI Performance → Export. Re-uploading overlapping dates replaces them.
+          </div>
+          {pending ? <div className="text-xs text-muted-foreground">Importing…</div> : null}
+          {error ? <div className="text-xs text-destructive">{error}</div> : null}
+          {results ? (
+            <ul className="space-y-1 text-xs">
+              {results.map((r) => (
+                <li key={r.name}>
+                  <span className="font-medium">{r.name}</span>:{" "}
+                  {r.ok ? (
+                    <span>
+                      {r.label}, {int.format(r.rows ?? 0)} rows
+                      {r.skipped ? `, ${r.skipped} skipped` : ""}
+                      {r.warning ? (
+                        <span className="mt-0.5 flex items-center gap-1 text-muted-foreground">
+                          <AlertTriangle className="size-3 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                          {r.warning}
+                        </span>
+                      ) : null}
+                    </span>
+                  ) : (
+                    <span className="text-destructive">{r.error}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
-        {pending ? <div className="text-xs text-muted-foreground">Importing…</div> : null}
-        {error ? <div className="text-xs text-destructive">{error}</div> : null}
-        {results ? (
-          <ul className="space-y-1 text-xs">
-            {results.map((r) => (
-              <li key={r.name}>
-                <span className="font-medium">{r.name}</span>:{" "}
-                {r.ok ? (
-                  <span>
-                    {r.label}, {int.format(r.rows ?? 0)} rows
-                    {r.skipped ? `, ${r.skipped} skipped` : ""}
-                    {r.warning ? (
-                      <span className="mt-0.5 flex items-center gap-1 text-muted-foreground">
-                        <AlertTriangle className="size-3 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-                        {r.warning}
-                      </span>
-                    ) : null}
-                  </span>
-                ) : (
-                  <span className="text-destructive">{r.error}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -263,7 +269,15 @@ function MoversList({ title, rows, isPage }: { title: string; rows: MoverRow[]; 
   );
 }
 
-export function QueriesPanel({ queries, onChange }: { queries: Queries; onChange: () => void }) {
+export function QueriesPanel({
+  queries,
+  canEdit,
+  onChange,
+}: {
+  queries: Queries;
+  canEdit: boolean;
+  onChange: () => void;
+}) {
   const [moversOf, setMoversOf] = useState<"queries" | "pages">("queries");
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -295,16 +309,18 @@ export function QueriesPanel({ queries, onChange }: { queries: Queries; onChange
             <MobileListRow
               key={w.query}
               actions={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-11"
-                  disabled={pending}
-                  onClick={() => remove(w.query)}
-                  aria-label={`Stop tracking ${w.query}`}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
+                canEdit ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-11"
+                    disabled={pending}
+                    onClick={() => remove(w.query)}
+                    aria-label={`Stop tracking ${w.query}`}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                ) : null
               }
             >
               <div className="flex items-center justify-between gap-2">
@@ -381,34 +397,38 @@ export function QueriesPanel({ queries, onChange }: { queries: Queries; onChange
                     )}
                   </td>
                   <td className="px-1 py-1">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-7"
-                      disabled={pending}
-                      onClick={() => remove(w.query)}
-                      aria-label={`Stop tracking ${w.query}`}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
+                    {canEdit ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7"
+                        disabled={pending}
+                        onClick={() => remove(w.query)}
+                        aria-label={`Stop tracking ${w.query}`}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    ) : null}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <Input value={draft} maxLength={120} placeholder="Track another search, e.g. orthopedic pillow singapore" onChange={(e) => setDraft(e.target.value)} aria-label="Search to track" />
-          <Button type="submit" disabled={pending || draft.trim().length < 2}>
-            Track
-          </Button>
-        </form>
+        {canEdit ? (
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add();
+            }}
+          >
+            <Input value={draft} maxLength={120} placeholder="Track another search, e.g. orthopedic pillow singapore" onChange={(e) => setDraft(e.target.value)} aria-label="Search to track" />
+            <Button type="submit" disabled={pending || draft.trim().length < 2}>
+              Track
+            </Button>
+          </form>
+        ) : null}
         {error ? <div className="text-xs text-destructive">{error}</div> : null}
         <div className="text-xs text-muted-foreground">
           Exact-match Search Console queries. &ldquo;Competing&rdquo; means another of our pages takes at least 20% of that
@@ -436,7 +456,15 @@ export function QueriesPanel({ queries, onChange }: { queries: Queries; onChange
   );
 }
 
-export function AnnotationsPanel({ annotations, onChange }: { annotations: Annotation[]; onChange: () => void }) {
+export function AnnotationsPanel({
+  annotations,
+  canEdit,
+  onChange,
+}: {
+  annotations: Annotation[];
+  canEdit: boolean;
+  onChange: () => void;
+}) {
   const today = new Date().toISOString().slice(0, 10);
   const [date, setDate] = useState(today);
   const [label, setLabel] = useState("");
@@ -479,48 +507,52 @@ export function AnnotationsPanel({ annotations, onChange }: { annotations: Annot
                   a.label
                 )}
               </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 shrink-0"
-                disabled={pending}
-                onClick={() => remove(a.id)}
-                aria-label={`Delete annotation: ${a.label}`}
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
+              {canEdit ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 shrink-0"
+                  disabled={pending}
+                  onClick={() => remove(a.id)}
+                  aria-label={`Delete annotation: ${a.label}`}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>
       ) : (
         <div className="text-xs text-muted-foreground">No annotations in this range.</div>
       )}
-      <form
-        className="grid gap-2 sm:grid-cols-[11rem_9rem_1fr_1fr_auto]"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add();
-        }}
-      >
-        <DatePicker value={date} max={today} onChange={setDate} aria-label="Date" />
-        <select
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          aria-label="Category"
-          className="h-9 rounded-md border border-input bg-transparent px-2 text-sm active:bg-press max-md:h-11"
+      {canEdit ? (
+        <form
+          className="grid gap-2 sm:grid-cols-[11rem_9rem_1fr_1fr_auto]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
         >
-          {ANNOTATION_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {ANNOTATION_CATEGORY_LABELS[c]}
-            </option>
-          ))}
-        </select>
-        <Input value={label} maxLength={120} placeholder="What happened, e.g. Honeycombers listicle live" onChange={(e) => setLabel(e.target.value)} aria-label="Label" />
-        <Input type="url" value={url} placeholder="Link (optional)" onChange={(e) => setUrl(e.target.value)} aria-label="Link" />
-        <Button type="submit" disabled={pending || !label.trim()}>
-          Add
-        </Button>
-      </form>
+          <DatePicker value={date} max={today} onChange={setDate} aria-label="Date" />
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            aria-label="Category"
+            className="h-9 rounded-md border border-input bg-transparent px-2 text-sm active:bg-press max-md:h-11"
+          >
+            {ANNOTATION_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {ANNOTATION_CATEGORY_LABELS[c]}
+              </option>
+            ))}
+          </select>
+          <Input value={label} maxLength={120} placeholder="What happened, e.g. Honeycombers listicle live" onChange={(e) => setLabel(e.target.value)} aria-label="Label" />
+          <Input type="url" value={url} placeholder="Link (optional)" onChange={(e) => setUrl(e.target.value)} aria-label="Link" />
+          <Button type="submit" disabled={pending || !label.trim()}>
+            Add
+          </Button>
+        </form>
+      ) : null}
       {error ? <div className="text-xs text-destructive">{error}</div> : null}
     </div>
   );
@@ -941,7 +973,7 @@ export function VisibilityPanel({
   );
 }
 
-export function SearchVisibilityCard() {
+export function SearchVisibilityCard({ canEdit }: { canEdit: boolean }) {
   const [range, setRange] = useState<string>("3m");
   const [granularity, setGranularity] = useState<"day" | "week">("week");
   const [data, setData] = useState<Visibility | null>(null);
@@ -1113,7 +1145,7 @@ export function SearchVisibilityCard() {
         ) : (
           <div className="space-y-6">
             <VisibilityPanel data={data} loading={loading} annotations={annotations} />
-            {queries?.hasData ? <QueriesPanel queries={queries} onChange={refreshQueries} /> : null}
+            {queries?.hasData ? <QueriesPanel queries={queries} canEdit={canEdit} onChange={refreshQueries} /> : null}
           </div>
         )}
 
@@ -1154,7 +1186,7 @@ export function SearchVisibilityCard() {
               How often Google&apos;s AI features and Bing Copilot showed or cited our pages, from report exports.
             </div>
           </div>
-          <AiAnswersPanel ai={ai} annotations={annotations} onImported={refreshAi} />
+          <AiAnswersPanel ai={ai} annotations={annotations} canEdit={canEdit} onImported={refreshAi} />
         </section>
 
         <section className="space-y-3 border-t pt-6 max-md:pt-4">
@@ -1181,7 +1213,7 @@ export function SearchVisibilityCard() {
               above, so a change in a trend can be traced to its cause.
             </div>
           </div>
-          <AnnotationsPanel annotations={annotations} onChange={refreshAnnotations} />
+          <AnnotationsPanel annotations={annotations} canEdit={canEdit} onChange={refreshAnnotations} />
         </section>
       </CardContent>
     </Card>

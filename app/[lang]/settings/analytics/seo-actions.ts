@@ -214,7 +214,7 @@ export async function getSeoAnnotations(input: { range: string; granularity: str
 }
 
 export async function createSeoAnnotation(input: AnnotationInput): Promise<{ ok: true } | { ok: false; error: string }> {
-  const ctx = await assertAdmin("analytics");
+  const ctx = await assertAdmin("analytics-edit");
   const parsed = validateAnnotation(input);
   if (!parsed.ok) return parsed;
   const { error } = await supabaseAdmin()
@@ -225,7 +225,7 @@ export async function createSeoAnnotation(input: AnnotationInput): Promise<{ ok:
 }
 
 export async function deleteSeoAnnotation(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  await assertAdmin("analytics");
+  await assertAdmin("analytics-edit");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Unknown annotation." };
   const { error } = await supabaseAdmin().from("seo_annotations").delete().eq("id", id);
   if (error) return { ok: false, error: error.message };
@@ -312,7 +312,7 @@ export async function getPageIndexing() {
 }
 
 export async function addTargetQuery(raw: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const ctx = await assertAdmin("analytics");
+  const ctx = await assertAdmin("analytics-edit");
   const query = normalizeQuery(raw ?? "");
   if (query.length < 2 || query.length > 120) return { ok: false, error: "Use 2–120 characters." };
   const { error } = await supabaseAdmin()
@@ -323,7 +323,7 @@ export async function addTargetQuery(raw: string): Promise<{ ok: true } | { ok: 
 }
 
 export async function removeTargetQuery(query: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  await assertAdmin("analytics");
+  await assertAdmin("analytics-edit");
   const { error } = await supabaseAdmin().from("seo_target_queries").delete().eq("query", normalizeQuery(query));
   if (error) return { ok: false, error: error.message };
   return { ok: true };
@@ -333,7 +333,7 @@ const MAX_IMPORT_FILES = 12;
 const MAX_IMPORT_BYTES = 2_000_000;
 
 export async function importAiReports(files: { name: string; text: string }[]) {
-  await assertAdmin("analytics");
+  await assertAdmin("analytics-edit");
   if (!Array.isArray(files) || !files.length) return { ok: false as const, error: "Choose at least one CSV file." };
   if (files.length > MAX_IMPORT_FILES) return { ok: false as const, error: `Upload at most ${MAX_IMPORT_FILES} files at once.` };
 

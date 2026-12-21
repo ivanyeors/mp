@@ -61,7 +61,7 @@ const KEY = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.permissions = new Set(["api-configs"]);
+  h.permissions = new Set(["api-configs", "api-configs-edit"]);
   h.row = null;
   h.upserts = [];
   h.deletes = 0;
@@ -69,8 +69,8 @@ beforeEach(() => {
 });
 
 describe("Claude API key route", () => {
-  it("needs api-configs", async () => {
-    h.permissions = new Set(["campaigns"]);
+  it("needs api-configs-edit: api-configs alone is 403", async () => {
+    h.permissions = new Set(["api-configs"]);
     expect((await put({ apiKey: KEY })).status).toBe(403);
     expect((await DELETE()).status).toBe(403);
     expect(h.check).not.toHaveBeenCalled();

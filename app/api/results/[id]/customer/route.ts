@@ -26,6 +26,7 @@ import {
 } from "@/lib/results/customer-link-rows";
 import { LINKED_EMAIL, LINKED_PHONE, linkMarksOf, normaliseResultEmail } from "@/lib/results/owner";
 import { resultContactEditable } from "@/lib/results/result-customer";
+import { withPairedBuild } from "@/lib/results/staff-work-vocabulary";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -218,14 +219,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           ...linkMarksOf(before.data),
           ...(consentBefore === undefined ? {} : { account_marketing_email: consentBefore }),
         },
-        after: {
-          ...contact,
-          ...(data ? pillowForFacts(data) : {}),
-          created,
-          marketing_box: body.marketingEmail,
-          account_marketing_email: marketingEmail,
-          pair: members.map((m) => m.id),
-        },
+        after: withPairedBuild(
+          {
+            ...contact,
+            ...(data ? pillowForFacts(data) : {}),
+            created,
+            marketing_box: body.marketingEmail,
+            account_marketing_email: marketingEmail,
+            pair: members.map((m) => m.id),
+          },
+          before.paired_build_id,
+        ),
       });
       audited &&= recorded;
     }

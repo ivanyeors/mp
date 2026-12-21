@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,9 +13,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { InfoTip } from "@/components/ui/info-tip";
-
-// ponytail: moved verbatim off the Results page (slice 06) so the table leads.
-// The SLA settings API (/api/results/sla-settings) and the reminder cron are unchanged.
+import type { ReviewSlaSettings } from "@/lib/sla-reminders/read-settings";
 
 type SlaSettingsForm = {
   workingDays: number;
@@ -34,6 +32,16 @@ type PaymentReminderForm = {
   maxReminders: number;
 };
 
+const SLA_DEFAULTS: SlaSettingsForm = {
+  workingDays: 5,
+  reminderIntervalDays: 1,
+  remindTelegram: true,
+  remindEmail: true,
+  opsEmail: "",
+  authExpiryBufferHours: 48,
+  authHoldEnabled: true,
+};
+
 const REMINDER_DEFAULTS: PaymentReminderForm = {
   enabled: true,
   firstDelayDays: 3,
@@ -41,64 +49,64 @@ const REMINDER_DEFAULTS: PaymentReminderForm = {
   maxReminders: 3,
 };
 
-export function ReviewSlaSection() {
+type Saved = Partial<{
+  settings: Partial<ReviewSlaSettings["settings"]>;
+  paymentReminders: Partial<ReviewSlaSettings["paymentReminders"]>;
+  draftReminders: Partial<ReviewSlaSettings["draftReminders"]>;
+}>;
+
+function slaForm(s: Saved["settings"], prev: SlaSettingsForm): SlaSettingsForm {
+  return {
+    workingDays: s?.workingDays ?? prev.workingDays,
+    reminderIntervalDays: s?.reminderIntervalDays ?? prev.reminderIntervalDays,
+    remindTelegram: s?.remindTelegram ?? prev.remindTelegram,
+    remindEmail: s?.remindEmail ?? prev.remindEmail,
+    opsEmail: s?.opsEmail ?? "",
+    authExpiryBufferHours: s?.authExpiryBufferHours ?? prev.authExpiryBufferHours,
+    authHoldEnabled: s?.authHoldEnabled ?? prev.authHoldEnabled,
+  };
+}
+
+function reminderForm(r: Saved["paymentReminders"], prev: PaymentReminderForm): PaymentReminderForm {
+  return {
+    enabled: r?.enabled ?? prev.enabled,
+    firstDelayDays: r?.firstDelayDays ?? prev.firstDelayDays,
+    intervalDays: r?.intervalDays ?? prev.intervalDays,
+    maxReminders: r?.maxReminders ?? prev.maxReminders,
+  };
+}
+
+export function ReviewSlaSection({ initial }: { initial: ReviewSlaSettings | null }) {
   const [open, setOpen] = useState(false);
-  const [sla, setSla] = useState<SlaSettingsForm>({
-    workingDays: 5,
-    reminderIntervalDays: 1,
-    remindTelegram: true,
-    remindEmail: true,
-    opsEmail: "",
-    authExpiryBufferHours: 48,
-    authHoldEnabled: true,
-  });
-  const [reminders, setReminders] = useState<PaymentReminderForm>(REMINDER_DEFAULTS);
-  const [draftReminders, setDraftReminders] = useState(true);
-  const [slaLoading, setSlaLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [sla, setSla] = useState<SlaSettingsForm>(() => slaForm(initial?.settings, SLA_DEFAULTS));
+  const [reminders, setReminders] = useState<PaymentReminderForm>(() =>
+    reminderForm(initial?.paymentReminders, REMINDER_DEFAULTS),
+  );
+  const [draftReminders, setDraftReminders] = useState(initial?.draftReminders.enabled ?? true);
+  const [loadFailed, setLoadFailed] = useState(initial === null);
+  const [retrying, setRetrying] = useState(false);
   const [slaSaving, setSlaSaving] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setSlaLoading(true);
-      try {
-        const res = await fetch("/api/results/sla-settings", { cache: "no-store" });
-        const payload = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(payload?.error ?? "Couldn't load SLA settings.");
-        if (cancelled) return;
-        const s = payload.settings as Partial<SlaSettingsForm>;
-        setSla({
-          workingDays: s.workingDays ?? 5,
-          reminderIntervalDays: s.reminderIntervalDays ?? 1,
-          remindTelegram: s.remindTelegram ?? true,
-          remindEmail: s.remindEmail ?? true,
-          opsEmail: s.opsEmail ?? "",
-          authExpiryBufferHours: s.authExpiryBufferHours ?? 48,
-          authHoldEnabled: s.authHoldEnabled ?? true,
-        });
-        const r = (payload.paymentReminders ?? {}) as Partial<PaymentReminderForm>;
-        setReminders({
-          enabled: r.enabled ?? REMINDER_DEFAULTS.enabled,
-          firstDelayDays: r.firstDelayDays ?? REMINDER_DEFAULTS.firstDelayDays,
-          intervalDays: r.intervalDays ?? REMINDER_DEFAULTS.intervalDays,
-          maxReminders: r.maxReminders ?? REMINDER_DEFAULTS.maxReminders,
-        });
-        setDraftReminders(payload.draftReminders?.enabled ?? true);
-        setLoadFailed(false);
-      } catch (e) {
-        if (cancelled) return;
-        setLoadFailed(true);
-        toast.error(e instanceof Error ? e.message : "Couldn't load SLA settings.");
-      } finally {
-        if (!cancelled) setSlaLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [loadAttempt]);
+  const apply = useCallback((payload: Saved) => {
+    setSla((prev) => slaForm(payload.settings, prev));
+    setReminders((prev) => reminderForm(payload.paymentReminders, prev));
+    setDraftReminders((prev) => payload.draftReminders?.enabled ?? prev);
+  }, []);
+
+  const retry = useCallback(async () => {
+    setRetrying(true);
+    try {
+      const res = await fetch("/api/results/sla-settings", { cache: "no-store" });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(payload?.error ?? "Couldn't load SLA settings.");
+      apply(payload);
+      setLoadFailed(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't load SLA settings.");
+    } finally {
+      setRetrying(false);
+    }
+  }, [apply]);
 
   const saveSla = useCallback(async () => {
     setSlaSaving(true);
@@ -115,31 +123,14 @@ export function ReviewSlaSection() {
       });
       const payload = await res.json().catch(() => null);
       if (!res.ok) throw new Error(payload?.error ?? "Couldn't save SLA settings.");
-      const s = payload.settings as Partial<SlaSettingsForm>;
-      setSla({
-        workingDays: s.workingDays ?? sla.workingDays,
-        reminderIntervalDays: s.reminderIntervalDays ?? sla.reminderIntervalDays,
-        remindTelegram: s.remindTelegram ?? sla.remindTelegram,
-        remindEmail: s.remindEmail ?? sla.remindEmail,
-        opsEmail: s.opsEmail ?? "",
-        authExpiryBufferHours: s.authExpiryBufferHours ?? sla.authExpiryBufferHours,
-        authHoldEnabled: s.authHoldEnabled ?? sla.authHoldEnabled,
-      });
-      const r = (payload.paymentReminders ?? {}) as Partial<PaymentReminderForm>;
-      setReminders((prev) => ({
-        enabled: r.enabled ?? prev.enabled,
-        firstDelayDays: r.firstDelayDays ?? prev.firstDelayDays,
-        intervalDays: r.intervalDays ?? prev.intervalDays,
-        maxReminders: r.maxReminders ?? prev.maxReminders,
-      }));
-      setDraftReminders((prev) => payload.draftReminders?.enabled ?? prev);
+      apply(payload);
       toast.success("Settings saved");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't save SLA settings.");
     } finally {
       setSlaSaving(false);
     }
-  }, [sla, reminders, draftReminders]);
+  }, [sla, reminders, draftReminders, apply]);
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="rounded-lg border p-4 max-md:p-0">
@@ -162,15 +153,13 @@ export function ReviewSlaSection() {
         </CollapsibleTrigger>
       </div>
       <CollapsibleContent className="pt-4 max-md:px-4 max-md:pb-4 max-md:pt-0">
-        {slaLoading ? (
-          <p className="text-xs text-muted-foreground">Loading SLA settings…</p>
-        ) : loadFailed ? (
+        {loadFailed ? (
           <div className="flex flex-wrap items-center gap-3">
             <p role="alert" className="text-sm text-destructive">
               Couldn&apos;t read the Review SLA settings, so they can&apos;t be saved.
             </p>
-            <Button type="button" size="sm" variant="outline" onClick={() => setLoadAttempt((n) => n + 1)}>
-              Retry
+            <Button type="button" size="sm" variant="outline" disabled={retrying} onClick={() => void retry()}>
+              {retrying ? "Retrying…" : "Retry"}
             </Button>
           </div>
         ) : (

@@ -65,7 +65,7 @@ export async function getAuthority(input: { range: string }) {
 }
 
 export async function addCompetitor(input: CompetitorInput): Promise<{ ok: true } | { ok: false; error: string }> {
-  await assertAdmin("analytics");
+  await assertAdmin("analytics-edit");
   const parsed = validateCompetitor(input, (await activeCompetitors()).map((c) => c.domain));
   if (!parsed.ok) return parsed;
   const { error } = await supabaseAdmin()
@@ -76,7 +76,7 @@ export async function addCompetitor(input: CompetitorInput): Promise<{ ok: true 
 }
 
 export async function removeCompetitor(domain: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  await assertAdmin("analytics");
+  await assertAdmin("analytics-edit");
   const parsed = parseCompetitorDomain(domain);
   if (!parsed.ok) return parsed;
   const { error } = await supabaseAdmin().from("seo_competitors").delete().eq("domain", parsed.domain);

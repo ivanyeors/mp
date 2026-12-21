@@ -17,6 +17,8 @@ import {
 } from "@/lib/results/admin/response-detail";
 import { requireResultAccess } from "@/lib/results/access";
 import { isAwaitingCard } from "@/lib/results/awaiting-card";
+import { recordResultWork } from "@/lib/results/staff-work-record";
+import { withPairedBuild } from "@/lib/results/staff-work-vocabulary";
 
 export const runtime = "nodejs";
 
@@ -122,17 +124,27 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
 
   const { error } = await admin.from("mp_config_responses").delete().eq("id", parsedParams.data.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  if (plan) await cascadeEnding(admin, plan, "cancelled");
+  const pairedCancelled = plan && (await cascadeEnding(admin, plan, "cancelled")) ? plan.cascadeTo : null;
   if (plan && row) {
     await notifyCompanionRemoved(admin, { companion: row, partner: plan.partner, origin: getPublicOrigin(req) });
   }
 
+  const actor = await getAdminContext();
   await recordAdminAction({
-    actor: await getAdminContext(),
+    actor,
     action: "result.delete",
     entityType: "mp_config_response",
     entityId: parsedParams.data.id,
     before: { status: row?.status ?? null, payment_intent_id: row?.payment_intent_id ?? null },
+    after: withPairedBuild(undefined, row?.paired_build_id),
+  });
+  await recordResultWork({
+    ctx: actor,
+    resultIds: [pairedCancelled],
+    action: "result.cancel",
+    before: { status: plan?.partner?.status ?? null },
+    after: { status: "cancelled", paired_with: parsedParams.data.id, because: "result.delete" },
+    pairedBuildId: row?.paired_build_id ?? null,
   });
 
   return NextResponse.json({ ok: true });

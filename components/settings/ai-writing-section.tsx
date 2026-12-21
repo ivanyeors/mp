@@ -42,7 +42,9 @@ export function AiWritingForm({
   usage,
   saving,
   onSave,
+  readOnly = false,
 }: {
+  readOnly?: boolean;
   value: AiWritingSettings;
   onChange: (next: AiWritingSettings) => void;
   configured: boolean;
@@ -72,7 +74,7 @@ export function AiWritingForm({
     <div className="grid min-w-0 gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Select value={value[field]} onValueChange={(v) => setField(field, v as AiWritingEffort)}>
-        <SelectTrigger id={id} className="w-full min-w-0">
+        <SelectTrigger id={id} className="w-full min-w-0" disabled={readOnly}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent sheetTitle={label}>
@@ -100,6 +102,7 @@ export function AiWritingForm({
           max={range.max}
           value={Number.isNaN(value[field]) ? "" : value[field]}
           onChange={(e) => setField(field, e.target.value === "" ? NaN : Number(e.target.value))}
+          disabled={readOnly}
         />
         <p className="text-xs text-muted-foreground">
           {range.min} to {range.max}.
@@ -128,7 +131,12 @@ export function AiWritingForm({
 
       <div>
         <div className="flex items-center gap-2">
-          <Switch id="ai-writing-enabled" checked={value.enabled} onCheckedChange={(v) => set({ enabled: v })} />
+          <Switch
+            id="ai-writing-enabled"
+            checked={value.enabled}
+            onCheckedChange={(v) => set({ enabled: v })}
+            disabled={readOnly}
+          />
           <Label htmlFor="ai-writing-enabled">AI writing</Label>
         </div>
         <p className="mt-1.5 text-xs text-muted-foreground">
@@ -142,7 +150,7 @@ export function AiWritingForm({
         <div className="grid min-w-0 gap-1.5 sm:col-span-2">
           <Label htmlFor="ai-writing-model">Model</Label>
           <Select value={model.id} onValueChange={pickModel}>
-            <SelectTrigger id="ai-writing-model" className="w-full min-w-0">
+            <SelectTrigger id="ai-writing-model" className="w-full min-w-0" disabled={readOnly}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent sheetTitle="Model">
@@ -215,18 +223,28 @@ export function AiWritingForm({
         )}
       </div>
 
-      <div>
-        <Button type="button" size="sm" disabled={saving} onClick={onSave}>
-          {saving ? "Saving…" : "Save AI writing"}
-        </Button>
-      </div>
+      {readOnly ? null : (
+        <div>
+          <Button type="button" size="sm" disabled={saving} onClick={onSave}>
+            {saving ? "Saving…" : "Save AI writing"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
 
 export type AiWritingInitial = { settings: AiWritingSettings; usage: AiUsageThisMonth | null } | { error: string };
 
-export function AiWritingSection({ configured, initial }: { configured: boolean; initial: AiWritingInitial }) {
+export function AiWritingSection({
+  canEdit,
+  configured,
+  initial,
+}: {
+  canEdit: boolean;
+  configured: boolean;
+  initial: AiWritingInitial;
+}) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<AiWritingSettings>("settings" in initial ? initial.settings : AI_WRITING_DEFAULTS);
   const [saving, setSaving] = useState(false);
@@ -273,6 +291,7 @@ export function AiWritingSection({ configured, initial }: { configured: boolean;
           <p className="text-xs text-destructive">{initial.error}</p>
         ) : (
           <AiWritingForm
+            readOnly={!canEdit}
             value={form}
             onChange={setForm}
             configured={configured}

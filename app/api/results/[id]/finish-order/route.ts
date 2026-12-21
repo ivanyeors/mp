@@ -10,6 +10,7 @@ import { planCapture } from "@/lib/authorization-hold";
 import { loadAssignedBuild } from "@/lib/results/assigned-build";
 import { isAnchor, isCompanion, pairAuthorized, pickPartner } from "@/lib/results/paired-build";
 import { settleResult } from "@/lib/results/settlement";
+import { withPairedBuild } from "@/lib/results/staff-work-vocabulary";
 import {
   completeResultOrder,
   createResultOrder,
@@ -113,7 +114,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       entityType: "mp_config_response",
       entityId: id,
       before: { status: row.status, order_id: row.order_id },
-      after: { outcome, ...after },
+      after: withPairedBuild({ outcome, ...after }, row.paired_build_id as string | null),
     });
 
   if (hold && !holdTaken && balancePaid && hold.status === "requires_capture") {

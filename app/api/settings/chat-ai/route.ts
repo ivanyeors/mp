@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 export async function PUT(req: Request) {
   let ctx;
   try {
-    ctx = await requireAdminContext("api-configs");
+    ctx = await requireAdminContext("api-configs-edit");
   } catch (res) {
     return res as NextResponse;
   }

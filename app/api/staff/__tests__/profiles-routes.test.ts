@@ -63,11 +63,25 @@ describe("GET /api/staff", () => {
   });
 });
 
-describe("writes need users", () => {
+describe("writes need users-edit", () => {
   it("refuses a results-only Member", async () => {
     signIn(OTHER);
     expect((await POST(req("/api/staff", "POST", { memberId: OTHER, name: "Zed" }))).status).toBe(403);
     expect((await patch("p-jess", { name: "J" })).status).toBe(403);
+  });
+
+  it("users without users-edit reads the profiles, and adding or changing one is 403 with nothing written", async () => {
+    const VIEWER = "00000000-0000-4000-8000-0000000000b9";
+    h.db.admin_roles.push({ id: "r-view", key: "view", name: "View", grants_all: false, permissions: ["users", "results"] });
+    h.db.admin_users.push({ id: VIEWER, email: "view@x.test", role_id: "r-view", is_active: true, auth_user_id: "auth-v" });
+    signIn(VIEWER);
+    expect((await GET(req("/api/staff", "GET"))).status).toBe(200);
+    const before = JSON.stringify(h.db.mp_staff);
+    expect((await POST(req("/api/staff", "POST", { memberId: OTHER, name: "Zed" }))).status).toBe(403);
+    expect((await patch("p-jess", { name: "J" })).status).toBe(403);
+    expect((await patch("p-jess", { archived: true })).status).toBe(403);
+    expect(JSON.stringify(h.db.mp_staff)).toBe(before);
+    expect(h.db.admin_audit_log).toEqual([]);
   });
 });
 
@@ -122,7 +136,7 @@ describe("profile writes", () => {
 describe("who may change a login's profiles (review finding)", () => {
   const PM = "00000000-0000-4000-8000-0000000000b3";
   beforeEach(() => {
-    h.db.admin_roles.push({ id: "r-pm", key: "people", name: "People", grants_all: false, permissions: ["users", "results"] });
+    h.db.admin_roles.push({ id: "r-pm", key: "people", name: "People", grants_all: false, permissions: ["users", "users-edit", "results"] });
     h.db.admin_users.push({ id: PM, email: "pm@x.test", role_id: "r-pm", is_active: true, auth_user_id: "auth-pm" });
     h.db.mp_staff.push({ id: "p-other", name: "Olu", admin_user_id: OTHER, archived_at: null });
     signIn(PM);

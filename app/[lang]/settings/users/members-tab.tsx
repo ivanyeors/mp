@@ -19,8 +19,9 @@ import {
 import { defaultProfileName } from "@/lib/staff/profile-name";
 import { cn } from "@/lib/utils";
 import { formatAdminRelative } from "@/lib/format/admin-date";
-import type { MemberRow, MemberStatus, RoleRow } from "@/lib/auth/members";
-import { canAssignRole, canUpdateMember, type PolicyActor, type PolicyRole } from "@/lib/auth/role-policy";
+import type { MemberRow, MemberStatus } from "@/lib/auth/members";
+import { decideMemberUpdate, type PolicyActor } from "@/lib/auth/role-policy";
+import type { RoleSummary } from "@/lib/auth/role-summary";
 
 const STATUS_LABEL: Record<MemberStatus, string> = {
   invited: "Invited",
@@ -50,6 +51,7 @@ function StatusPill({ status, detail }: { status: MemberStatus; detail?: string 
 
 export function MembersTab({
   actor,
+  canEdit,
   members,
   setMembers,
   roles,
@@ -61,22 +63,20 @@ export function MembersTab({
   profileCounts: ReadonlyMap<string, number>;
   onShowProfiles: (memberId: string) => void;
   actor: PolicyActor;
+  canEdit: boolean;
   members: MemberRow[];
   setMembers: (rows: MemberRow[] | ((rows: MemberRow[]) => MemberRow[])) => void;
-  roles: RoleRow[];
+  roles: readonly RoleSummary[];
   loading: boolean;
   reload: () => Promise<void>;
 }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [nowMs] = useState(() => Date.now());
 
-  const rolesById = useMemo(() => new Map<string, PolicyRole>(roles.map((r) => [r.id, r])), [roles]);
+  const rolesById = useMemo(() => new Map(roles.map((r) => [r.id, r])), [roles]);
   const ownerRoleId = roles.find((r) => r.key === "owner")?.id;
   const activeOwners = members.filter((m) => m.roleId === ownerRoleId && m.isActive).length;
-  const assignable = useMemo(
-    () => new Map(roles.map((r) => [r.id, canAssignRole(actor, r)])),
-    [actor, roles],
-  );
+  const assignable = useMemo(() => new Map(roles.map((r) => [r.id, r.assign])), [roles]);
 
   async function patch(member: MemberRow, body: { role_id?: string; is_active?: boolean }) {
     setBusyId(member.id);
@@ -98,20 +98,24 @@ export function MembersTab({
   }
 
   const rows = members.map((m) => {
-    const lock = canUpdateMember(actor, { id: m.id, roleId: m.roleId, isActive: m.isActive }, {}, rolesById, activeOwners);
-    const toggle = canUpdateMember(
+    const lock = decideMemberUpdate(actor, { id: m.id, roleId: m.roleId, isActive: m.isActive }, {}, rolesById, activeOwners);
+    const toggle = decideMemberUpdate(
       actor,
       { id: m.id, roleId: m.roleId, isActive: m.isActive },
       { isActive: !m.isActive },
       rolesById,
       activeOwners,
     );
+    if (!canEdit) return { m, lock: null, toggle: null };
     return { m, lock: lock.ok ? null : lock.error, toggle: toggle.ok ? null : toggle.error };
   });
 
   const roleSelect = (m: MemberRow, lock: string | null, className?: string) => (
     <Select value={m.roleId} onValueChange={(v) => patch(m, { role_id: v })}>
-      <SelectTrigger className={cn("w-full min-w-0 sm:w-40", className)} disabled={!!lock || busyId === m.id}>
+      <SelectTrigger
+        className={cn("w-full min-w-0 sm:w-40", className)}
+        disabled={!canEdit || !!lock || busyId === m.id}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -161,7 +165,7 @@ export function MembersTab({
     m.inviteSentAt ? `sent ${formatAdminRelative(m.inviteSentAt, nowMs) ?? "just now"}` : "email not sent";
 
   const toggleButton = (m: MemberRow, why: string | null) =>
-    m.status === "invited" ? (
+    !canEdit ? null : m.status === "invited" ? (
       <div className="flex flex-wrap justify-end gap-2">
         <Button
           variant="outline"
@@ -231,7 +235,7 @@ export function MembersTab({
 
   return (
     <div className="space-y-6">
-      <InviteDialog roles={roles} onInvited={reload} assignable={assignable} />
+      {canEdit ? <InviteDialog roles={roles} onInvited={reload} assignable={assignable} /> : null}
 
       {loading && members.length === 0 ? (
         <div className="py-10 text-center text-muted-foreground">
@@ -271,7 +275,7 @@ export function MembersTab({
                   <TableHead>Role</TableHead>
                   <TableHead>Profiles</TableHead>
                   <TableHead>Last sign-in</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  {canEdit ? <TableHead className="text-right">Actions</TableHead> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -295,7 +299,7 @@ export function MembersTab({
                     <TableCell className="text-sm text-muted-foreground" suppressHydrationWarning>
                       {lastSignIn(m)}
                     </TableCell>
-                    <TableCell className="text-right">{toggleButton(m, toggle)}</TableCell>
+                    {canEdit ? <TableCell className="text-right">{toggleButton(m, toggle)}</TableCell> : null}
                   </TableRow>
                 ))}
               </TableBody>
@@ -312,7 +316,7 @@ function InviteDialog({
   assignable,
   onInvited,
 }: {
-  roles: RoleRow[];
+  roles: readonly RoleSummary[];
   assignable: Map<string, { ok: boolean }>;
   onInvited: () => Promise<void>;
 }) {

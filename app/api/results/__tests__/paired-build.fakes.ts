@@ -7,7 +7,8 @@ type PgError = { message: string; code: string; details?: string };
 export const db = {
   tables: {} as Record<string, Row[]>,
   log: [] as Array<{ table: string; op: string; filters: string[]; patch?: unknown }>,
-  faults: [] as Array<{ table: string; op: string; error: PgError; when?: (patch: unknown) => boolean }>,
+  faults: [] as Array<{ table: string; op: string; error: PgError; when?: (patch: unknown, filters: string[]) => boolean }>,
+  interleave: [] as Array<{ table: string; op: string; when: (patch: unknown, filters: string[]) => boolean; run: () => void }>,
   seq: 0,
 };
 
@@ -15,6 +16,7 @@ export function resetDb(seed: Record<string, Row[]> = {}) {
   db.tables = {};
   db.log = [];
   db.faults = [];
+  db.interleave = [];
   db.seq = 0;
   for (const [t, rows] of Object.entries(seed)) db.tables[t] = rows.map((r) => ({ ...r }));
 }
@@ -117,7 +119,7 @@ function project(table: string, r: Row, sel: string | null): Row {
       continue;
     }
     const [alias, col] = tok.includes(":") ? tok.split(":").map((s) => s.trim()) : [tok, tok];
-    out[alias] = structuredClone(r[col]);
+    out[alias] = structuredClone(field(r, col));
   }
   return out;
 }
@@ -262,8 +264,10 @@ class Query {
   private async exec() {
     await tick();
     db.log.push({ table: this.table, op: this.op, filters: this.filterDesc, patch: this.payload ?? undefined });
+    const ii = db.interleave.findIndex((x) => x.table === this.table && x.op === this.op && x.when(this.payload, this.filterDesc));
+    if (ii >= 0) db.interleave.splice(ii, 1)[0]!.run();
     const fi = db.faults.findIndex(
-      (f) => f.table === this.table && f.op === this.op && (!f.when || f.when(this.payload)),
+      (f) => f.table === this.table && f.op === this.op && (!f.when || f.when(this.payload, this.filterDesc)),
     );
     if (fi >= 0) {
       const [fault] = db.faults.splice(fi, 1);

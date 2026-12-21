@@ -20,6 +20,9 @@ import { loadSignedInCustomer } from "@/lib/customer-pillow/own";
 import { PILLOW_FOR_KEYS, answeredByStaff, changesPillowFor } from "@/lib/customer-pillow/pillow-for";
 import { LINK_MARKS, LINKED_PHONE, normaliseResultEmail } from "@/lib/results/owner";
 import { requireResultAccess } from "@/lib/results/access";
+import { submittedMeasuredByRefusal } from "@/lib/results/measured-by";
+import { moveMeasuredByOfPartner } from "@/lib/results/measured-by-pair";
+import { configuratorWork, currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { clientIp, rateLimitExceeded } from "@/lib/rate-limit";
 import { listMpConfigResponses } from "@/lib/results/admin/responses-list";
 import { listConfigUploads } from "@/lib/config-upload";
@@ -333,7 +336,7 @@ export async function POST(req: Request) {
   const { data: existing, error: existingErr } = await admin
     .from("mp_config_responses")
     .select(
-      "data,is_final,measured_by_type,measured_by_staff_id,payment_intent_id,source,status,access_token,customer_id,customer_email,customer_phone,order_id",
+      "data,is_final,measured_by_type,measured_by_staff_id,payment_intent_id,source,status,access_token,customer_id,customer_email,customer_phone,order_id,location_id,paired_build_id",
     )
     .eq("id", id)
     .maybeSingle();
@@ -400,6 +403,9 @@ export async function POST(req: Request) {
         { status: 409 },
       );
     }
+    if (existing.is_final && parsed.data.isFinal === false) {
+      return NextResponse.json({ error: "This Result was sent, so it can't go back to a draft." }, { status: 400 });
+    }
   } else if (
     (await rateLimitExceeded({
       bucket: "mp-config-create",
@@ -446,9 +452,21 @@ export async function POST(req: Request) {
     }
   }
 
+  const submittedRefusal =
+    existing && parsed.data.measuredBy
+      ? await submittedMeasuredByRefusal(existing, parsed.data.measuredBy, async () => (await getAdminContext())?.grantsAll === true)
+      : null;
+  if (submittedRefusal) return NextResponse.json({ error: submittedRefusal.error }, { status: submittedRefusal.status });
+
+  const pairMovesTo =
+    existing?.is_final && existing.paired_build_id && parsed.data.measuredBy?.type === "staff" &&
+    (await getAdminContext())?.grantsAll === true
+      ? { build: { id, paired_build_id: existing.paired_build_id }, staffId: parsed.data.measuredBy.staffId }
+      : null;
+
   if (
     parsed.data.measuredBy?.type === "staff" &&
-    parsed.data.measuredBy.staffId !== (existing?.measured_by_staff_id ?? null) &&
+    (pairMovesTo || parsed.data.measuredBy.staffId !== (existing?.measured_by_staff_id ?? null)) &&
     !(await isPickableStaffProfile(parsed.data.measuredBy.staffId))
   ) {
     return NextResponse.json(
@@ -504,6 +522,24 @@ export async function POST(req: Request) {
 
   const { error } = await admin.from("mp_config_responses").upsert(row, { onConflict: "id" });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  const staffWork = configuratorWork({
+    autosave: parsed.data.autosave === true,
+    existing,
+    saved: row,
+    sentKeys: Object.keys(sentData),
+    finalized: isFinal && !wasFinal,
+  });
+  if (staffWork.length > 0) {
+    const staff = await currentStaff();
+    for (const work of staffWork) await recordResultWork({ ctx: staff, resultIds: [id], ...work });
+  }
+
+  if (pairMovesTo) {
+    const moved = await moveMeasuredByOfPartner(admin, pairMovesTo.build, pairMovesTo.staffId);
+    if (!moved.ok) return NextResponse.json({ error: moved.error }, { status: 500 });
+    if (moved.work) await recordResultWork({ ctx: await currentStaff(), resultIds: [moved.partnerId], ...moved.work });
+  }
 
   if (draftEmail) {
     await customerForCustomisation(

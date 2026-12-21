@@ -28,7 +28,7 @@ export function SearchHealthSection({ title, hint, children }: { title: string; 
   );
 }
 
-export function SearchHealthCard() {
+export function SearchHealthCard({ canEdit }: { canEdit: boolean }) {
   const [range, setRange] = useState<SearchHealthRange>(DEFAULT_SEARCH_HEALTH_RANGE);
 
   return (
@@ -55,13 +55,13 @@ export function SearchHealthCard() {
           title="Domain Rating"
           hint="Ahrefs' free Domain Rating for our site and the competitors tracked here, asked once a week."
         >
-          <AuthorityPanel range={range} />
+          <AuthorityPanel range={range} canEdit={canEdit} />
         </SearchHealthSection>
         <SearchHealthSection
           title="Referring domains"
           hint="Sites that link to us, from Bing Webmaster Tools, Search Console's Links export and the sites visitors arrive from."
         >
-          <ReferringDomainsPanel range={range} />
+          <ReferringDomainsPanel range={range} canEdit={canEdit} />
         </SearchHealthSection>
         <SearchHealthSection title="Site health" hint="Our own weekly check of every page in the sitemap, and Bing's crawl report.">
           <SiteHealthPanel />

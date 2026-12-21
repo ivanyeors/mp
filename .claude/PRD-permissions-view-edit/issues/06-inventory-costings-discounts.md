@@ -13,7 +13,7 @@ Apply the page-slice rule (`issues/README.md`) to:
 
 | Page | Writes move to | Notes |
 |---|---|---|
-| Inventory | `inventory-edit` | `inventory/actions.ts`: 15 `assertAdmin('inventory')` writes; the 5 shared Shopify mapping actions take `assertAnyAdmin(['inventory-edit','shopify-link'])`. Read actions stay on `inventory`. `/api/mp-config/assist` POST (saves a filling template) → `inventory-edit`. |
+| Inventory | `inventory-edit` | `inventory/actions.ts`: 15 `assertAdmin('inventory')` writes; the 5 shared Shopify mapping actions take `assertAnyAdmin(['inventory-edit','shopify-link'])`. Read actions stay on `inventory`. `/api/mp-config/assist` POST (saves a filling template) → `configure-edit` (owner, 2026-12-21: templates belong to Configure; slice 02 gives it to roles holding `inventory`). |
 | Costings + Service fees | `costings-edit` | `/settings/costings/save`, `services` writes. `/api/settings/service-fees` GET stays `requireAnyAdmin(["costings","appointments"])`; its writes → `costings-edit`. |
 | Discounts | `discounts-edit` | `/api/shop/coupons*`, `discounts/actions.ts`, `/api/settings/discounts/points` PUT, past-purchases POST |
 

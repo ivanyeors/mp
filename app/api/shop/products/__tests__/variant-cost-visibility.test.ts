@@ -142,8 +142,8 @@ describe("a role with products but not costings (Marketing)", () => {
     expect((row.product_variants as Row[])[0]).not.toHaveProperty("cost_price");
   });
 
-  it("refuses a new variant that carries a cost, and writes nothing", async () => {
-    const res = await variantsRoute.POST(send("POST", { title: "L", price: 45, cost_price: 14 }), productParams);
+  it.each([14, 0])("refuses a new variant that carries a cost of %s with 403, and writes nothing", async (cost) => {
+    const res = await variantsRoute.POST(send("POST", { title: "L", price: 45, cost_price: cost }), productParams);
     expect(res.status).toBe(403);
     expect((await res.json()).error).toBe("Only staff with Costings access can set a cost price.");
     expect(h.inserts).toEqual([]);
@@ -156,8 +156,8 @@ describe("a role with products but not costings (Marketing)", () => {
     expect((await res.json()).row).not.toHaveProperty("cost_price");
   });
 
-  it("refuses an edit that sets a cost, and writes nothing", async () => {
-    const res = await variantRoute.PATCH(send("PATCH", { title: "M", cost_price: 3 }), variantParams);
+  it.each([3, 0])("refuses an edit that sets a cost of %s with 403, and writes nothing", async (cost) => {
+    const res = await variantRoute.PATCH(send("PATCH", { title: "M", cost_price: cost }), variantParams);
     expect(res.status).toBe(403);
     expect((await res.json()).error).toBe("Only staff with Costings access can set a cost price.");
     expect(h.updates).toEqual([]);
@@ -206,11 +206,23 @@ describe("a role with products and costings (Manager) keeps today's behaviour", 
   });
 });
 
+const costPaths = (value: unknown, path: string): string[] => {
+  if (Array.isArray(value)) return value.flatMap((v, i) => costPaths(v, `${path}[${i}]`));
+  if (value === null || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([k, v]) => [...(/cost/i.test(k) ? [`${path}.${k}`] : []), ...costPaths(v, `${path}.${k}`)]);
+};
+
 describe("the Discounts editor", () => {
   it("never gets variant cost, whoever opens it", async () => {
     signInWith(permissionsForRole("owner"));
+    const { supabaseAdmin } = await import("@/lib/supabase/server");
+    const { PRODUCT_PICKER_COLUMNS } = await import("@/lib/ecommerce/admin/product-picker");
+    const fed = await supabaseAdmin().from("products").select(PRODUCT_PICKER_COLUMNS).range(0, 99);
+    expect(costPaths(fed.data, "fed")).toEqual(["fed[0].product_variants[0].cost_price"]);
+
     const page = (await DiscountEditorPage({ params: Promise.resolve({ lang: "en-US", id: "new" }) })) as PageElement;
-    const rows = (page.props.initialData as { products: { rows: Row[] } }).products.rows;
-    expect((rows[0]!.product_variants as Row[])[0]).not.toHaveProperty("cost_price");
+    const products = (page.props.catalog as { products: Row[] | null }).products;
+    expect(products?.map((p) => p.slug)).toEqual(["silk-cover"]);
+    expect(costPaths(page.props, "props")).toEqual([]);
   });
 });

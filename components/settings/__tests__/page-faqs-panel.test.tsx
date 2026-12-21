@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { byLabel, click, settle, typeField } from "@/components/block-editor/__tests__/dom";
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -63,7 +63,6 @@ beforeEach(() => {
       const hold = holdWhen(url, method);
       if (hold) await new Promise<void>((release) => held.push({ key: hold, release }));
       if (failWhen(url, method)) return { ok: false, json: async () => ({}) };
-      if (url.startsWith("/api/shop/products")) return respond({ rows: [] });
       if (url === "/api/page-faq/sets") return respond({ ok: true });
       if (url.startsWith("/api/page-faq/sets?surface_key=")) {
         const key = decodeURIComponent(url.split("=")[1]);
@@ -79,11 +78,11 @@ beforeEach(() => {
 });
 
 let root: Root | null = null;
-const mount = async () => {
+const mount = async (products: ComponentProps<typeof PageFaqsPanel>["products"] = []) => {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<PageFaqsPanel locale="en-US" />));
+  await act(async () => root!.render(<PageFaqsPanel locale="en-US" products={products} />));
   await settle();
 };
 afterEach(async () => {
@@ -197,5 +196,28 @@ describe("Page FAQ question draft", () => {
     await click(byLabel("Save question")!);
     await settle();
     expect(fieldAfter("Answer (Markdown)").value).toBe("In the machine, 30°C.");
+  });
+});
+
+describe("Page FAQs product picker", () => {
+  const picker = () => document.querySelector<HTMLButtonElement>("[data-page-faq-product-picker]")!;
+
+  it("says the products could not be read, and cannot be opened, when the server read failed", async () => {
+    await mount(null);
+    expect(picker().textContent).toContain("Couldn't load the products");
+    expect(picker().disabled).toBe(true);
+    expect(vi.mocked(fetch).mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith("/api/shop/products"))).toEqual([]);
+  });
+
+  it("says there are no active products rather than offering an empty list", async () => {
+    await mount([]);
+    expect(picker().textContent).toContain("No active products");
+    expect(picker().disabled).toBe(true);
+  });
+
+  it("offers the products it was given", async () => {
+    await mount([{ id: "84c85b30-c6ee-40fc-9cbe-1a5e66dc6c99", slug: "mpillow-basic", title: "Mpillow Basic", status: "active" }]);
+    expect(picker().textContent).toContain("Or pick a product");
+    expect(picker().disabled).toBe(false);
   });
 });

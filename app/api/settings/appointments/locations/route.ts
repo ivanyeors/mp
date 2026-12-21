@@ -23,7 +23,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
-  const denied = await requireAdmin("appointments");
+  const denied = await requireAdmin("appointments-edit");
   if (denied) return denied;
 
   const parsed = PatchSchema.safeParse(await req.json().catch(() => null));

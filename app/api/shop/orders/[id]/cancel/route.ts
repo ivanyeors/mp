@@ -14,6 +14,7 @@ import {
 } from "@/lib/ecommerce/admin-refund";
 import { isFreeOrder, paidOutsideStripe } from "@/lib/ecommerce/outside-stripe";
 import { releaseCancelledOrderPoints } from "@/lib/staff-orders/points";
+import { currentStaff, recordResultWork, resultIdsOfOrder } from "@/lib/results/staff-work-record";
 
 export const runtime = "nodejs";
 
@@ -136,6 +137,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     );
   }
 
+  const dropping = await resultIdsOfOrder(orderId, "awaiting_payment");
   const now = new Date().toISOString();
   const write = admin
     .from("orders")
@@ -166,6 +168,14 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     "Staff cancelled unpaid order — no money moved",
     {}
   );
+
+  await recordResultWork({
+    ctx: await currentStaff(),
+    resultIds: dropping,
+    action: "result.dropped_by_order_cancel",
+    before: { status: "awaiting_payment", order_id: orderId },
+    after: { status: "held", order_id: null, order_number: order.order_number },
+  });
 
   return NextResponse.json({ ok: true, refunded: false, row: updated });
 }

@@ -51,7 +51,15 @@ const day = (iso: string) =>
     new Date(iso),
   );
 
-export function ReadjustmentPanel({ bookingId, onChanged }: { bookingId: string; onChanged?: () => void }) {
+export function ReadjustmentPanel({
+  bookingId,
+  canEdit,
+  onChanged,
+}: {
+  bookingId: string;
+  canEdit: boolean;
+  onChanged?: () => void;
+}) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const [booking, setBooking] = React.useState<Booking | null>(null);
@@ -180,7 +188,7 @@ export function ReadjustmentPanel({ bookingId, onChanged }: { bookingId: string;
             : "Refund from the Order if it wasn't refunded automatically."}
         </p>
       ) : null}
-      {open ? (
+      {open && canEdit ? (
         <div className="flex flex-wrap gap-2">
           {booking.status !== "attended" ? (
             <Button size="sm" disabled={busy != null} onClick={() => void act("attended")}>

@@ -72,3 +72,51 @@ export function measuredByField(row: MeasuredByRow, staff: ReadonlyArray<Measuri
   }
   return { editable: true };
 }
+
+export type SubmittedRow = MeasuredByRow & { is_final?: boolean | null };
+
+export const STAFF_ONLY_ONCE_SUBMITTED =
+  "This Result was submitted, so who measured can only move between Staff profiles: switching between Staff and the customer would change the measurement fee.";
+
+export const OWNER_OR_ADMIN_ONCE_SUBMITTED =
+  "This Result was submitted, so only an Owner or Admin can change which Staff profile measured it.";
+
+const measuredByKind = (row: MeasuredByRow): MeasuredBy["type"] => (row.measured_by_type === "staff" ? "staff" : "by_user");
+
+export type MeasuredByChange = "none" | "profile" | "type";
+
+export function measuredByChange(row: MeasuredByRow, next: MeasuredBy): MeasuredByChange {
+  if (measuredByKind(row) !== next.type) return "type";
+  return next.type === "staff" && next.staffId !== (row.measured_by_staff_id ?? null) ? "profile" : "none";
+}
+
+export async function submittedMeasuredByRefusal(
+  row: SubmittedRow,
+  next: MeasuredBy,
+  ownerOrAdmin: () => Promise<boolean>,
+): Promise<{ status: 400 | 403; error: string } | null> {
+  if (!row.is_final) return null;
+  const change = measuredByChange(row, next);
+  if (change === "type") return { status: 400, error: STAFF_ONLY_ONCE_SUBMITTED };
+  if (change === "none" || (await ownerOrAdmin())) return null;
+  return { status: 403, error: OWNER_OR_ADMIN_ONCE_SUBMITTED };
+}
+
+export type MeasuredByLock = { locked: boolean; staffOnly: boolean; note: string | null };
+
+export function measuredByLock(row: SubmittedRow, ownerOrAdmin: boolean): MeasuredByLock {
+  if (!row.is_final) return { locked: false, staffOnly: false, note: null };
+  if (!ownerOrAdmin) return { locked: true, staffOnly: false, note: "Sent to the group, so it stays as sent." };
+  if (measuredByKind(row) === "staff") {
+    return {
+      locked: false,
+      staffOnly: true,
+      note: "Submitted, so only another Staff profile can be picked: switching to the customer would change the measurement fee.",
+    };
+  }
+  return {
+    locked: true,
+    staffOnly: false,
+    note: "Measured by the customer, so it stays: switching to Staff would add the measurement fee.",
+  };
+}

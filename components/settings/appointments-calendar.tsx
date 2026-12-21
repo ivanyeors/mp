@@ -74,6 +74,7 @@ type DetailTarget =
   | { kind: "blocked"; start: string; end: string };
 
 type Props = {
+  canEdit: boolean;
   settings: AppointmentSettings;
   locations: ResolvedLocation[];
   onAvailabilityChange: (patch: Partial<AppointmentSettings>) => Promise<void>;
@@ -264,6 +265,7 @@ function LegendSwatch({ className }: { className: string }) {
 }
 
 export function AppointmentsCalendar({
+  canEdit,
   settings,
   locations,
   onAvailabilityChange,
@@ -451,7 +453,7 @@ export function AppointmentsCalendar({
   );
 
   const handleDateClick = (arg: DateClickArg) => {
-    if (!isMobile || arg.allDay || arg.view.type === "dayGridMonth") return;
+    if (!canEdit || !isMobile || arg.allDay || arg.view.type === "dayGridMonth") return;
     const api = calendarRef.current?.getApi();
     if (!api) return;
     const slotMs = Math.max(30, settingsRef.current.durationMinutes) * 60_000;
@@ -575,6 +577,7 @@ export function AppointmentsCalendar({
   };
 
   toggleRef.current = async (dow: number) => {
+    if (!canEdit) return;
     const av = settingsRef.current.availability;
     if (av[dow]?.length) {
       if (av.filter((d) => d.length).length <= 1) {
@@ -589,6 +592,7 @@ export function AppointmentsCalendar({
   };
 
   const dayHeaderDidMount = useCallback((info: { el: HTMLElement; date: Date }) => {
+    if (!canEdit) return;
     info.el.style.cursor = "pointer";
     info.el.title = "Click to open or close this day";
     const dow = sgtDow(info.date);
@@ -596,7 +600,7 @@ export function AppointmentsCalendar({
       void toggleRef.current(dow);
     };
     info.el.addEventListener("click", onClick);
-  }, []);
+  }, [canEdit]);
 
   const dayHeaderClassNames = useCallback(
     (arg: { date: Date }) =>
@@ -702,9 +706,9 @@ export function AppointmentsCalendar({
                   <button
                     key={d.value}
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !canEdit}
                     aria-pressed={on}
-                    title={on ? `Close ${d.label}` : `Open ${d.label}`}
+                    title={canEdit ? (on ? `Close ${d.label}` : `Open ${d.label}`) : on ? "Open" : "Closed"}
                     onClick={() => void toggleRef.current(d.value)}
                     className={cn(
                       "min-h-11 flex-1 rounded-md px-1 text-xs font-medium transition-colors sm:min-h-7 sm:flex-none sm:px-2",
@@ -799,11 +803,13 @@ export function AppointmentsCalendar({
                 {locationLegend}
               </span>
 
-              <span className="basis-full sm:ml-auto sm:basis-auto">
-                {isMobile
-                  ? "Tap a slot to block or set hours, then tap again to extend. Tap a day chip to open or close it."
-                  : "Drag to block or set hours. Click a day chip or header to open or close it."}
-              </span>
+              {canEdit ? (
+                <span className="basis-full sm:ml-auto sm:basis-auto">
+                  {isMobile
+                    ? "Tap a slot to block or set hours, then tap again to extend. Tap a day chip to open or close it."
+                    : "Drag to block or set hours. Click a day chip or header to open or close it."}
+                </span>
+              ) : null}
             </div>
           </CollapsibleContent>
         </Collapsible>
@@ -905,7 +911,7 @@ export function AppointmentsCalendar({
           displayEventTime={false}
           allDaySlot
           nowIndicator
-          selectable
+          selectable={canEdit}
           selectMirror
           selectOverlap
           unselectAuto={false}
@@ -1125,11 +1131,15 @@ export function AppointmentsCalendar({
               </dl>
             ) : null}
             {detail?.kind !== "blocked" && detailEvent?.readjustmentBookingId ? (
-              <ReadjustmentPanel key={detailEvent.readjustmentBookingId} bookingId={detailEvent.readjustmentBookingId} />
+              <ReadjustmentPanel
+                key={detailEvent.readjustmentBookingId}
+                bookingId={detailEvent.readjustmentBookingId}
+                canEdit={canEdit}
+              />
             ) : null}
           </div>
 
-          {detail?.kind === "blocked" ? (
+          {!canEdit ? null : detail?.kind === "blocked" ? (
             <SheetFooter className="sm:flex-row sm:justify-end">
               <Button type="button" variant="ghost" onClick={() => setDetail(null)}>
                 Keep block

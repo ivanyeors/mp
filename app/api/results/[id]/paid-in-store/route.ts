@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { hasPermission } from "@/lib/auth/permissions";
+import { recordResultWork } from "@/lib/results/staff-work-record";
 import { quotePaidInStore, recordPaidInStore } from "@/lib/staff-orders/dropped-paid-in-store";
 import { PaidHowSchema } from "@/lib/staff-orders/shared";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -80,6 +81,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         result_ids: "resultIds" in outcome ? outcome.resultIds : [id],
         total: "total" in outcome ? outcome.total : null,
         pay: "dropped_in_store",
+        studio_id: input.studioId,
+      },
+    });
+    await recordResultWork({
+      ctx,
+      resultIds: "resultIds" in outcome && outcome.resultIds ? outcome.resultIds : [id],
+      action: outcome.ok ? "result.paid_in_store" : "result.pay_in_store_made",
+      after: {
+        order_id: orderId,
+        order_number: orderNumber,
+        pay: "dropped_in_store",
+        marked_paid: outcome.ok,
+        paid: input.paid.kind,
         studio_id: input.studioId,
       },
     });
