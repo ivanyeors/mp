@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 
 import { PageFaqsPanel } from "@/components/settings/page-faqs-panel";
+import type { ProductPickerOption } from "@/lib/ecommerce/admin/product-picker";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -312,7 +313,13 @@ export type FaqInitialData = {
   items: { ok: true; rows: ItemRow[] };
 };
 
-export default function SettingsFaqPage({ initialData }: { initialData: FaqInitialData }) {
+export default function SettingsFaqPage({
+  initialData,
+  products,
+}: {
+  initialData: FaqInitialData;
+  products: ProductPickerOption[] | null;
+}) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const faqPreviewHref = withLocale("/faq", locale);
@@ -509,7 +516,7 @@ export default function SettingsFaqPage({ initialData }: { initialData: FaqIniti
             </div>
           </TabsContent>
           <TabsContent value="page">
-            <PageFaqsPanel locale={locale} />
+            <PageFaqsPanel locale={locale} products={products} />
           </TabsContent>
         </Tabs>
       </div>
@@ -602,7 +609,7 @@ export default function SettingsFaqPage({ initialData }: { initialData: FaqIniti
         </TabsContent>
 
         <TabsContent value="page">
-          <PageFaqsPanel locale={locale} />
+          <PageFaqsPanel locale={locale} products={products} />
         </TabsContent>
       </Tabs>
     </div>

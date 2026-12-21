@@ -1,22 +1,15 @@
 import { NextResponse } from "next/server";
-import { unstable_cache } from "next/cache";
 import { invalidateTag } from "@/lib/cache/invalidate";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import {
-  PAYMENT_REMINDER_SETTING_KEYS,
   parsePaymentReminderSettings,
   paymentReminderSettingsToStored,
 } from "@/lib/payment-reminders";
-import {
-  SLA_SETTING_KEYS,
-  parseSlaSettings,
-  slaSettingsToStored,
-} from "@/lib/sla-reminders";
+import { parseSlaSettings, slaSettingsToStored } from "@/lib/sla-reminders";
 import { DRAFT_REMINDERS_ENABLED_KEY, parseDraftRemindersEnabled } from "@/lib/draft-reminders";
-
-const ALL_KEYS = [...SLA_SETTING_KEYS, ...PAYMENT_REMINDER_SETTING_KEYS, DRAFT_REMINDERS_ENABLED_KEY];
+import { REVIEW_SLA_SETTING_KEYS as ALL_KEYS, readReviewSlaSettings } from "@/lib/sla-reminders/read-settings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,35 +33,12 @@ const PutSchema = z.object({
   draftReminders: z.object({ enabled: z.boolean().optional() }).optional(),
 });
 
-const readStoredSlaSettings = unstable_cache(
-  async (): Promise<Record<string, string>> => {
-    const admin = supabaseAdmin();
-    const { data, error } = await admin
-      .from("site_settings")
-      .select("key, value")
-      .in("key", ALL_KEYS);
-    if (error) throw new Error(error.message);
-
-    const stored: Record<string, string> = {};
-    for (const row of data ?? []) stored[row.key] = row.value;
-    return stored;
-  },
-  ["sla-settings"],
-  { tags: ["site-settings"], revalidate: 300 },
-);
-
 export async function GET() {
   const denied = await requireAdmin("results");
   if (denied) return denied;
 
   try {
-    const stored = await readStoredSlaSettings();
-    return NextResponse.json({
-      ok: true,
-      settings: parseSlaSettings(stored),
-      paymentReminders: parsePaymentReminderSettings(stored),
-      draftReminders: { enabled: parseDraftRemindersEnabled(stored[DRAFT_REMINDERS_ENABLED_KEY]) },
-    });
+    return NextResponse.json({ ok: true, ...(await readReviewSlaSettings()) });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Unknown error" },

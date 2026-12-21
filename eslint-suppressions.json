@@ -292,10 +292,10 @@
   },
   "app/[lang]/settings/discounts/[id]/discount-editor-client.tsx": {
     "mp/no-effect": {
-      "count": 4
+      "count": 3
     },
     "react-hooks/set-state-in-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "app/[lang]/settings/discounts/discounts-client.tsx": {
@@ -855,20 +855,15 @@
   },
   "components/settings/page-faqs-panel.tsx": {
     "mp/no-effect": {
-      "count": 3
+      "count": 2
     },
     "react-hooks/set-state-in-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "components/settings/readjustment-panel.tsx": {
     "mp/no-effect": {
       "count": 1
-    }
-  },
-  "components/settings/review-sla-section.tsx": {
-    "mp/no-effect": {
-      "count": 2
     }
   },
   "components/settings/select-from-drive-dialog.tsx": {

@@ -7,7 +7,7 @@ import { PLAYBOOK_DRAFTS } from "@/lib/email-campaigns/starters";
 
 export const FUNNEL_PATHS = {
   campaigns: "/settings/campaigns",
-  draftReminders: "/settings/general",
+  draftReminders: "/settings/results",
   aftercare: "/settings/customers?view=settings",
   emailTemplates: "/settings/email-templates",
 } as const;

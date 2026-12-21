@@ -187,8 +187,8 @@ export function TelegramUpdatesCard({
           <p className="border-t pt-3 text-xs text-muted-foreground">
             Reminder when a held result waits too long: {data.heldReminderTelegram ? "on" : "off"}.
             Change it under Review SLA on{" "}
-            <Link href={withLocale("/settings/general", locale)} className="underline underline-offset-2">
-              API configs
+            <Link href={withLocale("/settings/results", locale)} className="underline underline-offset-2">
+              Results
             </Link>
             .
           </p>
