@@ -4,13 +4,15 @@ import { useCallback, useMemo, type CSSProperties } from "react";
 import { Group } from "@visx/group";
 import { scaleTime, scaleLinear } from "@visx/scale";
 import { LinePath } from "@visx/shape";
-import { curveMonotoneX } from "@visx/curve";
+import { curveLinear, curveMonotoneX } from "@visx/curve";
 import { AxisBottom, AxisLeft } from "@visx/axis";
 import { GridRows, GridColumns } from "@visx/grid";
 import { useTooltip, TooltipWithBounds, defaultStyles } from "@visx/tooltip";
 import { localPoint } from "@visx/event";
 import { ChartWidth } from "./ChartWidth";
-import { addMonths, format, startOfMonth } from "date-fns";
+import { addDays, startOfMonth } from "date-fns";
+import { formatYmd, parseYmd } from "@/components/ui/date-picker";
+import { sgBucketLabel, sgBuckets, type SgBucket } from "@/lib/analytics/sg-calendar";
 
 type TimelineDataPoint = {
   date: Date;
@@ -37,6 +39,20 @@ type ProductTimelineVisxProps = {
 const palette = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"] as const;
 
 const NAMED_SERIES = palette.length - 1;
+
+type Bucket = SgBucket & { date: Date; x: Date };
+
+function bucketsOf(range: { from: Date; to: Date }): Bucket[] {
+  return sgBuckets(formatYmd(range.from), formatYmd(range.to)).map((b) => {
+    const date = parseYmd(b.from);
+    return { ...b, date, x: b.unit === "month" ? startOfMonth(date) : date };
+  });
+}
+
+const pointIn = (product: ProductTimeline, bucket: Bucket) =>
+  product.data.find((pt) => pt.date.getTime() === bucket.date.getTime());
+
+const NO_SALES = { units: 0, revenue: 0 };
 
 const tooltipStyles: CSSProperties = {
   ...(defaultStyles as CSSProperties),
@@ -78,32 +94,17 @@ function Chart({
   const innerHeight = Math.max(10, height - margin.top - margin.bottom);
 
   const valueForMetric = useCallback(
-    (d: TimelineDataPoint) => (metric === "revenue" ? d.revenue : d.units),
+    (d: { units: number; revenue: number }) => (metric === "revenue" ? d.revenue : d.units),
     [metric]
   );
 
-  const months = useMemo(() => {
-    const start = startOfMonth(dateRange.from);
-    const end = startOfMonth(dateRange.to);
-    const acc: Date[] = [];
-    for (let d = start; d <= end; d = addMonths(d, 1)) {
-      acc.push(d);
-    }
-    return acc;
-  }, [dateRange.from, dateRange.to]);
+  const buckets = useMemo(() => bucketsOf(dateRange), [dateRange]);
+  const daily = buckets[0]?.unit === "day";
 
-  const monthTotals = useMemo(() => {
-    return months.map((month) => {
-      let total = 0;
-      for (const product of products) {
-        const match = product.data.find(
-          (pt) => pt.date.getFullYear() === month.getFullYear() && pt.date.getMonth() === month.getMonth()
-        );
-        total += match ? valueForMetric(match) : 0;
-      }
-      return total;
-    });
-  }, [months, products, valueForMetric]);
+  const bucketTotals = useMemo(
+    () => buckets.map((b) => products.reduce((sum, p) => sum + valueForMetric(pointIn(p, b) ?? NO_SALES), 0)),
+    [buckets, products, valueForMetric]
+  );
 
   const compactNumber = useMemo(
     () =>
@@ -122,8 +123,8 @@ function Chart({
     showTooltip,
     hideTooltip,
   } = useTooltip<{
-    month: Date;
-    monthTotal: number;
+    bucket: Bucket;
+    total: number;
     breakdown: Array<{
       id: string;
       name: string;
@@ -135,21 +136,25 @@ function Chart({
   }>();
 
   const xScale = useMemo(() => {
-    const first = months[0] ?? startOfMonth(dateRange.from);
-    const last = months[months.length - 1] ?? first;
+    const first = buckets[0]?.x ?? dateRange.from;
+    const last = buckets[buckets.length - 1]?.x ?? first;
     const domain: [Date, Date] =
-      first.getTime() === last.getTime()
-        ? [addMonths(first, -1), addMonths(first, 1)]
-        : [first, last];
+      first.getTime() === last.getTime() ? [addDays(first, -1), addDays(first, 1)] : [first, last];
     return scaleTime<number>({ domain, range: [0, innerWidth] });
-  }, [months, dateRange.from, innerWidth]);
+  }, [buckets, dateRange.from, innerWidth]);
 
-  const monthTicks = useMemo(() => {
-    const step = Math.max(1, Math.ceil(months.length / Math.max(2, Math.floor(innerWidth / 70))));
-    return months.filter((_, idx) => idx % step === 0);
-  }, [months, innerWidth]);
-  const spansYears =
-    months.length > 0 && months[0].getFullYear() !== months[months.length - 1].getFullYear();
+  const ticks = useMemo(() => {
+    const step = Math.max(1, Math.ceil(buckets.length / Math.max(2, Math.floor(innerWidth / 70))));
+    return buckets.filter((_, idx) => idx % step === 0);
+  }, [buckets, innerWidth]);
+  const lastBucket = buckets[buckets.length - 1];
+  const spansYears = buckets.length > 0 && buckets[0].x.getFullYear() !== lastBucket.x.getFullYear();
+  const labelAt = (date: Date) => {
+    const bucket = buckets.find((b) => b.x.getTime() === date.getTime());
+    return bucket ? sgBucketLabel(bucket, spansYears ? "short" : "none") : "";
+  };
+  const anchorAt = (date: Date) =>
+    buckets.length > 1 && date.getTime() === lastBucket.x.getTime() ? ("end" as const) : ("middle" as const);
 
   const yScale = useMemo(() => {
     const allValues = products.flatMap((p) => p.data.map((d) => valueForMetric(d)));
@@ -168,31 +173,18 @@ function Chart({
     const x = point.x - margin.left;
     const date = xScale.invert(x);
 
-    const nearestMonth = months.reduce<Date | null>((best, month) => {
-      if (!best) return month;
-      const dt = Math.abs(date.getTime() - month.getTime());
-      const bt = Math.abs(date.getTime() - best.getTime());
-      return dt < bt ? month : best;
-    }, null);
-    if (!nearestMonth) {
+    if (buckets.length === 0) {
       hideTooltip();
       return;
     }
-
-    const monthStart = startOfMonth(nearestMonth);
-    const monthIndex = months.findIndex(
-      (m) => m.getFullYear() === monthStart.getFullYear() && m.getMonth() === monthStart.getMonth()
-    );
-    const monthTotal = monthIndex >= 0 ? (monthTotals[monthIndex] ?? 0) : 0;
+    const distance = (b: Bucket) => Math.abs(date.getTime() - b.x.getTime());
+    const index = buckets.reduce((best, b, idx) => (distance(b) < distance(buckets[best]) ? idx : best), 0);
+    const nearest = buckets[index];
 
     const breakdown = products
       .map((product, idx) => {
         const color = product.color ?? palette[Math.min(idx, palette.length - 1)];
-        const match =
-          product.data.find(
-            (pt) =>
-              pt.date.getFullYear() === monthStart.getFullYear() && pt.date.getMonth() === monthStart.getMonth()
-          ) ?? null;
+        const match = pointIn(product, nearest);
         return {
           id: product.id,
           name: product.name,
@@ -207,8 +199,8 @@ function Chart({
 
     showTooltip({
       tooltipData: {
-        month: monthStart,
-        monthTotal,
+        bucket: nearest,
+        total: bucketTotals[index] ?? 0,
         breakdown,
       },
       tooltipLeft: event.clientX + 12,
@@ -255,18 +247,27 @@ function Chart({
           {products.map((product, idx) => {
             const color = product.color ?? palette[Math.min(idx, palette.length - 1)];
             return (
-              <LinePath
-                key={product.id}
-                data={product.data}
-                x={(d) => xScale(d.date)}
-                y={(d) => yScale(valueForMetric(d))}
-                stroke={color}
-                strokeWidth={2}
-                strokeOpacity={0.95}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                curve={curveMonotoneX}
-              />
+              <g key={product.id}>
+                <LinePath
+                  data={buckets}
+                  x={(b) => xScale(b.x)}
+                  y={(b) => yScale(valueForMetric(pointIn(product, b) ?? NO_SALES))}
+                  stroke={color}
+                  strokeWidth={2}
+                  strokeOpacity={0.95}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  curve={daily ? curveLinear : curveMonotoneX}
+                />
+                {buckets.length === 1 && (
+                  <circle
+                    cx={xScale(buckets[0].x)}
+                    cy={yScale(valueForMetric(pointIn(product, buckets[0]) ?? NO_SALES))}
+                    r={4}
+                    fill={color}
+                  />
+                )}
+              </g>
             );
           })}
 
@@ -275,14 +276,14 @@ function Chart({
             scale={xScale}
             stroke="var(--border)"
             tickStroke="var(--border)"
-            tickValues={monthTicks}
-            tickLabelProps={() => ({
+            tickValues={ticks.map((b) => b.x)}
+            tickLabelProps={(date) => ({
               fill: "var(--muted-foreground)",
               fontSize: axisFontSize,
-              textAnchor: "middle",
+              textAnchor: anchorAt(date as Date),
               dy: "0.6em",
             })}
-            tickFormat={(date) => format(date as Date, spansYears ? "MMM yy" : "MMM")}
+            tickFormat={(date) => labelAt(date as Date)}
           />
 
           <AxisLeft
@@ -310,22 +311,23 @@ function Chart({
         </Group>
 
         {(() => {
-          const desired = Math.max(2, Math.floor(innerWidth / 110));
-          const step = Math.max(1, Math.ceil(months.length / desired));
+          const desired = Math.max(2, Math.floor(innerWidth / (daily ? 60 : 110)));
+          const step = Math.max(1, Math.ceil(buckets.length / desired));
           const y = Math.max(10, margin.top - 8);
 
-          return months.map((month, idx) => {
-            if (idx % step !== 0 && idx !== months.length - 1) return null;
-            const x = xScale(month) + margin.left;
-            const total = monthTotals[idx] ?? 0;
+          if (daily && step > 1) return null;
+          return buckets.map((bucket, idx) => {
+            if (idx % step !== 0 && idx !== buckets.length - 1) return null;
+            const x = xScale(bucket.x) + margin.left;
+            const total = bucketTotals[idx] ?? 0;
             return (
               <text
-                key={month.toISOString()}
+                key={bucket.from}
                 x={x}
                 y={y}
                 fill="var(--muted-foreground)"
                 fontSize={axisFontSize}
-                textAnchor={idx === months.length - 1 && months.length > 1 ? "end" : "middle"}
+                textAnchor={anchorAt(bucket.x)}
                 style={{ pointerEvents: "none" }}
               >
                 {metric === "revenue" ? currencyFormatter.format(total) : compactNumber.format(total)}
@@ -349,20 +351,20 @@ function Chart({
 
       {tooltipOpen && tooltipData && (
         <TooltipWithBounds
-          key={`${tooltipData.month.toISOString()}-${viewMode}-${metric}`}
+          key={`${tooltipData.bucket.from}-${viewMode}-${metric}`}
           top={tooltipTop}
           left={tooltipLeft}
           style={tooltipStyles}
         >
           <div className="space-y-2">
-            <div className="font-semibold">{format(tooltipData.month, "MMM yyyy")}</div>
+            <div className="font-semibold">{sgBucketLabel(tooltipData.bucket, "full")}</div>
             <div className="space-y-1">
               <div className="flex justify-between gap-4">
                 <span className="text-muted-foreground">Total:</span>
                 <span className="font-medium">
                   {metric === "revenue"
-                    ? currencyFormatter.format(tooltipData.monthTotal)
-                    : compactNumber.format(tooltipData.monthTotal)}
+                    ? currencyFormatter.format(tooltipData.total)
+                    : compactNumber.format(tooltipData.total)}
                 </span>
               </div>
             </div>
@@ -388,7 +390,7 @@ function Chart({
                 ) : null}
               </div>
             ) : (
-              <div className="text-[11px] text-muted-foreground">No series values for this month.</div>
+              <div className="text-[11px] text-muted-foreground">Nothing sold.</div>
             )}
           </div>
         </TooltipWithBounds>
@@ -432,23 +434,14 @@ export function ProductTimelineVisx({
     return [...named, folded];
   }, [products, dateRange]);
 
-  const months = useMemo(() => {
-    const start = startOfMonth(dateRange.from);
-    const end = startOfMonth(dateRange.to);
-    const acc: Date[] = [];
-    for (let d = start; d <= end; d = addMonths(d, 1)) {
-      acc.push(d);
-    }
-    return acc;
-  }, [dateRange.from, dateRange.to]);
-
-  const minWidth = Math.max(520, months.length * 90);
+  const buckets = useMemo(() => bucketsOf(dateRange), [dateRange]);
+  const minWidth = Math.max(520, buckets.length * (buckets[0]?.unit === "day" ? 12 : 90));
 
   if (filteredProducts.length === 0) {
     return (
       <div className="flex h-[320px] items-center justify-center">
         <p className="text-sm text-muted-foreground">
-          No data available for the selected date range.
+          No sales in this period.
         </p>
       </div>
     );

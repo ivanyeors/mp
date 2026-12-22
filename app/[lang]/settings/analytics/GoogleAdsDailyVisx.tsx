@@ -91,6 +91,7 @@ function Chart({ days, formatMoney, width, height }: Props & { width: number; he
               strokeLinejoin="round"
             />
           ))}
+          {days.length === 1 && ADS_SERIES.map((s) => <circle key={s.key} cx={x(days[0])} cy={yScale(days[0][s.key]) ?? 0} r={4} fill={s.color} />)}
           {endLabels.map((s) => (
             <text key={s.key} x={innerWidth + 8} y={s.y} dy={4} fontSize={11} fill="var(--muted-foreground)">
               {s.label}
@@ -128,7 +129,7 @@ function Chart({ days, formatMoney, width, height }: Props & { width: number; he
           <AxisBottom
             top={innerHeight}
             scale={xScale}
-            numTicks={narrow ? 3 : 6}
+            {...(days.length <= 6 ? { tickValues: days.map((d) => toDate(d.date)) } : { numTicks: narrow ? 3 : 6 })}
             stroke="var(--border)"
             tickStroke="transparent"
             tickFormat={(v) => format(v as Date, "d MMM")}
