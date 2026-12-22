@@ -238,6 +238,31 @@ describe("restock", () => {
     expect(moved("receive").sort()).toEqual([[COVER, 1], [OTHER, 2], [FILL, 1]].sort());
   });
 
+  const totals = (reason: string) => {
+    const byItem = new Map<unknown, number>();
+    for (const [id, qty] of moved(reason)) byItem.set(id, (byItem.get(id) ?? 0) + Number(qty));
+    return Object.fromEntries(byItem);
+  };
+
+  describe.each([
+    ["a Result", resultLine],
+    ["a Staff order build", staffLine],
+  ])("%s sold after puts back exactly the Items it took", (_name, make) => {
+    it.each([
+      ["two made of different fillings", [line(NECK, 1, FILL), line(NECK, 1, OTHER)], { [COVER]: 1, [FILL]: 1, [OTHER]: 1 }],
+      ["one made of a filling also placed loose", [line(FILL, 3), line(NECK, 1, FILL)], { [COVER]: 1, [FILL]: 4 }],
+    ])("%s", async (_case, fillings, perPillow) => {
+      const times = (n: number) => Object.fromEntries(Object.entries(perPillow).map(([id, qty]) => [id, qty * n]));
+      seed(make(fillings, 2));
+      await deductOrderStock(admin, ORDER);
+      expect(totals("sale")).toEqual(times(-2));
+      await restockOrderItem(admin, ORDER, "line-1", 1);
+      expect(totals("receive")).toEqual(times(1));
+      await restockOrderItem(admin, ORDER, "line-1", 1);
+      expect(totals("receive")).toEqual(times(2));
+    });
+  });
+
   it("a Staff order build sold before this, with nothing recorded, puts back its fillings only", async () => {
     seed(staffLine([line(OTHER, 2), line(NECK, 1)]), [sale(COVER, -1), sale(OTHER, -2), sale(NECK, -1)]);
     await restockOrderItem(admin, ORDER, "line-1", 1);
