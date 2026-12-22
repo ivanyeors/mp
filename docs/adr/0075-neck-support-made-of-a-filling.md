@@ -1,0 +1,89 @@
+# A Neck support is made of a filling, chosen by whoever places it
+
+Status: Accepted (owner, 2026-12-22). Amends [ADR 0008](0008-spatial-filling-placements.md) (what the
+pack list counts by) and [ADR 0057](0057-a-staff-order-can-carry-a-pillow-or-bolster-build.md) (what a
+Placement may carry). PRD: `.claude/PRD-neck-support-filling-choice/`.
+
+## Context
+
+A **Neck support** was recorded only as a finished good: four Items (XS, S, M, L), each with its own
+stock and cost. In reality it is a filling inside a neck-support cover, and which filling goes in
+depends on the customer. Nothing recorded that, so the build team, a re-adjustment and a re-order
+could not know it, and the filling used never left stock.
+
+The owner, 2026-12-22: "every time cervical neck support is selected inside the [filling]
+configuration template, we need to always ask for an option which [filling] is used. And this can come
+from any size (xs / s / m / l)", and it "would not count as an inventory".
+
+## Decision
+
+- **One nullable column says what a piece is made of.** `made_of_item_id` on
+  `filling_template_placements` and `result_filling_placements` names a filling **Item**. Null means
+  *not chosen*. There is no default, no separate flag and no backfill in the migration.
+- **`item_id` keeps meaning what the piece is.** The Neck support stays the identity of the piece: its
+  name, MSRP, dimensions and drawing. `made_of_item_id` is only what it is filled with.
+- **Only a Neck support has one, and it must be a filling**, of any size and any family. The size of the
+  filling is not tied to the size of the Neck support, nor either to the pillow. The rule needs both
+  Items' categories, so it lives in `validatePillowPlacements`, not in the database.
+- **Not chosen is refused only where a caller asks** (`requireNeckFilling`). Recipes and Results from
+  before this read *not chosen* and must still open.
+- **The pack list counts by Item and Made of.** Two M neck supports made of different fillings are two
+  lines; made of the same one, a single line of 2. A recipe with no choice gives the list it always did.
+- **One helper turns a line into the Item whose stock it takes**, `stockItemId`
+  (`made_of_item_id ?? item_id`). That rule is written nowhere else.
+- **Mbolster is unchanged.** A Neck support never goes in one, so its tables have no such column.
+
+## What the owner decided next, and which slice builds it
+
+The PRD put eight questions to the owner, and a ninth came up while planning. The owner answered them all on
+2026-12-22. Slice 01, which wrote this record, built only the column and the rules above. Each slice
+below amends this record when it is built.
+
+- **Staff are asked on every customer's pillow** (1): "Yes, every time. The recipe's filling is only a
+  suggestion." Slice 03 will ask in the filling picker and make a recipe's own choice required to save
+  it. Slice 04 will ask again on each customer's pillow, offer the recipe's filling as the suggestion,
+  and refuse to save until Staff have picked.
+- **The filling inside a Neck support is never part of a recipe's fingerprint** (2). A Type-8 with
+  another filling in its Neck support is still Type-8. This holds already: `canonicalizePlacements` and
+  `placementsExactMatch` do not read `made_of_item_id`. Slice 04 will show the filling used beside the
+  Neck support.
+- **A Neck support's own cost means cover and sewing only** (3), and the chosen filling's cost is added
+  to it. Slice 05 will count both in COGS and slice 07 will show both in Costings. The owner still has
+  to give the four new costs; they are entered when slice 05 is promoted.
+- **One pouch goes into one Neck support, at every size** (4). Slice 05 will take it from the chosen
+  filling's stock. A Neck support with none chosen will take nothing and will not block a payment.
+- **It is no longer sold on its own** (5): "Stop selling it alone. A neck support only comes inside a
+  premium pillow." So there is **no usual filling** per size (6). Slice 06 will take it out of the shop,
+  the Add-ons and Staff orders.
+- **It is not separate stock** (7). Slice 08 will stop showing a count, and slice 10 will write the four
+  on-hand counts off to zero in the ledger.
+- **Recipes saved before this stay *not chosen*** until each is next saved (8). Nothing is backfilled.
+- **The shop's *Build Your Pillow* is unchanged**: "nothing should change here". Staff choose the filling
+  where they already review a pillow, before Save assignment. No slice adds a step or a refusal there.
+
+Until slice 05 is built, stock and COGS use the Neck support's own Item, as before.
+
+## Considered options
+
+- **Make each Neck support an alteration of one filling**: rejected. It fixes one filling per size and
+  still keeps a count; the filling varies per customer.
+- **One Item per neck size and filling**: rejected. About 64 Items to price, list and keep.
+- **Store the filling as the piece's `item_id`, with an "is a neck support" flag**: rejected. The piece
+  loses its size, dimensions and MSRP, and every Order line calls it by the filling's name.
+- **Re-categorise it as a filling**: rejected. It would be charged, offered and listed as one.
+- **Write the choice in the template's notes**: rejected. Stock and COGS cannot read it.
+- **A general "made of" for every Item**: rejected. Nothing else needs it.
+
+## Consequences
+
+- **The migration goes on live first**, before any build that contains it is merged to `main`:
+  staged builds read the live database. `pillowPlacementsToRows` writes the column, and the hold and a Result's filling mix insert
+  those rows as they are, so without the column those saves fail.
+- Every reader and writer of pillow Placements has to carry the column, or the choice is dropped
+  silently. `lib/spatial-fillings/api-contract.check.ts` is where that is enforced (slice 02).
+- `filling_template_placements` and `result_filling_placements` now have two foreign keys to `items`, so
+  a PostgREST embed of `items` from either must name its column. None exists today.
+- The foreign key refuses only a real SQL delete of a filling Item. Deleting one in Inventory retires it
+  (`deleteInventoryItem` sets `is_active = false`), so the key never fires, and
+  `lib/inventory/item-uses.ts` looks only at `item_id`: today a filling used only inside a Neck support
+  is retired with no warning. Slice 03 will list those recipes first.

@@ -5,8 +5,8 @@ export type Track = { src: string; seconds: number };
 export type Tracks = Record<Mood, Track | null>;
 
 export const TRACKS: Tracks = {
-  morning: null,
-  evening: null,
+  morning: { src: "/audio/explore/morning.mp3", seconds: 117.8181875 },
+  evening: { src: "/audio/explore/evening.mp3", seconds: 123.15790625 },
   game: { src: "/audio/explore/game.mp3", seconds: 120 },
 };
 
