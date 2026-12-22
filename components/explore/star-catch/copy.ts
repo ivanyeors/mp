@@ -46,6 +46,7 @@ export const COPY = {
     leave: "Leave the round",
     leaveArmed: "Press again to leave",
     field: "Star catch, round in progress",
+    sound: "Music",
   },
   call: {
     catch: (v: number) => `+${n(v)}`,

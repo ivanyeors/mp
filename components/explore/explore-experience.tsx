@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, House } from "lucide-react";
+import { ArrowRight, House, Volume2, VolumeX } from "lucide-react";
 
 import { claimExplorePoints, pickExploreFlower } from "@/app/[lang]/explore/actions";
 import { ExploreClaimDialog, type ClaimStage } from "@/components/explore/explore-claim-dialog";
@@ -13,6 +13,7 @@ import { StarCatch } from "@/components/explore/star-catch/star-catch";
 import { COPY as STAR_CATCH } from "@/components/explore/star-catch/copy";
 import type { FxDemoOptions } from "@/components/explore/star-catch-fx-demo";
 import type { SheepState } from "@/components/explore/star-catch-sheep-motion";
+import { useExploreSound } from "@/hooks/use-explore-sound";
 import { useStarCatch } from "@/hooks/use-star-catch";
 import { resubscribeMe } from "@/lib/auth/sign-in-actions";
 import { LOGO_SRC } from "@/lib/brand-logo";
@@ -246,6 +247,7 @@ export function ExploreExperience({
   const onSheep = useEffectEvent(() => game.sheep("sheep"));
   const onSheepArrive = useEffectEvent(() => game.arrive());
   const phase = game.snap.phase;
+  const sound = useExploreSound(phase, sky.sun.elevation);
   const quiet = phase === "hidden" || phase === "invited" || !game.played;
 
   const skyRef = useRef(sky);
@@ -339,6 +341,17 @@ export function ExploreExperience({
             <Image src={LOGO_SRC} unoptimized alt="Mpillow" width={44} height={44} className="size-11 object-contain" priority />
           </Link>
           <div className="flex items-center gap-1 sm:gap-2">
+            {sound.available && quiet ? (
+              <button
+                type="button"
+                onClick={sound.toggle}
+                aria-label={STAR_CATCH.hud.sound}
+                aria-pressed={sound.on}
+                className="pointer-events-auto inline-flex size-11 items-center justify-center rounded-full"
+              >
+                {sound.on ? <Volume2 className="size-5" aria-hidden="true" /> : <VolumeX className="size-5" aria-hidden="true" />}
+              </button>
+            ) : null}
             {launched ? (
               <Link
                 href={links.home}
@@ -490,7 +503,7 @@ export function ExploreExperience({
         </span>
       ))}
 
-      <StarCatch game={game} locale={locale} ink={sky.ink} />
+      <StarCatch game={game} sound={sound} locale={locale} ink={sky.ink} />
 
       <ExploreClaimDialog
         open={open}

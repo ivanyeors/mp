@@ -760,23 +760,23 @@ describe("HUD parts from a snapshot", () => {
 
   it("stardust, Best then New best, the time going amber at 0:10, and the rush bar", () => {
     const pool = createPool();
-    let el = mount(<Hud hud={hud()} field="tall" rect={null} pool={pool} onLeave={() => undefined} />);
+    let el = mount(<Hud hud={hud()} field="tall" rect={null} pool={pool} sound={{ on: true, toggle: () => undefined }} onLeave={() => undefined} />);
     expect(el.querySelector("[data-part=stardust]")!.textContent).toBe("1,240");
     expect(el.querySelector("[data-part=best]")!.textContent).toBe("Best 3,840");
     expect(el.querySelector("[data-part=time]")!.textContent).toBe("0:42");
     expect(el.querySelector("[data-part=time]")!.className).not.toContain("#ffd76a");
     expect(el.querySelector("[data-part=rush]")!.textContent).toBe("Rainbow rush ×2");
-    el = mount(<Hud hud={hud({ stardust: 3900, bestPassed: true, secondsLeft: 10 })} field="wide" rect={null} pool={pool} onLeave={() => undefined} />);
+    el = mount(<Hud hud={hud({ stardust: 3900, bestPassed: true, secondsLeft: 10 })} field="wide" rect={null} pool={pool} sound={{ on: true, toggle: () => undefined }} onLeave={() => undefined} />);
     expect(el.querySelector("[data-part=best]")!.textContent).toBe("New best");
     expect(el.querySelector("[data-part=time]")!.textContent).toBe("0:10");
     expect(el.querySelector("[data-part=time]")!.className).toContain("#ffd76a");
-    el = mount(<Hud hud={hud({ best: null })} field="wide" rect={null} pool={pool} onLeave={() => undefined} />);
+    el = mount(<Hud hud={hud({ best: null })} field="wide" rect={null} pool={pool} sound={{ on: true, toggle: () => undefined }} onLeave={() => undefined} />);
     expect(el.querySelector("[data-part=best]")).toBeNull();
   });
 
   it("the rush bar shows and drains while a rush runs, and the stardust glows", () => {
     const pool = createPool();
-    mount(<Hud hud={hud()} field="wide" rect={null} pool={pool} onLeave={() => undefined} />);
+    mount(<Hud hud={hud()} field="wide" rect={null} pool={pool} sound={{ on: true, toggle: () => undefined }} onLeave={() => undefined} />);
     const round = replay(RULES, SEED, "wide", [])!.round;
     let t = 20_000;
     round.rushUntil = 23_000;

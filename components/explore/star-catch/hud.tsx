@@ -1,7 +1,8 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Volume2, VolumeX, X } from "lucide-react";
 
+import type { ExploreSound } from "@/hooks/use-explore-sound";
 import type { FieldId } from "@/lib/star-catch/field";
 import type { RainbowPip, StarCatchHud } from "@/lib/star-catch/store";
 import type { ViewRect } from "@/lib/star-catch/view";
@@ -67,12 +68,14 @@ export function Hud({
   field,
   rect,
   pool,
+  sound,
   onLeave,
 }: {
   hud: StarCatchHud;
   field: FieldId;
   rect: ViewRect | null;
   pool: CalloutPool;
+  sound: Pick<ExploreSound, "on" | "toggle">;
   onLeave(): void;
 }) {
   const wide = field === "wide";
@@ -165,6 +168,21 @@ export function Hud({
       >
         {hud.leaveArmed ? <span>{COPY.hud.leaveArmed}</span> : null}
         <X className="size-5" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        data-part="sound"
+        onClick={sound.toggle}
+        aria-label={COPY.hud.sound}
+        aria-pressed={sound.on}
+        className={cn(
+          "fixed z-30 flex touch-manipulation items-center justify-center rounded-full bg-white/12 text-white hover:bg-white/20",
+          wide
+            ? "left-[calc(env(safe-area-inset-left)+8px)] top-[calc(env(safe-area-inset-top)+16px)] size-11"
+            : "right-[calc(env(safe-area-inset-right)+12px)] top-[calc(env(safe-area-inset-top)+56px)] size-9",
+        )}
+      >
+        {sound.on ? <Volume2 className="size-5" aria-hidden="true" /> : <VolumeX className="size-5" aria-hidden="true" />}
       </button>
     </>
   );
