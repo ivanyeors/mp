@@ -52,7 +52,7 @@ describe("Returns / RMA: writes check returns-edit", () => {
   it.each(WRITES)("returns without returns-edit is refused to %s, and nothing changes", async (_what, write) => {
     signIn("viewer");
     const before = JSON.stringify(h.db);
-    await expect(write()).rejects.toThrow("You don't have permission to change this");
+    await expect(write()).rejects.toThrow("You don't have permission to do this");
     expect(h.transition).not.toHaveBeenCalled();
     expect(JSON.stringify(h.db)).toBe(before);
   });

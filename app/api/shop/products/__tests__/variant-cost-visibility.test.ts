@@ -17,7 +17,7 @@ vi.mock("@/lib/auth/admin", () => {
   const ctx = () => ({ userId: "u1", email: "ops@example.com", permissions: h.permissions });
   return {
     requireAdmin: vi.fn(async (permission: string) =>
-      h.permissions.has(permission) ? null : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 }),
+      h.permissions.has(permission) ? null : NextResponse.json({ error: "You don't have permission to do this" }, { status: 403 }),
     ),
     adminCanSeeCost: vi.fn(async () => h.permissions.has("costings")),
     adminCanSetCost: vi.fn(async () => h.permissions.has("costings-edit")),

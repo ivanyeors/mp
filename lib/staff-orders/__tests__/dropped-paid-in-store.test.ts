@@ -55,7 +55,7 @@ vi.mock("@/lib/supabase/server", async () => {
 });
 vi.mock("@/lib/auth/admin", () => ({
   requireAdmin: async (permission: string) =>
-    h.perms.includes(permission) ? null : new Response(JSON.stringify({ error: "You don't have permission to change this" }), { status: 403 }),
+    h.perms.includes(permission) ? null : new Response(JSON.stringify({ error: "You don't have permission to do this" }), { status: 403 }),
   adminCanSeeCost: async () => false,
   getAdminContext: async () => ({
     userId: "staff-user",

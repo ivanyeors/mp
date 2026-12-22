@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({ permissions: new Set<string>(["campaigns"]), read: 0 }));
 vi.mock("@/lib/auth/admin", () => ({
   assertAdmin: vi.fn(async (permission: string) => {
-    if (!h.permissions.has(permission)) throw new Error("You don't have permission to change this");
+    if (!h.permissions.has(permission)) throw new Error("You don't have permission to do this");
     return { permissions: h.permissions, email: "owner@mpillow.com", memberId: "m1", userId: "u1" };
   }),
 }));
@@ -48,7 +48,7 @@ beforeEach(() => {
 describe("renderFunnelEmails", () => {
   it("refuses without campaigns, before anything is read", async () => {
     h.permissions = new Set(["customers", "email-templates"]);
-    await expect(renderFunnelEmails([`campaign:${CAMPAIGN}`])).rejects.toThrow("You don't have permission to change this");
+    await expect(renderFunnelEmails([`campaign:${CAMPAIGN}`])).rejects.toThrow("You don't have permission to do this");
     expect(h.read).toBe(0);
   });
 

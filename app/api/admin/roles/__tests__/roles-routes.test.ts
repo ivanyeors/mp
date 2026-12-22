@@ -75,7 +75,7 @@ describe("Roles routes: users-roles to read, users-roles-edit to change", () => 
     signIn("desk1");
     const res = await GET();
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "You don't have permission to change this" });
+    expect(await res.json()).toEqual({ error: "You don't have permission to do this" });
   });
 
   it("users-roles without users-roles-edit reads the roles but every change is 403, and nothing is written", async () => {

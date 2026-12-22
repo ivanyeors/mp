@@ -15,7 +15,7 @@ vi.mock("@/lib/auth/admin", () => ({
     return { permissions: h.permissions, email: "owner@mpillow.com", memberId: "m1", userId: "u1" };
   }),
   assertAdmin: vi.fn(async (permission: string) => {
-    if (!h.permissions.has(permission)) throw new Error("You don't have permission to change this");
+    if (!h.permissions.has(permission)) throw new Error("You don't have permission to do this");
     return { permissions: h.permissions, email: "owner@mpillow.com", memberId: "m1", userId: "u1" };
   }),
 }));
@@ -86,7 +86,7 @@ describe("every action checks campaigns before anything else", () => {
 
   it.each(calls)("%s refuses Manager without touching the database", async (_name, call) => {
     signInAs("manager");
-    await expect(call()).rejects.toThrow("You don't have permission to change this");
+    await expect(call()).rejects.toThrow("You don't have permission to do this");
     expect(supabaseAdmin).not.toHaveBeenCalled();
   });
 });

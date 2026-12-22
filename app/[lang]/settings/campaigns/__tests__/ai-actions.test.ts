@@ -4,7 +4,7 @@ const h = vi.hoisted(() => ({ permissions: new Set<string>(["campaigns", "campai
 
 vi.mock("@/lib/auth/admin", () => ({
   assertAdmin: vi.fn(async (permission: string) => {
-    if (!h.permissions.has(permission)) throw new Error("You don't have permission to change this");
+    if (!h.permissions.has(permission)) throw new Error("You don't have permission to do this");
     return { permissions: h.permissions, email: "owner@example.com", memberId: "m1", userId: "u1" };
   }),
 }));
@@ -28,7 +28,7 @@ beforeEach(() => {
 describe("keepAiDraft", () => {
   it("refuses Staff without campaigns-edit, before anything is written", async () => {
     h.permissions = new Set(["campaigns", "customers"]);
-    await expect(keepAiDraft(DRAFT, CAMPAIGN)).rejects.toThrow("You don't have permission to change this");
+    await expect(keepAiDraft(DRAFT, CAMPAIGN)).rejects.toThrow("You don't have permission to do this");
     expect(h.audit).not.toHaveBeenCalled();
   });
 

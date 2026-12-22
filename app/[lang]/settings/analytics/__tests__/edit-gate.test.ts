@@ -62,7 +62,7 @@ describe("Analytics: changes check analytics-edit", () => {
       () => links.addCompetitor({ domain: "other.sg", label: "" }),
       () => links.removeCompetitor("rival.sg"),
     ];
-    for (const attempt of attempts) await expect(attempt()).rejects.toThrow("You don't have permission to change this");
+    for (const attempt of attempts) await expect(attempt()).rejects.toThrow("You don't have permission to do this");
     expect(JSON.stringify(h.db)).toBe(before);
   });
 

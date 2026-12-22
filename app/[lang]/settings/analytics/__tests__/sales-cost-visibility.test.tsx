@@ -12,7 +12,7 @@ vi.mock("@/lib/auth/admin", () => {
   const ctx = () => ({ userId: "u1", email: "ops@example.com", permissions: h.permissions });
   return {
     assertAdmin: vi.fn(async (permission: string) => {
-      if (!h.permissions.has(permission)) throw new Error("You don't have permission to change this");
+      if (!h.permissions.has(permission)) throw new Error("You don't have permission to do this");
       return ctx();
     }),
     requireAdminPage: vi.fn(async () => ctx()),

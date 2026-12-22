@@ -99,7 +99,7 @@ describe("assertAdmin (server-action guard)", () => {
 
   it("throws that they may not change it when the role lacks the permission", async () => {
     signedInAs("r-viewer");
-    await expect(assertAdmin("products")).rejects.toThrow("You don't have permission to change this");
+    await expect(assertAdmin("products")).rejects.toThrow("You don't have permission to do this");
   });
 
   it("returns the admin context on success", async () => {
@@ -111,7 +111,7 @@ describe("assertAdmin (server-action guard)", () => {
 });
 
 describe("a refusal for a missing key says so in words, from every shared guard", () => {
-  const REFUSAL = "You don't have permission to change this";
+  const REFUSAL = "You don't have permission to do this";
   const thrown = async (attempt: Promise<unknown>) => attempt.then(() => null, (e: unknown) => e);
 
   it("answers 403 with the words, and keeps the { error } shape", async () => {

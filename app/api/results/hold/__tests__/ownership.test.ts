@@ -142,7 +142,7 @@ const signInAdmin = (perms: string[]) =>
   h.requireAnyAdmin.mockImplementation(async (wanted: string[]) =>
     wanted.some((p) => perms.includes(p))
       ? null
-      : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 }),
+      : NextResponse.json({ error: "You don't have permission to do this" }, { status: 403 }),
   );
 
 const post = (extra: Record<string, unknown> = {}) =>
