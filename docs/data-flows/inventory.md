@@ -49,7 +49,7 @@ flowchart LR
   | `receive` | + | Receive stock, initial stock, restock of returned goods |
   | `assemble` | ± | converting a base filling into an altered filling (two rows) |
   | `correction` | | allowed by the check constraint; nothing writes it |
-  | `adjustment` | | allowed by the check constraint; nothing writes it |
+  | `adjustment` | ± | brings on-hand to zero: stock left on a deleted Item that is added again (`addInventoryItem`), and the one-off write-off of the Neck support counts (migration `20261222130000`) |
 
 - **`metadata`** is how writers find their own rows again (idempotency) and
   how analytics attributes a movement:
@@ -62,6 +62,8 @@ flowchart LR
   | `shopify_queue_id`, `shopify_order_id`, `shopify_line_item_id` (+ `template_*` or `replace_lines`) | the removed Shopify sales commit; old rows only |
   | `sale_id`, `sale_line` (+ `template_*`, `filling_template_*` on a build) | in-store Stock out `sellCart`; unique per sale × line × Item |
   | `converted_from_item_id` / `converted_to_item_id` | altered-filling conversion |
+  | `cleared_on_re_add` | stock left on a deleted Item, cleared when it is added again |
+  | `reason` = `neck_supports_not_counted` | the Neck support write-off |
   | none | `saveStockLines` (part drawer Stock out, plain receive) |
 
 ### What can be built
@@ -115,7 +117,8 @@ stock of its own (ADR 0075, owner 2026-12-22).
 - Stock out from a recipe takes the filling instead
   ([purchases-to-inventory.md](purchases-to-inventory.md)).
 - The ledger rows from before stay, and so does each old on-hand sum until it is
-  written off with one `adjustment` row per size. Until then Costings still values them.
+  written off with one `adjustment` row per size
+  (`20261222130000_neck_support_counts_written_off.sql`, applied by hand on the owner's word). Until then Costings still values them.
 
 ## Stock in
 

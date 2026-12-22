@@ -10,7 +10,7 @@
 #   TARGET=/path/to/variant.sql ./scripts/check-neck-support-made-of-sql.sh
 #
 # TARGET runs a variant of the migration in its place (to watch a broken one
-# fail). Needs a local Postgres 15+ (initdb, pg_ctl, psql). Not part of CI.
+# fail). Needs a local Postgres 15+ (initdb, pg_ctl, psql).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

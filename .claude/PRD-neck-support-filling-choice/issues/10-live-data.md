@@ -24,9 +24,27 @@ Keep: the Items, the product row (3 cancelled Orders point at its Variants) and 
 
 ## Part B: the counts (after slices 05 and 08 are promoted)
 
-A migration that writes one `adjustment` row per neck support, bringing its on hand to zero. The amount is computed when it runs, with `metadata.reason = 'neck_supports_not_counted'`, and it does nothing when the count is already zero. Items are picked by category and name, as `isNeckSupportItem` does. It writes nothing else.
+Migration: `supabase/migrations/20261222130000_neck_support_counts_written_off.sql`. It writes one `adjustment` row per neck support that is not at zero, bringing its on hand to zero. The amount is computed when it runs, with `metadata.reason = 'neck_supports_not_counted'`. Items are picked by category and name, as `isNeckSupportItem` does, retired ones included. It writes nothing else: on hand is only the sum of `inventory_transactions`, so every view follows. Check: `scripts/check-neck-support-write-off-sql.sh` (in CI).
 
-Give the owner a read-only before/after list first: on hand per size, and the stock value at cost that goes ($1,920 on 2026-12-22). Re-read it just before applying: until slice 05 is live the counts move with every sale (size L last moved on 2026-12-22).
+Merging does not apply it. In this order:
+
+1. Check that slices 05 and 08 are promoted, not only staged. Until slice 05 is live the counts move with every sale (size L last moved on 2026-12-22).
+2. Check on live, read only, that no parts list holds a neck support. `product_buildable` and `bolster_buildable` still count one there, so at zero that pillow or bolster would show as out of stock. This must return no rows; if it returns any, stop and take those lines out in Configure first:
+
+   ```sql
+   select 'pillow' as kind, l.product_id::text as part_of, i.id, i.name, i.size
+     from public.bom_lines l join public.items i on i.id = l.item_id
+    where i.category = 'accessories' and i.name ~* 'cervical|neck support'
+   union all
+   select 'bolster', l.variant::text, i.id, i.name, i.size
+     from public.bolster_bom_lines l join public.items i on i.id = l.item_id
+    where i.category = 'accessories' and i.name ~* 'cervical|neck support';
+   ```
+
+3. Run the read-only list in the migration's header (between `BEFORE QUERY` and `END BEFORE QUERY`) on live and show it to the owner: on hand per size, and the stock value at cost that goes ($1,920 on 2026-12-22: XS 10, S 1, M 92, L 96). After is 0 for each.
+4. The owner says to apply it. If that is not the same day as the list, run step 3 again.
+5. Apply the file's SQL to live by hand (the Supabase connector's `apply_migration`, name `neck_support_counts_written_off`).
+6. Run the list again: it returns no rows. Then read the new rows (`metadata->>'reason' = 'neck_supports_not_counted'`): one per line of step 3, each the opposite of its on hand.
 
 ## Acceptance criteria
 

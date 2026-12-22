@@ -55,8 +55,8 @@ below amends this record when it is built.
 - **It is no longer sold on its own** (5): "Stop selling it alone. A neck support only comes inside a
   premium pillow." So there is **no usual filling** per size (6). Slice 06 will take it out of the shop,
   the Add-ons and Staff orders.
-- **It is not separate stock** (7). Inventory shows no count for one (slice 08, below), and slice 10 will
-  write the four on-hand counts off to zero in the ledger.
+- **It is not separate stock** (7). Inventory shows no count for one (slice 08, below), and slice 10
+  writes the on-hand counts off to zero in the ledger (below).
 - **Recipes saved before this stay *not chosen*** until each is next saved (8). Nothing is backfilled.
 - **The shop's *Build Your Pillow* is unchanged**: "nothing should change here". Staff choose the filling
   where they already review a pillow, before Save assignment. No slice adds a step or a refusal there.
@@ -82,6 +82,14 @@ below amends this record when it is built.
   fillings, not counted" where a number was. Telegram answers in the same words.
 - **The server refuses** Stock in, opening stock, a threshold and a loose Stock out of one, and refuses the
   whole save when one line of several is a Neck support. Stock out from a recipe is unaffected.
+
+## Writing off the counts (slice 10)
+
+- **One `adjustment` row per Neck support that is not at zero**, for the opposite of its on hand when it
+  runs, with `metadata.reason = 'neck_supports_not_counted'`
+  (`20261222130000_neck_support_counts_written_off.sql`). On hand is only ever the sum of the ledger, so
+  nothing else is written and the history stays. Retired Neck supports are included. A second run adds nothing.
+- **Applied by hand**, after slices 05 and 08 are promoted and the owner has seen the list in its header.
 
 ## Costings (slice 07)
 
