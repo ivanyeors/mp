@@ -5,16 +5,16 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { RefreshCw } from "lucide-react";
-import { endOfMonth, startOfMonth, subMonths } from "date-fns";
 import { Button } from "@/components/ui/button";
-import { DateRangePicker, formatYmd, parseYmd, type DateRange } from "@/components/ui/date-picker";
+import { DateRangePicker, parseYmd, type DateRange } from "@/components/ui/date-picker";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { partCategoryLabel } from "@/lib/analytics/sold-lines";
-import { sgMonthRangeIso } from "@/lib/analytics/sg-calendar";
+import { sgDate, sgMonthRangeIso } from "@/lib/analytics/sg-calendar";
 import { GOOGLE_ADS_GUIDE_PATH } from "@/lib/admin-docs/google-ads";
+import { monthStart, rangePresets } from "@/lib/format/range-presets";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import {
@@ -241,8 +241,8 @@ export default function AnalyticsClient({
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const [tab, setTab] = useState<AnalyticsTab>(initialTab);
   const [range, setRange] = useState<DateRange>(() => ({
-    from: formatYmd(startOfMonth(subMonths(new Date(), 5))),
-    to: formatYmd(endOfMonth(new Date())),
+    from: monthStart(sgDate(new Date()), 5),
+    to: sgDate(new Date()),
   }));
   const period = useMemo(() => periodOf(range), [range]);
 
@@ -265,7 +265,13 @@ export default function AnalyticsClient({
             its own week and all time. Months are Singapore calendar months.
           </InfoTip>
         </div>
-        <DateRangePicker unit="month" value={range} onChange={setRange} aria-label="Period" />
+        <DateRangePicker
+          value={range}
+          onChange={setRange}
+          max={sgDate(new Date())}
+          presets={rangePresets(sgDate(new Date()))}
+          aria-label="Period"
+        />
       </div>
 
       <Tabs value={tab} onValueChange={selectTab}>
