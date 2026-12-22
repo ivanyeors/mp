@@ -654,7 +654,7 @@ export function XrayPillow({
   }, []);
 
   const onDiveKey = useEffectEvent((e: KeyboardEvent) => {
-    if (escapeIsOwned()) return;
+    if (e.defaultPrevented || escapeIsOwned()) return;
     if (e.key === "Escape" && !draggingRef.current) {
       if (selected) {
         setSelected(null);
@@ -1014,7 +1014,7 @@ export function XrayPillow({
     if (here) nudgeTo(ref, p.x + p.w / 2 + step.xMm * stage.k, (here.startMm + here.endMm) / 2);
   };
   const onMoveKey = useEffectEvent((e: KeyboardEvent) => {
-    if (escapeIsOwned()) return;
+    if (e.defaultPrevented || escapeIsOwned()) return;
     if (isTypingTarget(e.target) || draggingRef.current) return;
     if ((e.key === "Delete" || e.key === "Backspace") && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
