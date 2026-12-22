@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { buildSaleDeductionTransactions, linesByOwnItem } from "../inventory-deduction";
 import { restockQuantityAllowed, reverseSaleRows } from "../restock-order";
 
 describe("restockQuantityAllowed", () => {
@@ -38,5 +39,26 @@ describe("reverseSaleRows", () => {
 
   it("returns nothing when no sale rows were written", () => {
     expect(reverseSaleRows([], 1, 1, {})).toEqual([]);
+  });
+});
+
+describe("two Neck supports made of different fillings", () => {
+  const lines = [
+    { item_id: 90, made_of_item_id: 67, quantity: 1 },
+    { item_id: 90, made_of_item_id: 68, quantity: 1 },
+    { item_id: 67, quantity: 3 },
+  ];
+
+  it("stay one stock row for the Neck support, with nothing about the filling in it", () => {
+    expect(buildSaleDeductionTransactions(lines, 2, "order-1").map((t) => [t.item_id, t.quantity_signed])).toEqual([
+      [90, -4],
+      [67, -6],
+    ]);
+    expect(buildSaleDeductionTransactions(lines, 1, "order-1")[0]).not.toHaveProperty("made_of_item_id");
+  });
+
+  it("leaves lines with no filling recorded exactly as they were, repeats included", () => {
+    const old = [{ item_id: 90, quantity: 1 }, { item_id: 90, quantity: 2 }, { item_id: 67, quantity: 3 }];
+    expect(linesByOwnItem(old)).toEqual(old);
   });
 });

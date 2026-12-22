@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { ColorOverrideRow } from "@/lib/spatial-fillings/color-overrides";
-import type { BolsterPlacementRow, PillowPlacementRow } from "@/lib/spatial-fillings/core";
+import { placedItemIds, type BolsterPlacementRow, type PillowPlacementRow } from "@/lib/spatial-fillings/core";
 import type { DimensionOverridesPayload } from "@/lib/spatial-fillings/dimension-overrides";
 import { loadDimensionOverrides } from "@/lib/spatial-fillings/dimension-overrides.server";
 
@@ -31,7 +31,7 @@ export async function loadResultFillingMix(
       ? admin.from("result_bolster_filling_placements").select("slot, item_id").eq("result_id", resultId).order("slot")
       : admin
           .from("result_filling_placements")
-          .select("section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm")
+          .select("section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm, made_of_item_id")
           .eq("result_id", resultId)
           .order("slot");
 
@@ -75,9 +75,9 @@ export async function loadXrayOverrides(
 
 export async function loadPlacedItems(
   admin: SupabaseClient,
-  placements: ReadonlyArray<{ item_id: number | string }>,
+  placements: ReadonlyArray<{ item_id: number | string; made_of_item_id?: number | string | null }>,
 ): Promise<{ ok: true; items: FillingMixItem[] } | { ok: false; error: string }> {
-  const placedIds = [...new Set(placements.map((p) => Number(p.item_id)))];
+  const placedIds = placedItemIds(placements);
   if (!placedIds.length) return { ok: true, items: [] };
   const { data, error } = await admin.from("items").select("id, name, subtype, size, category").in("id", placedIds);
   if (error) return { ok: false, error: error.message };

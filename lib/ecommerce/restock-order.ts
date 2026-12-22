@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { stockLinesForOrderItem } from "./inventory-deduction";
+import { linesByOwnItem, stockLinesForOrderItem } from "./inventory-deduction";
 
 interface OrderItemRow {
   id: string;
@@ -100,7 +100,7 @@ async function buildRestockTransactions(
   if (!variant) return [];
 
   const lines = (await stockLinesForOrderItem(admin, variant, item)) ?? [];
-  return lines.map((line) => ({
+  return linesByOwnItem(lines).map((line) => ({
     item_id: line.item_id,
     quantity_signed: line.quantity * units,
     reason: "receive",

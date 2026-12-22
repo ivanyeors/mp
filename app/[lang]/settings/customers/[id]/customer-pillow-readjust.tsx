@@ -49,8 +49,10 @@ const XrayCrossSectionStrip = dynamic(
 
 type ReadjustDraft = { base: string; size: PillowSizeKey; placements: PillowPlacementRow[] };
 
-function pillowBase(size: PillowSizeKey, placements: PillowPlacement[]): string {
-    return JSON.stringify({ size, placements: pillowPlacementsToRows(placements) });
+export function pillowBase(size: PillowSizeKey, placements: PillowPlacement[]): string {
+    return JSON.stringify({ size, placements: pillowPlacementsToRows(placements) }, (key, value) =>
+        key === "made_of_item_id" && value === null ? undefined : value,
+    );
 }
 
 type CountChange = { itemId: number; label: string; was: number; now: number };

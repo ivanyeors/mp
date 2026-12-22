@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
         admin.from("bom_templates").select("id,name").eq("id", templateId).maybeSingle(),
         admin
           .from("filling_template_placements")
-          .select("section,sub_section,slot,item_id,row_index,insert_order,offset_x_mm,offset_y_mm")
+          .select("section,sub_section,slot,item_id,row_index,insert_order,offset_x_mm,offset_y_mm,made_of_item_id")
           .eq("template_id", templateId)
           .order("slot"),
       ]);

@@ -36,6 +36,12 @@ describe("snapshotPillowBuild", () => {
     });
   });
 
+  it("keeps the filling a Neck support is made of, and adds nothing to a cell with none", () => {
+    const build = snapshotPillowBuild(snapshot({ filling_placements: [cell(1, 90, { made_of_item_id: 68 }), cell(2, 67)] }));
+    expect(build?.placements[0]).toMatchObject({ item_id: 90, made_of_item_id: 68 });
+    expect(build?.placements[1]).not.toHaveProperty("made_of_item_id");
+  });
+
   it("keeps a custom mix, with no template", () => {
     expect(snapshotPillowBuild(snapshot({ filling_template_id: null, filling_template_name: null }))).toMatchObject({
       templateId: null,

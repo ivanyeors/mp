@@ -1,5 +1,5 @@
 import type { ColorOverrideRow } from "@/lib/spatial-fillings/color-overrides";
-import type { PillowPlacementRow } from "@/lib/spatial-fillings/core";
+import { madeOf, type PillowPlacementRow } from "@/lib/spatial-fillings/core";
 import type { DimensionOverridesPayload } from "@/lib/spatial-fillings/dimension-overrides";
 import type { FillingMixItem } from "@/lib/results/admin/filling-mix";
 import type { PillowOwnership } from "./bought";
@@ -84,6 +84,7 @@ export function customerFacingPillow(pillow: CustomerPillowView): OwnPillowView 
       insert_order: p.insert_order ?? null,
       offset_x_mm: p.offset_x_mm ?? null,
       offset_y_mm: p.offset_y_mm ?? null,
+      ...madeOf(p),
     })),
     items: pillow.items.map((i) => ({ id: i.id, name: i.name, subtype: i.subtype, size: i.size, category: i.category })),
     colorOverrides: pillow.colorOverrides,

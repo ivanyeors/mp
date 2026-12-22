@@ -86,6 +86,7 @@ import {
   derivePackList,
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
+  placedItemIds,
   placementKind,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
@@ -126,6 +127,7 @@ const AssistFillingSchema = z.object({
         insert_order: z.number().int().min(1).nullable().optional(),
         offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
         offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+        made_of_item_id: z.number().int().positive().nullable().optional(),
       }),
     )
     .min(1),
@@ -427,7 +429,7 @@ export async function submitResult(
     if (!staff) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const placementItemIds = [...new Set(input.assistFilling.placements.map((p) => p.item_id))];
+    const placementItemIds = placedItemIds(input.assistFilling.placements);
     const { data: fillingItems } = await admin
       .from("items")
       .select("id, category, name")
@@ -469,7 +471,7 @@ export async function submitResult(
       if (claimedTemplateId != null) {
         const { data: tplRows } = await admin
           .from("filling_template_placements")
-          .select("section, sub_section, slot, item_id")
+          .select("section, sub_section, slot, item_id, made_of_item_id")
           .eq("template_id", claimedTemplateId);
         templatePlacements = rowsToPillowPlacements((tplRows ?? []) as PillowPlacementRow[]);
       }
@@ -508,7 +510,7 @@ export async function submitResult(
   const prefIds = input.preferenceLines.map((l) => l.item_id);
   const addonIds = input.addonLines.map((l) => l.item_id);
   const placedPack = derivePackList(input.assistFilling?.placements ?? [], []);
-  const allItemIds = [...new Set([...prefIds, ...addonIds, ...placedPack.map((l) => l.item_id)])];
+  const allItemIds = [...new Set([...prefIds, ...addonIds, ...placedItemIds(placedPack)])];
 
   const composedKey: ComposedSellableKey =
     productType === "pillow"

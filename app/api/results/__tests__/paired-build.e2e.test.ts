@@ -150,6 +150,9 @@ const finishOrderRoute = await import("@/app/api/results/[id]/finish-order/route
 const responsesRoute = await import("@/app/api/mp-config/responses/[id]/route");
 const cronRoute = await import("@/app/api/cron/results-sla/route");
 const requestPaymentRoute = await import("@/app/api/results/[id]/request-payment/route");
+const fillingMixRoute = await import("@/app/api/results/[id]/filling-mix/route");
+const reconfigureRoute = await import("@/app/api/results/[id]/reconfigure/route");
+const { reorderResult } = await import("@/lib/results/reorder");
 const { rowDropReason } = await import("@/lib/results/drop-reason");
 const { bucketFor, resultStage } = await import("@/lib/results/result-stage");
 const { measuredByLock, resultFinished } = await import("@/lib/results/measured-by");
@@ -2032,5 +2035,144 @@ describe("A Dropped Result: Save assignment keeps it in Dropped, Request payment
     expect([R(ANCHOR).status, R(COMP).status]).toEqual(["assigned", "assigned"]);
     expect(ready()).toHaveLength(1);
     expect(plain(ready()[0].text)).not.toMatch(/Previously quoted/);
+  });
+});
+
+describe("The filling a Neck support is made of is carried from hold to Order", () => {
+  const NECK = 62;
+  const NECK_FILLING = 10;
+  const at = (section: string, slot: number, item_id: number, made_of_item_id: number | null = null) => ({
+    section,
+    sub_section: "middle",
+    slot,
+    item_id,
+    row_index: slot - 1,
+    insert_order: null,
+    offset_x_mm: null,
+    offset_y_mm: null,
+    made_of_item_id,
+  });
+  const MIX = [at("left", 1, 11), at("center", 1, NECK, NECK_FILLING)];
+  const withoutChoice = (rows: Row[]) =>
+    rows.map((r) => {
+      const plainRow = { ...r };
+      delete plainRow.made_of_item_id;
+      return plainRow;
+    });
+  const saved = (id: string) =>
+    f.rows("result_filling_placements").filter((r) => r.result_id === id).map((r) => [r.item_id, r.made_of_item_id]);
+  const getMix = async (id: string) => {
+    const res = await asStaff(() => call(fillingMixRoute.GET(new Request(`${BASE}/api/results/${id}/filling-mix`), params(id))));
+    return res.body as unknown as { placements: Row[]; items: Row[] };
+  };
+  const post = (route: { POST: typeof fillingMixRoute.POST }, name: string, body: Row) =>
+    asStaff(() => call(route.POST(new Request(`${BASE}/api/results/${ANCHOR}/${name}`, json(body)), params(ANCHOR))));
+  const reconfigure = (placements: Row[]) =>
+    post(reconfigureRoute, "reconfigure", {
+      assignedSize: "M",
+      assignedTier: "premium",
+      preferenceLines: [{ item_id: 1, quantity: 1, category: "cover" }],
+      placements,
+    });
+  const saleRows = () =>
+    f.rows("inventory_transactions").map((t) => [t.item_id, t.quantity_signed]).sort((a, b) => Number(a[0]) - Number(b[0]));
+
+  beforeEach(() => {
+    f.rows("items").push({ id: NECK, name: "Cervical Neck Support", subtype: null, size: "M", category: "accessories", price_family: null });
+    f.rows("item_prices").push({ item_id: NECK, msrp: 38, cost_price: 9 });
+    f.rows("inventory_balances").push({ item_id: NECK, on_hand: 5 });
+  });
+
+  it("hold with a staff mix saves it, and the mix reads back with the filling's Item", async () => {
+    const res = await asStaff(() => holdSkip({ assistFilling: { placements: MIX, templateId: null } }));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(saved(ANCHOR)).toEqual([[11, null], [NECK, NECK_FILLING]]);
+    const mix = await getMix(ANCHOR);
+    expect(mix.placements.map((p) => p.made_of_item_id)).toEqual([null, NECK_FILLING]);
+    expect(mix.items.map((i) => i.id)).toEqual(expect.arrayContaining([11, NECK, NECK_FILLING]));
+  });
+
+  it("Save mix on a draft saves it", async () => {
+    const res = await post(fillingMixRoute, "filling-mix", { tier: "premium", fillingTemplateId: null, placements: MIX });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await getMix(ANCHOR)).placements.map((p) => p.made_of_item_id)).toEqual([null, NECK_FILLING]);
+  });
+
+  it("assign, then accept: the Result, the Order's build_lines and its filling_placements all carry it", async () => {
+    await heldAndPaid({ skip: true });
+    const res = await assignPillow({ placements: MIX });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(saved(ANCHOR)).toEqual([[11, null], [NECK, NECK_FILLING]]);
+    expect(R(ANCHOR).final_amount).toBe(PILLOW_QUOTE);
+
+    const acc = await accept();
+    expect(acc.status, JSON.stringify(acc.body)).toBe(200);
+    const [line] = goodsLines(orders()[0].id);
+    const snapshot = line.customization_snapshot as { build_lines: Row[]; filling_placements: Row[] };
+    expect(snapshot.build_lines.filter((l) => l.role === "filling")).toEqual([
+      expect.objectContaining({ item_id: 11, quantity: 1 }),
+      expect.objectContaining({ item_id: NECK, made_of_item_id: NECK_FILLING, quantity: 1 }),
+    ]);
+    expect(snapshot.build_lines.filter((l) => l.item_id !== NECK).some((l) => "made_of_item_id" in l)).toBe(false);
+    expect(snapshot.filling_placements.map((p) => [p.item_id, p.made_of_item_id])).toEqual([[11, null], [NECK, NECK_FILLING]]);
+  });
+
+  it("two made of different fillings charge, cost and take from stock what two with no choice do", async () => {
+    const two = [at("left", 1, 11), at("center", 1, NECK, NECK_FILLING), at("center", 2, NECK, 11)];
+    const sell = async (placements: Row[]) => {
+      await heldAndPaid({ skip: true });
+      const res = await assignPillow({ placements });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect((await accept()).status).toBe(200);
+      const [line] = goodsLines(orders()[0].id);
+      return { total: orders()[0].total, unit: line.unit_price, cost: line.total_cost ?? line.unit_cost, sales: saleRows() };
+    };
+    const chosen = await sell(two);
+    seed();
+    f.rows("items").push({ id: NECK, name: "Cervical Neck Support", subtype: null, category: "accessories", price_family: null });
+    f.rows("item_prices").push({ item_id: NECK, msrp: 38, cost_price: 9 });
+    f.rows("inventory_balances").push({ item_id: NECK, on_hand: 5 });
+    f.resetStripe();
+    const notChosen = await sell(withoutChoice(two));
+    expect(chosen).toEqual(notChosen);
+    expect(chosen.sales).toContainEqual([NECK, -2]);
+    expect(chosen.sales.some(([item]) => item === NECK_FILLING)).toBe(false);
+  });
+
+  it("Reconfigure saves a changed one, and a payload without the field reads not chosen", async () => {
+    await heldAndPaid({ skip: true });
+    expect((await assignPillow({ placements: MIX })).status).toBe(200);
+    const changed = await reconfigure([at("left", 1, 11), at("center", 1, NECK, 11)]);
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    expect(saved(ANCHOR)).toEqual([[11, null], [NECK, 11]]);
+
+    expect((await reconfigure(withoutChoice(MIX))).status).toBe(200);
+    expect(saved(ANCHOR)).toEqual([[11, null], [NECK, null]]);
+  });
+
+  it.each([
+    ["an Item that does not exist", 9999, /Unknown item_id: 9999/],
+    ["a cover", 1, /must be made of a filling/],
+  ])("assign, Save mix, Reconfigure and hold refuse one made of %s", async (_name, madeOfId, error) => {
+    const bad = [at("center", 1, NECK, madeOfId)];
+    const mix = await post(fillingMixRoute, "filling-mix", { tier: "premium", placements: bad });
+    const held = await asStaff(() => holdSkip({ assistFilling: { placements: bad, templateId: null } }));
+    expect((await holdSkip()).status).toBe(200);
+    const assigned = await assignPillow({ placements: bad });
+    const reconfigured = await reconfigure(bad);
+    for (const res of [mix, held, assigned, reconfigured]) {
+      expect(res.status).toBe(400);
+      expect(String(res.body.error)).toMatch(error);
+    }
+    expect(saved(ANCHOR)).toEqual([]);
+  });
+
+  it("Order again copies a recorded answer, and leaves a missing one missing", async () => {
+    await heldAndPaid({ skip: true });
+    expect((await assignPillow({ placements: [...MIX, at("center", 2, NECK)] })).status).toBe(200);
+    R(ANCHOR).status = "expired";
+    const again = await reorderResult(f.fakeAdmin as never, R(ANCHOR) as never);
+    if (!again.ok) throw new Error(again.error);
+    expect(saved(again.resultId)).toEqual([[11, null], [NECK, NECK_FILLING], [NECK, null]]);
   });
 });

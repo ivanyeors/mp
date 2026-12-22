@@ -1,7 +1,7 @@
 import type { BuildLine, BuildLineRole } from "@/lib/build-assembly";
 import type { PriceResultOutput } from "@/lib/result-pricing";
 import type { ServiceLine } from "@/lib/pricing/service-lines";
-import type { BolsterPlacementRow, PillowPlacementRow } from "@/lib/spatial-fillings/core";
+import { madeOf, type BolsterPlacementRow, type PillowPlacementRow } from "@/lib/spatial-fillings/core";
 
 export type NamedBuildLine = BuildLine & { name: string };
 
@@ -62,6 +62,7 @@ export function buildResultOrderSnapshot(input: {
 }): ResultOrderBuildSnapshot {
   const named = (line: BuildLine): NamedBuildLine => ({
     item_id: line.item_id,
+    ...madeOf(line),
     quantity: line.quantity,
     role: line.role,
     ...(line.category === undefined ? {} : { category: line.category }),
