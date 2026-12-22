@@ -173,7 +173,7 @@ export async function POST(req: NextRequest) {
   if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 });
   const valid = isBolster
     ? validateBolsterPlacements(rowsToBolsterPlacements(rows), cats.byId)
-    : validatePillowPlacements(rowsToPillowPlacements(rows), cats.byId);
+    : validatePillowPlacements(rowsToPillowPlacements(rows), cats.byId, { requireNeckFilling: true });
   if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
 
   let templateId: number;

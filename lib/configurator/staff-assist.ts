@@ -228,6 +228,7 @@ export function addPiece(
   cell: Cell,
   itemId: number,
   layer: number | null = null,
+  madeOfItemId: number | null = null,
 ): { ok: true; placements: PillowPlacement[] } | { ok: false; error: string } {
   const layers = cellLayers(placements, cell);
   const target =
@@ -245,8 +246,13 @@ export function addPiece(
   }
   let slot = 1;
   while (used.has(slot)) slot += 1;
-  const next = [...placements, { section: cell.section, subSection: cell.subSection, slot, itemId, row: at }];
+  const madeOf = madeOfItemId === null ? {} : { madeOfItemId };
+  const next = [...placements, { section: cell.section, subSection: cell.subSection, slot, itemId, row: at, ...madeOf }];
   return { ok: true, placements: compactLayers(next, cell) };
+}
+
+export function setMadeOf(placements: PillowPlacement[], ref: PieceRef, madeOfItemId: number): PillowPlacement[] {
+  return placements.map((p) => (inCell(p, ref) && p.slot === ref.slot ? { ...p, madeOfItemId } : p));
 }
 
 export function removePiece(
@@ -481,10 +487,11 @@ export function removeBolsterPiece(
   return placements.filter((p) => p.slot !== slot);
 }
 
-export function removeFilling<T extends AnyPlacement>(placements: T[], itemId: number): T[] {
-  let next = placements.filter((p) => p.itemId !== itemId);
+export function removeFilling<T extends AnyPlacement>(placements: T[], itemId: number, madeOfItemId: number | null = null): T[] {
+  const onLine = (p: T) => p.itemId === itemId && (("madeOfItemId" in p ? p.madeOfItemId : null) ?? null) === madeOfItemId;
+  let next = placements.filter((p) => !onLine(p));
   for (const p of placements) {
-    if (p.itemId === itemId && "section" in p) {
+    if (onLine(p) && "section" in p) {
       next = compactLayers(next as PillowPlacement[], p) as T[];
     }
   }

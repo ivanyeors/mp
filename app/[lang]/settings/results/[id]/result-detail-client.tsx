@@ -1451,7 +1451,7 @@ export default function ResultDetailPage({
         aside={<span className="tabular-nums">{pieceCount} piece{pieceCount === 1 ? "" : "s"}</span>}
       >
         {isPillow ? (
-          <XrayPackList placements={placements} onPlacementsChange={editable ? setPlacements : undefined} items={mixItems} />
+          <XrayPackList placements={placements} onPlacementsChange={editable ? setPlacements : undefined} items={mixItems} markNotChosen />
         ) : (
           <XrayPackList placements={bolsterMix} onPlacementsChange={editable ? setBolsterMix : undefined} items={mixItems} />
         )}

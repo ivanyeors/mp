@@ -69,10 +69,12 @@ export function PillowContents({
     label,
     placements,
     items,
+    forStaff = false,
 }: {
     label: string;
     placements: PillowPlacement[];
     items: FillingMixItem[];
+    forStaff?: boolean;
 }) {
     const pieces = placements.length;
     const named = useMemo(() => items.map((i) => ({ ...i, label: pieceLabel(i) })), [items]);
@@ -88,7 +90,7 @@ export function PillowContents({
                 <ChevronDown className="size-4 transition-transform" aria-hidden />
             </CollapsibleTrigger>
             <CollapsibleContent className="border-t">
-                <XrayPackList placements={placements} items={named} />
+                <XrayPackList placements={placements} items={named} markNotChosen={forStaff} />
             </CollapsibleContent>
         </Collapsible>
     );

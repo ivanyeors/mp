@@ -2,24 +2,38 @@
 // an Ear Comfort Pad on top of each side Section's middle: what Settings ›
 // Inventory › Configure › Premium M opens to. Made-up recipe; the Items are the
 // catalog's (fixtures/analytics.mjs): 67 6D S, 68 6D M, 69 3D S, 73 6D Fold S,
-// 41 Ear Comfort Pad.
+// 41 Ear Comfort Pad. Two more hold a Cervical Neck Support (62 M): one made of a
+// chosen filling (60 6D+ S), one from before that was asked, not chosen (ADR 0075).
 
 const TEMPLATE_ID = 501;
+const NECK_CHOSEN_ID = 502;
+const NECK_OPEN_ID = 503;
 
-/** One cell's pieces, top Layer first: [item, ...] → placement rows. */
-function cell(section, subSection, items, order) {
+/** One cell's pieces, top Layer first: [item, ...] → placement rows. `[item, filling]` is a Neck support made of it. */
+function cell(section, subSection, items, order, templateId = TEMPLATE_ID) {
   return items.map((itemId, row) => ({
-    template_id: TEMPLATE_ID,
+    template_id: templateId,
     section,
     sub_section: subSection,
     slot: row + 1,
-    item_id: itemId,
+    item_id: [itemId].flat()[0],
     qty: 1,
     row_index: row,
     insert_order: order + (items.length - 1 - row),
     offset_x_mm: null,
     offset_y_mm: null,
+    made_of_item_id: [itemId].flat()[1] ?? null,
   }));
+}
+
+function neckRecipe(templateId, neck) {
+  return [
+    ...cell("left", "middle", [68], 1, templateId),
+    ...cell("center", "front", [neck], 2, templateId),
+    ...cell("center", "middle", [67, 73], 3, templateId),
+    ...cell("center", "back", [69], 5, templateId),
+    ...cell("right", "middle", [68], 6, templateId),
+  ];
 }
 
 export default function fillingTemplates({ now }) {
@@ -34,25 +48,30 @@ export default function fillingTemplates({ now }) {
     ...cell("right", "front", [67], 12),
     ...cell("right", "middle", [41, 68], 13),
     ...cell("right", "back", [69, 67], 15),
+    ...neckRecipe(NECK_CHOSEN_ID, [62, 60]),
+    ...neckRecipe(NECK_OPEN_ID, [62]),
   ];
+  const template = (id, name) => ({
+    id,
+    kind: "pillow",
+    key: "M",
+    role: "filling",
+    name,
+    notes: null,
+    pillow_kind: null,
+    pillow_variant: null,
+    is_active: true,
+    created_at: at,
+    updated_at: at,
+  });
   return {
     tables: {
       bom_templates: [
-        {
-          id: TEMPLATE_ID,
-          kind: "pillow",
-          key: "M",
-          role: "filling",
-          name: "Side sleeper with ear pads",
-          notes: null,
-          pillow_kind: null,
-          pillow_variant: null,
-          is_active: true,
-          created_at: at,
-          updated_at: at,
-        },
+        template(TEMPLATE_ID, "Side sleeper with ear pads"),
+        template(NECK_CHOSEN_ID, "Back sleeper, neck of 6D+"),
+        template(NECK_OPEN_ID, "Back sleeper, older recipe"),
       ],
-      bom_template_keys: [{ template_id: TEMPLATE_ID, key: "M", created_at: at }],
+      bom_template_keys: [TEMPLATE_ID, NECK_CHOSEN_ID, NECK_OPEN_ID].map((template_id) => ({ template_id, key: "M", created_at: at })),
       filling_template_placements,
     },
   };

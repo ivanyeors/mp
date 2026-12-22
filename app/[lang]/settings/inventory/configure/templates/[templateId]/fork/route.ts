@@ -84,25 +84,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ templateId
   const free = await assertTemplateNameFree(admin, { kind, keys: [key], name })
   if (!free.ok) return NextResponse.json({ error: free.error }, { status: 409 })
 
-  const { data: created, error: insErr } = await admin
-    .from('bom_templates')
-    .insert({
-      kind: tpl.kind,
-      key,
-      pillow_kind: null,
-      pillow_variant: null,
-      name,
-      notes: tpl.notes ?? null,
-      role: 'filling',
-      is_active: tpl.is_active,
-    })
-    .select('id,kind,key,name,notes,role,is_active')
-    .single()
-  if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 })
-
-  const membership = await setTemplateKeys(admin, { templateId: created.id, kind, keys: [key] })
-  if (!membership.ok) return NextResponse.json({ error: membership.error }, { status: 400 })
-
   const placementTable = kind === 'bolster' ? 'bolster_template_placements' : 'filling_template_placements'
   const placementCols =
     kind === 'bolster' ? 'slot,item_id' : 'section,sub_section,slot,item_id,row_index,insert_order,offset_x_mm,offset_y_mm,made_of_item_id'
@@ -140,6 +121,25 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ templateId
     if (pErr) return NextResponse.json({ error: pErr.message }, { status: 500 })
     sourceRows = (placements ?? []) as unknown as Array<Record<string, unknown>>
   }
+
+  const { data: created, error: insErr } = await admin
+    .from('bom_templates')
+    .insert({
+      kind: tpl.kind,
+      key,
+      pillow_kind: null,
+      pillow_variant: null,
+      name,
+      notes: tpl.notes ?? null,
+      role: 'filling',
+      is_active: tpl.is_active,
+    })
+    .select('id,kind,key,name,notes,role,is_active')
+    .single()
+  if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 })
+
+  const membership = await setTemplateKeys(admin, { templateId: created.id, kind, keys: [key] })
+  if (!membership.ok) return NextResponse.json({ error: membership.error }, { status: 400 })
 
   if (sourceRows.length) {
     const rows = sourceRows.map((row) => ({ ...row, template_id: created.id }))

@@ -111,6 +111,42 @@ export function orderLineLabel(
   return insideThePillow && NECK_SUPPORT.test(name) ? `${name}, ${FILLING_NOT_CHOSEN}` : name;
 }
 
+export function isNeckPiece(item: FillingItemLike & { category?: string | null }): boolean {
+  return item.category ? isNeckSupportItem(item) : fillingFamily(fillingDescriptor(item)).key === "neck";
+}
+
+export function fillingsOnly<T extends FillingItemLike & { category?: string | null }>(items: readonly T[]): T[] {
+  return items.filter((i) => {
+    if (i.category) return i.category === "filling";
+    const { key } = fillingFamily(fillingDescriptor(i));
+    return key !== "neck" && key !== "ear";
+  });
+}
+
+export const NOT_CHOSEN_GLYPH = "\u26A0\uFE0E";
+
+export type PlacedPieceName = { name: string; notChosen: boolean };
+
+export function placedPieceName<T extends FillingItemLike>(
+  items: readonly T[] | undefined,
+  piece: { itemId: number; madeOfItemId?: number | null },
+  { labelOf = fillingLabel, markNotChosen = true }: { labelOf?: (item: T) => string; markNotChosen?: boolean } = {},
+): PlacedPieceName {
+  const find = (id: number) => items?.find((i) => i.id === id);
+  const item = find(piece.itemId);
+  if (!item) return { name: `Item #${piece.itemId}`, notChosen: false };
+  if (!isNeckPiece(item)) return { name: labelOf(item), notChosen: false };
+  const filling = piece.madeOfItemId == null ? undefined : find(piece.madeOfItemId);
+  if (piece.madeOfItemId == null || filling || !markNotChosen) {
+    return { name: pieceLabel(item, filling), notChosen: markNotChosen && !filling };
+  }
+  return { name: `${pieceLabel(item)} · Item #${piece.madeOfItemId}`, notChosen: false };
+}
+
+export function placedPieceText({ name, notChosen }: PlacedPieceName): string {
+  return notChosen ? `${name} · ${FILLING_NOT_CHOSEN}` : name;
+}
+
 function variantName(descriptor: string): string {
   const paren = descriptor.match(/\(([^)]+)\)/)?.[1];
   if (paren) return paren.trim();
