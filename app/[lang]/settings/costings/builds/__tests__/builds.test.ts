@@ -39,7 +39,6 @@ vi.mock("@/lib/supabase/server", () => ({
         then(resolve: (v: unknown) => void) {
           h.orders[table] = orderBy;
           let data = (h.tables[table] ?? []).filter((row) => filters.every((f) => f(row)));
-          // Postgres orders ties as it likes, so a later page may see them the other way round.
           if (range && range[0] > 0) data = [...data].reverse();
           data = [...data].sort((a, b) => {
             const col = orderBy.find((c) => a[c] !== b[c]);

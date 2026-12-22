@@ -20,7 +20,6 @@ async function readPlacements(
   const rows: PlacementRow[] = [];
   const bolster = table === "bolster_template_placements";
   for (let from = 0; ; from += PAGE) {
-    // The whole key, so no two rows tie and a page boundary can't read one twice and miss the other.
     let query = admin
       .from(table)
       .select(bolster ? "template_id,slot,item_id" : "template_id,item_id,made_of_item_id")

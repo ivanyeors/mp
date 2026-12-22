@@ -981,7 +981,6 @@ describe("Costings for a Neck support", () => {
         { parts: ["Cover and sewing $4.00", "3D S filling $2.50"], total: "$6.50" },
         { parts: ["Cover and sewing $4.00", "6D+ S filling $1.60"], total: "$5.60" },
       ]);
-      // 9.00 case, two loose 3D at 2.50, then 6.50 and 5.60.
       expect(text()).toContain("Mix $17.10 for 4 pieces");
       expect(text()).toContain("$26.10");
       expect(errors.mock.calls.filter(([m]) => /same key/.test(String(m)))).toEqual([]);
