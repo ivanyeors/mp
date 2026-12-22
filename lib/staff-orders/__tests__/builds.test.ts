@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { fillingLabel } from "@/lib/spatial-fillings/filling-groups";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 import { CUSTOMER, EAR_PAD, PILLOW, STUDIO, seedStaffOrderDb, staffOrderAdmin } from "./harness";
 
@@ -697,6 +698,16 @@ describe("the order a build becomes", () => {
         expect.objectContaining({ item_id: FILL_S, quantity: 1 }),
       ]);
       expect(snapshot.filling_lines[1]).not.toHaveProperty("made_of_item_id");
+    });
+
+    it("keeps the name of the filling at the time of sale, and none when nobody chose", async () => {
+      const { pillow } = await made({ placements: [neckCell(1, FILL_M), neckCell(2, null)] });
+      const lines = (pillow.customization_snapshot as { filling_lines: Row[] }).filling_lines;
+      const filling = h.db.items.find((i) => i.id === FILL_M)!;
+      expect(lines.map((l) => [l.name, l.made_of_name])).toEqual([
+        ["Cervical Neck Support (M)", undefined],
+        ["Cervical Neck Support (M)", fillingLabel(filling as never)],
+      ]);
     });
 
     it("takes each one's own filling from stock and adds its cost, at the same price", async () => {

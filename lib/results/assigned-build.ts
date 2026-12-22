@@ -22,7 +22,7 @@ import {
   type BolsterPlacementRow,
   type PillowPlacementRow,
 } from "@/lib/spatial-fillings";
-import { neckSupportsIn } from "@/lib/spatial-fillings/filling-groups";
+import { neckNames, neckSupportsIn } from "@/lib/spatial-fillings/filling-groups";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type PrefLine = { item_id: number; quantity: number; category: string };
@@ -162,7 +162,7 @@ export async function loadAssignedBuild(
 
   const [{ data: items }, { data: balances }, { data: itemPrices }] = await Promise.all([
     allItemIds.length
-      ? admin.from("items").select("id, name, subtype, category, price_family").in("id", allItemIds)
+      ? admin.from("items").select("id, name, subtype, size, category, price_family").in("id", allItemIds)
       : Promise.resolve({
           data: [] as Array<{
             id: number;
@@ -184,7 +184,7 @@ export async function loadAssignedBuild(
   const itemById = new Map(
     (items ?? []).map((i) => [
       i.id as number,
-      i as { id: number; name: string; subtype: string | null; category: string },
+      i as { id: number; name: string; subtype: string | null; size?: string | null; category: string },
     ]),
   );
   const nameByItem = new Map(
@@ -274,7 +274,7 @@ export async function loadAssignedBuild(
 
   return {
     ok: true,
-    lines: assembled.lines,
+    lines: assembled.lines.map((l) => (l.role === "filling" ? { ...l, ...neckNames(l, itemById) } : l)),
     cogs: assembled.cogs,
     pricing,
     serviceLines,

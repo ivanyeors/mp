@@ -26,6 +26,8 @@ export type BuildLine = {
   quantity: number;
   role: BuildLineRole;
   category?: string;
+  name?: string;
+  made_of_name?: string;
 };
 
 const PREFERENCE_CATEGORIES = new Set(["cover", "case"]);

@@ -76,6 +76,16 @@ below amends this record when it is built.
 - **Restock puts back what the sale took, except a Neck support.** An Order sold before this took one from
   the Neck support's own count, which is being written off, so nothing goes back for it, on either Item.
 
+## Where a finished pillow is read back (slice 09)
+
+- **A sale keeps the filling's name.** An Order's build lines and a **Staff** order's filling lines store
+  `made_of_name` beside `made_of_item_id`, so renaming the Item later does not change an old Order.
+- **Staff read** "Cervical Neck Support (M), made of 6D+ S", or "…, filling not chosen" for one inside a
+  pillow with no answer. One bought on its own, on a past Order or Result, is only named.
+- **A customer reads** "Neck M · 6D+ S" on their Profile and pillow sheet, and "Neck M" when it is not
+  known. The Result emails and status page add "made of 6D+ S" when known and are otherwise unchanged.
+  A customer never sees "not chosen".
+
 ## Considered options
 
 - **Make each Neck support an alteration of one filling**: rejected. It fixes one filling per size and

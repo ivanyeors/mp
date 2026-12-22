@@ -4,6 +4,7 @@
 //
 //   MP-20261215-0101  paired build (Mpillow Premium M + Mbolster), paid, confirmed, needs attention
 //                     /settings/orders/00000000-0000-4000-80e2-000000000001
+//                     its pillow was saved before a Neck support's filling was recorded: "filling not chosen"
 //   MP-20261214-0102  Mpillow Basic L, paid, confirmed
 //   MP-20261210-0103  Mpillow Premium S, paid, delivered
 //   MP-20261216-0104  in-store build waiting for Mark as paid, flagged: not in the sidebar count
@@ -112,6 +113,48 @@ export default function ordersCustomBuilds({ now }) {
           created_at: at(71),
           updated_at: at(70),
         }),
+      ],
+      order_items: [
+        {
+          id: id(201),
+          order_id: ORDER.paired,
+          kind: "goods",
+          variant_id: null,
+          sku: "RESULT-M-premium",
+          product_title: "Custom Mpillow M premium",
+          variant_title: "M · premium tier",
+          quantity: 1,
+          returned_quantity: 0,
+          unit_price: 320,
+          total_price: 320,
+          unit_cost: 90,
+          total_cost: 90,
+          created_at: at(31),
+          customization_snapshot: {
+            result_id: id(101),
+            product_type: "pillow",
+            assigned_size: "M",
+            assigned_tier: "premium",
+            assigned_length: null,
+            filling_template_id: 514,
+            filling_template_name: "Type-8a",
+            filling_placements: [
+              { section: "left", sub_section: "middle", slot: 1, item_id: 68 },
+              { section: "center", sub_section: "middle", slot: 1, item_id: 67 },
+              { section: "center", sub_section: "back", slot: 1, item_id: 62 },
+              { section: "right", sub_section: "middle", slot: 1, item_id: 68 },
+            ],
+            preference_lines: [],
+            addon_lines: [],
+            build_lines: [
+              { item_id: 62, quantity: 1, role: "filling", category: "filling", name: "Cervical Neck Support" },
+              { item_id: 67, quantity: 1, role: "filling", category: "filling", name: "6D (S)" },
+              { item_id: 68, quantity: 2, role: "filling", category: "filling", name: "6D (M)" },
+              { item_id: 62, quantity: 1, role: "addon", name: "Cervical Neck Support" },
+            ],
+            pricing: { goods: 320, services: 0, subtotal: 320, discount: 0, shipping: 0, tax: 0, total: 320 },
+          },
+        },
       ],
       mp_config_responses: [
         result(1, ORDER.paired, {

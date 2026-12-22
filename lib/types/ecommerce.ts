@@ -283,6 +283,7 @@ export interface OrderItemCustomizationSnapshot {
     role: string;
     category?: string;
     name?: string;
+    made_of_name?: string;
   }>;
   pricing?: { subtotal: number; shipping: number; tax: number; total: number };
 }

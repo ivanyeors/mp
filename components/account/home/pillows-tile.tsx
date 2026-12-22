@@ -11,6 +11,7 @@ import { bookFor, personLabel } from "@/lib/account-home/showing";
 import type { HomeBolster, HomeComplimentary, HomePerson, HomePillow } from "@/lib/account-home/tiles";
 import { WARRANTY_YEARS } from "@/lib/account-home/tiles";
 import { rowsToPillowPlacements } from "@/lib/spatial-fillings/core";
+import { isNeckSupportItem, pieceLabel } from "@/lib/spatial-fillings/filling-groups";
 import { cn } from "@/lib/utils";
 import { PersonAvatar, ShowEveryone, toneOf, useShowing } from "./showing";
 import { PointsBadge } from "./tile";
@@ -33,13 +34,22 @@ function arrivalLine(arrivedOn: string | null, orderNumber: string | null): stri
 }
 
 function Legend({ pillow }: { pillow: HomePillow }) {
-  const neckIds = new Set(pillow.view.items.filter((i) => /neck support/i.test(i.name)).map((i) => i.id));
+  const items = new Map(pillow.view.items.map((i) => [i.id, i]));
+  const necks = new Map<string, number>();
+  const neckIds = new Set<number>();
+  for (const p of pillow.view.placements) {
+    const item = items.get(p.item_id);
+    if (!item || !isNeckSupportItem(item)) continue;
+    neckIds.add(item.id);
+    const label = pieceLabel(item, p.made_of_item_id == null ? null : items.get(p.made_of_item_id));
+    necks.set(label, (necks.get(label) ?? 0) + 1);
+  }
   const rows = [
     ...SECTIONS.map((s) => ({
       label: s.label,
       count: pillow.view.placements.filter((p) => p.section === s.key && !neckIds.has(p.item_id)).length,
     })),
-    { label: "Neck support", count: pillow.view.placements.filter((p) => neckIds.has(p.item_id)).length },
+    ...[...necks].map(([label, count]) => ({ label, count })),
   ].filter((r) => r.count > 0);
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
