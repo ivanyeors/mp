@@ -7,19 +7,22 @@ Parent: PRD `neck-support-filling-choice`
 
 stage.mpillow.com reads the **live** database and live Stripe. Look there; do the write steps on the preview or a branch database.
 
-1. Check on live, by migration name, that 01's and 06's migrations are applied before promoting. The recorded versions differ from the file names.
-2. Enter decision 3's four cover-and-sewing costs in Costings when promoting. Until then COGS counts the filling twice.
-3. Answer the neck-support filling on the held Results (3 on 2026-12-22; re-count).
+1. Check on live, by migration name, that slice 01's migration is applied before promoting slice 02. The recorded versions differ from the file names.
+2. Promote in this order: 02, then 03 with 04, then 05 (or 03, 04 and 05 together), then 07, 08 and 09. Slice 06 can go at any time.
+3. Get the four cover-and-sewing costs (XS, S, M, L) from the owner and enter them in Costings when slice 05 is promoted. Until then COGS counts the filling twice.
+4. Do slice 10 part A with slice 06, and part B after slices 05 and 08.
+5. Re-count Results that are held or assigned with no Order and an unanswered neck support (3 archived ones on 2026-12-22), and tell the owner which need an answer.
 
 ## Acceptance criteria
 
 - [ ] Configure: placing a neck support of each size asks for a filling, on a desktop and a phone.
-- [ ] One test pillow goes through assist → assign → paid → Order. The chosen filling drops by one, no neck-support row is written, and COGS matches Costings.
-- [ ] The shop product page shows the usual filling's availability, and its price has not changed.
+- [ ] A recipe that names a filling is loaded for two test customers. Both times it asks, with that filling suggested, and will not save until answered.
+- [ ] One test pillow, answered with a **different** filling from the recipe's, goes through assist → assign → paid → Order. That filling drops by one, no neck-support row is written, COGS matches Costings, and the pillow keeps its recipe's name.
+- [ ] A neck support cannot be bought alone: shop, saved cart, Add-ons, Create order, Stock out. The old page leads to Premium.
 - [ ] Inventory shows no neck-support count.
 - [ ] An Order from before the change opens and reads correctly.
 - [ ] The owner signs off, then promotes.
 
 ## Blocked by
 
-- Slices 04 to 10.
+- Slices 02 to 10.

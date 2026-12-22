@@ -6,7 +6,7 @@ User stories covered: 3, 8
 
 ## What to build
 
-- Order detail: build, filling and add-on lines read "Cervical Neck Support (M), made of 6D+ S". Fulfilment sees it without opening the x-ray. Staff see "filling not chosen" on older pillow builds.
+- Order detail: build and filling lines read "Cervical Neck Support (M), made of 6D+ S". Fulfilment sees it without opening the x-ray. Staff see "filling not chosen" on older pillow builds, and the timeline line slice 05 writes when a sale took no filling.
 - `NamedBuildLine` and staff `filling_lines` store the made-of name at the time of sale, so a later rename does not change an old Order.
 - Assign's summary for Staff uses the same words.
 - Profile, the Account home tile and the pillow sheet PDF show "Neck M · 6D+ S" when known and "Neck M" when not. Section steps and the filling list both do.
@@ -20,6 +20,7 @@ User stories covered: 3, 8
 
 - [ ] Sheet: two neck supports of one size and different fillings are two lines (test).
 - [ ] Sheet and Profile never contain "not chosen" or "Item #" when a choice is missing or its filling is retired (test).
+- [ ] A past Order or Result with a neck support bought on its own still opens and names it (test).
 - [ ] An Order saved before this change still opens (test with an old snapshot).
 - [ ] No cost reaches a customer-facing payload (existing tests).
 - [ ] Screenshots: Order detail, Profile card, and the PDF page.

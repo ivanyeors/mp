@@ -13,6 +13,8 @@ Every path that reads, validates, copies or saves pillow Placements keeps `made_
 - **Results:** `app/api/results/hold/submit.ts`, `[id]/route.ts`, `[id]/assign`, `[id]/filling-mix`, `[id]/reconfigure`; `lib/results/{assigned-build,assign-prep,staff-edit,resume-finish,reorder,filling-snapshot,order-build-snapshot}.ts`, `lib/results/admin/filling-mix.ts`.
 - **Staff orders:** `lib/staff-orders/{shared,builds,build-snapshot}.ts`.
 - **Pillow on record:** `app/api/shop/customers/[id]/pillow/readjust/route.ts`, `lib/customer-pillow/{bought,view,load}.ts`.
+- **A recipe's choice is only a suggestion for a customer's pillow** (decision 1). This slice carries it through the reads; slice 04 stops it becoming the answer. No recipe has a choice until slice 03, so nothing is inherited from this slice alone.
+- **Order again** (`lib/results/reorder.ts`) copies a recorded answer. A missing one stays missing.
 - **Kept draft:** `lib/configurator/staff-assist-draft.ts` accepts and restores it. A draft saved before this still loads.
 - **Lines:** `BuildLine` and `InventoryLine` gain `made_of_item_id`; `assembleBuild`, `buildResultOrderSnapshot`, `chosenLines` and `mergeBuildLines` pass it on.
 - **Item reads:** loaders that fetch Items by the pack's `item_id` also fetch the made-of Items, so names and costs are there for later slices.
