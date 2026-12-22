@@ -56,7 +56,7 @@ sequenceDiagram
   result says `notCustomer: true` with no "would be" place, the board's `viewer` is
   `{ kind: "not_customer" }`, the claim moves nothing, and the name step answers
   `not_customer`. The hide still acts on their own Customer row when they have one. The page
-  shows "Staff and partner accounts are not on the leaderboard." The board holds to the same
+  does not tell them so: their result shows the total, like anyone's. The board holds to the same
   rule in the data: `star_catch_bests`, and so the board, places, standings, the rival line and
   the "would be" place, leaves out any Customer whose login has an active `admin_users` row, or
   who matches an approved `partner_users` row by login, by email or by verified backup email

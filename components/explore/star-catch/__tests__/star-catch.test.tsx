@@ -598,14 +598,14 @@ describe("Star catch, the round", () => {
     const title = $("[data-slot=dialog-title]")!;
     expect(title.getAttribute("data-total")).toBe("1230");
     expect(title.querySelector(".sr-only")?.textContent).toBe("1,230 stardust");
-    expect($("[data-star-catch]")?.textContent).toContain("2,610 short of your best of 3,840.");
+    expect($("[data-star-catch]")?.textContent).not.toContain("short of your best");
     expect(ga.trackGaEvent).toHaveBeenCalledWith({
       name: "star_catch_finish",
       params: { stardust: 1230, rainbows: 0, personal_best: false, signed_in: false },
     });
   });
 
-  it("the result's breakdown, rainbow line and own-best line", async () => {
+  it("the result shows the total and the two buttons, with no breakdown, rainbow line or own-best line", async () => {
     const r = result({ score: 2400, catchScore: 2000, steadyAim: 400 });
     r.caught = { star: 40, gold: 2, rainbow: 2, turquoise: 1 };
     r.escaped = { star: 30, gold: 3, rainbow: 2, turquoise: 1 };
@@ -614,17 +614,12 @@ describe("Star catch, the round", () => {
     actions.finishStarCatch.mockResolvedValue(done(r, { before: 2000, isNew: true }));
     await play();
     await frames(61_200);
+    await wait(1000);
     const text = $("[data-star-catch]")!.textContent!;
-    expect(text).toContain("Round over");
-    expect(text).toContain(`Stars40 of ${r.spawned.star}`);
-    expect(text).toContain("Gold stars2 of 5");
-    expect(text).toContain("Rainbow stars2 of 4");
-    expect(text).toContain("Turquoise stars1 of 2, 87 taps");
-    expect(text).toContain("Steady aim+400");
-    expect(text).not.toContain("Rainbow sweep");
-    expect(text).toContain("2 rainbow stars got away, and about 1,240 stardust with them.");
-    expect(text).toContain("A new personal best!");
+    expect(text).toContain("2,400 stardust");
+    expect(text).not.toMatch(/Round over|Stars|Gold|Rainbow|Turquoise|Steady aim|combo|got away|personal best/i);
     expect(button("Play again")).toBeTruthy();
+    expect(button("Leaderboard")).toBeTruthy();
   });
 
   it("Play again goes straight back to a countdown", async () => {

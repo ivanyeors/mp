@@ -12,7 +12,7 @@ import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { cn } from "@/lib/utils";
 
-import { COPY, ERRORS, stop } from "./copy";
+import { COPY, ERRORS } from "./copy";
 import { NameStep } from "./name-step";
 
 export const COUNT_MS = 900;
@@ -22,42 +22,6 @@ export type DialogStage = Extract<StarCatchSnapshot, { phase: "result" | "error"
 export const TITLE = "outline-none";
 const HEADING = "text-xl font-semibold outline-none";
 export const focusNow = (el: HTMLElement | null) => el?.focus();
-
-export function bestLine(placed: StarCatchPlaced): string | null {
-  const { score } = placed.result;
-  if (score === 0) return COPY.result.zero;
-  if (placed.best.before === null) return COPY.result.first;
-  if (placed.best.isNew) return COPY.result.best;
-  if (score < placed.best.before) return COPY.result.short(placed.best.before - score, placed.best.before);
-  return null;
-}
-
-export function rainbowLine(placed: StarCatchPlaced): string | null {
-  const r = placed.result;
-  if (r.sweep > 0) return COPY.result.sweepLine;
-  const away = r.escaped.rainbow;
-  if (away <= 0 || r.rainbowLoss <= 0) return null;
-  return away === 1 ? COPY.result.awayOne(r.rainbowLoss) : COPY.result.awayMany(away, r.rainbowLoss);
-}
-
-export function rankLine(placed: StarCatchPlaced): { place: string; rival: { lead: string; name: string } | null } | null {
-  const w = placed.week;
-  if (!placed.onBoard || !w) return null;
-  const place =
-    w.rank === 1
-      ? COPY.result.lead
-      : w.rank === 2
-        ? COPY.result.second
-        : w.rank === 3
-          ? COPY.result.third
-          : w.rank <= 20
-            ? COPY.result.top20(w.rank)
-            : COPY.result.rank(w.rank);
-  if (w.rank === 1 || !w.above) return { place, rival: null };
-  const gap = Math.max(1, w.above.score - w.best + 1);
-  const lead = placed.result.score === w.best ? COPY.result.rival(gap) : COPY.result.rivalBest(gap);
-  return { place, rival: { lead, name: w.above.name } };
-}
 
 function Total({ score, animate }: { score: number; animate: boolean }) {
   const shown = useCountUp(score, COUNT_MS, animate);
@@ -105,66 +69,17 @@ function Result({
 }) {
   const { placed, from } = stage;
   const r = placed.result;
-  const best = bestLine(placed);
-  const rainbow = rainbowLine(placed);
-  const rank = rankLine(placed);
   const claimed = from === "claim";
-  const lower = claimed && placed.best.before !== null && placed.best.before > r.score ? COPY.claim.lower(placed.best.before) : null;
-  const status = lower ?? best;
   const guest = placed.guest && !placed.notCustomer && r.score > 0;
-  const rows: [string, string][] = [
-    [COPY.result.stars, COPY.result.of(r.caught.star, r.spawned.star)],
-    [COPY.result.gold, COPY.result.of(r.caught.gold, r.spawned.gold)],
-    [COPY.result.rainbow, COPY.result.of(r.caught.rainbow, r.spawned.rainbow)],
-  ];
-  if (r.spawned.turquoise > 0) rows.push([COPY.result.turquoise, COPY.result.turquoiseOf(r.caught.turquoise, r.spawned.turquoise, r.turquoiseTaps)]);
-  rows.push([COPY.result.combo, COPY.result.inARow(r.bestCombo)]);
-  if (r.steadyAim > 0) rows.push([COPY.result.steady, COPY.result.plus(r.steadyAim)]);
-  if (r.sweep > 0) rows.push([COPY.result.sweep, COPY.result.plus(r.sweep)]);
   return (
     <>
       <DialogHeader className="text-left">
-        <p className="text-sm text-muted-foreground" data-part="eyebrow">
-          {claimed && placed.onBoard ? COPY.result.eyebrowPlaced : COPY.result.eyebrow}
-        </p>
-        <DialogTitle data-slot="dialog-title" tabIndex={-1} data-total={r.score} className={TITLE} ref={fromBoard ? undefined : focusNow}>
+        <DialogTitle data-slot="dialog-title" tabIndex={-1} data-total={r.score} data-from={from} className={TITLE} ref={fromBoard ? undefined : focusNow}>
           <span className="sr-only">{COPY.result.total(r.score)}</span>
           <Total score={r.score} animate={!reducedMotion && !fromBoard && !claimed} />
         </DialogTitle>
-        <DialogDescription className={status ? undefined : "sr-only"}>{status ?? rainbow ?? COPY.result.total(r.score)}</DialogDescription>
+        <DialogDescription className="sr-only">{COPY.result.total(r.score)}</DialogDescription>
       </DialogHeader>
-      <ul className="divide-y rounded-lg border text-sm">
-        {rows.map(([label, value]) => (
-          <li key={label} className="flex items-center justify-between gap-3 px-3 py-2">
-            <span>{label}</span>
-            <span className="font-medium tabular-nums">{value}</span>
-          </li>
-        ))}
-      </ul>
-      {rainbow ? <p className="text-sm">{rainbow}</p> : null}
-      {placed.notCustomer ? (
-        <p className="text-sm" data-part="not-customer">
-          {COPY.result.notCustomer}
-        </p>
-      ) : null}
-      {rank ? (
-        <p className="text-sm" data-part="rank">
-          {rank.place}
-          {rank.rival ? (
-            <>
-              {" "}
-              {rank.rival.lead} <bdi>{rank.rival.name}</bdi>
-              {stop(rank.rival.name)}
-            </>
-          ) : null}
-        </p>
-      ) : null}
-      {placed.onBoard && placed.shownAs ? (
-        <p className="min-w-0 truncate text-sm text-muted-foreground" data-part="shown">
-          {COPY.result.shown} <bdi>{placed.shownAs}</bdi>
-          {stop(placed.shownAs)}
-        </p>
-      ) : null}
       {!placed.guest && !placed.notCustomer && placed.needsName ? (
         <button type="button" onClick={onEditName} data-action="add-name" className={QUIET_LINK}>
           {COPY.result.addName}
