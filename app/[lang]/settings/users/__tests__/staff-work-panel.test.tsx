@@ -196,6 +196,7 @@ const press = async (el: Element | null) => {
   await act(async () => (el as HTMLElement).click());
   await settle();
 };
+const focused = (find: () => Element | null) => vi.waitFor(() => expect(document.activeElement).toBe(find()));
 const openLens = async (name: string) => {
   const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === name)!;
   await act(async () => {
@@ -369,7 +370,7 @@ describe("a profile's Results", () => {
     });
     const heading = document.querySelector("h3")!;
     expect(heading.textContent).toBe("Amy");
-    expect(document.activeElement).toBe(heading);
+    await focused(() => heading);
     expect(text()).toContain("studio@example.com · Desk · Shared login");
     expect([...document.querySelectorAll('[aria-label="Kind of work"] button')].map((b) => b.textContent)).toEqual([
       "All work 3",
@@ -408,12 +409,13 @@ describe("a profile's Results", () => {
     expect(back!.textContent).toBe(" Staff work");
     await press(back);
     expect(document.querySelector("h3")).toBeNull();
-    expect(document.activeElement).toBe(button("Open Amy's Results"));
+    await focused(() => button("Open Amy's Results"));
   });
 
   it("changing the dates in a profile reloads both its page and the summary", async () => {
     mount();
     await press(button("Open Amy's Results"));
+    await focused(() => document.querySelector("h3"));
     h.loadStaffWorkResults.mockClear();
     h.loadStaffWorkSummary.mockClear();
     await press(document.querySelector('[role="group"][aria-label="Staff work dates"] button'));
