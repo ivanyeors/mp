@@ -65,8 +65,8 @@ describe("moodFor", () => {
 });
 
 describe("the tracks on the site", () => {
-  it("each one that is set has its file", () => {
-    for (const track of Object.values(TRACKS)) if (track) expect(existsSync(path.join("public", track.src))).toBe(true);
+  it.each(["morning", "evening", "game"] as const)("%s is set and has its file", (mood) => {
+    expect(existsSync(path.join("public", TRACKS[mood]!.src))).toBe(true);
   });
 });
 
