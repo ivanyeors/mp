@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { loadTemplateKeys } from "@/lib/filling-templates/membership";
+import type { RetiredItem } from "@/lib/costings/build-costs";
+import { toCents } from "@/lib/ecommerce/inventory-families";
 import { derivePackList } from "@/lib/spatial-fillings";
+import { placedItemIds } from "@/lib/spatial-fillings/core";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -32,6 +35,31 @@ async function readPlacements(
     rows.push(...((data ?? []) as unknown as PlacementRow[]));
     if (!data || data.length < PAGE) return rows;
   }
+}
+
+type Pricing = { cost_price: string | number | null; msrp: string | number | null };
+type RetiredRow = Omit<RetiredItem, "costCents" | "msrpCents"> & { pricing: Pricing | Pricing[] | null };
+
+async function readRetired(admin: ReturnType<typeof supabaseAdmin>, itemIds: number[]): Promise<RetiredItem[]> {
+  if (itemIds.length === 0) return [];
+  const { data, error } = await admin
+    .from("items")
+    .select("id,category,name,size,subtype,pricing:item_prices!left(cost_price,msrp)")
+    .in("id", itemIds)
+    .eq("is_active", false);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as RetiredRow[]).map(({ id, category, name, size, subtype, pricing }) => {
+    const price = Array.isArray(pricing) ? pricing[0] : pricing;
+    return {
+      id: Number(id),
+      category,
+      name,
+      size,
+      subtype,
+      costCents: toCents(price?.cost_price),
+      msrpCents: toCents(price?.msrp),
+    };
+  });
 }
 
 export async function GET() {
@@ -73,8 +101,12 @@ export async function GET() {
       placementsById.set(id, [...(placementsById.get(id) ?? []), p]);
     }
 
+    const packs = new Map(ids.map((id) => [id, derivePackList(placementsById.get(id) ?? [], linesById.get(id) ?? [])]));
+    const retiredItems = await readRetired(admin, placedItemIds([...packs.values()].flat()));
+
     return NextResponse.json({
       ok: true,
+      retiredItems,
       templates: templates.map((t) => {
         const id = Number(t.id);
         return {
@@ -82,7 +114,7 @@ export async function GET() {
           kind: t.kind,
           name: t.name,
           keys: keys.byId.get(id) ?? [],
-          pack: derivePackList(placementsById.get(id) ?? [], linesById.get(id) ?? []).map((l) => ({
+          pack: (packs.get(id) ?? []).map((l) => ({
             itemId: l.item_id,
             ...(l.made_of_item_id == null ? {} : { madeOfItemId: l.made_of_item_id }),
             count: l.count,

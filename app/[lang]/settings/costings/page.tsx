@@ -66,9 +66,11 @@ import {
   familyCaseItemId,
   marginPct,
   swapComponent,
+  withRetiredCosts,
   type BuildCostOption,
   type BuildCosts,
   type CostComponent,
+  type RetiredItem,
 } from "@/lib/costings/build-costs";
 import { FILLING_NOT_CHOSEN, fillingLabel, isEarPadItem, isNeckSupportItem } from "@/lib/spatial-fillings/filling-groups";
 import { parseCostingsItems } from "@/lib/ecommerce/inventory-families";
@@ -444,6 +446,7 @@ export default function CostingsPage() {
   const filterMeasureRef = useRef<HTMLDivElement>(null);
   const filterContainerRef = useRef<HTMLDivElement>(null);
   const [fillingTemplates, setFillingTemplates] = useState<FillingTemplate[]>([]);
+  const [retiredItems, setRetiredItems] = useState<RetiredItem[]>([]);
   const [fillingTemplatesError, setFillingTemplatesError] = useState<string | null>(null);
   const [sheetFamily, setSheetFamily] = useState<PremiumVariant>("linen");
   const [sheetTemplateId, setSheetTemplateId] = useState<number | null>(null);
@@ -524,10 +527,15 @@ export default function CostingsPage() {
           if (!response.ok || !payload?.ok) {
             throw new Error(payload?.error ?? "Couldn't load Filling Templates.");
           }
-          return { templates: payload.templates as FillingTemplate[], error: null };
+          return {
+            templates: payload.templates as FillingTemplate[],
+            retiredItems: (payload.retiredItems ?? []) as RetiredItem[],
+            error: null,
+          };
         })
         .catch((err: unknown) => ({
           templates: [] as FillingTemplate[],
+          retiredItems: [] as RetiredItem[],
           error: err instanceof Error ? err.message : "Couldn't load Filling Templates.",
         }));
 
@@ -756,6 +764,7 @@ export default function CostingsPage() {
       setItems(nextItems);
       setProducts(productRows);
       setFillingTemplates(templatesResult.templates);
+      setRetiredItems(templatesResult.retiredItems);
       setFillingTemplatesError(templatesResult.error);
       const kept = keepDrafts(
         {
@@ -884,6 +893,11 @@ export default function CostingsPage() {
     return map;
   }, [items]);
 
+  const buildItemMap = useMemo(
+    () => new Map<number, ItemRow>([...retiredItems.map((item): [number, ItemRow] => [item.id, item]), ...itemMap]),
+    [retiredItems, itemMap],
+  );
+
   const categoryTitleByKey = useMemo(() => {
     const map = new Map<string, string>();
     grouped.forEach((group) => {
@@ -1005,8 +1019,8 @@ export default function CostingsPage() {
       const cents = parseToCents(entry?.costPrice ?? "");
       map.set(item.id, cents);
     });
-    return map;
-  }, [items, committedDraft]);
+    return withRetiredCosts(map, retiredItems);
+  }, [items, committedDraft, retiredItems]);
 
   const productCards = useMemo(() => {
     const byKey = new Map<string, ProductCard>();
@@ -1041,9 +1055,13 @@ export default function CostingsPage() {
 
   const cardBuilds = useMemo(() => {
     const msrpCentsOf = (itemId: number) => parseToCents(committedDraft[itemKey(itemId)]?.msrp ?? "");
-    const neckSupportItemIds = new Set(items.filter((item) => isNeckSupportItem(item)).map((item) => item.id));
+    const buildItems = [...buildItemMap.values()];
+    const retiredMsrp = new Map(retiredItems.map((item) => [item.id, item.msrpCents]));
+    const neckSupportItemIds = new Set(buildItems.filter((item) => isNeckSupportItem(item)).map((item) => item.id));
     const earPadMsrpByItem = new Map<number, number | null>(
-      items.filter((item) => isEarPadItem(item)).map((item) => [item.id, msrpCentsOf(item.id)]),
+      buildItems
+        .filter((item) => isEarPadItem(item))
+        .map((item) => [item.id, itemMap.has(item.id) ? msrpCentsOf(item.id) : (retiredMsrp.get(item.id) ?? null)]),
     );
     const caseItems = items.filter((item) => CASE_CATEGORIES.has(item.category));
     const map = new Map<string, CardBuild>();
@@ -1095,7 +1113,7 @@ export default function CostingsPage() {
       });
     }
     return map;
-  }, [productCards, fillingTemplates, items, itemMap, itemCostByIdFromDraft, committedDraft]);
+  }, [productCards, fillingTemplates, items, itemMap, buildItemMap, retiredItems, itemCostByIdFromDraft, committedDraft]);
 
   const groupedProducts = useMemo(() => {
     const assigned = new Set<string>();
@@ -1201,7 +1219,7 @@ export default function CostingsPage() {
     (components: CostComponent[]): ProductComponentGroup[] => {
       const groups = new Map<string, ProductComponentGroup>();
       const itemOf = (itemId: number): ItemRow =>
-        itemMap.get(itemId) ?? { id: itemId, category: "inactive", name: `Item ${itemId}`, size: null, subtype: null };
+        buildItemMap.get(itemId) ?? { id: itemId, category: "inactive", name: `Item ${itemId}`, size: null, subtype: null };
       components.forEach((component) => {
         if (component.quantity <= 0) return;
         const item = itemOf(component.itemId);
@@ -1244,11 +1262,11 @@ export default function CostingsPage() {
           ),
         }));
     },
-    [itemMap, itemCostByIdFromDraft],
+    [buildItemMap, itemCostByIdFromDraft],
   );
 
   const uncostedNames = (activeOption?.uncostedItemIds ?? activeFamily?.costs.baseUncostedItemIds ?? []).map((itemId) => {
-    const item = itemMap.get(itemId);
+    const item = buildItemMap.get(itemId);
     return item ? getInventoryItemDisplayLabel(item) : `Item ${itemId}`;
   });
 
