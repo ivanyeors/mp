@@ -6,7 +6,7 @@ import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild } from "@/lib/results/assigne
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { quoteResultShipping, resultParcelTypes } from "@/lib/results/shipping";
-import { addonCategoryAllowed, addonLinesAtCustomerFinish } from "@/lib/results/addons";
+import { addonLineError, addonLinesAtCustomerFinish } from "@/lib/results/addons";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import { ShippingAddressInputSchema, resolveShippingAddress } from "@/lib/shipping/self-collect";
 import {
@@ -77,7 +77,7 @@ export async function POST(
     ]),
   ];
   const [{ data: items }, { data: shippingRow }] = await Promise.all([
-    admin.from("items").select("id, category").in("id", itemIds),
+    admin.from("items").select("id, category, name").in("id", itemIds),
     admin
       .from("shipping_methods")
       .select("*")
@@ -100,11 +100,10 @@ export async function POST(
       return NextResponse.json({ error: `Invalid preference item ${line.item_id}` }, { status: 400 });
     }
   }
+  const itemById = new Map((items ?? []).map((i) => [i.id as number, i]));
   for (const line of input.addonLines) {
-    const cat = categoryById.get(line.item_id);
-    if (!addonCategoryAllowed(cat, { staff: false })) {
-      return NextResponse.json({ error: `Invalid add-on item ${line.item_id}` }, { status: 400 });
-    }
+    const error = addonLineError(line.item_id, itemById.get(line.item_id), { staff: false });
+    if (error) return NextResponse.json({ error }, { status: 400 });
   }
 
   const quoted = await quoteResultShipping(admin, {

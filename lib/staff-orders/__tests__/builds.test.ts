@@ -116,6 +116,7 @@ vi.mock("@/lib/stripe/client", () => ({
 const { quoteStaffOrder } = await import("@/lib/staff-orders/quote");
 const { createStaffOrder } = await import("@/lib/staff-orders/create");
 const { CreateStaffOrderSchema } = await import("@/lib/staff-orders/shared");
+const { loadStaffOrderOptions } = await import("@/lib/staff-orders/options");
 const { loadBuildOptions, savedBuildsShortage } = await import("@/lib/staff-orders/builds");
 const { openStaffOrderCheckout } = await import("@/lib/staff-orders/checkout");
 const { isStaffBuildSnapshot } = await import("@/lib/staff-orders/build-snapshot");
@@ -930,5 +931,42 @@ describe("what the fillings editor is offered", () => {
     expect(await loadBuildOptions(withOr(), EAR_PAD)).toMatchObject({ ok: false, status: 400 });
     h.db.product_variants.find((v) => v.id === PILLOW)!.is_active = false;
     expect(await loadBuildOptions(withOr(), PILLOW)).toMatchObject({ ok: false, status: 404 });
+  });
+});
+
+describe("the Cervical Neck Support on a Staff order", () => {
+  const NECK = 62;
+  const NECK_VARIANT = "00000000-0000-4000-8000-000000000062";
+
+  beforeEach(() => {
+    h.db.items.push({ ...h.db.items.find((i) => i.id === EAR)!, id: NECK, name: "Cervical Neck Support", size: "M" });
+    h.db.item_prices.push({ item_id: NECK, cost_price: 10, msrp: 49 });
+    h.db.inventory_balances.push({ item_id: NECK, on_hand: 5 });
+    h.db.products.push({ ...h.db.products.find((p) => p.id === "p-ear")!, id: "p-neck", slug: "cervical-neck-support" });
+    h.db.product_variants.push({
+      ...h.db.product_variants.find((v) => v.id === EAR_PAD)!,
+      id: NECK_VARIANT,
+      product_id: "p-neck",
+      item_id: NECK,
+    });
+    h.db.variant_stock.push({ variant_id: NECK_VARIANT, stock_available: 5 });
+  });
+
+  it("is not offered on Create order, though its product is active and its Variant is on", async () => {
+    const { products } = await loadStaffOrderOptions(admin(), CUSTOMER);
+    expect(products.map((p) => p.variantId)).toContain(EAR_PAD);
+    expect(products.map((p) => p.variantId)).not.toContain(NECK_VARIANT);
+  });
+
+  it("is refused as a product, and the Ear Comfort Pad is not", async () => {
+    expect(await refusal({ goods: [{ variant_id: NECK_VARIANT, quantity: 1 }] })).toBe(
+      "The Cervical Neck Support is no longer sold on its own. Remove it to continue.",
+    );
+    expect((await quoted({ goods: [{ variant_id: EAR_PAD, quantity: 1 }] })).lines).toHaveLength(1);
+  });
+
+  it("still goes inside a Premium pillow, at the pillow's own price", async () => {
+    const q = await quoted({ builds: [build({ placements: [...TEMPLATE_CELLS, cell("center", "front", 1, NECK)] })] });
+    expect(q.lines[0]).toMatchObject({ kind: "goods", variantId: PILLOW, unitPrice: 460, build: { pieces: 4 } });
   });
 });

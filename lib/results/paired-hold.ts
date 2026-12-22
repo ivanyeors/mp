@@ -11,7 +11,7 @@ import { computeTax, resolveTaxRuleForRegion } from "@/lib/ecommerce/tax";
 import {
   itemMatchesPreferenceRole,
 } from "@/lib/shop/customization-inventory";
-import { addonCategoryAllowed } from "@/lib/results/addons";
+import { addonLineError } from "@/lib/results/addons";
 import { loadComposedSellable, type BolsterLength } from "@/lib/results/composed-sellable";
 
 export type CompanionQuote =
@@ -58,10 +58,11 @@ export async function priceCompanionBolster(
     }
   }
   for (const line of opts.addonLines) {
-    const cat = String(itemById.get(line.item_id)?.category ?? "");
-    if (!addonCategoryAllowed(cat, { staff: opts.staff })) {
-      return { ok: false, status: 400, error: `Invalid Mbolster add-on item ${line.item_id}` };
-    }
+    const error = addonLineError(line.item_id, itemById.get(line.item_id), {
+      staff: opts.staff,
+      label: "Mbolster add-on",
+    });
+    if (error) return { ok: false, status: 400, error };
   }
 
   const msrpByItem = new Map<number, number>();

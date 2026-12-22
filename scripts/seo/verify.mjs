@@ -275,8 +275,8 @@ const LEARN_PAGES = [
   ["/guides/pillow-size", { "en-sg": ["Why pillow size matters", "Head shape differences"], "zh-sg": ["为什么枕头尺寸很重要", "不同头型差异"] }],
   ["/ambassadors", { "en-sg": ["Mpillow ambassadors: a pillow fitted to every build", "Our ambassadors, Skyjin and Piggie"], "zh-sg": ["Mpillow 品牌大使：为每种体型调整的枕头", "我们的品牌大使：Skyjin 与 Piggie"] }],
 ];
-const CERVICAL_PRODUCT = ["/en-sg/shop/cervical-neck-support", "Benefits Of A Cervical Support Pillow"];
-const NO_LINKS_TO = /^\/(en-sg|zh-sg)\/(shop\/mbolster)(\/|\?|$)/;
+const RETIRED_PRODUCT = { from: "/en-sg/shop/cervical-neck-support", to: "/en-sg/mpillow-premium" };
+const NO_LINKS_TO = /^\/(en-sg|zh-sg)\/(shop\/mbolster|shop\/cervical-neck-support)(\/|\?|$)/;
 const FORBIDDEN_LD = new Set(["Product", "Offer", "AggregateOffer", "AggregateRating", "Review", "FAQPage"]);
 const decode = (s) =>
   s.replace(/&(amp|quot|#39|#x27|lt|gt|nbsp);/g, (e) => ({ "&amp;": "&", "&quot;": '"', "&#39;": "'", "&#x27;": "'", "&lt;": "<", "&gt;": ">", "&nbsp;": " " })[e]);
@@ -351,20 +351,15 @@ function visibleCrumbs(html, pageUrl) {
     }
     return problems.length ? `\`${url}\`: ${problems.join("; ")}` : null;
   });
-  const [productPath, productSentence] = CERVICAL_PRODUCT;
-  const product = await page(base + productPath);
-  const productProblems = [];
-  if (product.status !== 200) productProblems.push(`answers ${product.status}`);
-  else {
-    const h1 = (product.body.match(/<h1[\s>]/gi) ?? []).length;
-    if (h1 !== 1) productProblems.push(`${h1} h1 elements`);
-    if (!visibleText(product.body).includes(productSentence)) productProblems.push(`lacks "${productSentence}"`);
-    if (!jsonLd(product.body).some((ld) => ld["@type"] === "Product")) productProblems.push("has no Product JSON-LD");
-  }
+  const retired = await get(base + RETIRED_PRODUCT.from);
+  const retiredProblem =
+    PERMANENT.has(retired.status) && retired.location && new URL(retired.location, base).pathname === RETIRED_PRODUCT.to
+      ? null
+      : `\`${RETIRED_PRODUCT.from}\` answers ${retired.status} → ${retired.location}, expected a permanent redirect to ${RETIRED_PRODUCT.to}`;
   section(
     "Learn more pages: indexable, one h1, popup copy in server HTML, breadcrumbs, listed",
     checks.length + 1,
-    [...results.filter(Boolean), ...(productProblems.length ? [`\`${productPath}\`: ${productProblems.join("; ")}`] : [])],
+    [...results, retiredProblem].filter(Boolean),
   );
 }
 

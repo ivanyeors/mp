@@ -240,7 +240,7 @@ export type Messages = {
       additionalBenefitsTitle: string;
       additionalBenefits: string[];
       bottomViewSource: string;
-      bottomShop: string;
+      bottomPremium: string;
     };
     mbolster: {
       triggerSrSuffix: string;

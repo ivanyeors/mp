@@ -307,10 +307,10 @@ export const enUS: Messages = {
       ],
       firmnessTitle: "Firmness Level",
       firmnessDescription: "The Premium Mpillow can be customised to your preferred comfort level.",
-      accessoryTitle: "Additional accessory",
-      accessorySubtitle: "Custom Pillow with Custom Accessories",
+      accessoryTitle: "Extra neck support inside",
+      accessorySubtitle: "Cervical Neck Support",
       accessoryDescription:
-        "Add a customisable cervical support pillow accessory to boost neck support and help maintain better spinal alignment—ideal if you wake up with neck pain or stiffness and want a more supportive sleep setup.",
+        "A Premium Mpillow can hold a Cervical Neck Support inside it, to boost neck support and help maintain better spinal alignment—ideal if you wake up with neck pain or stiffness and want a more supportive sleep setup.",
       accessoryButton: "Find out more",
       videoTitle: "Watch how we customise Premium Mpillow",
       measurementsTitle: "Overseas measurement guide",
@@ -391,7 +391,7 @@ export const enUS: Messages = {
         "Replaceable",
       ],
       bottomViewSource: "View source",
-      bottomShop: "Shop",
+      bottomPremium: "See Premium Mpillow",
     },
     mbolster: {
       triggerSrSuffix: " about Mbolster",

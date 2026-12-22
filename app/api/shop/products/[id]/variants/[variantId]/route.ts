@@ -3,6 +3,7 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { adminCanSeeCost, adminCanSetCost, requireAdmin } from "@/lib/auth/admin";
 import { withoutCostPrice } from "@/lib/ecommerce/admin/products";
+import { shopListingRefusal } from "@/lib/ecommerce/sold-on-its-own";
 import { syncProductToStripeSafe } from "@/lib/stripe/sync";
 import { stripePriceIdColumn } from "@/lib/stripe/mode";
 
@@ -45,6 +46,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 
   const admin = supabaseAdmin();
+
+  if (parsed.data.is_active) {
+    const refused = await shopListingRefusal(admin, { variantId });
+    if (refused) return NextResponse.json({ error: refused.error }, { status: refused.status });
+  }
 
   const { data: product } = await admin.from("products").select("is_auto_generated").eq("id", id).single();
   const update = { ...parsed.data };
