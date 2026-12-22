@@ -553,6 +553,7 @@ const PAGES: readonly PageRow[] = [
     finds: [
       `${S}/inventory/actions.ts sellPart`,
       `${S}/inventory/actions.ts receiveStock`,
+      `${S}/inventory/actions.ts saveStockLines`,
       `${S}/inventory/actions.ts setThreshold`,
       `${S}/inventory/actions.ts sellCart`,
       `${S}/inventory/actions.ts deleteInventoryItem`,

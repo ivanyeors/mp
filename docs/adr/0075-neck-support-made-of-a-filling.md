@@ -55,8 +55,8 @@ below amends this record when it is built.
 - **It is no longer sold on its own** (5): "Stop selling it alone. A neck support only comes inside a
   premium pillow." So there is **no usual filling** per size (6). Slice 06 will take it out of the shop,
   the Add-ons and Staff orders.
-- **It is not separate stock** (7). Slice 08 will stop showing a count, and slice 10 will write the four
-  on-hand counts off to zero in the ledger.
+- **It is not separate stock** (7). Inventory shows no count for one (slice 08, below), and slice 10 will
+  write the four on-hand counts off to zero in the ledger.
 - **Recipes saved before this stay *not chosen*** until each is next saved (8). Nothing is backfilled.
 - **The shop's *Build Your Pillow* is unchanged**: "nothing should change here". Staff choose the filling
   where they already review a pillow, before Save assignment. No slice adds a step or a refusal there.
@@ -75,6 +75,13 @@ below amends this record when it is built.
   refuses it without an answer for each Neck support.
 - **Restock puts back what the sale took, except a Neck support.** An Order sold before this took one from
   the Neck support's own count, which is being written off, so nothing goes back for it, on either Item.
+
+## Inventory (slice 08)
+
+- **The four sizes stay on the Inventory page** for their name, image and cost, and read "Made from
+  fillings, not counted" where a number was. Telegram answers in the same words.
+- **The server refuses** Stock in, opening stock, a threshold and a loose Stock out of one, and refuses the
+  whole save when one line of several is a Neck support. Stock out from a recipe is unaffected.
 
 ## Where a finished pillow is read back (slice 09)
 

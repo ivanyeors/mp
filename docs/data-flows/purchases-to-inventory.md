@@ -33,7 +33,7 @@ flowchart TD
     btn["POST /api/shop/orders/[id]/deduct-stock<br/>Order page → Deduct stock"] --> dst["deductOrderStock()"]
   end
   subgraph manual["In-store, Admin Panel → Inventory"]
-    cart["sellCart() · sellPart()"]
+    cart["sellCart() · saveStockLines()"]
   end
   dos --> dst
   dws --> dst
@@ -578,8 +578,8 @@ Analytics does not count these as a revenue channel.
 | Stock out line | Server action | Deducts |
 |---|---|---|
 | Pillow or bolster: Warehouse Template + Filling Template | `sellCart` | The warehouse template's lines plus the Filling Template's pack (placements first). For each Neck support Staff pick its filling (`neckFillings`); without one the sale is refused. Summed to one row per Item |
-| Part, or the custom pillow/bolster drawers | `sellCart` | Those Items |
-| Part drawer, one Item | `sellPart` | That Item |
+| Part, or the custom pillow/bolster drawers | `sellCart` | Those Items. A Neck support is refused, and the whole Stock out with it |
+| Part drawer, one or more Items | `saveStockLines` | Those Items. A Neck support is refused, and the whole save with it |
 
 `sellCart` writes the whole Stock out in one insert, so it sells whole or not
 at all. Each row carries `metadata.sale_id` (one id per Stock out, made in the
