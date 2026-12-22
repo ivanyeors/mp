@@ -229,6 +229,7 @@ describe("a role with inventory but not inventory-edit", () => {
     const writes: Array<[string, () => Promise<unknown>]> = [
       ["sellPart", () => actions.sellPart({ itemId: 1, quantity: 1 })],
       ["receiveStock", () => actions.receiveStock({ itemId: 1, quantity: 1 })],
+      ["saveStockLines", () => actions.saveStockLines({ stockIn: [{ itemId: 1, quantity: 1 }] })],
       ["setThreshold", () => actions.setThreshold(1, 2)],
       ["sellCart", () => actions.sellCart({ saleId: "00000000-0000-4000-8000-000000000001", parts: [{ itemId: 1, quantity: 1 }] })],
       ["deleteInventoryItem", () => actions.deleteInventoryItem({ itemId: 1 })],

@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { neckSupportsIn } from "@/lib/spatial-fillings/filling-groups";
 
+export const NOT_COUNTED = "Made from fillings, not counted";
+export const NOT_COUNTED_REFUSAL = "The Cervical Neck Support is made from fillings, so its own stock isn't counted.";
+
 export type NeckSupport = { id: number; name: string; category: string; size: string | null };
 
 export async function loadNeckSupports(
