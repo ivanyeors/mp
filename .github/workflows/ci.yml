@@ -206,13 +206,12 @@ jobs:
       # .next/types/** are gitignored build artefacts that tsconfig.json
       # includes, so a fresh checkout has no route types without it.
       #
-      # tsc needs about 2.3 GB for the whole program, past Node's default
-      # ~2 GB heap on this runner, which ends in "JavaScript heap out of
-      # memory".
+      # tsc needs about 4.4 GB for the whole program (December 2026). A lower
+      # heap limit ends in "JavaScript heap out of memory". The runner has 16 GB.
       - name: Typecheck
         run: pnpm typecheck
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
 
       # The `*.check.ts` invariant scripts. Before this step nothing ran them,
       # and eleven had drifted from the code unnoticed. The few that need a
