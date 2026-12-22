@@ -1,5 +1,4 @@
-import type { MonthKey } from "./sg-calendar";
-import { sgMonthKey, sgMonthStart } from "./sg-calendar";
+import { sgDate, sgDayStart, type SgBucket, type SgDay } from "./sg-calendar";
 
 export type SoldLineGroup = "pillow" | "bolster" | "part" | "service" | "unmapped";
 
@@ -74,7 +73,7 @@ export function salesReportWithoutCost(report: SalesReport): SalesReportWithoutC
   return { summary: { revenue, units, orderCount, lineCount, currency }, timeline: report.timeline };
 }
 
-type AllocatedLine = SoldLine & { revenue: number; month: MonthKey };
+type AllocatedLine = SoldLine & { revenue: number; day: SgDay };
 
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -220,18 +219,19 @@ function breakdown(
 
 function timeline(
   lines: AllocatedLine[],
-  months: MonthKey[],
+  buckets: SgBucket[],
   seriesOf: (l: SoldLine) => { id: string; name: string; category: string } | null,
 ): TimelineSeries[] {
-  const series = new Map<string, { name: string; category: string; byMonth: Map<MonthKey, TimelinePoint> }>();
+  const series = new Map<string, { name: string; category: string; byBucket: Map<SgBucket, TimelinePoint> }>();
   for (const l of lines) {
     const s = seriesOf(l);
-    if (!s) continue;
-    const entry = series.get(s.id) ?? { name: s.name, category: s.category, byMonth: new Map() };
-    const pt = entry.byMonth.get(l.month) ?? { date: "", units: 0, revenue: 0 };
+    const bucket = buckets.find((b) => b.from <= l.day && l.day <= b.to);
+    if (!s || !bucket) continue;
+    const entry = series.get(s.id) ?? { name: s.name, category: s.category, byBucket: new Map() };
+    const pt = entry.byBucket.get(bucket) ?? { date: "", units: 0, revenue: 0 };
     pt.units += l.units;
     pt.revenue += l.revenue;
-    entry.byMonth.set(l.month, pt);
+    entry.byBucket.set(bucket, pt);
     series.set(s.id, entry);
   }
   return Array.from(series.entries())
@@ -239,9 +239,9 @@ function timeline(
       id,
       name: s.name,
       category: s.category,
-      data: months.map((m) => {
-        const pt = s.byMonth.get(m);
-        return { date: sgMonthStart(m).toISOString(), units: pt?.units ?? 0, revenue: round2(pt?.revenue ?? 0) };
+      data: buckets.map((b) => {
+        const pt = s.byBucket.get(b);
+        return { date: sgDayStart(b.from).toISOString(), units: pt?.units ?? 0, revenue: round2(pt?.revenue ?? 0) };
       }),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -271,11 +271,11 @@ function gaps(lines: AllocatedLine[]): CostGap[] {
     .sort((a, b) => b.revenue - a.revenue || a.label.localeCompare(b.label));
 }
 
-export function buildSalesReport(input: { orders: SoldOrder[]; months: MonthKey[] }): SalesReport {
+export function buildSalesReport(input: { orders: SoldOrder[]; buckets: SgBucket[] }): SalesReport {
   const lines: AllocatedLine[] = [];
   for (const order of input.orders) {
-    const month = sgMonthKey(order.soldAt);
-    for (const l of allocateOrderRevenue(order)) lines.push({ ...l, month });
+    const day = sgDate(order.soldAt);
+    for (const l of allocateOrderRevenue(order)) lines.push({ ...l, day });
   }
 
   return {
@@ -283,14 +283,14 @@ export function buildSalesReport(input: { orders: SoldOrder[]; months: MonthKey[
     products: breakdown(lines, productParent),
     parts: breakdown(lines, partParent),
     timeline: {
-      products: timeline(lines, input.months, (l) => {
+      products: timeline(lines, input.buckets, (l) => {
         const p = productParent(l);
         if (!p) return null;
         return l.group === "unmapped"
           ? { id: p.key, name: p.label, category: "unmapped" }
           : { id: l.key, name: `${p.label} · ${l.label}`, category: l.group };
       }),
-      parts: timeline(lines, input.months, (l) => {
+      parts: timeline(lines, input.buckets, (l) => {
         const p = partParent(l);
         return p ? { id: p.key, name: p.label, category: l.group === "service" ? "service" : (l.category ?? "other") } : null;
       }),

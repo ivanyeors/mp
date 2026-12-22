@@ -1,7 +1,7 @@
 import { isSaleCharge } from "@/lib/ecommerce/outside-stripe";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { selectAll, selectAllIn } from "@/lib/supabase/select-all";
-import { sgMonthRange, type SgMonthRange } from "./sg-calendar";
+import { sgBuckets, sgDayRange, type SgDayRange } from "./sg-calendar";
 import { buildSalesReport, latestChargeAt, type SalesReport, type SoldLine, type SoldOrder } from "./sold-lines";
 
 type AdminClient = ReturnType<typeof supabaseAdmin>;
@@ -77,7 +77,7 @@ type ChargeRow = {
 const charges = (admin: AdminClient) =>
   admin.from("order_payments").select("id,order_id,occurred_at,stripe_object_id,metadata").eq("type", "charge");
 
-export async function loadSoldOrdersById(admin: AdminClient, range: SgMonthRange): Promise<Map<string, SoldOrder>> {
+export async function loadSoldOrdersById(admin: AdminClient, range: SgDayRange): Promise<Map<string, SoldOrder>> {
   const inPeriod = (
     (await selectAll(() =>
       charges(admin)
@@ -216,12 +216,12 @@ export async function loadSoldOrdersById(admin: AdminClient, range: SgMonthRange
 export async function loadSalesReport(input: {
   from: string;
   to: string;
-}): Promise<SalesReport & { fromMonth: string; toMonth: string }> {
-  const range = sgMonthRange(input.from, input.to);
+}): Promise<SalesReport & { fromDay: string; toDay: string }> {
+  const range = sgDayRange(input.from, input.to);
   const orders = [...(await loadSoldOrdersById(supabaseAdmin(), range)).values()];
   return {
-    ...buildSalesReport({ orders, months: range.months }),
-    fromMonth: range.fromMonth,
-    toMonth: range.toMonth,
+    ...buildSalesReport({ orders, buckets: sgBuckets(range.fromDay, range.toDay) }),
+    fromDay: range.fromDay,
+    toDay: range.toDay,
   };
 }
