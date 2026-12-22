@@ -674,3 +674,20 @@ describe("Configure card: bolster parts after a reload", () => {
     expect(posted("/configure/save")).toEqual([savedBolster([{ item_id: 2, quantity: 4 }])]);
   });
 });
+
+describe("Configure card: the parts list never offers a Neck support", () => {
+  const offered = () => [...document.querySelectorAll("select")].flatMap((select) => optionNames(select)).join("|");
+
+  it.each(["premium-M", "bolster-short"])("in %s, offers the Ear Comfort Pad only", async (card) => {
+    db.tables.items.push(
+      { id: 41, category: "accessories", name: "Ear Comfort Pad", size: null, subtype: null, is_active: true },
+      { id: 62, category: "accessories", name: "Cervical Neck Support", size: "M", subtype: null, is_active: true },
+      { id: 61, category: "accessories", name: "Cervical Neck Support", size: "S", subtype: null, is_active: true },
+      { id: 99, category: "accessories", name: "Cervical Neck Support", size: null, subtype: null, is_active: true },
+    );
+    await mount(card);
+    if (bolsterRead()) await bolsterRead()!.answer(STORED_BOLSTER);
+    await until(() => (offered().includes("Ear Comfort Pad") ? true : null));
+    expect(offered()).not.toContain("Cervical");
+  });
+});

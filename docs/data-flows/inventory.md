@@ -109,7 +109,9 @@ stock of its own (ADR 0075, owner 2026-12-22).
   or the Telegram bolster count says can be built, and never marks Accessories low.
   **The views still count it**: `product_buildable` and `bolster_buildable` read
   every parts line, so one there would limit the shop, the configurator and the
-  Telegram pillow count.
+  Telegram pillow count. So Configure does not offer one for a parts list, and
+  saving a parts list or applying a warehouse template that holds one is refused.
+  A line saved before 2026-12-22 stays until someone removes it.
 - Stock out from a recipe takes the filling instead
   ([purchases-to-inventory.md](purchases-to-inventory.md)).
 - The ledger rows from before stay, and so does each old on-hand sum until it is
@@ -121,9 +123,9 @@ stock of its own (ADR 0075, owner 2026-12-22).
 flowchart TD
   recv["Admin Panel → Inventory<br/>Receive stock"] --> rs["saveStockLines()"]
   add["Admin Panel → Inventory<br/>Add item with opening stock"] --> aii["addInventoryItem()"]
-  rs --> isi["insertStockIn()"]
-  aii --> isi
+  aii --> isi["insertStockIn()"]
   isi --> sir["stockInRows()"]
+  rs --> sir
   sir -->|"plain Item: +qty receive"| tx[(inventory_transactions)]
   sir -->|"altered filling: +alteration / −base, assemble"| tx
   ret["Admin Panel → Order detail<br/>Restock returned units"] --> rapi["POST /api/shop/orders/[id]/restock"]
@@ -132,13 +134,15 @@ flowchart TD
   roi -->|"returned_quantity += units"| oi[(order_items)]
 ```
 
-- **Receive stock** (`saveStockLines` → `insertStockIn` → `stockInRows`, in
+- **Receive stock** (`saveStockLines` → `stockInRows`, in
   `app/[lang]/settings/inventory/actions.ts` and
   `lib/inventory/alteration-stock.ts`) writes one `+qty` `receive` row per line.
   The part drawer sends all its Stock in and Stock out lines in one call. Every
-  line is checked before any is written, and base fillings go in before the
-  conversions that use them. The writes are not one transaction. `receiveStock`
-  and `sellPart` are the same call for one Item; no page calls them.
+  line is checked against the ledger's current counts before any is written,
+  base fillings count before the conversions that use them, and all rows go in
+  one insert, so a save is written whole or not at all. The page reloads its
+  counts after a refusal too. `receiveStock` and `sellPart` are the same call for
+  one Item; no page calls them.
 - **Altered fillings** are made from a base filling. Receiving one writes two
   `assemble` rows in one insert: `+qty` on the alteration and `−qty` on the base.
   `assertConvertible` refuses when the base has too little on hand. The read

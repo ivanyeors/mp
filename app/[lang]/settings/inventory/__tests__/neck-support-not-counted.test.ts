@@ -80,6 +80,29 @@ describe("a save of several lines without one", () => {
       [BASE, -4, "assemble"],
       [EAR_PAD, -1, "sale"],
     ]);
+    expect(written()).toEqual(["insert inventory_transactions"]);
+    expect(f.rows("inventory_transactions").map((t) => t.metadata)).toEqual([
+      {},
+      { converted_from_item_id: BASE },
+      { converted_to_item_id: FOLD },
+      {},
+    ]);
+  });
+
+  it("writes nothing when a later line converts more than the base and its stock in hold", async () => {
+    f.rows("inventory_balances")[0].on_hand = 2;
+    await expect(actions.saveStockLines({ stockIn: [line(BASE, 3), line(FOLD, 6)] })).rejects.toThrow(
+      "Only 5 of the base filling on hand, so 6 can't be converted.",
+    );
+    expect(written()).toEqual([]);
+    await actions.saveStockLines({ stockIn: [line(BASE, 3), line(FOLD, 5)] });
+    expect(ledger()).toEqual([[BASE, 3, "receive"], [FOLD, 5, "assemble"], [BASE, -5, "assemble"]]);
+  });
+
+  it("counts what an earlier conversion in the same save took from the base", async () => {
+    f.rows("items").push({ id: 72, category: "filling", name: "6D Corner", size: "S", alteration_of_item_id: BASE, is_active: true });
+    await expect(actions.saveStockLines({ stockIn: [line(FOLD, 6), line(72, 5)] })).rejects.toThrow("Only 4 of the base filling");
+    expect(written()).toEqual([]);
   });
 
   it("writes nothing when one line is an Item that does not exist", async () => {

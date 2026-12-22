@@ -3,6 +3,8 @@ import { neckSupportsIn } from "@/lib/spatial-fillings/filling-groups";
 
 export const NOT_COUNTED = "Made from fillings, not counted";
 export const NOT_COUNTED_REFUSAL = "The Cervical Neck Support is made from fillings, so its own stock isn't counted.";
+export const NOT_IN_PARTS_LIST =
+  "The Cervical Neck Support is made from fillings, so it can't be in a parts list. Remove it, then save again.";
 
 export type NeckSupport = { id: number; name: string; category: string; size: string | null };
 
