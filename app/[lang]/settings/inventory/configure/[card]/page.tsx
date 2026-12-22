@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/mobile-sticky-action-bar";
 import { formatFillingPreview } from "@/lib/filling-preview";
 import dynamic from "next/dynamic";
-import { isInPillowAccessory } from "@/lib/spatial-fillings/filling-groups";
+import { isInPillowAccessory, isNeckSupportItem } from "@/lib/spatial-fillings/filling-groups";
 import {
   isSpatiallyAuthored,
   isSpatiallyAuthoredCoverage,
@@ -2441,7 +2441,7 @@ function SizeEditor({ size, items, bom, setBom }: { size: Product["size"]; items
   const packaging = items.filter(
     (i) => i.category === "packaging" && ((size === "XS" || size === "S" || size === "M") ? i.size === "S" : i.size === "L"),
   );
-  const accessories = items.filter((i) => i.category === "accessories" && (!i.size || i.size === size));
+  const accessories = items.filter((i) => i.category === "accessories" && !isNeckSupportItem(i) && (!i.size || i.size === size));
   const other = items.filter((i) => i.category === "other" && (!i.size || i.size === size));
   const lines = bom[size].filter((l) => itemsById.get(l.item_id)?.category !== "filling");
 
@@ -3014,6 +3014,7 @@ function BolsterEditor({
   const accessories = items.filter(
     (i) =>
       i.category === "accessories" &&
+      !isNeckSupportItem(i) &&
       (!i.size ||
         (variantSize ? sizeEquals(i.size, variantSize) : false) ||
         sizeEquals(i.size, "BOLSTER")),

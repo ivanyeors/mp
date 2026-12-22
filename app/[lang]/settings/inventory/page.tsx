@@ -736,8 +736,11 @@ export default function InventoryPage() {
   };
 
   const onSaveStock = async (stockIn: StockLine[], stockOut: StockLine[]) => {
-    await saveStockLines({ stockIn, stockOut });
-    await load();
+    try {
+      await saveStockLines({ stockIn, stockOut });
+    } finally {
+      await load({ silent: true });
+    }
     const units = (lines: StockLine[]) => lines.reduce((sum, l) => sum + l.quantity, 0);
     if (stockIn.length > 0) toast.success(`Received ${units(stockIn)} unit(s)`);
     if (stockOut.length > 0) toast.success(`Stocked out ${units(stockOut)} unit(s)`);

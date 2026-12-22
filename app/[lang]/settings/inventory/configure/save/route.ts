@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase/server'
+import { loadNeckSupports, NOT_IN_PARTS_LIST } from '@/lib/inventory/neck-supports'
 import { requireAdmin } from '@/lib/auth/admin'
 import { lookupItemCategories, stripFillingLines } from '@/lib/bom-sanitizer'
 import { setDefaultFillingTemplateId } from '@/lib/results/composed-sellable'
@@ -48,6 +49,9 @@ export async function POST(req: NextRequest) {
     const deduped = dedupeLines(lines)
     const cats = await lookupItemCategories(admin, deduped.map((l) => l.item_id))
     if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 })
+    if ((await loadNeckSupports(admin, deduped.map((l) => l.item_id))).size > 0) {
+      return NextResponse.json({ error: NOT_IN_PARTS_LIST }, { status: 400 })
+    }
     const safeLines = stripFillingLines(deduped, cats.byId)
     const { error: delErr } = await admin.from('bolster_bom_lines').delete().eq('variant', variant)
     if (delErr) {
@@ -80,6 +84,9 @@ export async function POST(req: NextRequest) {
   const deduped = dedupeLines(lines)
   const cats = await lookupItemCategories(admin, deduped.map((l) => l.item_id))
   if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 })
+  if ((await loadNeckSupports(admin, deduped.map((l) => l.item_id))).size > 0) {
+    return NextResponse.json({ error: NOT_IN_PARTS_LIST }, { status: 400 })
+  }
   const safeLines = stripFillingLines(deduped, cats.byId)
   const { data: existing, error: selErr } = await admin
     .from('bom_lines')

@@ -329,6 +329,19 @@ describe("Inventory filling conversion", () => {
     ]);
   });
 
+  it("shows the real count after the server refuses, and keeps what was typed", async () => {
+    await openFillingsWithBaseOnHand(10);
+    typeField(stockIn("6D"), "3");
+    db.tables.inventory_balances = db.tables.inventory_balances.map((b) => (b.item_id === 9 ? { ...b, on_hand: 2 } : b));
+    saveStockLines.mockRejectedValueOnce(new Error("Only 5 of the base filling on hand"));
+    await click(buttonIn(dialog(), "Save")!);
+    await settle();
+    expect(toast.error).toHaveBeenCalledWith("Only 5 of the base filling on hand");
+    expect(dialog()!.textContent).toContain("On hand: 2");
+    expect(dialog()!.textContent).not.toContain("On hand: 10");
+    expect(stockIn("6D").value).toBe("3");
+  });
+
   it("refuses a save that converts more than the base and its stock in hold", async () => {
     await openFillingsWithBaseOnHand(1);
 

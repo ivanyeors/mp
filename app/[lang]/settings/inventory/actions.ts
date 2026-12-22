@@ -153,11 +153,20 @@ export async function saveStockLines(input: z.input<typeof StockLinesSchema>) {
   const lines = stockInOrder(stockIn.map((l) => ({ item: itemOf(l.itemId), quantity: l.quantity })))
   const sales = stockOut.map((l) => ({ item_id: itemOf(l.itemId).id, quantity_signed: -l.quantity, reason: 'sale' }))
 
-  for (const line of lines) await insertStockIn(admin, line.item, line.quantity)
-  if (sales.length > 0) {
-    const { error: saleErr } = await admin.from('inventory_transactions').insert(sales)
-    if (saleErr) throw new Error(saleErr.message)
+  const onHand = new Map<number, number>()
+  for (const { item } of lines) {
+    const baseId = alterationBaseId(item)
+    if (baseId !== null && !onHand.has(baseId)) onHand.set(baseId, await onHandOf(admin, baseId))
   }
+  const received = lines.flatMap(({ item, quantity }) => {
+    const rows = stockInRows(item, quantity, onHand.get(alterationBaseId(item) ?? 0) ?? 0)
+    for (const r of rows) onHand.set(r.item_id, (onHand.get(r.item_id) ?? 0) + r.quantity_signed)
+    return rows
+  })
+  const rows = [...received, ...sales].map((r) => ({ metadata: {}, ...r }))
+  if (rows.length === 0) return { ok: true }
+  const { error: insertErr } = await admin.from('inventory_transactions').insert(rows)
+  if (insertErr) throw new Error(insertErr.message)
   return { ok: true }
 }
 
