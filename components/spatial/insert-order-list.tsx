@@ -37,7 +37,10 @@ function Step({
       <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums">
         {n}
       </span>
-      <span className="min-w-0 truncate rounded-full bg-primary/10 px-2.5 py-0.5 font-medium" title={placedPieceText(piece)}>
+      <span
+        className={cn("min-w-0 bg-primary/10 px-2.5 py-0.5 font-medium", piece.notChosen ? "rounded-xl" : "truncate rounded-full")}
+        title={placedPieceText(piece)}
+      >
         <PlacedPieceLabel piece={piece} />
       </span>
       <span className="shrink-0 whitespace-nowrap text-xs capitalize text-muted-foreground">{where}</span>

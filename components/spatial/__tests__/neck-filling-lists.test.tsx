@@ -70,7 +70,7 @@ describe("the Derived pack list", () => {
 
   it("a read-only pack list says not chosen to staff, never to the customer", async () => {
     const show = async (forStaff: boolean) => {
-      act(() => root.render(<PillowContents key={String(forStaff)} label="Contents" placements={[neck(1), neck(2, 60)]} items={items} forStaff={forStaff} />));
+      act(() => root.render(<PillowContents key={String(forStaff)} label="Contents" placements={[neck(1), neck(2, 60)]} items={items.map((i) => ({ ...i, category: i.id === 62 ? "accessories" : "filling" }))} forStaff={forStaff} />));
       await act(async () => host.querySelector("button")!.click());
       return rows();
     };

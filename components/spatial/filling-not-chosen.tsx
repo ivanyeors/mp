@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 export function FillingNotChosen({ className }: { className?: string }) {
   return (
     <span
-      className={cn("inline-flex items-center gap-1 whitespace-nowrap text-amber-700 dark:text-amber-400", className)}
+      className={cn("text-amber-700 dark:text-amber-400", className)}
       data-filling-not-chosen
     >
-      <AlertTriangle className="size-[1em] shrink-0" aria-hidden />
+      <AlertTriangle className="mr-1 inline size-[1em] align-[-0.125em]" aria-hidden />
       {FILLING_NOT_CHOSEN}
     </span>
   );
