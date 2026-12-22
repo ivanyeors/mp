@@ -196,7 +196,6 @@ const press = async (el: Element | null) => {
   await act(async () => (el as HTMLElement).click());
   await settle();
 };
-const nextFrame = () => act(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
 const openLens = async (name: string) => {
   const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === name)!;
   await act(async () => {
@@ -368,7 +367,6 @@ describe("a profile's Results", () => {
       kind: "all",
       cursor: null,
     });
-    await nextFrame();
     const heading = document.querySelector("h3")!;
     expect(heading.textContent).toBe("Amy");
     expect(document.activeElement).toBe(heading);
@@ -409,7 +407,6 @@ describe("a profile's Results", () => {
     const back = document.querySelector('section[aria-labelledby="staff-work-drill-heading"] > button');
     expect(back!.textContent).toBe(" Staff work");
     await press(back);
-    await nextFrame();
     expect(document.querySelector("h3")).toBeNull();
     expect(document.activeElement).toBe(button("Open Amy's Results"));
   });
