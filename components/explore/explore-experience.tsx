@@ -17,7 +17,7 @@ import { useStarCatch } from "@/hooks/use-star-catch";
 import { resubscribeMe } from "@/lib/auth/sign-in-actions";
 import { LOGO_SRC } from "@/lib/brand-logo";
 import { countdownParts, EXPLORE_LAUNCH_LABEL } from "@/lib/explore/launch";
-import { guessPlace, skyAt, skyCss, toHex, type Place, type SkyState } from "@/lib/explore/sky";
+import { guessPlace, ROUND_SKY, skyAt, skyCss, toHex, type Place, type SkyState } from "@/lib/explore/sky";
 import type { ExploreFlowers, ExploreViewer } from "@/lib/explore/viewer";
 import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
@@ -306,6 +306,7 @@ export function ExploreExperience({
 
   const dark = sky.ink === "dark";
   const share = offer ? welcomeLeftShare(offer) : 0;
+  const behind = toHex((quiet ? sky.palette : ROUND_SKY).seaDeep);
 
   return (
     <main
@@ -316,7 +317,7 @@ export function ExploreExperience({
       data-scene={sceneOn ? "on" : "off"}
       data-typography-scope="app"
     >
-      <style>{`html,body{background:${toHex(sky.palette.seaDeep)}}@keyframes explore-float{0%{opacity:0;transform:translate(-50%,-30%) scale(.9)}15%{opacity:1;transform:translate(-50%,-70%) scale(1)}100%{opacity:0;transform:translate(-50%,-260%) scale(1)}}`}</style>
+      <style>{`html,body{background:${behind}}@keyframes explore-float{0%{opacity:0;transform:translate(-50%,-30%) scale(.9)}15%{opacity:1;transform:translate(-50%,-70%) scale(1)}100%{opacity:0;transform:translate(-50%,-260%) scale(1)}}`}</style>
       <div ref={hostRef} className="absolute inset-0" aria-hidden="true" />
 
       <div

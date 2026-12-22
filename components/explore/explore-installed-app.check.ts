@@ -16,8 +16,14 @@ assert.match(
 );
 assert.match(
   source,
-  /html,body\{background:\$\{toHex\(sky\.palette\.seaDeep\)\}\}/,
-  "the page behind Explore is the sea's colour, so whatever iOS paints in that stripe is sea and not the dark-mode #0a0a0a",
+  /behind = toHex\(\(quiet \? sky\.palette : ROUND_SKY\)\.seaDeep\);[\s\S]*html,body\{background:\$\{behind\}\}/,
+  "the page behind Explore is the sea's colour, night's during a round, so whatever iOS paints in that stripe is sea: not the dark-mode #0a0a0a, nor daytime blue under a night scene",
+);
+const css = readFileSync(path.join(import.meta.dirname, "../../app/globals.css"), "utf8");
+assert.match(
+  css,
+  /@media \(display-mode: standalone\), \(display-mode: fullscreen\) \{[^}]*html \{\s*min-height: min\(100lvh, calc\(100% \+ var\(--safe-top\)\)\);/,
+  "h-lvh alone is not enough: iOS clips fixed elements at the short viewport, and grows it to the full screen only when the document itself is taller",
 );
 
 console.log("explore-installed-app: ok");

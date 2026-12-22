@@ -179,6 +179,13 @@ body.dock-hidden .app-dock {
 }
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
+  /* iOS opens the installed app one status bar short and clips even fixed
+     elements there. It grows to the full screen only when the document is
+     taller than that short viewport. Capped at the screen, so a page that
+     already fits does not scroll. */
+  html {
+    min-height: min(100lvh, calc(100% + var(--safe-top)));
+  }
   body {
     padding-top: var(--safe-top);
     /* --app-dock-clearance already includes --safe-bottom on mobile. */
