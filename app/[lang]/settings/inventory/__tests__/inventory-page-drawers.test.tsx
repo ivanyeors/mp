@@ -582,7 +582,7 @@ describe("Stock out of a recipe holding a Neck support", () => {
     ];
     await realtimeReload([VACUUM, FILL_S, FILL_L, NECK]);
 
-    await click(await until(() => [...document.querySelectorAll<HTMLElement>('[role="button"]')].find((el) => /^M\b|Pillow M|\bM\b/.test(el.textContent ?? "") && !/Bolster|Custom|Linen|Fibre/.test(el.textContent ?? "")) ?? null));
+    await click(await until(() => tile("M50")));
     const drawer = await until(() => dialogTitled("Sell pillow (M)"));
     const [recipe, mix] = [...drawer.querySelectorAll("select")];
     await choose(recipe, "15");
