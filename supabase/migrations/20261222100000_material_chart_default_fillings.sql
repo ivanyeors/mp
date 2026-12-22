@@ -151,7 +151,6 @@ $chart$;
   v_made   int;
 begin
   -- Every item the chart names, as (label, category, name, size).
-  drop table if exists pg_temp._chart_item;
   create temporary table _chart_item on commit drop as
   select l.label,
          regexp_replace(l.label, '\s\S+$', '')                                              as name,
@@ -226,7 +225,6 @@ begin
   end loop;
 
   -- The recipes as placement rows. A cell of one Layer stores no row_index.
-  drop table if exists pg_temp._chart_placement;
   create temporary table _chart_placement on commit drop as
   select rec->>'size' as size, rec->>'tier' as tier, s.section, cell.key as sub_section,
          piece.n::int as slot, c.item_id,
