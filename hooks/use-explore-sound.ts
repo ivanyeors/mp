@@ -9,6 +9,7 @@ export function useExploreSound(phase: StarCatchSnapshot["phase"], sunElevation:
   const [sound] = useState(() => createExploreSound());
   const on = useSyncExternalStore(sound.subscribe, sound.isOn, () => false);
   const mood = moodFor(phase, sunElevation);
+  const pageMood = moodFor("hidden", sunElevation);
 
   useEffect(() => {
     const seen = () => sound.setVisible(document.visibilityState === "visible");
@@ -20,7 +21,8 @@ export function useExploreSound(phase: StarCatchSnapshot["phase"], sunElevation:
   }, [sound]);
   useEffect(() => {
     if (phase === "invited") sound.prepare("game");
-  }, [sound, phase]);
+    if (phase === "playing") sound.prepare(pageMood);
+  }, [sound, phase, pageMood]);
   useEffect(() => sound.want(mood), [sound, mood]);
 
   return { on, toggle: () => sound.toggle(), unlock: sound.unlock, available: sound.has(mood) };

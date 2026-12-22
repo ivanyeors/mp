@@ -567,13 +567,14 @@ describe("Star catch, the round", () => {
     expect(actions.finishStarCatch).not.toHaveBeenCalled();
   });
 
-  it("the music button is there for the round only, and Escape on it still asks to leave", async () => {
+  it("the music button is there in a round and after it, and Escape on it in one still asks to leave", async () => {
     await play();
     const music = button("Music")!;
     await act(async () => void music.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(button("Press again to leave")).toBeTruthy();
     await click(button("Press again to leave"));
-    expect(button("Music")).toBeUndefined();
+    expect($("[data-part=hud]")).toBeNull();
+    expect(button("Music")).toBeTruthy();
   });
 
   it("an armed Leave disarms after 3 s", async () => {
