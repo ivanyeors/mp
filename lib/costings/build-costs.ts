@@ -1,11 +1,14 @@
 import { baselineCaseByFamily } from "@/lib/pricing/composed-price";
+import { POUCHES_PER_NECK_SUPPORT, pieceCost } from "@/lib/spatial-fillings/core";
 
-export type CostComponent = { itemId: number; quantity: number };
+export type CostComponent = { itemId: number; madeOfItemId?: number | null; quantity: number };
+
+export type CostPart = { itemId: number; cents: number | null };
 
 export type FillingTemplateRecipe = {
   id: number;
   name: string;
-  pack: Array<{ itemId: number; count: number }>;
+  pack: Array<{ itemId: number; madeOfItemId?: number | null; count: number }>;
 };
 
 export type CaseCandidate = {
@@ -23,6 +26,7 @@ export type BuildCostOption = {
   fillingCents: number;
   buildCents: number;
   neckSupport: "none" | "included" | "left_out";
+  neckFillingNotChosen: boolean;
   earPad: "none" | "charged" | "left_out";
   extraChargeCents: number | null;
   uncostedItemIds: number[];
@@ -34,6 +38,16 @@ export type BuildCosts = {
   options: BuildCostOption[];
 };
 
+export function costParts(
+  piece: Omit<CostComponent, "quantity">,
+  costByItem: ReadonlyMap<number, number | null>,
+): CostPart[] {
+  const own = { itemId: piece.itemId, cents: costByItem.get(piece.itemId) ?? null };
+  if (piece.madeOfItemId == null) return [own];
+  const filling = costByItem.get(piece.madeOfItemId);
+  return [own, { itemId: piece.madeOfItemId, cents: filling == null ? null : filling * POUCHES_PER_NECK_SUPPORT }];
+}
+
 export function componentsCostCents(
   components: CostComponent[],
   costByItem: ReadonlyMap<number, number | null>,
@@ -42,12 +56,8 @@ export function componentsCostCents(
   const uncosted = new Set<number>();
   for (const c of components) {
     if (c.quantity <= 0) continue;
-    const cost = costByItem.get(c.itemId);
-    if (cost == null) {
-      uncosted.add(c.itemId);
-      continue;
-    }
-    cents += cost * c.quantity;
+    for (const part of costParts(c, costByItem)) if (part.cents == null) uncosted.add(part.itemId);
+    cents += pieceCost({ item_id: c.itemId, made_of_item_id: c.madeOfItemId }, costByItem) * c.quantity;
   }
   return { cents: Math.round(cents), uncostedItemIds: [...uncosted] };
 }
@@ -93,7 +103,11 @@ export function buildCostOptions(input: {
     const hasNeck = template.pack.some(isNeck);
     const earLines = template.pack.filter(isEar);
     const shipped = input.allowNeckSupport ? template.pack : template.pack.filter((l) => !isNeck(l) && !isEar(l));
-    const lines = shipped.map((l) => ({ itemId: l.itemId, quantity: l.count }));
+    const lines = shipped.map((l) => ({
+      itemId: l.itemId,
+      ...(l.madeOfItemId == null ? {} : { madeOfItemId: l.madeOfItemId }),
+      quantity: l.count,
+    }));
     const filling = componentsCostCents(lines, input.costByItem);
     let extraChargeCents: number | null = 0;
     if (input.allowNeckSupport) {
@@ -111,6 +125,7 @@ export function buildCostOptions(input: {
       fillingCents: filling.cents,
       buildCents: base.cents + filling.cents,
       neckSupport: !hasNeck ? "none" : input.allowNeckSupport ? "included" : "left_out",
+      neckFillingNotChosen: shipped.some((l) => isNeck(l) && l.madeOfItemId == null),
       earPad: earLines.length === 0 ? "none" : input.allowNeckSupport ? "charged" : "left_out",
       extraChargeCents,
       uncostedItemIds: [...new Set([...base.uncostedItemIds, ...filling.uncostedItemIds])],

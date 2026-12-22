@@ -193,6 +193,7 @@ flowchart LR
   reads the table and nothing calls the action.
 - **Costings KPIs**: on-hand value (at cost, potential MSRP revenue, margin) is
   read as-of-now from `inventory_balances` on the Costings page, not Analytics.
+  Neck supports are left out: they are not separate stock (ADR 0075).
   Analytics → Stock & builds charts the ledger's movement over a period; its
   closing total matches `inventory_balances` ([analytics.md](analytics.md)).
 

@@ -83,6 +83,17 @@ below amends this record when it is built.
 - **The server refuses** Stock in, opening stock, a threshold and a loose Stock out of one, and refuses the
   whole save when one line of several is a Neck support. Stock out from a recipe is unaffected.
 
+## Costings (slice 07)
+
+- **Build cost uses `pieceCost`**, so Costings and an Order's COGS agree. A missing cost on the Neck support
+  or on its filling marks the build uncosted and names the one that is missing.
+- **None chosen is a note, not a gap**: the recipe costs the Neck support's own cost and says so.
+- **A Neck support has one price field, Cover and sewing.** `costingGaps` never asks it for an MSRP. The stored
+  MSRP is kept, because a past Result's add-on is priced from it.
+- **On-hand value leaves Neck supports out.** What fills them is counted as filling stock.
+- **`resolveVariantCost` accepts a line's choice, but no caller has one.** A Variant's `cost_price` is its
+  product's own parts, `bom_lines`, which hold no fillings and have no `made_of_item_id`.
+
 ## Where a finished pillow is read back (slice 09)
 
 - **A sale keeps the filling's name.** An Order's build lines and a **Staff** order's filling lines store

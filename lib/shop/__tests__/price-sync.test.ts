@@ -123,4 +123,14 @@ describe("resolveVariantCost", () => {
     const v = { item_id: null, pillow_product_id: 1, option1: null };
     expect(resolveVariantCost(v, bomByPillow, bomByBolster, partialCost)).toBeNull();
   });
+
+  it("adds the filling a Neck support is made of to its own cost, and has no answer when either is missing", () => {
+    const v = { item_id: null, pillow_product_id: 5, option1: null };
+    const bom = (made_of_item_id: number | null) => new Map([[5, [{ item_id: 62, made_of_item_id, quantity: 2 }]]]);
+    const costs = new Map([[62, 4], [60, 1.6]]);
+    expect(resolveVariantCost(v, bom(60), bomByBolster, costs)).toBeCloseTo(11.2);
+    expect(resolveVariantCost(v, bom(null), bomByBolster, costs)).toBe(8);
+    expect(resolveVariantCost(v, bom(61), bomByBolster, costs)).toBeNull();
+    expect(resolveVariantCost(v, bom(60), bomByBolster, new Map([[60, 1.6]]))).toBeNull();
+  });
 });

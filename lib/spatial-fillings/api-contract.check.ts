@@ -184,7 +184,7 @@ for (const path of trackedFiles) {
   const src = readFileSync(path, "utf8");
   if (!PILLOW_PLACEMENT_TABLES.some((t) => src.includes(t))) continue;
   const columnLists = (
-    src.match(/(['"`])\s*[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\s*\1/g) ?? []
+    src.replace(/\.order\((["'`])\w+\1/g, "").match(/(['"`])\s*[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\s*\1/g) ?? []
   ).filter((lit) => /\bsub_section\b/.test(lit));
   for (const cols of new Set([...columnLists, ...placementSelectLists(src)])) {
     madeOfReaders.add(path);

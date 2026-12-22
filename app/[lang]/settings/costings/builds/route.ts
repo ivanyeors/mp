@@ -18,14 +18,16 @@ async function readPlacements(
 ): Promise<PlacementRow[]> {
   if (templateIds.length === 0) return [];
   const rows: PlacementRow[] = [];
+  const bolster = table === "bolster_template_placements";
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await admin
+    let query = admin
       .from(table)
-      .select(table === "bolster_template_placements" ? "template_id,slot,item_id" : "template_id,item_id,made_of_item_id")
+      .select(bolster ? "template_id,slot,item_id" : "template_id,item_id,made_of_item_id")
       .in("template_id", templateIds)
       .order("template_id")
-      .order("item_id")
-      .range(from, from + PAGE - 1);
+      .order("item_id");
+    if (!bolster) query = query.order("section").order("sub_section");
+    const { data, error } = await query.order("slot").range(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
     rows.push(...((data ?? []) as unknown as PlacementRow[]));
     if (!data || data.length < PAGE) return rows;
