@@ -51,7 +51,7 @@ export const premiumMpillowSlideSections = [
     type: "split_hero",
     contentKey: "accessory",
     image: slideImage("/mpillow-cervical-neck.webp", {
-      alt: "Cervical neck support accessory",
+      alt: "Cervical neck support that goes inside a Premium pillow",
       sizes: "(min-width: 768px) 50vw, 100vw",
     }),
     buttonAction: { labelKey: "accessoryButton", action: "openCervical" },

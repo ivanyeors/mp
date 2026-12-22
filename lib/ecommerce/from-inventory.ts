@@ -3,6 +3,7 @@ import { repriceFromCostings } from "@/lib/shop/price-sync";
 import type { StripeWarning } from "@/lib/shop/stripe-warnings";
 import { syncItemImageToProducts } from "@/lib/ecommerce/item-image-sync";
 import { sizeSortKey } from "@/lib/ecommerce/inventory-families";
+import { NOT_FOR_THE_SHOP, soldOnItsOwn } from "@/lib/ecommerce/sold-on-its-own";
 
 export { sizeSortKey };
 
@@ -78,6 +79,7 @@ export async function publishAccessoryFamily(
   if (items.length === 0) {
     return { ok: false, error: "No items to publish", status: 400 };
   }
+  if (!items.every(soldOnItsOwn)) return { ok: false, error: NOT_FOR_THE_SHOP, status: 400 };
 
   const baseName = title ?? items[0]!.name;
   if (items.some((i) => i.name !== items[0]!.name)) {
@@ -187,6 +189,7 @@ export async function addSizesToProduct(
   items: AccessoryFamilyItem[],
 ): Promise<PublishFamilyResult> {
   if (items.length === 0) return { ok: false, error: "No items to add", status: 400 };
+  if (!items.every(soldOnItsOwn)) return { ok: false, error: NOT_FOR_THE_SHOP, status: 400 };
 
   const admin = supabaseAdmin();
   const ids = items.map((i) => i.id);

@@ -11,6 +11,7 @@ import {
 import { resolveAddonImageUrls, type AddonMediaAsset } from "@/lib/results/addon-images";
 import { getAdminContext } from "@/lib/auth/admin";
 import { hasPermission } from "@/lib/auth/permissions";
+import { soldOnItsOwn } from "@/lib/ecommerce/sold-on-its-own";
 import { familyKey } from "@/lib/ecommerce/inventory-families";
 
 export const runtime = "nodejs";
@@ -58,7 +59,7 @@ export async function GET(req: Request) {
     subtype: (i.subtype as string | null) ?? null,
   }));
 
-  const rows = allRows.filter((r) => r.category === "accessories");
+  const rows = allRows.filter((r) => r.category === "accessories" && soldOnItsOwn(r));
   const ids = allRows.map((r) => r.id);
   if (ids.length === 0) {
     return NextResponse.json({ addons: [], productType, sizeKey });

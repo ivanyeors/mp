@@ -13,7 +13,8 @@
 //   MP-20261221-0005  free (ADR 0072): a neck support at 100% off, confirmed when made, no Stripe
 //                     /settings/orders/00000000-0000-4000-8000-0000005f0005
 //
-// Products are storefront.mjs's Cervical Neck Support; the studio is
+// Their product lines are storefront.mjs's archived Cervical Neck Support, bought
+// before it stopped being sold on its own; the studio is
 // partner-locations.mjs's own Location.
 
 const AISHA = "00000000-0000-4000-8000-0000000c0001";

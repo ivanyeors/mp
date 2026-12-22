@@ -96,6 +96,9 @@ flowchart LR
 - **In the shop** (`listShopProducts`, `setProductListed`) lists the shop's products, not
   Inventory, and switches `products.status`. Listing re-syncs prices from Costings first and
   refuses an unpriced Variant.
+- **Never the Cervical Neck Support.** It is not sold on its own, so `soldOnItsOwn`
+  (`lib/ecommerce/sold-on-its-own.ts`) stops every step above for it, Sync from Inventory
+  archives its product, and checkout, a Result's Add-ons and a Staff order refuse it.
 
 How a sale and a restock move stock is in
 [purchases-to-inventory.md](purchases-to-inventory.md) and

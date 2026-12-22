@@ -76,15 +76,15 @@ const GUIDES: Record<GuideTopic, Record<Locale, GuideContent>> = {
     "en-US": {
       metaTitle: "A guide to the best cervical pillow in Singapore",
       metaDescription:
-        "Compare cervical support pillows in Singapore. Mpillow Premium offers an optional cervical neck support accessory and a measured fit, at home or in store.",
+        "Compare cervical support pillows in Singapore. Mpillow Premium offers optional neck support inside the pillow and a measured fit, at home or in store.",
       keywords: ["best cervical pillow Singapore", "cervical support pillow"],
       h1: "Best Cervical Pillow in Singapore",
       answerLede:
-        "A cervical pillow supports the natural curve of your neck while keeping the spine aligned. Mpillow Premium includes optional cervical neck support and is measured for height and firmness, at home in the configurator or at a studio measurement. For add-on cervical support, browse our cervical accessory in the shop — designed to complement your customised Mpillow.",
+        "A cervical pillow supports the natural curve of your neck while keeping the spine aligned. Mpillow Premium includes optional cervical neck support and is measured for height and firmness, at home in the configurator or at a studio measurement. The cervical neck support goes inside the pillow and is not sold on its own.",
       links: [
         { href: "/blog/the-ultimate-guide-to-cervical-support-pillows-for-neck-pain-relief", label: "Cervical support pillows: the complete guide" },
         { href: "/blog/what-is-the-best-pillow-for-neck-pain-in-singapore", label: "What is the best pillow for neck pain?" },
-        { href: "/shop", label: "Shop cervical accessories" },
+        { href: "/mpillow-premium", label: "See Premium Mpillow" },
         { href: "/mp-config", label: "Customise Premium Mpillow" },
       ],
       faqs: [
@@ -96,7 +96,7 @@ const GUIDES: Record<GuideTopic, Record<Locale, GuideContent>> = {
         {
           question: "Is cervical support only for Premium?",
           answer:
-            "Yes. The cervical neck support accessory is for the Premium Mpillow only. Basic is sized online from your shoulder length.",
+            "Yes. Cervical neck support goes inside the Premium Mpillow only, and is not sold on its own. Basic is sized online from your shoulder length.",
         },
       ],
       ctaHref: "/mp-config",
@@ -105,10 +105,10 @@ const GUIDES: Record<GuideTopic, Record<Locale, GuideContent>> = {
     "zh-CN": {
       metaTitle: "新加坡颈椎枕指南",
       metaDescription:
-        "新加坡颈椎支撑枕对比与选购指南：了解颈椎枕的高度、形状与软硬如何影响睡姿，以及如何为自己挑选合适的款式。Mpillow 高级款可加配颈部支撑配件，并按您的测量结果量身配置，可在家自行测量，也可以预约到店由我们的团队为您量身。",
+        "新加坡颈椎支撑枕对比与选购指南：了解颈椎枕的高度、形状与软硬如何影响睡姿，以及如何为自己挑选合适的款式。Mpillow 高级款可在枕内加入颈椎支撑，并按您的测量结果量身配置，可在家自行测量，也可以预约到店由我们的团队为您量身。",
       keywords: ["新加坡 颈椎枕"],
       h1: "新加坡最佳颈椎枕",
-      answerLede: "颈椎枕支撑颈部自然曲线并保持脊柱对齐。Mpillow Premium 可在家或到店测量，并提供可选颈椎支撑配件。",
+      answerLede: "颈椎枕支撑颈部自然曲线并保持脊柱对齐。Mpillow Premium 可在家或到店测量，并可选在枕内加入颈椎支撑。",
       links: [{ href: "/mp-config", label: "定制 Premium Mpillow" }],
       faqs: [
         {

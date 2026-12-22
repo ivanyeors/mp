@@ -59,6 +59,7 @@ vi.mock("@/lib/discovery-source", () => ({
   getDiscoverySourceCatalog: async () => [],
   validateDiscoverySource: () => null,
   normalizeDiscoverySourceOther: () => null,
+  resolveDiscoverySourceLabel: () => null,
 }));
 vi.mock("@/lib/referrals", () => ({ getPartnerByReferralCode: async () => null, isSelfReferral: async () => false }));
 vi.mock("@/lib/configurator/pre-order-persist", async (orig) => ({
@@ -151,6 +152,7 @@ const responsesRoute = await import("@/app/api/mp-config/responses/[id]/route");
 const cronRoute = await import("@/app/api/cron/results-sla/route");
 const requestPaymentRoute = await import("@/app/api/results/[id]/request-payment/route");
 const fillingMixRoute = await import("@/app/api/results/[id]/filling-mix/route");
+const finishRoute = await import("@/app/api/results/[id]/finish/route");
 const reconfigureRoute = await import("@/app/api/results/[id]/reconfigure/route");
 const { reorderResult } = await import("@/lib/results/reorder");
 const { rowDropReason } = await import("@/lib/results/drop-reason");
@@ -2223,5 +2225,159 @@ describe("The filling a Neck support is made of is carried from hold to Order", 
     const again = await reorderResult(f.fakeAdmin as never, R(ANCHOR) as never);
     if (!again.ok) throw new Error(again.error);
     expect(saved(again.resultId)).toEqual([[11, null], [NECK, NECK_FILLING], [NECK, null]]);
+  });
+});
+
+describe("The Cervical Neck Support is not sold as an Add-on", () => {
+  const NECK = 62;
+  const EAR = 41;
+  const NO_LONGER = "The Cervical Neck Support is no longer sold on its own. Remove it to continue.";
+  const neckLine = [{ item_id: NECK, quantity: 1 }];
+  const earLine = [{ item_id: EAR, quantity: 1 }];
+  const placed = [
+    { section: "center", sub_section: "front", slot: 1, item_id: NECK },
+    { section: "center", sub_section: "middle", slot: 1, item_id: 10 },
+  ];
+
+  beforeEach(() => {
+    for (const [id, name, msrp] of [
+      [NECK, "Cervical Neck Support", 49],
+      [EAR, "Ear Comfort Pad", 39],
+    ] as const) {
+      f.rows("items").push({ id, name, subtype: null, category: "accessories", price_family: null });
+      f.rows("item_prices").push({ item_id: id, msrp, cost_price: 10 });
+      f.rows("inventory_balances").push({ item_id: id, on_hand: 100 });
+    }
+  });
+
+  const finishAssisted = (addonLines: Row[]) => {
+    Object.assign(R(ANCHOR), {
+      status: "assigned",
+      source: "staff_assisted",
+      assigned_size: "M",
+      assigned_tier: "premium",
+      filling_template_id: 7,
+      preference_lines: [],
+      addon_lines: [],
+      shipping_address: null,
+      currency: "SGD",
+    });
+    const { preferenceLines, shippingMethodId, shippingAddress } = pillowHold();
+    return call(
+      finishRoute.POST(
+        new Request(
+          `${BASE}/api/results/${ANCHOR}/finish`,
+          json({ token: TOKEN, preferenceLines, addonLines, shippingMethodId, shippingAddress }),
+        ),
+        params(ANCHOR),
+      ),
+    );
+  };
+
+  const reconfigure = (addonLines: Row[]) =>
+    asStaff(() =>
+      call(
+        reconfigureRoute.POST(
+          new Request(
+            `${BASE}/api/results/${ANCHOR}/reconfigure`,
+            json({
+              assignedSize: "M",
+              assignedTier: "premium",
+              preferenceLines: pillowHold().preferenceLines,
+              addonLines,
+            }),
+          ),
+          params(ANCHOR),
+        ),
+      ),
+    );
+
+  it("hold refuses it from a shopper and from Staff, on the pillow and on its Mbolster, and still takes an Ear Comfort Pad", async () => {
+    const tries = [
+      () => holdSkip({ addonLines: neckLine }),
+      () => asStaff(() => holdSkip({ addonLines: neckLine })),
+      () => holdPair({}, { addonLines: neckLine }),
+      () => asStaff(() => holdPair({}, { addonLines: neckLine })),
+    ];
+    for (const attempt of tries) {
+      const res = await attempt();
+      expect(res).toEqual({ status: 400, body: { error: NO_LONGER } });
+    }
+    expect(sessionsCreated()).toHaveLength(0);
+    expect(R(ANCHOR).status).toBeNull();
+
+    const ear = await holdSkip({ addonLines: earLine });
+    expect(ear.status, JSON.stringify(ear.body)).toBe(200);
+    expect(R(ANCHOR).addon_lines).toEqual(earLine);
+  });
+
+  it("finish refuses it and saves nothing, and still takes an Ear Comfort Pad", async () => {
+    expect(await finishAssisted(neckLine)).toEqual({ status: 400, body: { error: NO_LONGER } });
+    expect(R(ANCHOR).addon_lines).toEqual([]);
+
+    const ear = await finishAssisted(earLine);
+    expect(ear.status, JSON.stringify(ear.body)).toBe(200);
+    expect(R(ANCHOR).addon_lines).toEqual(earLine);
+  });
+
+  it("reconfigure refuses it from Staff and saves nothing, and still takes an Ear Comfort Pad", async () => {
+    await heldAndPaid({ skip: true });
+    expect((await assignPillow()).status).toBe(200);
+
+    expect(await reconfigure(neckLine)).toEqual({ status: 400, body: { error: NO_LONGER } });
+    expect(R(ANCHOR)).toMatchObject({ addon_lines: [], final_amount: PILLOW_QUOTE });
+
+    const ear = await reconfigure(earLine);
+    expect(ear.status, JSON.stringify(ear.body)).toBe(200);
+    expect(R(ANCHOR).addon_lines).toEqual(earLine);
+  });
+
+  it("a neck support placed inside a Premium pillow still passes hold and assign, at the pillow's own price", async () => {
+    const held = await asStaff(() => holdSkip({ assistFilling: { placements: placed } }));
+    expect(held.status, JSON.stringify(held.body)).toBe(200);
+    const assigned = await assignPillow({ placements: placed });
+    expect(assigned.status, JSON.stringify(assigned.body)).toBe(200);
+    expect(f.rows("result_filling_placements").filter((p) => p.result_id === ANCHOR && p.item_id === NECK)).toHaveLength(1);
+    expect(R(ANCHOR).final_amount).toBe(PILLOW_QUOTE);
+  });
+
+  it("MONEY: reordering a Result that had one leaves it out, at the lower total, and keeps its other Add-ons", async () => {
+    await heldAndPaid({ skip: true });
+    expect((await assignPillow()).status).toBe(200);
+    const paid = PILLOW_QUOTE + (49 + 39) * 1.09;
+    Object.assign(R(ANCHOR), { status: "expired", addon_lines: [...neckLine, ...earLine], final_amount: paid });
+
+    const out = await reorderResult(f.fakeAdmin as never, R(ANCHOR) as never);
+    if (!out.ok) throw new Error(out.error);
+    expect(R(out.resultId).addon_lines).toEqual(earLine);
+    expect(out).toMatchObject({ previousTotal: paid, priceChanged: true });
+    expect(out.total).toBeCloseTo(PILLOW_QUOTE + 39 * 1.09, 2);
+    expect(R(out.resultId).final_amount).toBe(out.total);
+    expect(R(ANCHOR).addon_lines).toEqual([...neckLine, ...earLine]);
+  });
+
+  it("a past Result holding one still shows its name and price to the customer and to Staff", async () => {
+    await heldAndPaid({ skip: true });
+    expect((await assignPillow()).status).toBe(200);
+    Object.assign(R(ANCHOR), { status: "accepted", addon_lines: neckLine, final_amount: PILLOW_QUOTE + 49 * 1.09 });
+
+    const mine = await status(ANCHOR);
+    expect(mine.status).toBe(200);
+    expect(JSON.stringify(mine.body)).toContain("Cervical Neck Support ×1");
+    expect(JSON.stringify(mine.body)).toContain(`"subtotal":349`);
+
+    const staff = await asStaff(() =>
+      call(responsesRoute.GET(new Request(`${BASE}/api/mp-config/responses/${ANCHOR}`) as never, params(ANCHOR))),
+    );
+    expect(staff.body.addons).toEqual([{ item_id: NECK, name: "Cervical Neck Support", quantity: 1, amount: 49 }]);
+  });
+
+  it("MONEY: a reorder makes nothing when it cannot read which Add-ons are neck supports", async () => {
+    await heldAndPaid({ skip: true });
+    Object.assign(R(ANCHOR), { status: "expired", addon_lines: neckLine, final_amount: 400 });
+    f.db.faults.push({ table: "items", op: "select", error: { message: "statement timeout", code: "57014" } });
+    const before = f.rows("mp_config_responses").length;
+    expect((await reorderResult(f.fakeAdmin as never, R(ANCHOR) as never)).ok).toBe(false);
+    expect(f.rows("mp_config_responses")).toHaveLength(before);
   });
 });

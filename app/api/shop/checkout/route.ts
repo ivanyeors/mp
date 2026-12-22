@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { findCustomerByEmail, findOrCreateCustomer } from "@/lib/ecommerce/customers";
 import { recordCheckoutConsent } from "@/lib/marketing-consent/consent";
 import { checkCoupon, findActiveCoupon } from "@/lib/ecommerce/discounts";
+import { itemsNotSoldAlone, NOT_SOLD_ALONE } from "@/lib/ecommerce/sold-on-its-own";
 import {
   CHECKOUT_CODE_MAX_LENGTH,
   CHECKOUT_CODE_RATE_LIMITED_MESSAGE,
@@ -154,6 +155,14 @@ export async function POST(req: Request) {
     (variantRows ?? []).map((row: ProductVariant & { products?: Product }) => [row.id, row])
   );
 
+  let notSoldAlone: Set<number>;
+  try {
+    notSoldAlone = await itemsNotSoldAlone(admin, [...variantMap.values()].map((v) => v.item_id));
+  } catch (e) {
+    console.error("[shop/checkout]", e);
+    return NextResponse.json({ error: "Failed to load products" }, { status: 500 });
+  }
+
   const cartItems: WorkingItem[] = [];
   for (const item of items) {
     const variant = variantMap.get(item.variant_id);
@@ -162,6 +171,9 @@ export async function POST(req: Request) {
         { error: "One or more items are no longer available" },
         { status: 400 }
       );
+    }
+    if (variant.item_id != null && notSoldAlone.has(variant.item_id)) {
+      return NextResponse.json({ error: NOT_SOLD_ALONE }, { status: 400 });
     }
     if (variant.is_active === false) {
       return NextResponse.json(
