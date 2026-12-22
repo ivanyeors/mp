@@ -61,6 +61,16 @@ below amends this record when it is built.
 - **The shop's *Build Your Pillow* is unchanged**: "nothing should change here". Staff choose the filling
   where they already review a pillow, before Save assignment. No slice adds a step or a refusal there.
 
+## Where a finished pillow is read back (slice 09)
+
+- **A sale keeps the filling's name.** An Order's build lines and a **Staff** order's filling lines store
+  `made_of_name` beside `made_of_item_id`, so renaming the Item later does not change an old Order.
+- **Staff read** "Cervical Neck Support (M), made of 6D+ S", or "…, filling not chosen" for one inside a
+  pillow with no answer. One bought on its own, on a past Order or Result, is only named.
+- **A customer reads** "Neck M · 6D+ S" on their Profile and pillow sheet, and "Neck M" when it is not
+  known. The Result emails and status page add "made of 6D+ S" when known and are otherwise unchanged.
+  A customer never sees "not chosen".
+
 Until slice 05 is built, stock and COGS use the Neck support's own Item, as before.
 
 ## Asking, as built (slice 03)
@@ -74,8 +84,9 @@ Until slice 05 is built, stock and COGS use the Neck support's own Item, as befo
   save-as-template (`POST /api/mp-config/assist`). Both check before they write, so a refused save leaves
   the name, sizes and pieces as they were. A save that sends no Placements (rename, sizes, active) does
   not ask. Fork and Promote do not ask either: they copy a recipe as it is.
-- **"Filling not chosen" is shown only where it can be put right.** A read-only x-ray or pack list, which
-  a customer may be reading, says plain "Neck M".
+- **"Filling not chosen" is for Staff.** The pickers' own surfaces and every **Staff** pack list and insert
+  order say it, in amber with an icon. A read-only x-ray, and any list a customer reads, says plain
+  "Neck M".
 - **Retiring a filling clears the choice, never the piece.** `item-uses.ts` lists a recipe that uses the
   Item inside a Neck support; confirming sets `made_of_item_id` to null, so the recipe reads *not chosen*
   and has to be answered at its next save. Results keep theirs: they are records.

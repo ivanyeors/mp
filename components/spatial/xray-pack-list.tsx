@@ -15,11 +15,13 @@ export function XrayPackList<T extends AnyPlacement>({
   onPlacementsChange,
   items,
   className,
+  markNotChosen = Boolean(onPlacementsChange),
 }: {
   placements: T[];
   onPlacementsChange?: (next: T[]) => void;
   items: Array<FillingItemLike & { label?: string }>;
   className?: string;
+  markNotChosen?: boolean;
 }) {
   const lines = useMemo(() => flattenToPackList(placements), [placements]);
   const editable = Boolean(onPlacementsChange);
@@ -42,11 +44,11 @@ export function XrayPackList<T extends AnyPlacement>({
           const piece = placedPieceName(
             items,
             { itemId: line.item_id, madeOfItemId: line.made_of_item_id },
-            { labelOf: (item) => item.label ?? fillingLabel(item), markNotChosen: editable },
+            { labelOf: (item) => item.label ?? fillingLabel(item), markNotChosen },
           );
           const label = placedPieceText(piece);
           return (
-            <TableRow key={`${line.item_id}:${line.made_of_item_id ?? ""}`}>
+            <TableRow key={`${line.item_id}/${line.made_of_item_id ?? ""}`}>
               <TableCell className="font-medium"><PlacedPieceLabel piece={piece} /></TableCell>
               <TableCell className="tabular-nums">{line.count}</TableCell>
               {editable && (

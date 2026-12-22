@@ -130,7 +130,7 @@ assert.equal(renderer.match(/<DragDropProvider/g)?.length, 2, "still one sortabl
 assert.match(renderer, /onPointerDown: \(e: React\.PointerEvent<Element>\) => startDrag\(e, ref, fromPouch\),\s+onPointerMove: moveDrag,\s+onPointerUp: \(e: React\.PointerEvent<Element>\) => endDrag\(e, false, onTap\),\s+onPointerCancel: \(e: React\.PointerEvent<Element>\) => endDrag\(e, true\),/, "one set of pointer handlers makes an element a pouch's drag handle");
 assert.match(renderer, /\{\.\.\.dragHandle\(ref, true, \(\) => tapPouch\(ref, inDive\)\)\}/, "the pouch's own hit path is the drag handle, in every Section");
 assert.match(renderer, /\{\.\.\.dragHandle\(ref\)\}/, "the centroid chip over a pouch picks it up too");
-assert.match(renderer, /\{\.\.\.pieceDragHandle\(piece\.slot\)\}/, "a layer row's label picks its pouch up too");
+assert.match(renderer, /\{\.\.\.pieceDragHandle\(slot\)\}/, "a layer row's label picks its pouch up too");
 assert.match(renderer, /const plan = planPouchDrop\(/, "the drop resolves through the pure planner");
 assert.doesNotMatch(renderer, /chooseLayer|layerPick/, "no Layer picker between drag and drop (8-11-2026): a pouch dropped on a stacked cell joins its top Layer, shown live in both views");
 assert.match(renderer, /touchAction: "none"/, "a finger drag on a pouch does not scroll the page");

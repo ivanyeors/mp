@@ -2119,6 +2119,55 @@ describe("The filling a Neck support is made of is carried from hold to Order", 
     expect(snapshot.filling_placements.map((p) => [p.item_id, p.made_of_item_id])).toEqual([[11, null], [NECK, NECK_FILLING]]);
   });
 
+  it("names the filling in the customer's email, their page and the Order, two necks as two lines", async () => {
+    const two = [at("left", 1, 11), at("center", 1, NECK, NECK_FILLING), at("center", 2, NECK, 11)];
+    await heldAndPaid({ skip: true });
+    h.emails = [];
+    expect((await assignPillow({ placements: two })).status).toBe(200);
+    const named = ["Fibre ×1", "Cervical Neck Support (M), made of Latex chips ×1", "Cervical Neck Support (M), made of Fibre ×1"];
+    const mail = h.emails.find((m) => m.to === "ada@x.test")!;
+    for (const line of named) expect(plain(mail.text)).toContain(line);
+    const page = await status(ANCHOR);
+    expect((page.body.result.build as unknown as { fillingSummary: string[] }).fillingSummary).toEqual(named);
+
+    expect((await accept()).status).toBe(200);
+    f.rows("items").find((i) => i.id === NECK_FILLING)!.name = "Renamed later";
+    const { build_lines } = goodsLines(orders()[0].id)[0].customization_snapshot as { build_lines: Row[] };
+    expect(build_lines.filter((l) => l.item_id === NECK).map((l) => [l.name, l.made_of_name])).toEqual([
+      ["Cervical Neck Support (M)", "Latex chips"],
+      ["Cervical Neck Support (M)", "Fibre"],
+    ]);
+  });
+
+  it("Request payment's email names the filling too", async () => {
+    await heldAndPaid({ skip: true });
+    expect((await assignPillow({ placements: MIX })).status).toBe(200);
+    h.emails = [];
+    const res = await post(requestPaymentRoute as never, "request-payment", {});
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(plain(h.emails[0].text)).toContain("Cervical Neck Support (M), made of Latex chips ×1");
+  });
+
+  it("with no filling chosen, the customer's email and page read as they always did", async () => {
+    await heldAndPaid({ skip: true });
+    h.emails = [];
+    expect((await assignPillow({ placements: withoutChoice(MIX) })).status).toBe(200);
+    const mail = h.emails.find((m) => m.to === "ada@x.test")!;
+    expect(plain(mail.text)).toContain("Fillings: Fibre ×1, Cervical Neck Support ×1");
+    expect(mail.text + mail.html).not.toMatch(/not chosen|Item #/);
+    const page = await status(ANCHOR);
+    expect((page.body.result.build as unknown as { fillingSummary: string[] }).fillingSummary).toEqual(["Fibre ×1", "Cervical Neck Support ×1"]);
+  });
+
+  it("a Result with one bought on its own, from before, still opens and names it", async () => {
+    await heldAndPaid({ skip: true });
+    expect((await assignPillow()).status).toBe(200);
+    R(ANCHOR).addon_lines = [{ item_id: NECK, quantity: 1 }];
+    const page = await status(ANCHOR);
+    expect(page.status).toBe(200);
+    expect((page.body.result.build as unknown as { addons: string[] }).addons).toEqual(["Cervical Neck Support ×1"]);
+  });
+
   it("two made of different fillings charge, cost and take from stock what two with no choice do", async () => {
     const two = [at("left", 1, 11), at("center", 1, NECK, NECK_FILLING), at("center", 2, NECK, 11)];
     const sell = async (placements: Row[]) => {

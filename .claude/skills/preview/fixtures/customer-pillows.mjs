@@ -314,12 +314,12 @@ export default function customerPillows({ scenario, now }) {
           customer_id: HUI_MIN,
           pillow_size: "S",
           filling_template_id: TYPE_8A,
-          // Re-adjusted with a Neck support L in the centre back, nudged across toward the right.
+          // Re-adjusted with a Neck support L, made of 6D+ S, in the centre back, nudged across toward the right.
           filling_placements: [
             ...cell(TYPE_8A, "left", "middle", [55], 1),
             ...cell(TYPE_8A, "center", "front", [67], 1),
             ...cell(TYPE_8A, "center", "middle", [60], 2),
-            ...cell(TYPE_8A, "center", "back", [63], 3).map((r) => ({ ...r, offset_x_mm: 40 })),
+            ...cell(TYPE_8A, "center", "back", [63], 3).map((r) => ({ ...r, offset_x_mm: 40, made_of_item_id: 60 })),
             ...cell(TYPE_8A, "right", "middle", [55], 1),
           ].map(({ template_id: _t, qty: _q, ...r }) => r),
           linked_by_user_id: null,

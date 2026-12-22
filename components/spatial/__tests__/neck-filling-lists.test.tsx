@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PillowPlacement } from "@/lib/spatial-fillings/core";
+import { PillowContents } from "@/components/customer-pillow/pillow-drawing";
 import { InsertOrderList } from "../insert-order-list";
 import { XrayPackList } from "../xray-pack-list";
 
@@ -58,13 +59,23 @@ describe("the Derived pack list", () => {
     expect(mix.map((p) => p.madeOfItemId)).toEqual([55]);
   });
 
-  it("marks not chosen with an icon as well as the colour, and only where it can be put right", () => {
+  it("marks not chosen with an icon as well as the colour, and leaves it out of a list nobody can edit", () => {
     act(() => root.render(<XrayPackList placements={[neck(1)]} onPlacementsChange={() => {}} items={items} />));
     const mark = host.querySelector("[data-filling-not-chosen]")!;
     expect(mark.textContent).toBe("filling not chosen");
     expect(mark.querySelector("svg")).not.toBeNull();
     act(() => root.render(<XrayPackList placements={[neck(1)]} items={items} />));
     expect(rows()).toEqual(["Neck M | 1"]);
+  });
+
+  it("a read-only pack list says not chosen to staff, never to the customer", async () => {
+    const show = async (forStaff: boolean) => {
+      act(() => root.render(<PillowContents key={String(forStaff)} label="Contents" placements={[neck(1), neck(2, 60)]} items={items} forStaff={forStaff} />));
+      await act(async () => host.querySelector("button")!.click());
+      return rows();
+    };
+    expect(await show(true)).toEqual(["Neck M · filling not chosen | 1", "Neck M · 6D+ S | 1"]);
+    expect(await show(false)).toEqual(["Neck M | 1", "Neck M · 6D+ S | 1"]);
   });
 });
 

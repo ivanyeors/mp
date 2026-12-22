@@ -83,6 +83,7 @@ import {
 import { useOrderPaymentWatch, type OrderRow } from "@/hooks/use-order-payment-watch";
 import { toast } from "sonner";
 import { PlacementBreakdown } from "./placement-breakdown";
+import { orderLineLabel } from "@/lib/spatial-fillings/filling-groups";
 import { isResultCustomisedOrder } from "@/lib/results/post-delivery-refund";
 import { orderEarnLine, orderLineDiscounts, splitOrderDiscount, type OrderEarn } from "@/lib/points/order-lines";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
@@ -116,6 +117,15 @@ function formatSGD(amount: number): string {
 
 function formatDate(dateStr: string): string {
     return formatAdminDateTimeMY(dateStr);
+}
+
+type PlacedLine = { item_id: number; made_of_item_id?: number | null; made_of_name?: string; name?: string };
+
+const placedKey = (line: PlacedLine) => `${line.item_id}/${line.made_of_item_id ?? ""}`;
+
+function placedNames(lines: readonly PlacedLine[]): (piece: PlacedLine) => string {
+    const byKey = new Map(lines.map((l) => [placedKey(l), orderLineLabel(l, true)]));
+    return (piece) => byKey.get(placedKey(piece)) ?? orderLineLabel(piece, true);
 }
 
 function orderHasRestockableLines(order: Order): boolean {
@@ -1054,9 +1064,6 @@ export default function OrderDetailPage({
                                                     ? `Length: ${resultSnap.assigned_length ?? "—"}`
                                                     : `Size ${resultSnap.assigned_size ?? "—"}, ${resultSnap.assigned_tier ?? "—"} tier`;
                                             const groups = groupBuildLinesByRole(resultSnap.build_lines);
-                                            const nameByItem = new Map(
-                                                resultSnap.build_lines.map((l) => [l.item_id, l.name]),
-                                            );
                                             const lineResult = people?.results?.find((r) => r.id === resultSnap.result_id);
 
                                             return (
@@ -1091,7 +1098,7 @@ export default function OrderDetailPage({
                                                     <PlacementBreakdown
                                                         placements={resultSnap.filling_placements ?? []}
                                                         bolster={resultSnap.product_type === "bolster"}
-                                                        nameOf={(id) => nameByItem.get(id) ?? `Item #${id}`}
+                                                        nameOf={placedNames(resultSnap.build_lines.filter((l) => l.role === "filling"))}
                                                         open={showPlacements}
                                                         onToggle={() => setShowPlacements((v) => !v)}
                                                     />
@@ -1103,11 +1110,11 @@ export default function OrderDetailPage({
                                                             <div className="space-y-1">
                                                                 {group.lines.map((line) => (
                                                                     <div
-                                                                        key={`${group.role}-${line.item_id}`}
+                                                                        key={placedKey(line)}
                                                                         className="flex justify-between text-xs gap-2"
                                                                     >
                                                                         <span>
-                                                                            {line.name ?? `Item #${line.item_id}`}
+                                                                            {orderLineLabel(line, group.role === "filling")}
                                                                             {line.category ? (
                                                                                 <span className="text-muted-foreground">
                                                                                     {" "}
@@ -1143,9 +1150,6 @@ export default function OrderDetailPage({
                                         }
 
                                         const staffBuild = isStaffBuildSnapshot(snapshot) ? snapshot : null;
-                                        const fillingNames = new Map(
-                                            (staffBuild?.filling_lines ?? []).map((fl) => [fl.item_id, fl.name]),
-                                        );
 
                                         return (
                                             <div key={item.id} className="rounded-lg border p-4 space-y-3 max-md:rounded-none max-md:border-0 max-md:p-0">
@@ -1174,7 +1178,7 @@ export default function OrderDetailPage({
                                                     <PlacementBreakdown
                                                         placements={staffBuild.filling_placements}
                                                         bolster={staffBuild.product_type === "bolster"}
-                                                        nameOf={(id) => fillingNames.get(id) ?? `Item #${id}`}
+                                                        nameOf={placedNames(staffBuild.filling_lines)}
                                                         open={showPlacements}
                                                         onToggle={() => setShowPlacements((v) => !v)}
                                                     />
@@ -1186,7 +1190,7 @@ export default function OrderDetailPage({
                                                         <div className="flex flex-wrap gap-1">
                                                             {snapshot.filling_lines.map((fl, idx) => (
                                                                 <span key={idx} className="inline-flex items-center rounded-full bg-accent px-2 py-0.5 text-xs">
-                                                                    {fl.quantity}x {staffBuild ? fl.name : fl.subtype || fl.name}
+                                                                    {fl.quantity}x {orderLineLabel(staffBuild ? fl : { ...fl, name: fl.subtype || fl.name }, true)}
                                                                 </span>
                                                             ))}
                                                         </div>

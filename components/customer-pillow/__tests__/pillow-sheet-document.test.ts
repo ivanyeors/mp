@@ -19,7 +19,7 @@ async function png(input: Buffer | { width: number; height: number }, width: num
   return { src: `data:image/png;base64,${out.data.toString("base64")}`, width: out.info.width, height: out.info.height };
 }
 
-const cell = (section: string, sub_section: string, slot: number, item_id: number, insert_order: number | null, row_index: number | null = null) => ({
+const cell = (section: string, sub_section: string, slot: number, item_id: number, insert_order: number | null, row_index: number | null = null, made_of_item_id: number | null = null) => ({
   section,
   sub_section,
   slot,
@@ -28,6 +28,7 @@ const cell = (section: string, sub_section: string, slot: number, item_id: numbe
   insert_order,
   offset_x_mm: null,
   offset_y_mm: null,
+  made_of_item_id,
 });
 
 const pillow: OwnPillowView = {
@@ -44,7 +45,8 @@ const pillow: OwnPillowView = {
     cell("left", "back", 2, 4, 4, 1),
     cell("center", "front", 1, 4, 1),
     cell("center", "middle", 1, 5, 2),
-    cell("center", "back", 1, 6, 3),
+    cell("center", "back", 1, 6, 3, 0, 5),
+    cell("center", "back", 2, 6, 4, 1, 1),
     cell("right", "front", 1, 1, 1),
     cell("right", "middle", 1, 2, 2),
     cell("right", "back", 1, 3, 3),
@@ -142,9 +144,10 @@ describe("pillowSheetDocument", () => {
 
   it("keeps a six-piece-per-Section pillow with long names on the one page", async () => {
     const six = (section: string) =>
-      (["front", "middle", "back"] as const).flatMap((sub, k) => [cell(section, sub, 1, 6, 2 * k + 1, 0), cell(section, sub, 2, 3, 2 * k + 2, 1)]);
+      (["front", "middle", "back"] as const).flatMap((sub, k) => [cell(section, sub, 1, 6, 2 * k + 1, 0, 1), cell(section, sub, 2, 3, 2 * k + 2, 1)]);
     const sheet = sheetFor([fitting], { placements: [...six("left"), ...six("center"), ...six("right")] });
     expect(sheet.sections.map((x) => x.steps.length)).toEqual([6, 6, 6]);
+    expect(sheet.sections[0].steps[0].label).toBe("Neck L · 6D Corner S");
     expect(pageCount(await render(sheet, art))).toBe(1);
   }, 30_000);
 });

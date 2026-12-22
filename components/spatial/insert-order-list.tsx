@@ -72,10 +72,7 @@ export function InsertOrderList({
   className?: string;
 }) {
   const nameOf = (p: PillowPlacement) =>
-    placedPieceName(items, p, {
-      labelOf: (item) => item.label ?? fillingLabel(item),
-      markNotChosen: Boolean(onPlacementsChange),
-    });
+    placedPieceName(items, p, { labelOf: (item) => item.label ?? fillingLabel(item) });
   const labelOf = (p: PillowPlacement) => placedPieceText(nameOf(p));
   const stacked = new Set(placements.filter((p) => (p.row ?? 0) > 0).map((p) => `${p.section}/${p.subSection}`));
   const whereOf = (p: PillowPlacement) =>

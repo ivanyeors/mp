@@ -11,6 +11,7 @@ import { loadTemplateKeys } from "@/lib/filling-templates/membership";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { assignKeepsDropped, DRAFT_NOT_FINISHABLE, finishesDraft } from "@/lib/results/dropped-assignment";
 import { decideFillingAssign } from "@/lib/results/filling-assign";
+import { madeOfLabel, neckNames } from "@/lib/spatial-fillings/filling-groups";
 import {
   derivePackList,
   MAX_LAYERS_PER_CELL,
@@ -294,7 +295,7 @@ export async function POST(
 
   const [{ data: items }, { data: balances }, { data: itemPrices }] = await Promise.all([
     allItemIds.length
-      ? admin.from("items").select("id, name, subtype, category, price_family").in("id", allItemIds)
+      ? admin.from("items").select("id, name, subtype, size, category, price_family").in("id", allItemIds)
       : Promise.resolve({ data: [] as Array<{ id: number; name: string; subtype: string | null; category: string }> }),
     allItemIds.length
       ? admin.from("inventory_balances").select("item_id, on_hand").in("item_id", allItemIds)
@@ -305,7 +306,7 @@ export async function POST(
   ]);
 
   const itemById = new Map(
-    (items ?? []).map((i) => [i.id as number, i as { id: number; name: string; subtype: string | null; category: string }]),
+    (items ?? []).map((i) => [i.id as number, i as { id: number; name: string; subtype: string | null; size?: string | null; category: string }]),
   );
   const nameByItem = new Map(
     [...itemById.entries()].map(([id, i]) => [id, itemLabel(i.name, i.subtype)]),
@@ -503,7 +504,7 @@ export async function POST(
   }
 
   const fillingSummary = fillingTemplateLines.map(
-    (l) => `${nameByItem.get(l.item_id) ?? `Item #${l.item_id}`} ×${l.quantity}`,
+    (l) => `${madeOfLabel(neckNames(l, itemById), nameByItem.get(l.item_id) ?? `Item #${l.item_id}`)} ×${l.quantity}`,
   );
   const preferenceLabels = preferenceLines.map(
     (l) =>
