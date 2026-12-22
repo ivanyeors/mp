@@ -277,6 +277,34 @@ describe("Change filling on a placed Neck support", () => {
     }
   });
 
+  it("Escape never reaches a dialog around it, steps back from the ring it is on, and gives focus back once shut", async () => {
+    const heardByDialog = vi.fn();
+    const asDialogsListen = (e: KeyboardEvent) => e.key === "Escape" && heardByDialog();
+    document.addEventListener("keydown", asDialogsListen, { capture: true });
+    try {
+      await mount("xray", [neck(PLUS_S)]);
+      await click(pouch());
+      const button = change()!;
+      button.focus();
+      await click(button);
+      const menu = document.activeElement!;
+      expect(menu.getAttribute("role")).toBe("menu");
+      await pick("6D");
+      expect(document.activeElement).toBe(menu);
+      press("Escape");
+      expect(asks()).toBe(true);
+      expect(document.activeElement).toBe(menu);
+      press("Escape");
+      expect(document.querySelector("[data-filling-picker]")).toBeNull();
+      expect(document.activeElement).toBe(button);
+      expect(heardByDialog).not.toHaveBeenCalled();
+      press("Escape");
+      expect(heardByDialog).toHaveBeenCalledOnce();
+    } finally {
+      document.removeEventListener("keydown", asDialogsListen, { capture: true });
+    }
+  });
+
   it("is not offered for an ordinary filling", async () => {
     await mount("xray", [{ ...neck(), itemId: PLAIN_L }]);
     await click(pouch());

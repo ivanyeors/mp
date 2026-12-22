@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
+import { onEscapeBeforeDialogs, takeKeys } from "@/components/spatial/picker-keys";
 import { SunburstMenu } from "@/components/ui/sunburst-menu";
-import { useOwnedEscape } from "@/hooks/use-owned-escape";
 import { fillingItemsToSunburst, fillingsOnly, isNeckPiece } from "@/lib/spatial-fillings/filling-groups";
 
 export const MADE_OF_QUESTION = "Which filling is this one made of?";
@@ -63,31 +63,30 @@ export function FillingPicker({
     onPick(itemId, null);
   };
 
-  const box = useRef<HTMLDivElement>(null);
-  useOwnedEscape(box, "[role=menu]", stepBack);
-
   return (
-    <div ref={box} data-filling-picker={asking ? "made-of" : "piece"}>
-      <SunburstMenu
-        open
-        root={asking ? fillingTree : everything}
-        path={path}
-        onPathChange={setPath}
-        onStepBack={stepBack}
-        canStepBack={path.length > 0 || (asking && changing === undefined)}
-        heading={asking ? MADE_OF_QUESTION : undefined}
-        display="text"
-        size={size}
-        ringWidth={ringWidth}
-        holeRadius={holeRadius}
-        largeLabels={largeLabels}
-        centerIcon={Plus}
-        ariaLabel={asking ? MADE_OF_QUESTION : ariaLabel}
-        onOpenChange={(o) => {
-          if (!o) onClose();
-        }}
-        onSelect={(leaf) => select(Number(leaf.id))}
-      />
+    <div ref={takeKeys} data-filling-picker={asking ? "made-of" : "piece"}>
+      <div ref={() => onEscapeBeforeDialogs(stepBack)} className="contents">
+        <SunburstMenu
+          open
+          root={asking ? fillingTree : everything}
+          path={path}
+          onPathChange={setPath}
+          onStepBack={stepBack}
+          canStepBack={path.length > 0 || (asking && changing === undefined)}
+          heading={asking ? MADE_OF_QUESTION : undefined}
+          display="text"
+          size={size}
+          ringWidth={ringWidth}
+          holeRadius={holeRadius}
+          largeLabels={largeLabels}
+          centerIcon={Plus}
+          ariaLabel={asking ? MADE_OF_QUESTION : ariaLabel}
+          onOpenChange={(o) => {
+            if (!o) onClose();
+          }}
+          onSelect={(leaf) => select(Number(leaf.id))}
+        />
+      </div>
     </div>
   );
 }

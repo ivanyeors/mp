@@ -9,9 +9,9 @@ import { useSortable } from "@dnd-kit/react/sortable";
 
 import { PlacedPieceLabel } from "@/components/spatial/filling-not-chosen";
 import { FillingPicker } from "@/components/spatial/filling-picker";
+import { pickerOwnsKeys } from "@/components/spatial/picker-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { escapeIsOwned } from "@/hooks/use-owned-escape";
 import { layerDragDestination, layerSortableId } from "@/lib/dnd/layer-drag";
 import type { SortableDragEndEvent } from "@/lib/dnd/sortable-move";
 import { FILLING_NOT_CHOSEN, isNeckPiece, NOT_CHOSEN_GLYPH, pieceLabelLines, placedPieceName, placedPieceText, type PlacedPieceName } from "@/lib/spatial-fillings/filling-groups";
@@ -654,7 +654,7 @@ export function XrayPillow({
   }, []);
 
   const onDiveKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.defaultPrevented || escapeIsOwned()) return;
+    if (e.defaultPrevented || pickerOwnsKeys()) return;
     if (e.key === "Escape" && !draggingRef.current) {
       if (selected) {
         setSelected(null);
@@ -1014,7 +1014,7 @@ export function XrayPillow({
     if (here) nudgeTo(ref, p.x + p.w / 2 + step.xMm * stage.k, (here.startMm + here.endMm) / 2);
   };
   const onMoveKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.defaultPrevented || escapeIsOwned()) return;
+    if (e.defaultPrevented || pickerOwnsKeys()) return;
     if (isTypingTarget(e.target) || draggingRef.current) return;
     if ((e.key === "Delete" || e.key === "Backspace") && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
