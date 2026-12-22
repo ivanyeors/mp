@@ -33,7 +33,7 @@ export function buildLlmsIndex(products: LlmsIndexProduct[]): string {
   out += `## Brand positioning\n\n`;
   out += `- Measurement-led fit: cervical alignment and lasting support\n`;
   out += `- Custom-fit pillows: Basic tier (affordable custom) and Premium tier (in-store measurement + readjustment)\n`;
-  out += `- Cervical neck support accessory: extra support for curved neck profiles and desk-day / tech-neck strain at night\n`;
+  out += `- Cervical neck support: fitted inside the Premium pillow and not sold on its own; extra support for curved neck profiles and desk-day / tech-neck strain at night\n`;
   out += `- Mbolster: custom-length support bolsters for side sleepers and household sleep setups (short / medium / long, including kids sizes)\n`;
   out += `- Accessories: protectors, cases (including FibreCool)\n`;
   out += `- Primary market: Singapore (SGD pricing), with consultative in-store fitting in Singapore and online measurement for overseas customers\n`;

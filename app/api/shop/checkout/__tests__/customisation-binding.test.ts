@@ -730,3 +730,64 @@ describe("honest path — Stripe charges what the configurator showed", () => {
     expect({ preview, cart, charged }).toEqual({ preview: total, cart: total, charged: total });
   });
 });
+
+describe("POST /api/shop/checkout — the Cervical Neck Support is not sold on its own", () => {
+  const NECK_VARIANT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6";
+  const EAR_VARIANT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7";
+  const accessory = (id: string, itemId: number, slug: string, over: Record<string, unknown> = {}) =>
+    variant(id, {
+      product_id: slug,
+      price: 39,
+      item_id: itemId,
+      products: { id: slug, slug, product_type: "accessory", status: "active", content: {} },
+      ...over,
+    });
+
+  beforeEach(() => {
+    h.tables.product_variants = [
+      ...variants,
+      accessory(NECK_VARIANT, 62, "cervical-neck-support"),
+      accessory(EAR_VARIANT, 41, "ear-comfort-pad"),
+    ];
+    h.tables.items = [
+      ...items,
+      item(62, "accessories", "Cervical Neck Support", { size: "M" }),
+      item(41, "accessories", "Ear Comfort Pad", { size: null }),
+    ];
+    h.tables.variant_stock = [NECK_VARIANT, EAR_VARIANT].map((variant_id) => ({ variant_id, stock_available: 5 }));
+  });
+
+  const refused = async (lines: Array<Record<string, unknown>>) => {
+    const res = await post(lines);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(
+      "The Cervical Neck Support is no longer sold on its own. Remove it to continue.",
+    );
+    expect(ordersInserted()).toHaveLength(0);
+    expect(h.sessionsCreate).not.toHaveBeenCalled();
+  };
+
+  it("refuses its Variant while the product is active and the Variant is on, and creates no Order", async () => {
+    await refused([{ variant_id: NECK_VARIANT, quantity: 1 }]);
+  });
+
+  it("refuses a cart that also holds something we sell", async () => {
+    await refused([
+      { variant_id: EAR_VARIANT, quantity: 1 },
+      { variant_id: NECK_VARIANT, quantity: 1 },
+    ]);
+  });
+
+  it("gives a saved cart the same words once the Variant is off", async () => {
+    h.tables.product_variants = (h.tables.product_variants as Array<{ id: string }>).map((v) =>
+      v.id === NECK_VARIANT ? { ...v, is_active: false } : v,
+    );
+    await refused([{ variant_id: NECK_VARIANT, quantity: 1 }]);
+  });
+
+  it("sells an Ear Comfort Pad in the same shape", async () => {
+    const res = await post([{ variant_id: EAR_VARIANT, quantity: 1 }]);
+    expect(res.status).toBe(200);
+    expect(ordersInserted()).toHaveLength(1);
+  });
+});

@@ -60,8 +60,9 @@ assert.match(neckSrc, /CervicalNeckSupportLearnMoreCta/);
 
 const sheetSrc = read("components/slide-in-pages/cervical-neck-support.tsx");
 assert.match(sheetSrc, /export function openCervicalNeckSupportSheet/);
-assert.match(sheetSrc, /\/shop\/cervical-neck-support/);
-assert.match(sheetSrc, /bottomShop/);
+assert.match(sheetSrc, /\/mpillow-premium/);
+assert.match(sheetSrc, /bottomPremium/);
+assert.doesNotMatch(sheetSrc, /\/shop\//);
 assert.doesNotMatch(sheetSrc, />\s*Back\s*</);
 
 assert.equal(zhCN.home.neckPains.title, "颈椎不适？");

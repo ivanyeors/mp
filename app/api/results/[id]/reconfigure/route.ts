@@ -5,7 +5,7 @@ import { lookupPlacementKinds } from "@/lib/bom-sanitizer";
 import { preferenceCategoryAllowed } from "@/lib/configurator/preference-policy";
 import { loadAssignedBuild } from "@/lib/results/assigned-build";
 import { decideFillingAssign } from "@/lib/results/filling-assign";
-import { addonCategoryAllowed } from "@/lib/results/addons";
+import { addonLineError } from "@/lib/results/addons";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import { ShippingAddressInputSchema, resolveShippingAddress } from "@/lib/shipping/self-collect";
 import { staffEditableResult } from "@/lib/results/staff-edit";
@@ -111,8 +111,8 @@ export async function POST(
   ];
   const [{ data: items }, { data: shippingRow }] = await Promise.all([
     itemIds.length
-      ? admin.from("items").select("id, category").in("id", itemIds)
-      : Promise.resolve({ data: [] as Array<{ id: number; category: string }> }),
+      ? admin.from("items").select("id, category, name").in("id", itemIds)
+      : Promise.resolve({ data: [] as Array<{ id: number; category: string; name: string }> }),
     input.shippingMethodId
       ? admin
           .from("shipping_methods")
@@ -139,11 +139,10 @@ export async function POST(
       return NextResponse.json({ error: `Invalid preference item ${line.item_id}` }, { status: 400 });
     }
   }
+  const itemById = new Map((items ?? []).map((i) => [i.id as number, i]));
   for (const line of input.addonLines) {
-    const cat = categoryById.get(line.item_id);
-    if (!addonCategoryAllowed(cat, { staff: true })) {
-      return NextResponse.json({ error: `Invalid add-on item ${line.item_id}` }, { status: 400 });
-    }
+    const error = addonLineError(line.item_id, itemById.get(line.item_id), { staff: true });
+    if (error) return NextResponse.json({ error }, { status: 400 });
   }
 
   const placementRows = input.placements as PillowPlacementRow[];

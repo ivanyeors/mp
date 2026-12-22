@@ -127,3 +127,23 @@ describe("Order page: a free Staff order", () => {
     expect(button("Restock returned items")).toBeDefined();
   });
 });
+
+describe("Order page: a past order for the Cervical Neck Support, which is no longer sold on its own", () => {
+  it("still shows the line's name, size and price", async () => {
+    const line = {
+      id: "i1",
+      variant_id: "v-neck",
+      kind: "goods",
+      product_title: "Cervical Neck Support",
+      variant_title: "M",
+      quantity: 1,
+      unit_price: 49,
+      total_price: 49,
+      discount_amount: 0,
+      returned_quantity: 0,
+    };
+    await mount({ status: "delivered", subtotal: 49, total: 49, discount: 0, discount_amount: 0, order_items: [line] });
+    expect(host.textContent).toContain("Cervical Neck Support");
+    expect(host.textContent).toContain("49.00");
+  });
+});

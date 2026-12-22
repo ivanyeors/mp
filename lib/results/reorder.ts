@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { itemsNotSoldAlone } from "@/lib/ecommerce/sold-on-its-own";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild } from "@/lib/results/assigned-build";
 
 export const REORDER_CARRIED_COLUMNS = [
@@ -118,6 +119,15 @@ export async function reorderResult(
   const carried: Record<string, unknown> = {};
   for (const key of REORDER_CARRIED_COLUMNS) {
     if (key in source) carried[key] = source[key];
+  }
+  const addonLines = (source.addon_lines ?? []) as Array<{ item_id: number }>;
+  if (addonLines.length > 0) {
+    try {
+      const notSoldAlone = await itemsNotSoldAlone(admin, addonLines.map((l) => l.item_id));
+      carried.addon_lines = addonLines.filter((l) => !notSoldAlone.has(l.item_id));
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : "Add-ons could not be read" };
+    }
   }
 
   const { error: insertErr } = await admin.from("mp_config_responses").insert({

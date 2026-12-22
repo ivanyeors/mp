@@ -30,7 +30,7 @@ import {
 import { priceCompanionBolster } from "@/lib/results/paired-hold";
 import { quoteResultShipping, resultShippingAmount } from "@/lib/results/shipping";
 import type { ShippingMethod } from "@/lib/types/ecommerce";
-import { addonCategoryAllowed } from "@/lib/results/addons";
+import { addonLineError } from "@/lib/results/addons";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import {
   ShippingAddressInputSchema,
@@ -587,14 +587,8 @@ export async function submitResult(
   const sellerCtx = await getAdminContext();
   const staffSells = sellerCtx !== null && hasPermission(sellerCtx, "results-edit");
   for (const line of input.addonLines) {
-    const item = itemById.get(line.item_id);
-    const cat = String(item?.category ?? "");
-    if (!item || !addonCategoryAllowed(cat, { staff: staffSells })) {
-      return NextResponse.json(
-        { error: `Invalid add-on item ${line.item_id}` },
-        { status: 400 },
-      );
-    }
+    const error = addonLineError(line.item_id, itemById.get(line.item_id), { staff: staffSells });
+    if (error) return NextResponse.json({ error }, { status: 400 });
   }
 
   const msrpByItem = new Map<number, number>();

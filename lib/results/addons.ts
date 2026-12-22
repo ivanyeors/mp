@@ -1,3 +1,4 @@
+import { NOT_SOLD_ALONE, soldOnItsOwn } from "@/lib/ecommerce/sold-on-its-own";
 import { MAX_ADDON_QUANTITY } from "@/lib/results/finish-schemas";
 import { EAR_PAD } from "@/lib/spatial-fillings/filling-groups";
 
@@ -239,6 +240,15 @@ const STAFF_ONLY_ADDON_CATEGORIES = new Set([
 export function addonCategoryAllowed(category: string | null | undefined, opts: { staff: boolean }): boolean {
   if (!category) return false;
   return opts.staff || !STAFF_ONLY_ADDON_CATEGORIES.has(category);
+}
+
+export function addonLineError(
+  itemId: number,
+  item: { category?: string | null; name?: string | null } | undefined,
+  opts: { staff: boolean; label?: string },
+): string | null {
+  if (item && !soldOnItsOwn(item)) return NOT_SOLD_ALONE;
+  return addonCategoryAllowed(item?.category, opts) ? null : `Invalid ${opts.label ?? "add-on"} item ${itemId}`;
 }
 
 export type AddonQuantities = Readonly<Record<number, number>>;
