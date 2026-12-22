@@ -112,7 +112,7 @@ export async function POST(req: Request) {
     const fillings = await getAvailableFillings();
     const { data: tplPlacements } = await admin
       .from("filling_template_placements")
-      .select("template_id, section, sub_section, slot, item_id, row_index, offset_x_mm, offset_y_mm")
+      .select("template_id, section, sub_section, slot, item_id, row_index, offset_x_mm, offset_y_mm, made_of_item_id")
       .in("template_id", templates.map((t) => t.id))
       .order("slot");
     const { data: colorOverrides } = await admin

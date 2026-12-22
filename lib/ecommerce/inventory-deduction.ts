@@ -2,9 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { preferenceRoleOf } from "@/lib/build-assembly";
 import { loadFillingTemplatePack } from "@/lib/filling-templates/pack";
+import { madeOf } from "@/lib/spatial-fillings/core";
 import { isResultOrderBuildSnapshot } from "@/lib/results/order-build-snapshot";
 
-export type InventoryLine = { item_id: number; quantity: number };
+export type InventoryLine = { item_id: number; made_of_item_id?: number | null; quantity: number };
 
 export type CategorisedLine = InventoryLine & { category: string };
 
@@ -61,7 +62,23 @@ export function mergeBuildLines(chosen: CategorisedLine[], defaults: Categorised
   });
   return [...chosen, ...kept]
     .filter((l) => l.quantity > 0)
-    .map((l) => ({ item_id: l.item_id, quantity: l.quantity }));
+    .map((l) => ({ item_id: l.item_id, ...madeOf(l), quantity: l.quantity }));
+}
+
+// ponytail: stock goes by the neck support's own Item; take the filling's Item from stockItemId once neck supports stop being stocked.
+export function linesByOwnItem<T extends InventoryLine & { role?: string }>(lines: readonly T[]): T[] {
+  const merged: T[] = [];
+  for (const line of lines) {
+    const at = merged.findIndex(
+      (m) =>
+        m.item_id === line.item_id &&
+        m.role === line.role &&
+        (m.made_of_item_id ?? null) !== (line.made_of_item_id ?? null),
+    );
+    if (at < 0) merged.push(line);
+    else merged[at] = { ...merged[at], quantity: merged[at].quantity + line.quantity };
+  }
+  return merged;
 }
 
 export function buildSaleDeductionTransactions(
@@ -70,7 +87,7 @@ export function buildSaleDeductionTransactions(
   orderId: string,
   customizationId?: string | null
 ) {
-  return lines.map((line) => ({
+  return linesByOwnItem(lines).map((line) => ({
     item_id: line.item_id,
     quantity_signed: -(line.quantity * orderQuantity),
     reason: "sale" as const,
@@ -87,6 +104,7 @@ function chosenLines(snapshot: CustomizationSnapshot): CategorisedLine[] {
     })),
     ...(snapshot.filling_lines ?? []).map((l) => ({
       item_id: Number(l.item_id),
+      ...madeOf(l),
       quantity: Number(l.quantity),
       category: "filling",
     })),
@@ -189,7 +207,7 @@ export async function stockLinesForOrderItem(
 function resultSaleRows(orderId: string, item: OrderItemForDeduction) {
   const snapshot = item.customization_snapshot;
   if (!isResultOrderBuildSnapshot(snapshot)) return [];
-  return snapshot.build_lines
+  return linesByOwnItem(snapshot.build_lines)
     .filter((l) => l.quantity > 0)
     .map((l) => ({
       item_id: l.item_id,

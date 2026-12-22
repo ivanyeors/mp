@@ -45,6 +45,18 @@ export function stockItemId(line: { item_id: number; made_of_item_id?: number | 
   return line.made_of_item_id ?? line.item_id;
 }
 
+export function madeOf(line: { made_of_item_id?: number | null }): { made_of_item_id?: number } {
+  return line.made_of_item_id == null ? {} : { made_of_item_id: line.made_of_item_id };
+}
+
+export function placedItemIds(
+  lines: ReadonlyArray<{ item_id: number | string; made_of_item_id?: number | string | null }>,
+): number[] {
+  return [
+    ...new Set(lines.flatMap((l) => (l.made_of_item_id == null ? [l.item_id] : [l.item_id, l.made_of_item_id])).map(Number)),
+  ];
+}
+
 export const MAX_LAYERS_PER_CELL = 5;
 export const MAX_PIECES_PER_LAYER = 5;
 export const MAX_PIECES_PER_CELL = MAX_LAYERS_PER_CELL * MAX_PIECES_PER_LAYER;

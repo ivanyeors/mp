@@ -107,7 +107,8 @@ function isPillowRow(v: unknown): v is PillowPlacementRow {
     isOptionalInt(v.row_index, 0) &&
     isOptionalInt(v.insert_order, 1) &&
     isOptionalNumber(v.offset_x_mm) &&
-    isOptionalNumber(v.offset_y_mm)
+    isOptionalNumber(v.offset_y_mm) &&
+    isOptionalInt(v.made_of_item_id, 1)
   );
 }
 

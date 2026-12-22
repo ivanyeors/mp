@@ -2,6 +2,7 @@ import type { ItemOverlay } from "@/lib/product-builder/overlays";
 
 export interface FillingLine {
   item_id: number;
+  made_of_item_id?: number | null;
   subtype: string;
   name: string;
   quantity: number;

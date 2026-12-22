@@ -1,5 +1,8 @@
+import { madeOf } from "@/lib/spatial-fillings/core";
+
 export type BomLineInput = {
   item_id: number;
+  made_of_item_id?: number | null;
   quantity: number;
   category: string;
 };
@@ -19,6 +22,7 @@ export type BuildLineRole = "composed" | "filling" | "preference" | "addon";
 
 export type BuildLine = {
   item_id: number;
+  made_of_item_id?: number | null;
   quantity: number;
   role: BuildLineRole;
   category?: string;
@@ -97,6 +101,7 @@ export function assembleBuild(input: AssembleBuildInput): AssembleBuildResult {
   for (const l of input.fillingTemplateLines) {
     lines.push({
       item_id: l.item_id,
+      ...madeOf(l),
       quantity: l.quantity,
       role: "filling",
       category: "filling",

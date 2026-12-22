@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { filterSelectableFillingTemplates } from "@/lib/filling-templates";
 import { templateIdsForKey } from "@/lib/filling-templates/membership";
 import { formatFillingPreview, type FillingItemMeta } from "@/lib/filling-preview";
-import { derivePackList } from "@/lib/spatial-fillings";
+import { derivePackList, madeOf, placedItemIds } from "@/lib/spatial-fillings";
 import {
   getDefaultFillingTemplateId,
   loadComposedSellable,
@@ -49,14 +49,14 @@ async function loadTemplatePreview(
     .eq("template_id", templateId);
   if (linesErr) return null;
 
-  let defPlacements: Array<{ item_id: number }> = [];
+  let defPlacements: Array<{ item_id: number; made_of_item_id: number | null }> = [];
   if (key.productType === "pillow") {
     const { data: pl, error: plErr } = await admin
       .from("filling_template_placements")
-      .select("item_id")
+      .select("item_id, made_of_item_id")
       .eq("template_id", templateId);
     if (plErr) return null;
-    defPlacements = (pl ?? []) as Array<{ item_id: number }>;
+    defPlacements = (pl ?? []) as Array<{ item_id: number; made_of_item_id: number | null }>;
   }
   const previewLines = derivePackList(
     defPlacements,
@@ -64,9 +64,9 @@ async function loadTemplatePreview(
       item_id: Number(l.item_id),
       quantity: Number(l.quantity),
     })),
-  ).map((l) => ({ item_id: l.item_id, quantity: l.count }));
+  ).map((l) => ({ item_id: l.item_id, ...madeOf(l), quantity: l.count }));
 
-  const itemIds = previewLines.map((l) => l.item_id);
+  const itemIds = placedItemIds(previewLines);
   const { data: fillItems } = itemIds.length
     ? await admin.from("items").select("id, name, subtype, size").in("id", itemIds)
     : { data: [] as Array<{ id: number; name: string; subtype: string | null; size: string | null }> };

@@ -40,7 +40,7 @@ const RESULT_TABLE: Record<Kind, string> = {
   bolster: 'result_bolster_filling_placements',
 }
 const ROW_COLS: Record<Kind, string> = {
-  pillow: 'section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm',
+  pillow: 'section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm, made_of_item_id',
   bolster: 'slot, item_id',
 }
 

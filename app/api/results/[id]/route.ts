@@ -14,7 +14,7 @@ import { discountRowOf, resultCouponPricing } from "@/lib/results/discount";
 import { collectLocationOf } from "@/lib/shipping/self-collect";
 import { authorizeResultAccess, resultEmailForCaller, signedInWithResultEmail } from "@/lib/results/access";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
-import { derivePackList } from "@/lib/spatial-fillings";
+import { derivePackList, madeOf, placedItemIds } from "@/lib/spatial-fillings";
 import { listConfigUploads } from "@/lib/config-upload";
 import { asTheCustomerSees } from "@/lib/results/dropped-assignment";
 
@@ -67,12 +67,12 @@ async function buildPublicSummary(row: {
 
   const { data: snapRows } = await admin
     .from("result_filling_placements")
-    .select("item_id")
+    .select("item_id, made_of_item_id")
     .eq("result_id", row.id);
-  let fillLines: Array<{ item_id: number; quantity: number }> = derivePackList(
-    (snapRows ?? []) as Array<{ item_id: number }>,
+  let fillLines: Array<{ item_id: number; made_of_item_id?: number; quantity: number }> = derivePackList(
+    (snapRows ?? []) as Array<{ item_id: number; made_of_item_id: number | null }>,
     [],
-  ).map((l) => ({ item_id: l.item_id, quantity: l.count }));
+  ).map((l) => ({ item_id: l.item_id, ...madeOf(l), quantity: l.count }));
 
   if (row.filling_template_id || fillLines.length > 0) {
     if (row.filling_template_id) {
@@ -94,7 +94,7 @@ async function buildPublicSummary(row: {
         }));
       }
     }
-    for (const l of fillLines) fillIds.push(l.item_id);
+    fillIds.push(...placedItemIds(fillLines));
 
     const allIds = [
       ...new Set([

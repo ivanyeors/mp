@@ -15,6 +15,8 @@ import {
   derivePackList,
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
+  madeOf,
+  placedItemIds,
   placementKind,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
@@ -66,6 +68,7 @@ const AssignSchema = z.object({
         insert_order: z.number().int().min(1).nullable().optional(),
         offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
         offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+        made_of_item_id: z.number().int().positive().nullable().optional(),
       }),
     )
     .optional(),
@@ -212,14 +215,14 @@ export async function POST(
       ? rowsToBolsterPlacements(rows.map((r) => ({ slot: r.slot, item_id: r.item_id })))
       : rowsToPillowPlacements(rows as PillowPlacementRow[]);
 
-  let placementRows: Array<{ section: string; sub_section: string; slot: number; item_id: number; row_index?: number | null; insert_order?: number | null; offset_x_mm?: number | null; offset_y_mm?: number | null }> | null =
+  let placementRows: Array<{ section: string; sub_section: string; slot: number; item_id: number; row_index?: number | null; insert_order?: number | null; offset_x_mm?: number | null; offset_y_mm?: number | null; made_of_item_id?: number | null }> | null =
     input.placements ?? null;
   let tplPlacementRows: Array<PillowPlacementRow | BolsterPlacementRow> = [];
   let templateHasNoLayout = false;
   if (placementRows) {
     const { data: tplPl, error: tplPlErr } = await admin
       .from(isBolster ? "bolster_template_placements" : "filling_template_placements")
-      .select(isBolster ? "slot, item_id" : "section, sub_section, slot, item_id")
+      .select(isBolster ? "slot, item_id" : "section, sub_section, slot, item_id, made_of_item_id")
       .eq("template_id", input.fillingTemplateId);
     if (tplPlErr) return NextResponse.json({ error: tplPlErr.message }, { status: 500 });
     tplPlacementRows = (tplPl ?? []) as unknown as Array<PillowPlacementRow | BolsterPlacementRow>;
@@ -234,7 +237,7 @@ export async function POST(
       placementRows = null;
       templateHasNoLayout = true;
     } else {
-      const cats = await lookupPlacementKinds(admin, placementRows.map((r) => r.item_id));
+      const cats = await lookupPlacementKinds(admin, placedItemIds(placementRows));
       if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 });
       const valid = isBolster
         ? validateBolsterPlacements(rowsToBolsterPlacements(placementRows), cats.byId)
@@ -279,7 +282,7 @@ export async function POST(
   const composedBomRaw = composed.sellable.bomLines;
 
   const fillPack = derivePackList(placementRows ?? [], tplLines ?? []);
-  const fillItemIds = fillPack.map((l) => l.item_id);
+  const fillItemIds = placedItemIds(fillPack);
   const allItemIds = [
     ...new Set([
       ...composedBomRaw.map((l) => l.item_id),
@@ -319,7 +322,7 @@ export async function POST(
 
   const fillingTemplateLines = fillPack.map((l) => {
     const item = itemById.get(l.item_id);
-    return { item_id: l.item_id, quantity: l.count, category: item ? placementKind(item) : "unknown" };
+    return { item_id: l.item_id, ...madeOf(l), quantity: l.count, category: item ? placementKind(item) : "unknown" };
   });
 
   const assembled = assembleBuild({
@@ -492,6 +495,7 @@ export async function POST(
               insert_order: r.insert_order ?? null,
               offset_x_mm: r.offset_x_mm ?? null,
               offset_y_mm: r.offset_y_mm ?? null,
+              made_of_item_id: r.made_of_item_id ?? null,
             },
       ),
     );

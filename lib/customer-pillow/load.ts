@@ -183,7 +183,7 @@ async function pillowOnRecord(
   if (template && source !== "order" && !readjusted) {
     const { data, error } = await admin
       .from("filling_template_placements")
-      .select("section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm")
+      .select("section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm, made_of_item_id")
       .eq("template_id", template.id)
       .order("slot");
     if (error) return { ok: false, error: error.message };

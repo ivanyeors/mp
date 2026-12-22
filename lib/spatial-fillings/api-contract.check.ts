@@ -128,8 +128,9 @@ const DEPTH_IRRELEVANT: Record<string, string> = {
     "template rows feed decideFillingAssign only; canonicalizePlacements drops row",
   "app/api/results/[id]/reconfigure/route.ts":
     "template rows feed decideFillingAssign only; canonicalizePlacements drops row",
-  "lib/results/assign-prep.ts": "selects item_id alone for derivePackList",
-  "app/api/results/[id]/route.ts": "selects item_id alone for the pack list",
+  "lib/results/assign-prep.ts": "selects item_id and made_of_item_id alone: derivePackList tallies by the pair",
+  "app/api/results/[id]/route.ts": "selects item_id and made_of_item_id alone: the pack list tallies by the pair",
+  "lib/filling-templates/pack.ts": "selects item_id and made_of_item_id alone: the pack tallies by the pair",
 };
 
 const trackedFiles = execSync(
@@ -139,6 +140,44 @@ const trackedFiles = execSync(
   .split("\n")
   .filter(Boolean);
 
+const names = (cols: string, col: string) => new RegExp(`\\b${col}\\b`).test(cols);
+
+const isBolsterList = (cols: string) => names(cols, "slot") && !names(cols, "sub_section");
+
+function placementSelectLists(src: string): string[] {
+  return [...src.matchAll(/\.from\(([^()]*)\)\s*\.select\(([^()]*)\)/g)]
+    .filter(([, table]) => !/^\s*["'`]\w+["'`]\s*$/.test(table) || PILLOW_PLACEMENT_TABLES.some((t) => table.includes(t)))
+    .flatMap(([, , cols]) => cols.match(/(["'`])[^"'`]*\1/g) ?? [])
+    .filter((lit) => names(lit, "item_id") && !isBolsterList(lit));
+}
+
+const PLACEMENT_READERS = [
+  "app/[lang]/settings/costings/builds/route.ts",
+  "app/[lang]/settings/inventory/configure/calibration/page.tsx",
+  "app/[lang]/settings/inventory/configure/templates/[templateId]/fork/route.ts",
+  "app/[lang]/settings/inventory/configure/templates/[templateId]/route.ts",
+  "app/[lang]/settings/inventory/configure/unpromoted/route.ts",
+  "app/api/mp-basic/recommend/route.ts",
+  "app/api/mp-config/assist/context/route.ts",
+  "app/api/mp-config/assist/route.ts",
+  "app/api/results/[id]/assign/route.ts",
+  "app/api/results/[id]/filling-mix/route.ts",
+  "app/api/results/[id]/reconfigure/route.ts",
+  "app/api/results/[id]/route.ts",
+  "app/api/results/hold/submit.ts",
+  "app/api/shop/customize/route.ts",
+  "lib/customer-pillow/load.ts",
+  "lib/filling-templates/pack.ts",
+  "lib/results/admin/filling-mix.ts",
+  "lib/results/assign-prep.ts",
+  "lib/results/assigned-build.ts",
+  "lib/results/resume-finish.ts",
+  "lib/results/staff-edit.ts",
+  "lib/staff-orders/builds.ts",
+];
+
+const dropsMadeOf: string[] = [];
+const madeOfReaders = new Set<string>();
 let scanned = 0;
 for (const path of trackedFiles) {
   if (path.endsWith(".check.ts") || path.includes("__tests__")) continue;
@@ -147,6 +186,10 @@ for (const path of trackedFiles) {
   const columnLists = (
     src.match(/(['"`])\s*[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\s*\1/g) ?? []
   ).filter((lit) => /\bsub_section\b/.test(lit));
+  for (const cols of new Set([...columnLists, ...placementSelectLists(src)])) {
+    madeOfReaders.add(path);
+    if (!names(cols, "made_of_item_id")) dropsMadeOf.push(`${path}: ${cols}`);
+  }
   if (columnLists.length === 0) continue;
   scanned += 1;
   const excuse = DEPTH_IRRELEVANT[path];
@@ -170,6 +213,16 @@ for (const path of trackedFiles) {
     );
   }
 }
+assert.deepEqual(
+  dropsMadeOf,
+  [],
+  "every pillow Placement column list must select made_of_item_id: without it the filling chosen for a neck support is dropped",
+);
+assert.deepEqual(
+  PLACEMENT_READERS.filter((path) => !madeOfReaders.has(path)),
+  [],
+  "a known pillow Placement reader was not scanned: teach placementSelectLists its new shape, or drop it from PLACEMENT_READERS",
+);
 assert.ok(scanned >= 6, `expected to scan the known pillow placement readers, scanned ${scanned}`);
 
 for (const path of [
@@ -210,6 +263,51 @@ for (const path of [
     );
   }
 }
+
+const PLACEMENT_WRITE_SCHEMAS = [
+  "app/[lang]/settings/inventory/configure/templates/[templateId]/route.ts",
+  "app/[lang]/settings/inventory/configure/templates/[templateId]/fork/route.ts",
+  "app/api/mp-config/assist/route.ts",
+  "app/api/results/[id]/assign/route.ts",
+  "app/api/results/[id]/filling-mix/route.ts",
+  "app/api/results/[id]/reconfigure/route.ts",
+  "app/api/results/hold/submit.ts",
+  "app/api/shop/customers/[id]/pillow/readjust/route.ts",
+  "lib/staff-orders/shared.ts",
+];
+const schemaFiles: string[] = [];
+const schemasDroppingMadeOf: string[] = [];
+const copiesDroppingMadeOf: string[] = [];
+for (const path of trackedFiles) {
+  if (path.endsWith(".check.ts") || path.includes("__tests__")) continue;
+  const src = readFileSync(path, "utf8");
+  const schemas = [...src.matchAll(/z\.object\(\{([^{}]*\bsub_section:[^{}]*)\}\)/g)];
+  if (schemas.length > 0) schemaFiles.push(path);
+  for (const [, fields] of schemas) {
+    if (!/\bmade_of_item_id: z\.number\(\)\.int\(\)\.positive\(\)\.nullable\(\)\.optional\(\)/.test(fields)) {
+      schemasDroppingMadeOf.push(path);
+    }
+  }
+  for (const [literal] of src.matchAll(/\{[^{}]*\boffset_y_mm:(?! z\.)[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g)) {
+    if (!/made_of_item_id|madeOf\(/.test(literal)) copiesDroppingMadeOf.push(path);
+  }
+}
+assert.deepEqual(
+  schemasDroppingMadeOf,
+  [],
+  "every zod schema for pillow Placements must accept made_of_item_id: zod drops a key it does not know without an error",
+);
+assert.deepEqual(
+  PLACEMENT_WRITE_SCHEMAS.filter((path) => !schemaFiles.includes(path)),
+  [],
+  "a known pillow Placement write schema was not scanned: its shape changed, so teach this check the new one",
+);
+assert.deepEqual(
+  copiesDroppingMadeOf,
+  [],
+  "a row copied field by field (it names offset_y_mm) must copy made_of_item_id too",
+);
+
 const migration = readFileSync("supabase/migrations/20260928090000_filling_placement_offsets.sql", "utf8");
 assert.equal(
   migration.match(/abs\(offset_[xy]_mm\) <= (\d+)/g)?.every((m) => m.endsWith(` ${MAX_OFFSET_MM}`)),
@@ -227,6 +325,8 @@ assert.equal(
     nudged,
     "offsets round-trip through the row mapping",
   );
+  const chosen = plain.map((p, i) => (i === 0 ? { ...p, madeOfItemId: 2 } : p));
+  assert.deepEqual(rowsToPillowPlacements(pillowPlacementsToRows(chosen)), chosen, "made of round-trips through the row mapping");
 }
 
 console.log("api-contract.check: all assertions passed");

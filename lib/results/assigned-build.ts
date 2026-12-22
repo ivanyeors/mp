@@ -15,6 +15,8 @@ import {
 } from "@/lib/results/composed-sellable";
 import {
   derivePackList,
+  madeOf,
+  placedItemIds,
   placementKind,
   type BolsterPlacementRow,
   type PillowPlacementRow,
@@ -96,7 +98,7 @@ export async function loadAssignedBuild(
   } else {
     const { data: snapRows, error: snapErr } = await admin
       .from(isBolster ? "result_bolster_filling_placements" : "result_filling_placements")
-      .select(isBolster ? "slot, item_id" : "section, sub_section, slot, item_id, row_index, offset_x_mm, offset_y_mm")
+      .select(isBolster ? "slot, item_id" : "section, sub_section, slot, item_id, row_index, offset_x_mm, offset_y_mm, made_of_item_id")
       .eq("result_id", row.id)
       .order("slot");
     if (snapErr) return { ok: false, error: snapErr.message };
@@ -146,7 +148,7 @@ export async function loadAssignedBuild(
 
   const composedBomRaw = composed.sellable.bomLines;
   const fillPack = derivePackList(fillingPlacements, tplLines);
-  const fillItemIds = fillPack.map((l) => l.item_id);
+  const fillItemIds = placedItemIds(fillPack);
   const allItemIds = [
     ...new Set([
       ...composedBomRaw.map((l) => l.item_id),
@@ -198,7 +200,7 @@ export async function loadAssignedBuild(
 
   const fillingTemplateLines = fillPack.map((l) => {
     const item = itemById.get(l.item_id);
-    return { item_id: l.item_id, quantity: l.count, category: item ? placementKind(item) : "unknown" };
+    return { item_id: l.item_id, ...madeOf(l), quantity: l.count, category: item ? placementKind(item) : "unknown" };
   });
 
   const assembled = assembleBuild({

@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const PAGE = 1000;
 
-type PlacementRow = { template_id: number; item_id: number };
+type PlacementRow = { template_id: number; item_id: number; made_of_item_id?: number | null };
 
 async function readPlacements(
   admin: ReturnType<typeof supabaseAdmin>,
@@ -21,13 +21,13 @@ async function readPlacements(
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await admin
       .from(table)
-      .select("template_id,item_id")
+      .select(table === "bolster_template_placements" ? "template_id,slot,item_id" : "template_id,item_id,made_of_item_id")
       .in("template_id", templateIds)
       .order("template_id")
       .order("item_id")
       .range(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
-    rows.push(...((data ?? []) as PlacementRow[]));
+    rows.push(...((data ?? []) as unknown as PlacementRow[]));
     if (!data || data.length < PAGE) return rows;
   }
 }
@@ -82,6 +82,7 @@ export async function GET() {
           keys: keys.byId.get(id) ?? [],
           pack: derivePackList(placementsById.get(id) ?? [], linesById.get(id) ?? []).map((l) => ({
             itemId: l.item_id,
+            ...(l.made_of_item_id == null ? {} : { madeOfItemId: l.made_of_item_id }),
             count: l.count,
           })),
         };

@@ -278,6 +278,7 @@ export interface OrderItemCustomizationSnapshot {
   }>;
   build_lines?: Array<{
     item_id: number;
+    made_of_item_id?: number | null;
     quantity: number;
     role: string;
     category?: string;

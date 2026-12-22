@@ -18,6 +18,7 @@ import {
   fingerprintPlacements,
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
+  placedItemIds,
   rowsToPillowPlacements,
   validatePillowPlacements,
   type PillowPlacementRow,
@@ -56,6 +57,7 @@ const ReconfigureSchema = z.object({
         insert_order: z.number().int().min(1).nullable().optional(),
         offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
         offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+        made_of_item_id: z.number().int().positive().nullable().optional(),
       }),
     )
     .default([]),
@@ -150,7 +152,7 @@ export async function POST(
   let persistedTemplateId: number | null = row.filling_template_id as number | null;
   let fingerprint: string | null | undefined;
   if (placementRows.length > 0) {
-    const cats = await lookupPlacementKinds(admin, placementRows.map((r) => r.item_id));
+    const cats = await lookupPlacementKinds(admin, placedItemIds(placementRows));
     if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 });
     const valid = validatePillowPlacements(
       rowsToPillowPlacements(placementRows),
@@ -167,7 +169,7 @@ export async function POST(
     } else {
       const { data: tplPl, error: tplErr } = await admin
         .from("filling_template_placements")
-        .select("section, sub_section, slot, item_id")
+        .select("section, sub_section, slot, item_id, made_of_item_id")
         .eq("template_id", claimed);
       if (tplErr) return NextResponse.json({ error: tplErr.message }, { status: 500 });
       const decision = decideFillingAssign({
@@ -283,6 +285,7 @@ export async function POST(
         insert_order: r.insert_order ?? null,
         offset_x_mm: r.offset_x_mm ?? null,
         offset_y_mm: r.offset_y_mm ?? null,
+        made_of_item_id: r.made_of_item_id ?? null,
       })),
     );
     if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 });

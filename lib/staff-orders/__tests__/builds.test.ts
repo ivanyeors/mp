@@ -115,6 +115,7 @@ vi.mock("@/lib/stripe/client", () => ({
 
 const { quoteStaffOrder } = await import("@/lib/staff-orders/quote");
 const { createStaffOrder } = await import("@/lib/staff-orders/create");
+const { CreateStaffOrderSchema } = await import("@/lib/staff-orders/shared");
 const { loadBuildOptions, savedBuildsShortage } = await import("@/lib/staff-orders/builds");
 const { openStaffOrderCheckout } = await import("@/lib/staff-orders/checkout");
 const { isStaffBuildSnapshot } = await import("@/lib/staff-orders/build-snapshot");
@@ -674,6 +675,52 @@ describe("the order a build becomes", () => {
     );
   });
 
+  describe("a Neck support and the filling it is made of", () => {
+    const NECK = 42;
+    const neckCell = (slot: number, madeOf: number | null) => ({ ...cell("center", "middle", slot, NECK), made_of_item_id: madeOf });
+    beforeEach(() => {
+      h.db.items.push({ id: NECK, category: "accessories", name: "Cervical Neck Support", subtype: null, size: "M", is_active: true });
+      h.db.item_prices.push({ item_id: NECK, cost_price: 10, msrp: 38 });
+      h.db.inventory_balances.push({ item_id: NECK, on_hand: 4 });
+    });
+
+    it("is saved on the Order line, in its placements and its filling lines", async () => {
+      const sent = CreateStaffOrderSchema.parse(
+        draft({ builds: [build({ placements: [cell("left", "front", 1, FILL_S), neckCell(1, FILL_M)] })] }),
+      );
+      const { pillow } = await made({ placements: sent.builds[0].placements });
+      const snapshot = pillow.customization_snapshot as { filling_lines: Row[]; filling_placements: Row[] };
+      expect(snapshot.filling_placements.map((p) => [p.item_id, p.made_of_item_id])).toEqual([[FILL_S, null], [NECK, FILL_M]]);
+      expect(snapshot.filling_lines).toEqual([
+        expect.objectContaining({ item_id: NECK, made_of_item_id: FILL_M, quantity: 1 }),
+        expect.objectContaining({ item_id: FILL_S, quantity: 1 }),
+      ]);
+      expect(snapshot.filling_lines[1]).not.toHaveProperty("made_of_item_id");
+    });
+
+    it("prices, costs and takes from stock the Neck support itself, one row however many fillings", async () => {
+      const sell = async (first: number | null, second: number | null) => {
+        h.db.inventory_transactions = [];
+        const { pillow, created } = await made({ placements: [neckCell(1, first), neckCell(2, second)] });
+        await deductInventoryForOrder(created.orderId, [pillow] as never, admin());
+        return {
+          price: pillow.unit_price,
+          cost: pillow.unit_cost,
+          stock: h.db.inventory_transactions.map((t) => [t.item_id, t.quantity_signed]),
+        };
+      };
+      const chosen = await sell(FILL_S, FILL_M);
+      expect(chosen).toEqual(await sell(null, null));
+      expect(chosen.stock.filter(([id]) => id === NECK)).toEqual([[NECK, -2]]);
+      expect(chosen.stock.map(([id]) => id)).not.toContain(FILL_M);
+    });
+
+    it("refuses one made of a cover or of an unknown Item", async () => {
+      expect(await refusal({ builds: [build({ placements: [neckCell(1, COVER)] })] })).toMatch(/must be made of a filling/);
+      expect(await refusal({ builds: [build({ placements: [neckCell(1, 9999)] })] })).toMatch(/Unknown item_id: 9999/);
+    });
+  });
+
   it("takes out the recipe and the chosen fillings, for a pillow and for a bolster", async () => {
     h.msrp = 190;
     const q = await quoted({
@@ -862,6 +909,16 @@ describe("what the fillings editor is offered", () => {
     h.msrp = 190;
     h.db.bolster_bom_lines = h.db.bolster_bom_lines.filter((l) => l.item_id !== BOLSTER_CASE);
     expect(await options(BOLSTER)).toMatchObject({ covers: [], cases: [], defaultCaseId: null });
+  });
+
+  it("sends a template's Neck support with the filling it is made of, and that filling's Item", async () => {
+    const NECK = 42;
+    h.db.items.push({ id: NECK, category: "accessories", name: "Cervical Neck Support", subtype: null, size: "M", is_active: true });
+    h.db.items.push({ id: 43, category: "filling", name: "7D", subtype: null, size: "L", is_active: false });
+    h.db.filling_template_placements.push({ template_id: SIDE_SLEEPER, ...cell("center", "middle", 2, NECK), made_of_item_id: 43 });
+    const o = await options(PILLOW);
+    expect(o.templates[0].placements).toContainEqual(expect.objectContaining({ item_id: NECK, made_of_item_id: 43 }));
+    expect(o.items.map((i) => i.id)).toEqual(expect.arrayContaining([NECK, 43]));
   });
 
   it("offers no cover or case when Costings has no price for the build", async () => {

@@ -85,6 +85,20 @@ describe("GET /settings/costings/builds", () => {
     expect(h.requireAdmin).toHaveBeenCalledWith("costings");
   });
 
+  it("names the filling a Neck support is made of, one pack line per filling", async () => {
+    h.tables.filling_template_placements = [
+      { template_id: 1, item_id: 90, made_of_item_id: 66 },
+      { template_id: 1, item_id: 90, made_of_item_id: 67 },
+      { template_id: 1, item_id: 67, made_of_item_id: null },
+    ];
+    const { templates } = await (await GET()).json();
+    expect(templates.find((t: { id: number }) => t.id === 1).pack).toEqual([
+      { itemId: 67, count: 1 },
+      { itemId: 90, madeOfItemId: 66, count: 1 },
+      { itemId: 90, madeOfItemId: 67, count: 1 },
+    ]);
+  });
+
   it("returns active Filling Templates with membership and the Derived pack list", async () => {
     const res = await GET();
     expect(res.status).toBe(200);
