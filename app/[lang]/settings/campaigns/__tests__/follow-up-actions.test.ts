@@ -12,13 +12,13 @@ const h = vi.hoisted(() => ({
   updated: [] as [string, CampaignDraft][],
   segments: [] as CustomerSegment[],
   permission: [] as string[],
-  holds: ["campaigns", "customers", "customers-edit"] as string[],
+  holds: ["campaigns", "campaigns-edit", "customers", "customers-edit"] as string[],
   reads: 0,
 }));
 vi.mock("@/lib/auth/admin", () => ({
   assertAdmin: vi.fn(async (permission: string) => {
     h.permission.push(permission);
-    if (!h.holds.includes(permission)) throw new Error("Forbidden");
+    if (!h.holds.includes(permission)) throw new Error("You don't have permission to change this");
     return { permissions: new Set(h.holds), email: "owner@mpillow.com", memberId: "m1", userId: "u1" };
   }),
 }));
@@ -93,7 +93,7 @@ beforeEach(() => {
   h.created = [];
   h.updated = [];
   h.permission = [];
-  h.holds = ["campaigns", "customers", "customers-edit"];
+  h.holds = ["campaigns", "campaigns-edit", "customers", "customers-edit"];
   h.reads = 0;
   h.segments = [
     segment(FOLLOW_UP, "We miss you · didn't click", { campaign: `${A}:not-clicked` }),
@@ -173,7 +173,7 @@ describe("findWantedSegmentAction", () => {
 
   it("refuses without campaigns before reading anything", async () => {
     h.holds = ["customers"];
-    await expect(ask({ stage: "at-risk" })).rejects.toThrow("Forbidden");
+    await expect(ask({ stage: "at-risk" })).rejects.toThrow("You don't have permission to change this");
     expect(h.reads).toBe(0);
   });
 });

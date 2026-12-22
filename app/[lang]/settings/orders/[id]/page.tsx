@@ -71,5 +71,11 @@ export default async function OrderDetailRoute({
       : null,
   };
 
-  return <OrderDetailPage initialData={initialData} />;
+  return (
+    <OrderDetailPage
+      initialData={initialData}
+      canEdit={hasPermission(ctx, "orders-edit")}
+      canRefund={hasPermission(ctx, "orders-refund")}
+    />
+  );
 }

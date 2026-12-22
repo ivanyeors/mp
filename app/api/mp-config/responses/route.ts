@@ -20,7 +20,7 @@ import { loadSignedInCustomer } from "@/lib/customer-pillow/own";
 import { PILLOW_FOR_KEYS, answeredByStaff, changesPillowFor } from "@/lib/customer-pillow/pillow-for";
 import { LINK_MARKS, LINKED_PHONE, normaliseResultEmail } from "@/lib/results/owner";
 import { requireResultAccess } from "@/lib/results/access";
-import { submittedMeasuredByRefusal } from "@/lib/results/measured-by";
+import { finishedMeasuredByRefusal, resultFinished } from "@/lib/results/measured-by";
 import { moveMeasuredByOfPartner } from "@/lib/results/measured-by-pair";
 import { configuratorWork, currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { clientIp, rateLimitExceeded } from "@/lib/rate-limit";
@@ -376,7 +376,7 @@ export async function POST(req: Request) {
   if (existing) {
     const access = await requireResultAccess(existing, parsed.data.token ?? null, {
       draftOnly: true,
-      staffPermissions: ["results"],
+      staffPermissions: ["results-edit"],
     });
     if (!access.ok) return access.response;
     if (parsed.data.autosave && existing.status != null) {
@@ -452,14 +452,14 @@ export async function POST(req: Request) {
     }
   }
 
-  const submittedRefusal =
+  const finishedRefusal =
     existing && parsed.data.measuredBy
-      ? await submittedMeasuredByRefusal(existing, parsed.data.measuredBy, async () => (await getAdminContext())?.grantsAll === true)
+      ? await finishedMeasuredByRefusal(existing, parsed.data.measuredBy, async () => (await getAdminContext())?.grantsAll === true)
       : null;
-  if (submittedRefusal) return NextResponse.json({ error: submittedRefusal.error }, { status: submittedRefusal.status });
+  if (finishedRefusal) return NextResponse.json({ error: finishedRefusal.error }, { status: finishedRefusal.status });
 
   const pairMovesTo =
-    existing?.is_final && existing.paired_build_id && parsed.data.measuredBy?.type === "staff" &&
+    existing && resultFinished(existing) && existing.paired_build_id && parsed.data.measuredBy?.type === "staff" &&
     (await getAdminContext())?.grantsAll === true
       ? { build: { id, paired_build_id: existing.paired_build_id }, staffId: parsed.data.measuredBy.staffId }
       : null;

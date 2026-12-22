@@ -9,7 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { assertAdmin } from "@/lib/auth/admin";
 
 async function requireAuth() {
-  await assertAdmin("blogs");
+  await assertAdmin("blogs-edit");
 }
 
 export async function deleteBlog(id: string) {

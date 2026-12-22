@@ -1,5 +1,8 @@
+import { redirect } from "next/navigation";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
+import { withLocale } from "@/lib/i18n/routing";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { getAdminCoupon } from "@/lib/ecommerce/admin/coupons";
 import { listProductPickerOptions } from "@/lib/ecommerce/admin/product-picker";
 import { getCategoryTree } from "@/lib/ecommerce/categories";
@@ -20,9 +23,11 @@ export default async function DiscountEditorPage({
     const { lang, id } = await params;
     const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
 
-    await requireAdminPage("discounts", locale);
+    const ctx = await requireAdminPage("discounts", locale);
+    const canEdit = hasPermission(ctx, "discounts-edit");
 
     const isNew = id === "new";
+    if (isNew && !canEdit) redirect(withLocale("/settings/discounts", locale));
     const [coupon, products, categoryTree] = await Promise.all([
         isNew ? null : getAdminCoupon(id),
         listProductPickerOptions({ includeCustomised: false }),
@@ -38,6 +43,7 @@ export default async function DiscountEditorPage({
         <DiscountEditorClient
             initialData={initialData}
             catalog={{ products, categories: categoryTree as CatalogCategory[] }}
+            canEdit={canEdit}
         />
     );
 }

@@ -49,7 +49,8 @@ describe(`View/Edit day-one migration (${VIEW_EDIT_MIGRATION})`, () => {
 
   it("leaves no requirement of a granted key unheld", () => {
     for (const [page, adds] of inMigration) {
-      const held = new Set<string>([...applyRequires([page as Permission]), ...adds]);
+      const holds = applyRequires([page as Permission]);
+      const held = new Set<string>([...holds, ...[...holds].flatMap((p) => inMigration.get(p) ?? [])]);
       const unheld = [...applyRequires(adds as Permission[])].filter((k) => !held.has(k));
       expect(unheld, page).toEqual([]);
     }

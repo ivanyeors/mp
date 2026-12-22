@@ -5,7 +5,7 @@ const h = vi.hoisted(() => ({ permissions: new Set<string>(), save: vi.fn(), aud
 
 vi.mock("@/lib/auth/admin", () => ({
   requireAdminContext: vi.fn(async (p: string) => {
-    if (!h.permissions.has(p)) throw new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 });
+    if (!h.permissions.has(p)) throw new Response(JSON.stringify({ error: "You don't have permission to change this" }), { status: 403 });
     return { memberId: "m1", userId: "u1", email: "owner@mpillow.com", permissions: h.permissions };
   }),
 }));
@@ -23,7 +23,7 @@ const put = (body: unknown) => PUT(new Request("http://x", { method: "PUT", body
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.permissions = new Set(["discounts"]);
+  h.permissions = new Set(["discounts", "discounts-edit"]);
 });
 
 describe("points settings", () => {
@@ -31,6 +31,13 @@ describe("points settings", () => {
     h.permissions = new Set(["customers"]);
     expect((await GET()).status).toBe(403);
     expect((await put(POINTS_DEFAULTS)).status).toBe(403);
+  });
+
+  it("lets discounts without discounts-edit read the settings and not save them", async () => {
+    h.permissions = new Set(["discounts"]);
+    expect((await GET()).status).toBe(200);
+    expect((await put({ ...POINTS_DEFAULTS, enabled: true, launchAt: "2026-11-01T00:00:00+08:00" })).status).toBe(403);
+    expect(h.save).not.toHaveBeenCalled();
   });
 
   it("refuses turning points on without a launch date", async () => {

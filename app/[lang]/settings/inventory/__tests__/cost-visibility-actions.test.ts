@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/admin", () => ({
   assertAdmin: vi.fn(async (permission: string) => {
-    if (!h.permissions.has(permission)) throw new Error("Forbidden");
+    if (!h.permissions.has(permission)) throw new Error("You don't have permission to change this");
     return { permissions: h.permissions };
   }),
   assertAnyAdmin: vi.fn(),
@@ -84,7 +84,8 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { addInventoryItem, getInventoryCostingState } = await import("../actions");
+const actions = await import("../actions");
+const { addInventoryItem, getInventoryCostingState } = actions;
 
 const signInAs = (role: AdminRole) => {
   h.permissions = new Set(permissionsForRole(role));
@@ -110,6 +111,7 @@ describe("a role with inventory but not costings (Staff)", () => {
   it("gets no item cost from getInventoryCostingState, in prices or in families", async () => {
     const state = await getInventoryCostingState();
     expect(state.canSeeCost).toBe(false);
+    expect(state.canPushToProducts).toBe(false);
     expect(state.prices[1]).toEqual({ costCents: null, msrpCents: 3900, costHidden: true });
     expect(state.families[0]!.sizes[0]).toMatchObject({ costCents: null, msrpCents: 3900, costHidden: true });
     expect(JSON.stringify(state)).not.toContain("1250");
@@ -158,6 +160,8 @@ describe("a role with inventory and costings (Manager) keeps today's behaviour",
   it("gets every item's cost", async () => {
     const state = await getInventoryCostingState();
     expect(state.canSeeCost).toBe(true);
+    expect(state.canSetCost).toBe(true);
+    expect(state.canPushToProducts).toBe(true);
     expect(state.prices[1]).toEqual({ costCents: 1250, msrpCents: 3900 });
     expect(state.families[0]!.sizes[0]).toMatchObject({ costCents: 1250, msrpCents: 3900 });
   });
@@ -182,3 +186,69 @@ describe("the owner sees cost", () => {
     expect(state.prices[1]!.costCents).toBe(1250);
   });
 });
+
+describe("a role that sees cost in Costings but cannot change it", () => {
+  beforeEach(() => {
+    h.permissions = new Set(["inventory", "inventory-edit", "costings"]);
+  });
+
+  it("sees every item's cost and is told it cannot set one", async () => {
+    const state = await getInventoryCostingState();
+    expect(state.canSeeCost).toBe(true);
+    expect(state.canSetCost).toBe(false);
+    expect(state.prices[1]).toEqual({ costCents: 1250, msrpCents: 3900 });
+  });
+
+  it("cannot set a cost on a new item, and nothing is written", async () => {
+    await expect(
+      addInventoryItem({ category: "cover", name: "Velvet", size: "M", initialStock: 0, costPrice: 8 }),
+    ).rejects.toThrow("Only staff with Costings access can set a cost price.");
+    expect(h.inserts).toEqual([]);
+    expect(h.upserts).toEqual([]);
+  });
+
+  it("keeps the stored cost when it revives an item with a new MSRP", async () => {
+    h.inactiveDuplicate = { id: 1 };
+    await addInventoryItem({ category: "cover", name: "Silk", size: "M", initialStock: 0, msrp: 45 });
+    expect(Object.keys(h.upserts[0]!)).not.toContain("cost_price");
+    expect(h.itemPrices.get(1)).toEqual({ item_id: 1, cost_price: "12.50", msrp: "45.00" });
+  });
+});
+
+describe("a role with inventory but not inventory-edit", () => {
+  beforeEach(() => {
+    h.permissions = new Set(["inventory", "costings", "costings-edit"]);
+  });
+
+  it("reads the costing state", async () => {
+    const state = await getInventoryCostingState();
+    expect(state.prices[1]).toEqual({ costCents: 1250, msrpCents: 3900 });
+  });
+
+  it("is refused every inventory write, and nothing is written", async () => {
+    const writes: Array<[string, () => Promise<unknown>]> = [
+      ["sellPart", () => actions.sellPart({ itemId: 1, quantity: 1 })],
+      ["receiveStock", () => actions.receiveStock({ itemId: 1, quantity: 1 })],
+      ["setThreshold", () => actions.setThreshold(1, 2)],
+      ["sellCart", () => actions.sellCart({ saleId: "00000000-0000-4000-8000-000000000001", parts: [{ itemId: 1, quantity: 1 }] })],
+      ["deleteInventoryItem", () => actions.deleteInventoryItem({ itemId: 1 })],
+      ["renameInventoryItem", () => actions.renameInventoryItem({ itemId: 1, name: "Velvet" })],
+      ["setItemsPrimaryImage", () => actions.setItemsPrimaryImage({ itemIds: [1], assetId: null })],
+      ["setComposedProductImage", () => actions.setComposedProductImage({ slug: "mbolster", assetId: null })],
+      ["addInventoryItem", () => addInventoryItem({ category: "cover", name: "Velvet", size: "M", initialStock: 0, msrp: 29 })],
+    ];
+    const refused: string[] = [];
+    for (const [name, write] of writes) {
+      await write().then(
+        () => {},
+        (e: unknown) => {
+          if (e instanceof Error && e.message === "You don't have permission to change this") refused.push(name);
+        },
+      );
+    }
+    expect(refused).toEqual(writes.map(([name]) => name));
+    expect(h.inserts).toEqual([]);
+    expect(h.upserts).toEqual([]);
+  });
+});
+

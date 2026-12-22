@@ -21,7 +21,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/admin", () => ({
   requireAdminContext: vi.fn(async (p: string) => {
-    if (!h.permissions.has(p)) throw new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 });
+    if (!h.permissions.has(p)) throw new Response(JSON.stringify({ error: "You don't have permission to change this" }), { status: 403 });
     return { memberId: "m1", userId: "u1", email: "owner@mpillow.com", permissions: h.permissions };
   }),
 }));
@@ -39,7 +39,7 @@ const post = (body: unknown) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.permissions = new Set(["discounts"]);
+  h.permissions = new Set(["discounts", "discounts-edit"]);
   h.preview.mockResolvedValue(PREVIEW);
 });
 
@@ -47,6 +47,13 @@ describe("past-purchase points", () => {
   it("needs discounts to see and to run", async () => {
     h.permissions = new Set(["customers", "customers-edit"]);
     expect((await GET()).status).toBe(403);
+    expect((await post({ customers: 1, points: 1 })).status).toBe(403);
+    expect(h.grant).not.toHaveBeenCalled();
+  });
+
+  it("lets discounts without discounts-edit see the preview and not run it", async () => {
+    h.permissions = new Set(["discounts"]);
+    expect((await GET()).status).toBe(200);
     expect((await post({ customers: 1, points: 1 })).status).toBe(403);
     expect(h.grant).not.toHaveBeenCalled();
   });

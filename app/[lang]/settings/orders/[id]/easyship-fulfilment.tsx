@@ -47,9 +47,11 @@ function transit(r: CourierRate): string {
 
 export function EasyshipFulfilment({
     order,
+    canEdit,
     onChanged,
 }: {
     order: Order;
+    canEdit: boolean;
     onChanged: () => Promise<unknown>;
 }) {
     const [open, setOpen] = useState(false);
@@ -206,7 +208,8 @@ export function EasyshipFulfilment({
                 <p className="text-xs text-muted-foreground">
                     The label was cancelled when the order was refunded. Don&apos;t send the parcel.
                 </p>
-            ) : connected &&
+            ) : canEdit &&
+              connected &&
               SHIPPABLE.has(order.status) &&
               order.shipping_address &&
               !isSelfCollectAddress(order.shipping_address) ? (

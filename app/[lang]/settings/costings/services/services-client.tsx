@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
+import { usePageCanEdit } from "@/components/settings/page-can-edit";
 import { Label } from "@/components/ui/label";
 import {
   MobileStickyActionBar,
@@ -84,6 +85,7 @@ export default function ServiceFeesClient({
   initial: Initial | null;
   loadError: string | null;
 }) {
+  const canEdit = usePageCanEdit();
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
 
@@ -169,15 +171,17 @@ export default function ServiceFeesClient({
             . Changes apply from the next quote.
           </InfoTip>
         </div>
-        <PageActions>
-          <Button
-            className={cn(pageActionClassName, "hidden md:inline-flex")}
-            onClick={() => void save()}
-            disabled={!isDirty || !valid || saving}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </PageActions>
+        {canEdit ? (
+          <PageActions>
+            <Button
+              className={cn(pageActionClassName, "hidden md:inline-flex")}
+              onClick={() => void save()}
+              disabled={!isDirty || !valid || saving}
+            >
+              {saving ? "Saving…" : "Save"}
+            </Button>
+          </PageActions>
+        ) : null}
       </div>
 
       {loadError || !draft ? (
@@ -221,6 +225,7 @@ export default function ServiceFeesClient({
                         inputMode="decimal"
                         value={draft.services[key].msrp}
                         onChange={(e) => setService(key, "msrp", e.target.value)}
+                        disabled={!canEdit}
                         aria-invalid={!!errors[`${key}.msrp`]}
                         className="tabular-nums"
                       />
@@ -236,6 +241,7 @@ export default function ServiceFeesClient({
                         placeholder="Optional"
                         value={draft.services[key].cost}
                         onChange={(e) => setService(key, "cost", e.target.value)}
+                        disabled={!canEdit}
                         aria-invalid={!!errors[`${key}.cost`]}
                         className="tabular-nums"
                       />
@@ -268,6 +274,7 @@ export default function ServiceFeesClient({
                   className="w-20 tabular-nums"
                   value={draft.freeVisits}
                   onChange={(e) => setDraft((d) => (d ? { ...d, freeVisits: e.target.value } : d))}
+                  disabled={!canEdit}
                   aria-invalid={!!errors.freeVisits}
                 />
                 <span>free visit(s) per pillow within</span>
@@ -278,6 +285,7 @@ export default function ServiceFeesClient({
                   className="w-24 tabular-nums"
                   value={draft.freeWindowDays}
                   onChange={(e) => setDraft((d) => (d ? { ...d, freeWindowDays: e.target.value } : d))}
+                  disabled={!canEdit}
                   aria-invalid={!!errors.freeWindowDays}
                 />
                 <span>days of purchase</span>
@@ -294,7 +302,7 @@ export default function ServiceFeesClient({
         </>
       )}
 
-      {isDirty ? (
+      {isDirty && canEdit ? (
         <MobileStickyActionBar>
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">

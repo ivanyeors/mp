@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: blocked by 04
-Status: todo
+Status: done 2026-12-21 (built, money reviewer passed after round 2)
 User stories covered: 6, 7
 Owner review: **money**. `app/api/shop/products/*/variants/**` and `resync-prices` are money paths, so it needs the `reviewer` subagent.
 
@@ -29,6 +29,10 @@ Variant cost on Products is slice 10, not this one.
 - [ ] Read-only render tests for the Products list, the product editor and the Shipping methods.
 - [ ] Preview screenshots as a View-only role.
 - [ ] `reviewer` subagent verdict recorded in the pull request.
+
+## Notes from the build (2026-12-21)
+
+- `/api/shop/shipping/settings` is a Couriers route, not a Shipping one: GET needs `shipping-couriers` and PUT `shipping-couriers-edit`, because only the Couriers Connection panel calls it (PRD line 105). The table above said `shipping-edit`; the reviewer agreed with the change.
 
 ## Blocked by
 

@@ -105,6 +105,7 @@ export function ResultMeasurementsCard({
   onDelete,
   measuredBy,
   measuredByNote,
+  readOnly = false,
 }: {
   draft: MeasurementData;
   setDraft: Dispatch<SetStateAction<MeasurementData>>;
@@ -117,6 +118,7 @@ export function ResultMeasurementsCard({
   onDelete?: () => void;
   measuredBy?: ReactNode;
   measuredByNote?: string | null;
+  readOnly?: boolean;
 }) {
   const [unit, setUnit] = useMeasurementUnit();
   const [typed, setTyped] = useState<Partial<Record<LengthKey, TypedInUnit>>>({});
@@ -144,7 +146,7 @@ export function ResultMeasurementsCard({
           <div className="text-sm font-medium">Measurements</div>
           <MeasurementUnitToggle unit={unit} onChange={changeUnit} />
         </div>
-        <div className="grid grid-cols-2 gap-3 max-md:items-end sm:gap-4 lg:grid-cols-3">
+        <fieldset disabled={readOnly} className="grid min-w-0 grid-cols-2 gap-3 max-md:items-end sm:gap-4 lg:grid-cols-3">
           <div className="col-span-2 sm:col-span-1">
             <Field label="Name">
               <Input value={draft.name} onChange={(e) => setDraft((p) => ({ ...p, name: e.target.value }))} />
@@ -213,7 +215,7 @@ export function ResultMeasurementsCard({
           <Field label="Answers">
             <div className="text-sm text-muted-foreground">{answers}</div>
           </Field>
-        </div>
+        </fieldset>
 
         <Separator />
 

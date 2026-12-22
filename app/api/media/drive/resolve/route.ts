@@ -5,7 +5,7 @@ import { DriveError, driveErrorStatus, resolveUrl } from "@/lib/media-assets/dri
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  const denied = await requireAdmin("media");
+  const denied = await requireAdmin("media-edit");
   if (denied) return denied;
 
   const url = new URL(req.url).searchParams.get("url")?.trim();

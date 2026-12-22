@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { canEditTab } from "@/lib/auth/page-tabs";
 import { readEasyshipConfig } from "@/lib/easyship/store";
 import { webhookEndpoint } from "@/lib/easyship/sync";
 import EasyshipSettingsPage from "./easyship-client";
@@ -15,7 +16,7 @@ export default async function EasyshipSettingsRoute({
 }) {
   const { lang } = await params;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
-  await requireAdminPage("shipping", locale);
+  const ctx = await requireAdminPage("shipping-couriers", locale);
 
   const cfg = await readEasyshipConfig().catch(() => null);
   const initial = cfg
@@ -32,5 +33,11 @@ export default async function EasyshipSettingsRoute({
       }
     : undefined;
   const { tab } = await searchParams;
-  return <EasyshipSettingsPage initial={initial} initialTab={tab} />;
+  return (
+    <EasyshipSettingsPage
+      initial={initial}
+      initialTab={tab}
+      canEdit={canEditTab("shipping", "couriers", ctx.permissions)}
+    />
+  );
 }

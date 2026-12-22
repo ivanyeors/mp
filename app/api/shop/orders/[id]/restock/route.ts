@@ -20,7 +20,7 @@ const RestockSchema = z.object({
 });
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("orders");
+  const denied = await requireAdmin("orders-edit");
   if (denied) return denied;
 
   const { id: orderId } = await params;

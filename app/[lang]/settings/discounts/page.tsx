@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { listAdminCoupons } from "@/lib/ecommerce/admin/coupons";
 import {
     DiscountsClient,
@@ -17,7 +18,7 @@ export default async function SettingsDiscountsPage({
     const { lang } = await params;
     const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
 
-    await requireAdminPage("discounts", locale);
+    const ctx = await requireAdminPage("discounts", locale);
 
     const coupons = await listAdminCoupons(new URLSearchParams({ limit: "100" }));
 
@@ -25,5 +26,5 @@ export default async function SettingsDiscountsPage({
         ? { coupons: { ...coupons, rows: coupons.rows as Coupon[] } }
         : undefined;
 
-    return <DiscountsClient initialData={initialData} />;
+    return <DiscountsClient initialData={initialData} canEdit={hasPermission(ctx, "discounts-edit")} />;
 }

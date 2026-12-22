@@ -199,7 +199,7 @@ const csvRows = async (i: number) =>
 
 describe("selecting files", () => {
   it("lists the files with a checkbox named after each, marks selected ones and announces the count", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     const grid = document.querySelector('ul[aria-label="Media files"]')!;
     expect(grid.hasAttribute("role")).toBe(false);
     expect(grid.hasAttribute("aria-multiselectable")).toBe(false);
@@ -229,7 +229,7 @@ describe("selecting files", () => {
   });
 
   it("opens details on a card click until something is selected, then a click toggles", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     clickWith(checkbox("Hero banner"));
     clickWith(cardButton("Side sleep")!);
     expect(selectedNames()).toEqual(["Hero banner", "Side sleep"]);
@@ -239,7 +239,7 @@ describe("selecting files", () => {
   });
 
   it("selects a range with Shift-click over the order on screen, backwards too", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     clickWith(checkbox("Pillow top"));
     clickWith(checkbox("Side sleep"), { shiftKey: true });
     expect(selectedNames()).toEqual(["Side sleep", "Care guide", "Pillow top"]);
@@ -247,7 +247,7 @@ describe("selecting files", () => {
   });
 
   it("keeps the selected files a filter still shows and drops the others for good", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     clickWith(checkbox("Hero banner"));
     clickWith(checkbox("Side sleep"));
     type(search(), "side");
@@ -258,7 +258,7 @@ describe("selecting files", () => {
   });
 
   it("offers Select all N matching in the bar", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     clickWith(checkbox("Care guide"));
     act(() => buttonByText("Select all 4 matching", bar()!)!.click());
     expect(selectedNames()).toHaveLength(4);
@@ -267,7 +267,7 @@ describe("selecting files", () => {
 
   it("selects and clears every visible file from the list header", async () => {
     window.localStorage.setItem("media-library:view", "list");
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     const header = byLabel<HTMLButtonElement>("Select all 4 files")!;
     clickWith(header);
     expect(document.querySelectorAll("tbody tr[data-selected]")).toHaveLength(4);
@@ -281,7 +281,7 @@ describe("selecting files", () => {
 
 describe("keyboard", () => {
   it("toggles a focused card with Space instead of opening it", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     const hero = cardButton("Hero banner")!;
     hero.focus();
     expect(key(hero, " ").defaultPrevented).toBe(true);
@@ -292,7 +292,7 @@ describe("keyboard", () => {
   });
 
   it("clears the selection with Escape", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     clickWith(checkbox("Hero banner"));
     clickWith(checkbox("Side sleep"));
     key(cardButton("Side sleep")!, "Escape");
@@ -301,7 +301,7 @@ describe("keyboard", () => {
   });
 
   it("selects every file matching the filters with Ctrl+A or ⌘A, but not inside the search box", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     const inSearch = key(search(), "a", { ctrlKey: true });
     expect(inSearch.defaultPrevented).toBe(false);
     expect(selectedNames()).toEqual([]);
@@ -317,7 +317,7 @@ describe("keyboard", () => {
   });
 
   it("leaves Escape to the search box and to an open menu, keeping the selection", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     clickWith(checkbox("Hero banner"));
     key(search(), "Escape");
     expect(selectedNames()).toEqual(["Hero banner"]);
@@ -332,7 +332,7 @@ describe("keyboard", () => {
 
 describe("selection bar actions", () => {
   it("moves two files to a folder in one request and shows the new folder in the list", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     clickWith(checkbox("Hero banner"));
     clickWith(checkbox("Care guide"));
     press(buttonByText("Move to", bar()!)!, "Enter");
@@ -352,7 +352,7 @@ describe("selection bar actions", () => {
   });
 
   it("deletes only the unused files after a confirm that lists the one in use", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await usageLoaded();
     for (const name of ["Hero banner", "Side sleep", "Care guide"]) clickWith(checkbox(name));
     act(() => buttonByText("Delete", bar()!)!.click());
@@ -376,7 +376,7 @@ describe("selection bar actions", () => {
 
   it("reports a file the server found in use and keeps it on screen", async () => {
     serverInUse = new Set(["a1", "a4"]);
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await usageLoaded();
     clickWith(checkbox("Side sleep"));
     clickWith(checkbox("Pillow top"));
@@ -392,7 +392,7 @@ describe("selection bar actions", () => {
 
   it("reloads the library when a bulk request fails", async () => {
     bulkStatus = 500;
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await usageLoaded();
     clickWith(checkbox("Side sleep"));
     act(() => buttonByText("Delete", bar()!)!.click());
@@ -406,7 +406,7 @@ describe("selection bar actions", () => {
   it("copies one URL per line, the Drive URL for a file without a hosted one", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     key(cardButton("Hero banner")!, "a", { ctrlKey: true });
     act(() => buttonByText("Copy URLs", bar()!)!.click());
     await until(() => (writeText.mock.calls.length ? true : null));
@@ -425,7 +425,7 @@ describe("selection bar actions", () => {
   });
 
   it("downloads a zip of the selected images only and names the Drive file it left out", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     for (const name of ["Hero banner", "Care guide", "Pillow top"]) clickWith(checkbox(name));
     act(() => buttonByText("Download", bar()!)!.click());
     await until(() => (saved.length ? true : null));
@@ -445,7 +445,7 @@ describe("selection bar actions", () => {
 
   it("disables Download past the zip cap and names the cap", async () => {
     rows = many(MAX_ZIP_FILES + 1);
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     key(cardButton("Shot 7")!, "a", { ctrlKey: true });
     expect(bar()!.textContent).toContain(`${MAX_ZIP_FILES + 1} selected`);
     const download = buttonByText("Download", bar()!)!;
@@ -456,7 +456,7 @@ describe("selection bar actions", () => {
   });
 
   it("exports the selection as a CSV, and every matching file from the toolbar when nothing is selected", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     type(search(), "side");
     await settledUsage();
     act(() => byLabel("Export list")!.click());
@@ -476,7 +476,7 @@ describe("selection bar actions", () => {
   });
 
   it("adds a typed tag to the selection and removes one it carries", async () => {
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     clickWith(checkbox("Hero banner"));
     clickWith(checkbox("Side sleep"));
     act(() => buttonByText("Tag", bar()!)!.click());
@@ -515,7 +515,7 @@ describe("more files than one request holds", () => {
 
   it("moves 620 files in requests of 500 and 120, with one toast for all", async () => {
     rows = many(620);
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await selectAllShots();
     press(buttonByText("Move to", bar()!)!, "Enter");
     act(() => menuItem("Products")!.click());
@@ -533,7 +533,7 @@ describe("more files than one request holds", () => {
   it("stops at the chunk that fails, says what the earlier ones did, and reloads", async () => {
     rows = many(620);
     failBulkCall = 2;
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await selectAllShots();
     press(buttonByText("Move to", bar()!)!, "Enter");
     act(() => menuItem("Products")!.click());
@@ -552,7 +552,7 @@ describe("more files than one request holds", () => {
     serverInUse = new Set(["b560", "b10"]);
     serverGone = new Set(["b300"]);
     serverOrphans = new Set(["b5"]);
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await selectAllShots();
     act(() => buttonByText("Delete", bar()!)!.click());
     const confirm = await dialog();
@@ -580,7 +580,7 @@ describe("more files than one request holds", () => {
 describe("before usage is known", () => {
   it("disables both Export buttons while usage loads, naming why, and exports real counts after", async () => {
     const release = holdUsage();
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     expect(exportButton()!.disabled).toBe(true);
     act(() => exportButton()!.parentElement!.focus());
     const tip = await until(() => document.querySelector('[role="tooltip"]'));
@@ -603,7 +603,7 @@ describe("before usage is known", () => {
 
   it("leaves the uses column blank and warns when usage couldn't load", async () => {
     usageAnswer = () => json({ error: "Usage index timed out" }, 500);
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await settledUsage();
     act(() => exportButton()!.click());
     const csv = await csvRows(0);
@@ -618,7 +618,7 @@ describe("before usage is known", () => {
 
   it("keeps Delete disabled in the confirm and sends nothing while usage loads", async () => {
     const release = holdUsage();
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     clickWith(checkbox("Side sleep"));
     act(() => buttonByText("Delete", bar()!)!.click());
     const confirm = await dialog();
@@ -638,7 +638,7 @@ describe("before usage is known", () => {
   it("says it couldn't check usage, keeps Delete disabled, and Try again loads it", async () => {
     let usageCalls = 0;
     usageAnswer = () => (usageCalls++ === 0 ? json({ error: "Usage index timed out" }, 500) : usageOk());
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await settledUsage();
     for (const name of ["Hero banner", "Side sleep", "Care guide"]) clickWith(checkbox(name));
     act(() => buttonByText("Delete", bar()!)!.click());
@@ -673,7 +673,7 @@ describe("delete results", () => {
   it("names files already deleted and stored files it couldn't remove, with the server's numbers", async () => {
     serverGone = new Set(["a3", "a4"]);
     serverOrphans = new Set(["a2"]);
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await deleteSelected(["Side sleep", "Care guide", "Pillow top"]);
 
     expect(bulkCalls()).toEqual([{ action: "delete", ids: ["a2", "a3", "a4"] }]);
@@ -685,7 +685,7 @@ describe("delete results", () => {
 
   it("says Already deleted, not an error, when every selected file was gone", async () => {
     serverGone = new Set(["a2", "a4"]);
-    await mount(<MediaPage initialData={seeded()} />);
+    await mount(<MediaPage initialData={seeded()} canEdit />);
     await deleteSelected(["Side sleep", "Pillow top"]);
 
     expect(vi.mocked(toast.success).mock.calls).toEqual([["Already deleted"]]);

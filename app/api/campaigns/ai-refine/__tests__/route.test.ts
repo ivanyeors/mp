@@ -9,7 +9,7 @@ import { FITTING_URL, FIVE_SUBJECTS, PREVIEW_LINES, REWRITE, SHORTER_TEXT, SUBJE
 type Row = Record<string, unknown>;
 
 const h = vi.hoisted(() => ({
-  permissions: new Set<string>(["campaigns"]),
+  permissions: new Set<string>(["campaigns", "campaigns-edit"]),
   tables: {} as Record<string, Record<string, unknown>[]>,
   reads: [] as string[],
   writes: [] as string[],
@@ -22,7 +22,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/admin", () => ({
   requireAdminContext: vi.fn(async (p: string) => {
-    if (!h.permissions.has(p)) throw new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 });
+    if (!h.permissions.has(p)) throw new Response(JSON.stringify({ error: "You don't have permission to change this" }), { status: 403 });
     return { memberId: "member-1", userId: "u1", email: "staff@example.com", permissions: h.permissions };
   }),
 }));
@@ -104,7 +104,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetRateLimits();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  h.permissions = new Set(["campaigns"]);
+  h.permissions = new Set(["campaigns", "campaigns-edit"]);
   h.tables = {
     site_settings: [],
     customers: [{ id: "c1", first_name: "Mei Ling", last_name: "Tan", email: "meiling.tan@example.com" }],
@@ -118,8 +118,8 @@ beforeEach(() => {
 });
 
 describe("POST /api/campaigns/ai-refine", () => {
-  it("checks the campaigns permission first, before anything is read or asked", async () => {
-    h.permissions = new Set(["customers"]);
+  it("checks campaigns-edit first, before anything is read or asked", async () => {
+    h.permissions = new Set(["campaigns"]);
     const fake = useClaude([{ text: subjectsAnswer(FIVE_SUBJECTS) }]);
     const res = await post(SUBJECTS);
     expect(res.status).toBe(403);

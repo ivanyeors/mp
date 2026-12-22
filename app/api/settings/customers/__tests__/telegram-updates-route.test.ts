@@ -82,7 +82,8 @@ beforeEach(() => {
   h.db = {
     admin_roles: [
       role("owner", [], true),
-      role("crm-and-results", ["customers", "customers-edit", "results"]),
+      role("crm-and-results", ["customers", "customers-edit", "results", "results-edit"]),
+      role("crm-and-results-view", ["customers", "customers-edit", "results"]),
       role("crm-editor", ["customers", "customers-edit"]),
       role("crm-viewer", ["customers"]),
       role("orders-only", ["orders"]),
@@ -114,6 +115,7 @@ describe("GET: seeing the card needs customers", () => {
 
   it.each([
     ["crm-editor", true, false],
+    ["crm-and-results-view", true, false],
     ["crm-and-results", true, true],
     ["owner", true, true],
   ])("%s: canEdit %s, canEditOnlineResult %s", async (roleId, canEdit, canEditOnlineResult) => {
@@ -149,16 +151,17 @@ describe("PUT: changing it needs customers-edit", () => {
     expect(audits()).toEqual(["crm_telegram_updates.update", "crm_telegram_updates.update"]);
   });
 
-  it("refuses the online Result switch with customers-edit alone", async () => {
-    signIn("crm-editor");
+  it.each(["crm-editor", "crm-and-results-view"])("refuses %s the online Result switch without Results Edit", async (roleId) => {
+    signIn(roleId);
     const res = await put({ online_result_held: { enabled: false } });
     expect(res.status).toBe(403);
-    expect((await res.json()).error).toMatch(/Results permission/);
+    expect((await res.json()).error).toMatch(/Results Edit/);
     expect(stored()).toBeNull();
+    expect(audits()).toEqual([]);
     expect((await put({ online_result_held: { enabled: true }, new_sign_ups: { enabled: false } })).status).toBe(200);
   });
 
-  it.each(["crm-and-results", "owner"])("lets %s (customers-edit and results) change the online Result switch", async (roleId) => {
+  it.each(["crm-and-results", "owner"])("lets %s (customers-edit and results-edit) change the online Result switch", async (roleId) => {
     signIn(roleId);
     expect((await put({ online_result_held: { enabled: false } })).status).toBe(200);
     expect(stored().online_result_held).toEqual({ enabled: false });

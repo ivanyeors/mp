@@ -21,7 +21,7 @@ function formatDay(ymd: string): string {
   );
 }
 
-export async function PartnerTermsEditor() {
+export async function PartnerTermsEditor({ canEdit }: { canEdit: boolean }) {
   const admin = supabaseAdmin();
   const { data: accounts } = await admin
     .from("partner_users")
@@ -44,7 +44,9 @@ export async function PartnerTermsEditor() {
     <div className="mt-6 space-y-3">
       {partners.length === 0 ? (
         <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-          No approved partners yet. Set terms when you approve one in Partner applications.
+          {canEdit
+            ? "No approved partners yet. Set terms when you approve one in Partner applications."
+            : "No approved partners yet."}
         </div>
       ) : (
         partners.map((p) => {
@@ -57,7 +59,7 @@ export async function PartnerTermsEditor() {
           return (
             <form
               key={p.id}
-              action={updatePartnerTerms}
+              action={canEdit ? updatePartnerTerms : undefined}
               className="grid grid-cols-1 gap-4 rounded-lg border p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
             >
               <input type="hidden" name="partner_id" value={p.id} />
@@ -86,6 +88,7 @@ export async function PartnerTermsEditor() {
                       step="1"
                       defaultValue={terms.pool}
                       required
+                      disabled={!canEdit}
                       className="h-9 w-32 rounded-md border bg-background px-2 text-base max-md:min-h-11 md:text-sm"
                     />
                   </label>
@@ -94,20 +97,23 @@ export async function PartnerTermsEditor() {
                       type="checkbox"
                       name="customer_discount"
                       defaultChecked={terms.customerDiscount}
+                      disabled={!canEdit}
                       className="size-4"
                     />
                     <span>Pass what they leave to customers</span>
                   </label>
                 </div>
               </div>
-              <div>
-                <button
-                  type="submit"
-                  className="h-9 rounded-md border bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 active:bg-primary/80 max-md:min-h-11"
-                >
-                  Save
-                </button>
-              </div>
+              {canEdit ? (
+                <div>
+                  <button
+                    type="submit"
+                    className="h-9 rounded-md border bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 active:bg-primary/80 max-md:min-h-11"
+                  >
+                    Save
+                  </button>
+                </div>
+              ) : null}
             </form>
           );
         })

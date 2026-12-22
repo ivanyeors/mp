@@ -122,7 +122,13 @@ export default async function RmaDetailPage({
   const next = nextStatuses(rma.status as RmaStatus);
   const isRefund = rma.resolution === "refund";
   const refundByHand = Boolean(rma.orders) && paidOutsideStripe(rma.orders!) && !rma.orders!.payment_reference;
-  const hasActions = next.length > 0;
+  const canEdit = hasPermission(ctx, "returns-edit");
+  const canRefund = hasPermission(ctx, "returns-refund");
+  const offersRefund = canRefund && isRefund && next.includes("refunded");
+  const offersOther = next.some(
+    (s) => s === "approved" || s === "instructions_sent" || s === "received" || s === "rejected" || (s === "completed" && !isRefund),
+  );
+  const hasActions = canEdit && (offersRefund || offersOther);
   const customerHref =
     rma.customers?.id && hasPermission(ctx, "customers") ? to(`/settings/customers/${rma.customers.id}`) : null;
   const orderHref = rma.orders?.id && hasPermission(ctx, "orders") ? to(`/settings/orders/${rma.orders.id}`) : null;
@@ -273,7 +279,7 @@ export default async function RmaDetailPage({
                 </button>
               </form>
             ) : null}
-            {next.includes("refunded") && isRefund ? (
+            {offersRefund ? (
               <form action={issueRmaRefundForm.bind(null, rma.id)} className="w-full md:w-auto">
                 <button type="submit" className={rmaPrimaryAction}>
                   {refundByHand ? "Record refund" : "Issue refund"}
@@ -281,7 +287,7 @@ export default async function RmaDetailPage({
               </form>
             ) : null}
           </PageActions>
-          {next.includes("refunded") && isRefund && refundByHand ? (
+          {offersRefund && refundByHand ? (
             <p className="text-xs text-muted-foreground">
               This order was paid outside Stripe, so no money is sent. Return it the way it came, then record the
               refund here.
@@ -352,18 +358,28 @@ export default async function RmaDetailPage({
 
       <section className="rounded-lg border p-4">
         <h2 className="text-sm font-medium">Internal note (staff only)</h2>
-        <form action={saveAdminNoteForm.bind(null, rma.id)} className="mt-2 space-y-2">
+        {canEdit ? (
+          <form action={saveAdminNoteForm.bind(null, rma.id)} className="mt-2 space-y-2">
+            <textarea
+              name="note"
+              rows={4}
+              defaultValue={rma.admin_note ?? ""}
+              placeholder="Add an internal note visible only to staff…"
+              className="w-full resize-none rounded-md border bg-background p-2 text-base md:text-sm"
+            />
+            <button type="submit" className={rmaSecondaryAction}>
+              Save note
+            </button>
+          </form>
+        ) : (
           <textarea
-            name="note"
+            readOnly
             rows={4}
             defaultValue={rma.admin_note ?? ""}
-            placeholder="Add an internal note visible only to staff…"
-            className="w-full resize-none rounded-md border bg-background p-2 text-base md:text-sm"
+            aria-label="Internal note"
+            className="mt-2 w-full resize-none rounded-md border bg-muted/30 p-2 text-base md:text-sm"
           />
-          <button type="submit" className={rmaSecondaryAction}>
-            Save note
-          </button>
-        </form>
+        )}
       </section>
     </div>
   );

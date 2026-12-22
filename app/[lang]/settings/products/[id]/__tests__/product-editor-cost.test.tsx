@@ -59,24 +59,28 @@ const buttons = (text: string) =>
 const variantDialog = () =>
   [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find((d) => d.querySelector("h2")?.textContent === "Add variant") ?? null;
 
-async function addVariant(canSeeCost: boolean) {
+async function addVariant(canSeeCost: boolean, canSetCost = false) {
   await act(async () =>
     root!.render(
-      <ProductEditorClient
+      <ProductEditorClient canUpload
         initialData={{ product: { ok: true, row: product } }}
         categories={[]}
         stripeMode="test"
         canSeeCost={canSeeCost}
+        canSetCost={canSetCost}
+        canEdit
       />,
     ),
   );
   await click(buttons("Add variant")[0]!);
   const dialog = await until(variantDialog);
-  const hasCostInput = dialog.querySelector("#vf-cost") !== null;
+  const costInput = dialog.querySelector<HTMLInputElement>("#vf-cost");
+  const hasCostInput = costInput !== null;
+  const costReadOnly = costInput?.readOnly ?? null;
   await click([...dialog.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Add variant")!);
   await until(() => fetchMock.mock.calls.find(([url]) => String(url).endsWith("/variants")));
   const [, init] = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/variants"))! as unknown as [string, RequestInit];
-  return { hasCostInput, body: JSON.parse(String(init.body)) as Record<string, unknown> };
+  return { hasCostInput, costReadOnly, body: JSON.parse(String(init.body)) as Record<string, unknown> };
 }
 
 describe("Product editor variant cost", () => {
@@ -86,9 +90,17 @@ describe("Product editor variant cost", () => {
     expect(body).not.toHaveProperty("cost_price");
   });
 
-  it("has the cost input and sends cost_price for a role with costings, as before", async () => {
-    const { hasCostInput, body } = await addVariant(true);
+  it("shows the cost read-only and sends no cost_price for a role with costings but not costings-edit", async () => {
+    const { hasCostInput, costReadOnly, body } = await addVariant(true);
     expect(hasCostInput).toBe(true);
+    expect(costReadOnly).toBe(true);
+    expect(body).not.toHaveProperty("cost_price");
+  });
+
+  it("has an editable cost input and sends cost_price for a role with costings-edit", async () => {
+    const { hasCostInput, costReadOnly, body } = await addVariant(true, true);
+    expect(hasCostInput).toBe(true);
+    expect(costReadOnly).toBe(false);
     expect(body).toHaveProperty("cost_price", null);
   });
 });

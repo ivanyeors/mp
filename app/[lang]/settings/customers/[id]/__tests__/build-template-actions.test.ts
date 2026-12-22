@@ -46,7 +46,7 @@ describe("which template buttons a build offers", () => {
         expect(templateSaveOffers({ ...base, template: null })).toEqual({ saveNew: true, override: false });
     });
 
-    it("offers neither without the Configure permission", () => {
+    it("offers neither without the \"Configure: make changes\" permission", () => {
         expect(templateSaveOffers({ ...base, canEdit: false })).toEqual({ saveNew: false, override: false });
     });
 
@@ -108,11 +108,11 @@ describe("saving the build as a new Filling Template", () => {
         expect(calls[2].body).toEqual({ templateId: 42 });
     });
 
-    it("says the Configure permission is needed when the server refuses the staff member", async () => {
-        answers = [{ status: 403, json: { error: "Forbidden" } }];
+    it("says \"Configure: make changes\" is needed when the server refuses the staff member", async () => {
+        answers = [{ status: 403, json: { error: "You don't have permission to change this" } }];
         const saved = await saveAsNewTemplate("en-US", size, "Firm for Tan", rows);
 
-        expect(saved).toEqual({ ok: false, error: "Changing Filling Templates needs the Configure permission." });
+        expect(saved).toEqual({ ok: false, error: 'Changing Filling Templates needs the "Configure: make changes" permission.' });
     });
 });
 

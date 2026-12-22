@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: ready (owner decision 5, 2026-11-22)
-Status: todo
+Status: done 2026-12-21 (built, money reviewer passed after round 2)
 User stories covered: 12, 13
 Owner review: **money**. Refund routes, `rma/actions.ts` and the refund dialog are in `.claude/rules/money.md`, so it needs the `reviewer` subagent's second check, and the owner merges.
 
@@ -34,6 +34,11 @@ Releasing an authorization hold (Result cancel or decline) takes no money back a
 - Every module under `app/` that imports `refundPayment` must guard each exported route or `"use server"` action that reaches it with a key whose `requires` closure includes `orders-refund` or `returns-refund`.
 - A branch that refunds and one that doesn't may guard differently, but the refunding branch must hold the refund key.
 - Named exceptions: `app/api/account/**` (the customer's own request) and `app/api/stripe/webhook` (Stripe-initiated), each with its reason.
+
+## Decisions
+
+- Re-adjustment cancel stays on appointments-edit: it refunds by the fixed cancellation rules, and moving it needs a production check that every Appointments role also holds Orders (owner's call). `refund-guard.test.ts` lists it as a named exception and checks that `appointments-edit` is checked before its refund.
+- `POST /api/shop/orders/[id]/record-refund` moves from `orders-edit` to `orders-refund`: it records money sent back outside Stripe, as the RMA path already does under `returns-refund`.
 
 ## Acceptance criteria
 

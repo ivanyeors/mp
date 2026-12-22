@@ -48,13 +48,13 @@ describe("Telegram updates card", () => {
     for (const type of ["google_reviews_to_match", "new_sign_ups", "weekly_summary"]) {
       expect(disabled(html, type), type).toBe(false);
     }
-    expect(html).toContain("Changing this also needs the Results permission.");
+    expect(html).toContain("Changing this also needs Results Edit.");
   });
 
   it("without customers-edit, it is read-only and has no Send test", () => {
     const html = render(false, false);
     for (const type of TELEGRAM_UPDATE_TYPES) expect(disabled(html, type), type).toBe(true);
     expect(html).not.toContain("Send test");
-    expect(html).not.toContain("Changing this also needs the Results permission.");
+    expect(html).not.toContain("Changing this also needs Results Edit.");
   });
 });

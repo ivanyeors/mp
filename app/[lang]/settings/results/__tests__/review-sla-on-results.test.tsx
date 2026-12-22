@@ -34,7 +34,9 @@ vi.mock("@/lib/staff/admin", () => ({
   defaultProfileName: (email: string) => email,
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("../results-client", () => ({ default: () => <section data-results-table /> }));
+vi.mock("../results-client", () => ({
+  default: ({ canEdit }: { canEdit: boolean }) => <section data-results-table data-can-edit={String(canEdit)} />,
+}));
 
 const { default: ResultsRoute } = await import("../page");
 const slaRoute = await import("@/app/api/results/sla-settings/route");
@@ -90,8 +92,8 @@ const params = Promise.resolve({ lang: "en-US" });
 const stored = (key: string) => h.db.site_settings.find((r) => r.key === key)?.value;
 
 describe("Review SLA on the Results page", () => {
-  it("opens and saves for a role with Results and not API configs", async () => {
-    signInWith(["results"]);
+  it("opens and saves for a role with Results Edit and not API configs", async () => {
+    signInWith(["results", "results-edit"]);
     const page = await ResultsRoute({ params });
     expect(isValidElement(page)).toBe(true);
 
@@ -101,7 +103,7 @@ describe("Review SLA on the Results page", () => {
     await act(async () => root!.render(page as ReactElement));
     await settle();
 
-    expect(host.querySelector("[data-results-table]")).not.toBeNull();
+    expect(host.querySelector("[data-results-table]")?.getAttribute("data-can-edit")).toBe("true");
     expect(host.querySelector("h2")?.textContent).toBe("Review SLA");
     await click(byLabel("Toggle Review SLA")!);
     expect(host.querySelector('[role="alert"]')).toBeNull();
@@ -137,5 +139,28 @@ describe("Review SLA on the Results page", () => {
     const get = await slaRoute.GET();
     expect(get.status).toBe(200);
     expect((await get.json()).settings).toMatchObject({ workingDays: 7, opsEmail: "ops@mpillow.test", authHoldEnabled: false });
+  });
+
+  it("shows a View-only role the settings read-only and refuses its save", async () => {
+    signInWith(["results"]);
+    const page = await ResultsRoute({ params });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(page as ReactElement));
+    await settle();
+
+    expect(host.querySelector("[data-results-table]")?.getAttribute("data-can-edit")).toBe("false");
+    await click(byLabel("Toggle Review SLA")!);
+    expect(host.querySelector<HTMLInputElement>("#sla-ops-email")?.value).toBe("ops@mpillow.test");
+    expect(host.querySelector<HTMLInputElement>("#sla-ops-email")?.matches(":disabled")).toBe(true);
+    expect(host.querySelector<HTMLInputElement>("#sla-days")?.matches(":disabled")).toBe(true);
+    expect(byLabel("Save settings")).toBeNull();
+
+    const put = await slaRoute.PUT(
+      new Request("http://x/api/results/sla-settings", { method: "PUT", body: JSON.stringify({ workingDays: 3 }) }),
+    );
+    expect(put.status).toBe(403);
+    expect(stored("results_sla_working_days")).toBe("7");
   });
 });

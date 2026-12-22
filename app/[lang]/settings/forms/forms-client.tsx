@@ -72,8 +72,10 @@ export type FormsInitialData = { ok: true; catalog: DiscoverySourceCatalog } | {
 
 export default function FormsSettingsPage({
   initialData,
+  canEdit,
 }: {
   initialData: FormsInitialData;
+  canEdit: boolean;
 }) {
   const [options, setOptions] = useState<DiscoverySourceOption[]>(
     "catalog" in initialData ? initialData.catalog.options : [],
@@ -215,6 +217,7 @@ export default function FormsSettingsPage({
               </InfoTip>
             </div>
           </div>
+          {canEdit ? (
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <Dialog open={addOpen} onOpenChange={setAddOpen}>
               <DialogTrigger asChild>
@@ -290,6 +293,7 @@ export default function FormsSettingsPage({
               Save labels
             </Button>
           </div>
+          ) : null}
         </div>
 
         {loading ? (
@@ -320,11 +324,14 @@ export default function FormsSettingsPage({
                       index={index}
                       label={opt.labels["en-US"] || opt.id}
                       className={`rounded-lg border bg-card ${!opt.active ? "opacity-60" : ""}`}
+                      disabled={!canEdit}
                     >
                       {(grip) => (
                         <>
                           <div className="flex items-center gap-1 px-2 py-2 max-md:py-1">
                             {grip}
+                            {canEdit ? (
+                            <>
                             <div className="flex flex-col max-md:hidden">
                               <button
                                 type="button"
@@ -357,6 +364,8 @@ export default function FormsSettingsPage({
                                 <ArchiveRestore className="h-4 w-4" />
                               )}
                             </button>
+                            </>
+                            ) : null}
                             <CollapsibleTrigger asChild>
                               <button
                                 type="button"
@@ -369,6 +378,8 @@ export default function FormsSettingsPage({
                                 </span>
                               </button>
                             </CollapsibleTrigger>
+                            {canEdit ? (
+                            <>
                             <Button
                               type="button"
                               size="icon"
@@ -423,6 +434,8 @@ export default function FormsSettingsPage({
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
+                            </>
+                            ) : null}
                           </div>
                           <CollapsibleContent className="border-t px-4 py-3">
                             <Tabs defaultValue="en-US">
@@ -437,6 +450,7 @@ export default function FormsSettingsPage({
                                 <TabsContent key={loc} value={loc} className="mt-2">
                                   <Label className="text-xs">Label</Label>
                                   <Input
+                                    disabled={!canEdit}
                                     value={opt.labels[loc] ?? ""}
                                     onChange={(e) =>
                                       updateOption(opt.id, {
@@ -491,6 +505,7 @@ export default function FormsSettingsPage({
                             <TabsContent key={loc} value={loc} className="mt-2">
                               <Label className="text-xs">Label</Label>
                               <Input
+                                disabled={!canEdit}
                                 value={other.labels[loc] ?? ""}
                                 onChange={(e) =>
                                   updateOption(other.id, {

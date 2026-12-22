@@ -81,6 +81,7 @@ export function AccountResultList({
     personOf,
     forLine,
     canLink,
+    canEditResults = false,
     canFit,
     canRecordPayment = false,
     onWhose,
@@ -92,6 +93,7 @@ export function AccountResultList({
     personOf: (entry: AccountEntry) => ResultPerson;
     forLine?: (entry: AccountEntry) => string;
     canLink: boolean;
+    canEditResults?: boolean;
     canFit: boolean;
     canRecordPayment?: boolean;
     onWhose: (unit: StaffUnit) => void;
@@ -200,63 +202,69 @@ export function AccountResultList({
                                     <Button asChild size="sm" variant="secondary">
                                         <Link href={to(`/settings/results/${lead.id}`)}>Open</Link>
                                     </Button>
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button type="button" size="icon" variant="ghost" className="min-h-9 min-w-9 max-md:min-h-11 max-md:min-w-11" aria-label="Result actions">
-                                                <MoreVertical className="h-4 w-4" />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end" className="w-56">
-                                            <DropdownMenuItem disabled={!payable || busy !== null} onSelect={() => void requestPayment(entry)}>
-                                                <Send className="h-4 w-4" />
-                                                Request payment
-                                            </DropdownMenuItem>
-                                            {lead.status !== "assigned" ? (
-                                                <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
-                                                    Only an assigned build can be paid for
-                                                </DropdownMenuLabel>
-                                            ) : !lead.customer_email ? (
-                                                <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
-                                                    No customer email on file
-                                                </DropdownMenuLabel>
-                                            ) : null}
-                                            <DropdownMenuItem
-                                                disabled={busy !== null || entry.archiveRefusal !== null}
-                                                onSelect={() => void setArchived(entry, !entry.archived)}
-                                            >
-                                                {entry.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-                                                {entry.archived ? "Unarchive result" : "Archive result"}
-                                            </DropdownMenuItem>
-                                            {entry.archiveRefusal ? (
-                                                <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
-                                                    {entry.archiveRefusal}
-                                                </DropdownMenuLabel>
-                                            ) : null}
-                                            {unit ? (
-                                                <DropdownMenuItem onSelect={() => onWhose(unit)}>
-                                                    <UserRound className="h-4 w-4" />
-                                                    Change who it&apos;s for…
-                                                </DropdownMenuItem>
-                                            ) : relink ? (
-                                                <DropdownMenuItem onSelect={() => setOpen({ kind: "link", entry })}>
-                                                    <UserRound className="h-4 w-4" />
-                                                    Change who it&apos;s for…
-                                                </DropdownMenuItem>
-                                            ) : null}
-                                            {unlink ? (
-                                                <DropdownMenuItem onSelect={() => setOpen({ kind: "unlink", entry })}>
-                                                    <UserMinus className="h-4 w-4" />
-                                                    Unlink customer…
-                                                </DropdownMenuItem>
-                                            ) : null}
-                                            {recordPayment ? (
-                                                <DropdownMenuItem onSelect={() => setOpen({ kind: "record", entry })}>
-                                                    <Banknote className="h-4 w-4" />
-                                                    Record in-store payment…
-                                                </DropdownMenuItem>
-                                            ) : null}
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
+                                    {canEditResults || unit || relink || unlink || recordPayment ? (
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button type="button" size="icon" variant="ghost" className="min-h-9 min-w-9 max-md:min-h-11 max-md:min-w-11" aria-label="Result actions">
+                                                    <MoreVertical className="h-4 w-4" />
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end" className="w-56">
+                                                {canEditResults ? (
+                                                    <>
+                                                        <DropdownMenuItem disabled={!payable || busy !== null} onSelect={() => void requestPayment(entry)}>
+                                                            <Send className="h-4 w-4" />
+                                                            Request payment
+                                                        </DropdownMenuItem>
+                                                        {lead.status !== "assigned" ? (
+                                                            <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
+                                                                Only an assigned build can be paid for
+                                                            </DropdownMenuLabel>
+                                                        ) : !lead.customer_email ? (
+                                                            <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
+                                                                No customer email on file
+                                                            </DropdownMenuLabel>
+                                                        ) : null}
+                                                        <DropdownMenuItem
+                                                            disabled={busy !== null || entry.archiveRefusal !== null}
+                                                            onSelect={() => void setArchived(entry, !entry.archived)}
+                                                        >
+                                                            {entry.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+                                                            {entry.archived ? "Unarchive result" : "Archive result"}
+                                                        </DropdownMenuItem>
+                                                        {entry.archiveRefusal ? (
+                                                            <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
+                                                                {entry.archiveRefusal}
+                                                            </DropdownMenuLabel>
+                                                        ) : null}
+                                                    </>
+                                                ) : null}
+                                                {unit ? (
+                                                    <DropdownMenuItem onSelect={() => onWhose(unit)}>
+                                                        <UserRound className="h-4 w-4" />
+                                                        Change who it&apos;s for…
+                                                    </DropdownMenuItem>
+                                                ) : relink ? (
+                                                    <DropdownMenuItem onSelect={() => setOpen({ kind: "link", entry })}>
+                                                        <UserRound className="h-4 w-4" />
+                                                        Change who it&apos;s for…
+                                                    </DropdownMenuItem>
+                                                ) : null}
+                                                {unlink ? (
+                                                    <DropdownMenuItem onSelect={() => setOpen({ kind: "unlink", entry })}>
+                                                        <UserMinus className="h-4 w-4" />
+                                                        Unlink customer…
+                                                    </DropdownMenuItem>
+                                                ) : null}
+                                                {recordPayment ? (
+                                                    <DropdownMenuItem onSelect={() => setOpen({ kind: "record", entry })}>
+                                                        <Banknote className="h-4 w-4" />
+                                                        Record in-store payment…
+                                                    </DropdownMenuItem>
+                                                ) : null}
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    ) : null}
                                 </div>
                             </div>
                             {photos.map((m) => (

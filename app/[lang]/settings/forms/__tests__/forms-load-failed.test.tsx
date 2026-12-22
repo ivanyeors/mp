@@ -25,7 +25,9 @@ vi.mock("@/lib/supabase/server", () => {
   return { supabaseAdmin: () => ({ from: () => query }) };
 });
 vi.mock("next/cache", () => ({ unstable_cache: <T,>(fn: T) => fn }));
-vi.mock("@/lib/auth/admin", () => ({ requireAdminPage: vi.fn(async () => ({})) }));
+vi.mock("@/lib/auth/admin", () => ({
+  requireAdminPage: vi.fn(async () => ({ permissions: new Set(["forms", "forms-edit"]) })),
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const { default: FormsSettingsRoute } = await import("../page");
@@ -115,7 +117,7 @@ describe("Forms page when the Discovery source options can't be read", () => {
   });
 
   it("shows the saved options once Retry reaches the server, and saves them", async () => {
-    await mount(<FormsSettingsPage initialData={{ error: DISCOVERY_SOURCE_READ_FAILED }} />);
+    await mount(<FormsSettingsPage initialData={{ error: DISCOVERY_SOURCE_READ_FAILED }} canEdit />);
     server.getUp = true;
     server.putUp = true;
     await click(button("Retry")!);

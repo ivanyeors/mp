@@ -3,7 +3,7 @@
 Type: AFK
 Parent: PRD `permissions-view-edit`
 Triage: blocked by 04. Refund paths are slice 12 (owner decision 5).
-Status: todo
+Status: done 2026-12-21 (built, money reviewer passed after round 2)
 User stories covered: 6, 7
 Owner review: **money**. RMA actions, payment links, holds and staff orders are money paths, so it needs the `reviewer` subagent.
 

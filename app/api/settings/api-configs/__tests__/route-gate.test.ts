@@ -63,7 +63,7 @@ describe("General: API config writes check api-configs-edit", () => {
       await DELETE(send("DELETE", { id: CONFIG_ID })),
     ]) {
       expect(res.status).toBe(403);
-      expect(await res.json()).toEqual({ error: "Forbidden" });
+      expect(await res.json()).toEqual({ error: "You don't have permission to change this" });
     }
     expect(JSON.stringify(h.db.api_configs)).toBe(before);
   });

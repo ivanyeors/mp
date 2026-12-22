@@ -56,8 +56,8 @@ describe("previewShopifyImport", () => {
   });
 
   it("reads nothing for a caller without customer-import", async () => {
-    h.denied = "Forbidden";
-    await expect(previewShopifyImport(fiveRows())).rejects.toThrow("Forbidden");
+    h.denied = "You don't have permission to change this";
+    await expect(previewShopifyImport(fiveRows())).rejects.toThrow("You don't have permission to change this");
     expect(h.calls).toEqual([]);
   });
 

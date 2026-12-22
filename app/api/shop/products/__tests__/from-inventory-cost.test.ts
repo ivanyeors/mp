@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/admin", () => ({
   requireAdmin: vi.fn(async (permission: string) =>
-    h.permissions.has(permission) ? null : NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+    h.permissions.has(permission) ? null : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 }),
   ),
   adminCanSeeCost: vi.fn(async () => h.permissions.has("costings")),
   getAdminContext: vi.fn(async () => ({ userId: "u1", email: "ops@example.com", permissions: h.permissions })),
@@ -46,7 +46,7 @@ vi.mock("@/lib/ecommerce/shop-listings", () => ({
 
 const { GET, POST } = await import("@/app/api/shop/products/from-inventory/route");
 
-const MARKETING: Permission[] = ["products", "media", "page-builder", "blogs"];
+const MARKETING: Permission[] = ["products", "products-edit", "media", "page-builder", "blogs"];
 const signInWith = (permissions: Iterable<Permission>) => {
   h.permissions = new Set(permissions);
 };

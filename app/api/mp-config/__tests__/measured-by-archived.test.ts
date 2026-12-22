@@ -46,7 +46,7 @@ beforeEach(() => {
 
 describe("measured by an archived Staff profile", () => {
   it("is refused when newly picked", async () => {
-    h.maybeSingle.mockResolvedValue({ data: { status: "draft", measured_by_staff_id: null }, error: null });
+    h.maybeSingle.mockResolvedValue({ data: { status: null, measured_by_staff_id: null }, error: null });
     h.pickable.mockResolvedValue(false);
     const res = await post();
     expect(res).toBeInstanceOf(NextResponse);
@@ -55,7 +55,7 @@ describe("measured by an archived Staff profile", () => {
   });
 
   it("is kept on a Result that already names it", async () => {
-    h.maybeSingle.mockResolvedValue({ data: { status: "draft", measured_by_staff_id: STAFF }, error: null });
+    h.maybeSingle.mockResolvedValue({ data: { status: null, measured_by_staff_id: STAFF }, error: null });
     h.pickable.mockResolvedValue(false);
     const res = await post();
     expect(res.status).toBe(200);

@@ -1,4 +1,6 @@
+import { redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { canEditTab } from "@/lib/auth/page-tabs";
 import { hasPermission } from "@/lib/auth/permissions";
 import { listSegments } from "@/lib/crm/segments";
 import { newCampaignFromAddress } from "@/lib/email-campaigns/starters";
@@ -6,6 +8,7 @@ import { getCampaign, listCampaigns } from "@/lib/email-campaigns/store";
 import { afterParam, matchable } from "@/lib/email-campaigns/wanted-segment";
 import { slotBefore } from "@/lib/email-funnel/move";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
+import { withLocale } from "@/lib/i18n/routing";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { campaignAiWriting } from "../ai-writing";
 import { CampaignEditor } from "../campaign-editor";
@@ -24,6 +27,7 @@ export default async function NewEmailCampaignPage({
     const [{ lang }, query] = await Promise.all([params, searchParams]);
     const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
     const ctx = await requireAdminPage("campaigns", locale);
+    if (!hasPermission(ctx, "campaigns-edit")) redirect(withLocale("/settings/campaigns", locale));
 
     const after = afterParam(query.after);
     const [segments, parent, points, ai, campaigns] = await Promise.all([
@@ -59,7 +63,10 @@ export default async function NewEmailCampaignPage({
             audienceNote={note}
             segmentsUnread={!segments}
             canCreateSegments={hasPermission(ctx, "customers-edit")}
+            canUpload={hasPermission(ctx, "media-edit")}
             slotBefore={slot}
+            canEdit
+            canSend={canEditTab("campaigns", "send", ctx.permissions)}
         />
     );
 }

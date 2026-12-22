@@ -136,7 +136,7 @@ const allSettled = () => until(() => (rows().length > 0 && rows().every((li) => 
 
 describe("adding many files to the library", () => {
   it("shows a drop target naming where files go, then queues the images and says how many weren't", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     fire(zone(), "dragenter", dragFiles([]));
     expect(document.querySelector('[data-slot="upload-drop-target"]')?.textContent).toContain("Drop to upload to the library");
     fire(zone(), "dragleave", dragFiles([]));
@@ -157,13 +157,13 @@ describe("adding many files to the library", () => {
   });
 
   it("ignores a drag that carries no files", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     fire(zone(), "dragenter", { dataTransfer: { types: ["text/plain"], files: [] } });
     expect(document.querySelector('[data-slot="upload-drop-target"]')).toBeNull();
   });
 
   it("sends the folder being viewed and the original file's SHA-256, and none for Unfiled", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     act(() => railItem("Campaign-24").click());
     await drop([image("in-folder.png", "folder bytes")]);
     await allSettled();
@@ -177,7 +177,7 @@ describe("adding many files to the library", () => {
   });
 
   it("uploads every file picked from Add media › Upload files", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     act(() => railItem("Campaign-24").click());
     press(buttonByText("Add media")!, "Enter");
     expect(await until(() => menuItem("Upload files"))).not.toBeNull();
@@ -193,7 +193,7 @@ describe("adding many files to the library", () => {
   });
 
   it("puts each new file at the top of the grid as it finishes, without reloading the library", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     expect(visibleNames()).toEqual(["Hero.webp", "Side sleep"]);
     await drop([image("fresh.png")]);
     await allSettled();
@@ -202,7 +202,7 @@ describe("adding many files to the library", () => {
   });
 
   it("checks for duplicates again once per finished batch, not once per file", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     const duplicateReads = () => fetchMock.mock.calls.filter(([u]) => String(u) === "/api/media-assets/duplicates").length;
     await until(() => (duplicateReads() > 0 ? true : null));
     const before = duplicateReads();
@@ -213,7 +213,7 @@ describe("adding many files to the library", () => {
   });
 
   it("queues images pasted anywhere on the page while nothing editable has focus", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     act(() => document.body.focus());
     expect(document.activeElement).toBe(document.body);
 
@@ -224,7 +224,7 @@ describe("adding many files to the library", () => {
   });
 
   it("leaves a paste alone while the search field has focus", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     const search = byLabel<HTMLInputElement>("Search media")!;
     act(() => search.focus());
     expect(document.activeElement).toBe(search);
@@ -237,7 +237,7 @@ describe("adding many files to the library", () => {
   });
 
   it("leaves a paste alone inside an open dialog and on the Landing images tab", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     const dialog = document.createElement("div");
     dialog.setAttribute("role", "dialog");
     const button = document.createElement("button");
@@ -250,7 +250,7 @@ describe("adding many files to the library", () => {
     dialog.remove();
     await unmount();
 
-    await mount(<MediaPage initialData={seeded} initialTab="landing" />);
+    await mount(<MediaPage initialData={seeded} initialTab="landing" canEdit />);
     act(() => document.body.focus());
     expect(paste(document, [image("on-landing.png")]).defaultPrevented).toBe(false);
     await settle(20);
@@ -259,7 +259,7 @@ describe("adding many files to the library", () => {
   });
 
   it("shows no drop target and queues nothing when a thumbnail from the page is dragged", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     const thumbnail = cards()[0];
     fire(thumbnail, "dragstart", dragFiles([]));
     fire(zone(), "dragenter", dragFiles([image("Hero.webp")]));
@@ -283,7 +283,7 @@ describe("adding many files to the library", () => {
       call === 1
         ? { status: 409, body: { error: 'This file is already in the Media Library as "Hero.webp".', duplicate: HERO } }
         : uploaded(form);
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     await drop([image("hero copy.png")]);
     await allSettled();
 
@@ -307,7 +307,7 @@ describe("adding many files to the library", () => {
 
   it("opens the existing file on Use existing, without claiming an upload", async () => {
     answer = () => ({ status: 409, body: { error: "dup", duplicate: HERO } });
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     await drop([image("hero copy.png")]);
     await allSettled();
 
@@ -324,7 +324,7 @@ describe("adding many files to the library", () => {
 
   it("shows a failure with Retry, announces it, and clears finished rows", async () => {
     answer = (form, call) => (call === 1 ? { status: 500, body: { error: "Input buffer contains unsupported image format" } } : uploaded(form));
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     await drop([image("broken.png")]);
     await allSettled();
 
@@ -345,7 +345,7 @@ describe("adding many files to the library", () => {
 
   it("folds down to its header and back, still counting and announcing while folded", async () => {
     answer = (form, call) => (call === 1 ? { status: 500, body: { error: "Storage is full" } } : uploaded(form));
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     fire(zone(), "drop", dragFiles([image("first.png"), image("second.png")]));
     expect(toggle()!.getAttribute("aria-label")).toBe("Hide uploads");
     expect(toggle()!.getAttribute("aria-expanded")).toBe("true");
@@ -370,7 +370,7 @@ describe("adding many files to the library", () => {
   });
 
   it("keeps its own previews from being dragged back onto the grid", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     await drop([image("one.png"), image("two.png")]);
     await allSettled();
     const previews = [...panel()!.querySelectorAll("img")];
@@ -379,7 +379,7 @@ describe("adding many files to the library", () => {
   });
 
   it("opens again for a new batch after being folded and cleared, but stays folded for files added mid-batch", async () => {
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     fire(zone(), "drop", dragFiles([image("first.png")]));
     act(() => toggle()!.click());
     expect(row("first.png")!.dataset.status).toMatch(/^(hashing|uploading)$/);
@@ -399,7 +399,7 @@ describe("adding many files to the library", () => {
 
   it("opens when a folded upload turns out to be a duplicate that needs a decision", async () => {
     answer = () => ({ status: 409, body: { error: "dup", duplicate: HERO } });
-    await mount(<MediaPage initialData={seeded} />);
+    await mount(<MediaPage initialData={seeded} canEdit />);
     fire(zone(), "drop", dragFiles([image("hero copy.png")]));
     act(() => toggle()!.click());
     expect(panel()!.querySelector("ul")!.hidden).toBe(true);
@@ -414,7 +414,7 @@ describe("adding many files to the library", () => {
   it("frees every preview when the page goes away, and none before, even under StrictMode", async () => {
     await mount(
       <StrictMode>
-        <MediaPage initialData={seeded} />
+        <MediaPage initialData={seeded} canEdit />
       </StrictMode>,
     );
     await drop([image("kept-1.png"), image("kept-2.png")]);

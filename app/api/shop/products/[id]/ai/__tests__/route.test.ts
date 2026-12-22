@@ -7,7 +7,7 @@ type Row = Record<string, unknown>;
 const PRODUCT_ID = "00000000-0000-4000-8000-00000000a001";
 
 const h = vi.hoisted(() => ({
-  permissions: new Set<string>(["products"]),
+  permissions: new Set<string>(["products", "products-edit"]),
   tables: {} as Record<string, Record<string, unknown>[]>,
   writes: [] as string[],
   hits: new Map<string, number>(),
@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/admin", () => ({
   requireAdminContext: vi.fn(async (p: string) => {
-    if (!h.permissions.has(p)) throw new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 });
+    if (!h.permissions.has(p)) throw new Response(JSON.stringify({ error: "You don't have permission to change this" }), { status: 403 });
     return { memberId: "member-1", userId: "u1", email: "staff@example.com", permissions: h.permissions };
   }),
 }));
@@ -91,7 +91,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetRateLimits();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  h.permissions = new Set(["products"]);
+  h.permissions = new Set(["products", "products-edit"]);
   h.writes = [];
   h.hits = new Map();
   h.tables = {
@@ -116,6 +116,14 @@ describe("POST /api/shop/products/[id]/ai", () => {
     h.permissions = new Set(["campaigns"]);
     useClaude([{ text: JSON.stringify(GOOD_SEO) }]);
     expect((await post(SEO_ASK)).status).toBe(403);
+    expect(h.audit).not.toHaveBeenCalled();
+  });
+
+  it("needs Products Edit, not only Products View", async () => {
+    h.permissions = new Set(["products"]);
+    const fake = useClaude([{ text: JSON.stringify(GOOD_SEO) }]);
+    expect((await post(SEO_ASK)).status).toBe(403);
+    expect(fake.calls).toHaveLength(0);
     expect(h.audit).not.toHaveBeenCalled();
   });
 

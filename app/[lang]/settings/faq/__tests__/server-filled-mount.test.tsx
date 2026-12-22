@@ -42,7 +42,7 @@ describe("FAQ settings mount", () => {
     await act(async () =>
       root!.render(
         <StrictMode>
-          <SettingsFaqPage initialData={initialData} products={[]} />
+          <SettingsFaqPage initialData={initialData} products={[]} canEdit />
         </StrictMode>,
       ),
     );

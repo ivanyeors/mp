@@ -146,6 +146,7 @@ import { CampaignResultsPanel } from "./results-panel";
 import { COMPLETE_LABEL, CompleteCampaignDialog } from "./complete-campaign-dialog";
 import { keepSendingBlocker } from "@/lib/email-campaigns/keep-sending";
 import { completedBadge, completionOf, type FinalResults } from "@/lib/email-campaigns/completion";
+import { MediaUploadProvider } from "@/components/ui/media-upload";
 
 export type SegmentOption = { id: string; name: string; customersHref?: string | null };
 
@@ -246,8 +247,11 @@ export function CampaignEditor({
     audienceNote: initialNote = null,
     segmentsUnread = false,
     canCreateSegments = false,
+    canUpload = false,
     slotBefore = null,
     final = null,
+    canEdit,
+    canSend,
 }: {
     campaign: Campaign | null;
     draft: CampaignDraft;
@@ -266,13 +270,17 @@ export function CampaignEditor({
     audienceNote?: string | null;
     segmentsUnread?: boolean;
     canCreateSegments?: boolean;
+    canUpload?: boolean;
     slotBefore?: SlotBefore | null;
     final?: Pick<FinalResults, "finalAt" | "countedAt"> | null;
+    canEdit: boolean;
+    canSend: boolean;
 }) {
     const router = useRouter();
     const locale = getLocaleFromPathname(usePathname() ?? "") ?? DEFAULT_LOCALE;
     const to = (href: string) => withLocale(href, locale);
     const locked = Boolean(campaign?.lockedAt);
+    const fixed = locked || !canEdit;
     const completed = Boolean(campaign?.completedAt);
     const completion = campaign ? completionOf(campaign, stats, final) : null;
     const [madeSegments, setMadeSegments] = useState<SegmentOption[]>([]);
@@ -698,7 +706,7 @@ export function CampaignEditor({
 
     const sending = progress?.running ?? false;
     const ready = checks?.every((c) => c.ok || (c.key === "pause" && resume)) ?? false;
-    const editable = !locked && !sending;
+    const editable = !fixed && !sending;
 
     const aiDraft = useAiDraft({ history, campaignId: campaign?.id ?? null });
     const refine = useAiRefine({ history, campaignId: campaign?.id ?? null });
@@ -798,14 +806,14 @@ export function CampaignEditor({
     const lineError = (field: "subject" | "preheader") => (inChinese ? chineseErrors[field] : fieldErrors[field]);
 
     useHistoryKeys(history, { enabled: editable, within: editorArea });
-    const saveDisabled = saving || sending || (!dirty && Boolean(campaign));
+    const saveDisabled = !canEdit || saving || sending || (!dirty && Boolean(campaign));
     const kept: KeptDraft = useMemo(() => keptOf(draft), [draft]);
     const guard = useUnsavedGuard<KeptDraft>({
         dirty: changed,
         onSave: () => {
             if (!saveDisabled) void save();
         },
-        keep: locked ? undefined : { key: keptDraftKey(campaign?.id ?? null), base: campaign?.updatedAt ?? "new", value: kept, parse: keptDraft },
+        keep: fixed ? undefined : { key: keptDraftKey(campaign?.id ?? null), base: campaign?.updatedAt ?? "new", value: kept, parse: keptDraft },
     });
     const restoreKept = () => {
         const k = guard.restore();
@@ -848,7 +856,7 @@ export function CampaignEditor({
     );
     const startersTab: PaletteItemsTab<EmailBlock> = { value: "starters", label: "Starters", items: starterItems };
 
-    const segmentMissing = !locked && wanted && audience === "segment" && !segmentId && !found[wantedKey(wanted)] ? wanted : null;
+    const segmentMissing = !fixed && wanted && audience === "segment" && !segmentId && !found[wantedKey(wanted)] ? wanted : null;
     const creatingSegment = useRef(false);
     const [segmentBusy, setSegmentBusy] = useState(false);
     const [segmentFailure, setSegmentFailure] = useState<{ for: WantedSegment; error: string } | null>(null);
@@ -902,7 +910,7 @@ export function CampaignEditor({
         }
     };
 
-    const clearBlocker = clearAllBlocker({ locked, sending, words });
+    const clearBlocker = clearAllBlocker({ locked: fixed, sending, words });
     const clearWhy = clearBlocker ? CLEAR_ALL_BLOCKER_TEXT[clearBlocker] : null;
     const [clearTipOpen, setClearTipOpen] = useState(false);
     const undoToast = (message: string) =>
@@ -931,7 +939,7 @@ export function CampaignEditor({
         undoToast("Cleared the email.");
     };
     const convertToBlocks = () => {
-        if (locked || sending || content) return;
+        if (fixed || sending || content) return;
         undoRef.current = { words, step: null };
         history.set((e) => ({
             ...e,
@@ -989,8 +997,8 @@ export function CampaignEditor({
             />
         </Suspense>
     );
-    const sendBar = Boolean(campaign && !completed && (sending || (plan && planned > 0)) && (tab === "send" || sending));
-    const writeBar = !sendBar && tab === "write" && !sending;
+    const sendBar = canSend && Boolean(campaign && !completed && (sending || (plan && planned > 0)) && (tab === "send" || sending));
+    const writeBar = canEdit && !sendBar && tab === "write" && !sending;
 
     const saveButton = (className?: string) => (
         <Button onClick={() => void save()} disabled={saveDisabled} className={className}>
@@ -1005,7 +1013,7 @@ export function CampaignEditor({
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Send to" htmlFor="c-audience" error={fieldErrors.segmentId}>
                         <Select value={audience} onValueChange={(v) => setAudience(v as CampaignAudience)}>
-                            <SelectTrigger id="c-audience" className="w-full justify-between" disabled={locked}>
+                            <SelectTrigger id="c-audience" className="w-full justify-between" disabled={fixed}>
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1043,7 +1051,7 @@ export function CampaignEditor({
                             }
                         >
                             <Select value={segmentId} onValueChange={setSegmentId}>
-                                <SelectTrigger id="c-segment" className="w-full justify-between" disabled={locked || !segments.length}>
+                                <SelectTrigger id="c-segment" className="w-full justify-between" disabled={fixed || !segments.length}>
                                     <SelectValue placeholder="Choose a segment" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1114,7 +1122,7 @@ export function CampaignEditor({
                                     <li key={x}>
                                         <Badge variant="secondary" className="max-w-full gap-1 py-0.5 pr-0.5 font-normal">
                                             <span className="truncate">{segmentName(x)}</span>
-                                            {locked ? null : (
+                                            {fixed ? null : (
                                                 <button
                                                     type="button"
                                                     aria-label={`Stop leaving out ${segmentName(x)}`}
@@ -1129,7 +1137,7 @@ export function CampaignEditor({
                                 ))}
                             </ul>
                         ) : null}
-                        {locked || excludeSegmentIds.length >= MAX_EXCLUDED_SEGMENTS ? null : (
+                        {fixed || excludeSegmentIds.length >= MAX_EXCLUDED_SEGMENTS ? null : (
                             <Select key={excludeSegmentIds.join(",")} value="" onValueChange={leaveOut}>
                                 <SelectTrigger id="c-leave-out" className="w-full justify-between sm:w-1/2" disabled={!leaveOutChoices.length}>
                                     <SelectValue placeholder={excludeSegmentIds.length ? "Leave out another Segment" : "Nobody: choose a Segment"} />
@@ -1143,7 +1151,7 @@ export function CampaignEditor({
                                 </SelectContent>
                             </Select>
                         )}
-                        {locked && !excludeSegmentIds.length ? <p className="text-sm text-muted-foreground">Nobody.</p> : null}
+                        {fixed && !excludeSegmentIds.length ? <p className="text-sm text-muted-foreground">Nobody.</p> : null}
                     </div>
                 </Field>
                 <div className="space-y-1">
@@ -1151,7 +1159,7 @@ export function CampaignEditor({
                         <Checkbox
                             checked={includeUnengaged}
                             onCheckedChange={(v) => edit({ includeUnengaged: v === true })}
-                            disabled={locked}
+                            disabled={fixed}
                             aria-describedby="c-include-unengaged-hint"
                         />
                         Include unengaged
@@ -1182,7 +1190,7 @@ export function CampaignEditor({
                         value={subjectValue}
                         variables={lineVariables}
                         placeholder={inChinese ? subject || CAMPAIGN_PLACEHOLDERS.subject : CAMPAIGN_PLACEHOLDERS.subject}
-                        readOnly={locked}
+                        readOnly={fixed}
                         onChange={(next, how) => editLine("subject", richTextWords(next), how.paste ? undefined : "c-subject")}
                     />
                     {lineError("subject") ? <p className="text-xs text-destructive">{lineError("subject")}</p> : null}
@@ -1249,7 +1257,7 @@ export function CampaignEditor({
                         value={preheaderValue}
                         variables={lineVariables}
                         placeholder={inChinese ? preheader || CAMPAIGN_PLACEHOLDERS.preheader : CAMPAIGN_PLACEHOLDERS.preheader}
-                        readOnly={locked}
+                        readOnly={fixed}
                         onChange={(next, how) => editLine("preheader", richTextWords(next), how.paste ? undefined : "c-preheader")}
                     />
                     {lineError("preheader") ? <p className="text-xs text-destructive">{lineError("preheader")}</p> : null}
@@ -1287,7 +1295,7 @@ export function CampaignEditor({
 
                 <div className="flex items-center justify-between gap-3">
                     <Label htmlFor="c-greeting" className="cursor-pointer max-md:min-h-11 max-md:flex-1 max-md:active:opacity-60">Start with &ldquo;Hi &lt;first name&gt;,&rdquo;</Label>
-                    <Switch id="c-greeting" checked={greeting} disabled={locked} onCheckedChange={(v) => edit({ greeting: v })} />
+                    <Switch id="c-greeting" checked={greeting} disabled={fixed} onCheckedChange={(v) => edit({ greeting: v })} />
                 </div>
 
                 {content ? (
@@ -1356,14 +1364,14 @@ export function CampaignEditor({
                                 rows={14}
                                 value={body}
                                 placeholder={CAMPAIGN_PLACEHOLDERS.body}
-                                disabled={locked}
+                                disabled={fixed}
                                 maxLength={CAMPAIGN_LIMITS.body}
                                 onChange={(e) => edit({ body: e.target.value }, typingBurst(e, "c-body"))}
                             />
                         </Field>
                         <Field label="Button" htmlFor="c-button">
                             <Select value={buttonChoice} onValueChange={(v) => editButton({ choice: v as CampaignButtonChoice })}>
-                                <SelectTrigger id="c-button" className="w-full justify-between" disabled={locked}>
+                                <SelectTrigger id="c-button" className="w-full justify-between" disabled={fixed}>
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1380,7 +1388,7 @@ export function CampaignEditor({
                                         id="c-button-label"
                                         value={buttonLabel}
                                         placeholder={CAMPAIGN_PLACEHOLDERS.buttonLabel}
-                                        disabled={locked}
+                                        disabled={fixed}
                                         maxLength={CAMPAIGN_LIMITS.buttonLabel}
                                         onChange={(e) => editButton({ label: e.target.value }, typingBurst(e, "c-button-label"))}
                                     />
@@ -1390,7 +1398,7 @@ export function CampaignEditor({
                                         <Input
                                             id="c-button-url"
                                             value={buttonUrl}
-                                            disabled={locked}
+                                            disabled={fixed}
                                             placeholder="https://"
                                             onChange={(e) => editButton({ url: e.target.value }, typingBurst(e, "c-button-url"))}
                                         />
@@ -1402,7 +1410,7 @@ export function CampaignEditor({
                                 )}
                             </div>
                         ) : null}
-                        {!locked ? (
+                        {!fixed ? (
                             <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
                                 <span className="min-w-0 flex-1">This email is written as plain text. Blocks add headings, bold, links and two buttons.</span>
                                 <Button type="button" variant="outline" size="sm" onClick={convertToBlocks} disabled={sending}>
@@ -1444,6 +1452,7 @@ export function CampaignEditor({
                         placeholder={CAMPAIGN_PLACEHOLDERS.name}
                         maxLength={CAMPAIGN_LIMITS.name}
                         onChange={(e) => edit({ name: e.target.value }, typingBurst(e, "c-name"))}
+                        readOnly={!canEdit}
                         className="h-9 min-w-0 flex-1 border-transparent px-2 text-lg font-semibold shadow-none hover:border-input md:text-lg"
                     />
                     <span id="c-name-hint" className="sr-only">
@@ -1466,26 +1475,30 @@ export function CampaignEditor({
                             </Button>
                         </>
                     ) : null}
-                    <Tooltip open={clearTipOpen && Boolean(clearWhy)} onOpenChange={setClearTipOpen}>
-                        <TooltipTrigger asChild>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={clearAll}
-                                aria-disabled={clearWhy ? true : undefined}
-                                aria-describedby={clearWhy ? "c-clear-why" : undefined}
-                                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                            >
-                                <Eraser className="mr-1 h-4 w-4" />
-                                Clear all
-                            </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{clearWhy}</TooltipContent>
-                    </Tooltip>
-                    {clearWhy ? (
-                        <span id="c-clear-why" className="sr-only">
-                            {clearWhy}
-                        </span>
+                    {canEdit ? (
+                        <>
+                            <Tooltip open={clearTipOpen && Boolean(clearWhy)} onOpenChange={setClearTipOpen}>
+                                <TooltipTrigger asChild>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={clearAll}
+                                        aria-disabled={clearWhy ? true : undefined}
+                                        aria-describedby={clearWhy ? "c-clear-why" : undefined}
+                                        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                                    >
+                                        <Eraser className="mr-1 h-4 w-4" />
+                                        Clear all
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>{clearWhy}</TooltipContent>
+                            </Tooltip>
+                            {clearWhy ? (
+                                <span id="c-clear-why" className="sr-only">
+                                    {clearWhy}
+                                </span>
+                            ) : null}
+                        </>
                     ) : null}
                     {aiHere && content && !inChinese ? (
                         ai.configured ? (
@@ -1509,13 +1522,13 @@ export function CampaignEditor({
                             <AiButton disabledReason={AI_WRITING_NO_CREDENTIALS}>Generate</AiButton>
                         )
                     ) : null}
-                    {campaign && locked && !completed ? (
+                    {campaign && canSend && locked && !completed ? (
                         <Button type="button" variant="outline" size="sm" onClick={() => setCompleteOpen(true)} disabled={busy || sending}>
                             <CircleCheckBig className="mr-1 h-4 w-4" />
                             {COMPLETE_LABEL}
                         </Button>
                     ) : null}
-                    {campaign ? (
+                    {campaign && canEdit ? (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <button type="button" className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="More: duplicate or archive" disabled={busy || sending}>
@@ -1527,14 +1540,16 @@ export function CampaignEditor({
                                     <Copy className="h-4 w-4" />
                                     Duplicate
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => void archive()}>
-                                    <Archive className="h-4 w-4" />
-                                    Archive
-                                </DropdownMenuItem>
+                                {canSend || !locked || completed ? (
+                                    <DropdownMenuItem onSelect={() => void archive()}>
+                                        <Archive className="h-4 w-4" />
+                                        Archive
+                                    </DropdownMenuItem>
+                                ) : null}
                             </DropdownMenuContent>
                         </DropdownMenu>
                     ) : null}
-                    {saveButton("max-md:hidden")}
+                    {canEdit ? saveButton("max-md:hidden") : null}
                     {campaign && !dirty ? <span className="text-xs text-muted-foreground max-md:hidden">Saved</span> : null}
                 </div>
             </div>
@@ -1553,10 +1568,12 @@ export function CampaignEditor({
                             email. To send a changed one, duplicate it. Customers already sent this one won&apos;t get it again.
                         </p>
                     )}
-                    <Button type="button" variant="outline" size="sm" onClick={() => void duplicate()} disabled={busy || sending}>
-                        <Copy className="mr-1 h-4 w-4" />
-                        {completed ? "Duplicate to send it again" : "Duplicate to change it"}
-                    </Button>
+                    {canEdit ? (
+                        <Button type="button" variant="outline" size="sm" onClick={() => void duplicate()} disabled={busy || sending}>
+                            <Copy className="mr-1 h-4 w-4" />
+                            {completed ? "Duplicate to send it again" : "Duplicate to change it"}
+                        </Button>
+                    ) : null}
                 </div>
             ) : null}
 
@@ -1580,6 +1597,7 @@ export function CampaignEditor({
                 </TabsList>
 
                 <TabsContent value="write" forceMount className="data-[state=inactive]:hidden">
+                    <MediaUploadProvider canUpload={canUpload}>
                     <CampaignAiContext.Provider value={inChinese ? null : campaignAi}>
                         <ChineseEditingContext.Provider value={chineseEditing}>
                         <BlockEditorRoot
@@ -1681,6 +1699,7 @@ export function CampaignEditor({
                         </BlockEditorRoot>
                         </ChineseEditingContext.Provider>
                     </CampaignAiContext.Provider>
+                    </MediaUploadProvider>
                 </TabsContent>
 
                 <TabsContent value="send" forceMount data-own-undo className="flex flex-col gap-6 data-[state=inactive]:hidden">
@@ -1691,6 +1710,7 @@ export function CampaignEditor({
                     )}
                     {campaign ? (
                         <div className={cn("grid grid-cols-1 gap-6 lg:grid-cols-2", locked && "max-md:order-2")}>
+                            {canEdit ? (
                             <Card>
                                 <CardHeader>
                                     <CardTitle className="text-base">Send a test</CardTitle>
@@ -1724,6 +1744,7 @@ export function CampaignEditor({
                                     ) : null}
                                 </CardContent>
                             </Card>
+                            ) : null}
 
                             {completed ? null : (
                                 <Card id="ready-to-send" className="scroll-mt-24">
@@ -1826,6 +1847,8 @@ export function CampaignEditor({
                                             </p>
                                         ) : null}
 
+                                        {canSend ? (
+                                        <>
                                         <div className="flex flex-wrap items-end gap-4">
                                             <Field
                                                 label="People in this wave"
@@ -1978,6 +2001,8 @@ export function CampaignEditor({
                                                 ) : null}
                                             </div>
                                         ) : null}
+                                        </>
+                                        ) : null}
                                     </>
                                 )}
 
@@ -1994,6 +2019,7 @@ export function CampaignEditor({
                             audience={audienceWords}
                             today={keptToday}
                             handed={stats?.handed ?? 0}
+                            canChange={canSend}
                             className="max-md:order-1"
                         />
                     ) : null}
@@ -2005,7 +2031,7 @@ export function CampaignEditor({
                             stats={stats}
                             results={results}
                             completion={completion}
-                            onComplete={completed ? undefined : () => setCompleteOpen(true)}
+                            onComplete={completed || !canSend ? undefined : () => setCompleteOpen(true)}
                         />
                     </TabsContent>
                 ) : null}
@@ -2013,7 +2039,7 @@ export function CampaignEditor({
 
             <SendConfirmDialog open={confirmOpen} onOpenChange={setConfirmOpen} details={confirmation} onConfirm={startWave} />
 
-            {campaign && locked && !completed ? (
+            {campaign && canSend && locked && !completed ? (
                 <CompleteCampaignDialog
                     open={completeOpen}
                     onOpenChange={setCompleteOpen}

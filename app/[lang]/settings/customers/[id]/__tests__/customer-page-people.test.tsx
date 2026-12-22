@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +8,8 @@ import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 import { stageRows } from "@/lib/results/queue-counts";
 import { rowBucket, rowStatus, type QueueRowFacts } from "@/lib/results/queue-row";
 import type { StageableRow } from "@/lib/results/queue-counts";
+
+import "@/components/block-editor/__tests__/dom";
 
 type Row = Record<string, unknown>;
 
@@ -39,6 +43,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 vi.mock("next/image", () => ({ default: (p: { src: string }) => <span data-image={p.src} /> }));
+vi.mock("@/components/ui/dropdown-menu", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/dropdown-menu")>()),
+  DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
+  DropdownMenuContent: ({ children }: { children: ReactNode }) => <div data-row-menu>{children}</div>,
+  DropdownMenuItem: ({ children }: { children: ReactNode }) => <button type="button" data-menu-item>{children}</button>,
+  DropdownMenuLabel: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
 vi.mock("@/lib/auth/admin", () => ({
   requireAdminPage: async () => ({ permissions: new Set(h.permissions), userId: "u1", grantsAll: false }),
 }));
@@ -330,9 +342,106 @@ describe("the Customer page shows each person's Results with the status Results 
     expect(host.querySelector(`[data-order="${ORDER_1}"]`)!.textContent).toContain("Mpillow · For Ethan");
   });
 
+  it("opens the account's Orders with Orders alone, and offers Create order only with Orders Edit", async () => {
+    const viewOnly = await renderPage();
+    expect(viewOnly.querySelector(`[data-order="${ORDER_1}"] a`)?.getAttribute("href")).toContain(`/settings/orders/${ORDER_1}`);
+    expect(viewOnly.textContent).not.toContain("Create order");
+
+    h.permissions = [...h.permissions, "orders-edit"];
+    expect((await renderPage()).textContent).toContain("Create order");
+  });
+
   it("with results, reads the account's Results and their photos", async () => {
     await renderPage();
     expect(resultReads().filter((columns) => columns.includes("status")).length).toBeGreaterThan(0);
     expect(tables()).toContain("mp_config_response_photos");
+  });
+});
+
+describe("the Customer page offers Result writes only with Results Edit", () => {
+  const menuOf = (host: HTMLElement, id: string) =>
+    [...host.querySelectorAll(`[data-result="${id}"] [data-row-menu] [data-menu-item]`)].map((b) => b.textContent!.trim());
+
+  it("gives Results View with Customers Edit no Result actions, and Results Edit request payment and archive", async () => {
+    h.permissions = ["customers", "customers-edit", "results"];
+    const view = await renderPage();
+    expect(resultsUnder(view, "holder")).toEqual([WAITING, BY_EMAIL, FILED]);
+    expect(view.querySelectorAll('[aria-label="Result actions"]')).toHaveLength(0);
+    for (const write of ["Request payment", "Archive result", "Unarchive result", "Change who it's for", "Unlink customer"]) {
+      expect(view.textContent, write).not.toContain(write);
+    }
+
+    h.permissions = [...h.permissions, "results-edit"];
+    const edit = await renderPage();
+    expect(menuOf(edit, WAITING)).toEqual(["Request payment", "Archive result"]);
+    expect(menuOf(edit, FILED)).toEqual(["Request payment", "Unarchive result"]);
+  });
+
+  it("offers to move a dropped Result to someone else only with Results Edit, and keeps pillow-for on its order line with Customer fittings", async () => {
+    const view = await renderPage();
+    expect(menuOf(view, ETHANS_DROPPED)).toEqual([]);
+    expect(menuOf(view, PAID)).toEqual(["Change who it's for…"]);
+
+    h.permissions = [...h.permissions, "results-edit"];
+    const edit = await renderPage();
+    expect(menuOf(edit, ETHANS_DROPPED)).toEqual(["Request payment", "Archive result", "Change who it's for…"]);
+  });
+});
+
+describe("the Customer page journey shows a paid order's invoice with Orders, and sends it only with Orders Edit", () => {
+  const paid = {
+    id: `order.paid:${ORDER_1}`,
+    at: ago(30),
+    kind: "order.paid",
+    ref: { type: "order", id: ORDER_1, href: `/settings/orders/${ORDER_1}` },
+    summary: "Order #MP-1 paid",
+    group: "orders",
+  };
+
+  async function mountJourney(): Promise<HTMLElement> {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        String(url).includes("/timeline")
+          ? Promise.resolve({
+              ok: true,
+              status: 200,
+              json: async () => ({ ok: true, entries: [paid], next: null, groups: [{ key: "orders", label: "Orders" }], unavailable: [] }),
+            })
+          : new Promise(() => {}),
+      ),
+    );
+    const element = await CustomerDetailPage({
+      params: Promise.resolve({ lang: "en-sg", id: GRACE }),
+      searchParams: Promise.resolve({ tab: "journey" }),
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(element));
+    const shown = host.cloneNode(true) as HTMLElement;
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+    return shown;
+  }
+
+  const invoiceButtons = (host: HTMLElement) =>
+    [...host.querySelectorAll("button, a")].map((b) => b.textContent!.trim()).filter((t) => t.endsWith("invoice"));
+
+  it("gives Orders View the invoice to read and no Send invoice, Orders Edit both, and no Orders neither", async () => {
+    h.permissions = ["customers", "orders"];
+    const view = await mountJourney();
+    expect(view.textContent).toContain("Order #MP-1 paid");
+    expect(invoiceButtons(view)).toEqual(["View invoice"]);
+    expect(view.querySelector(`a[href="/api/shop/orders/${ORDER_1}/invoice"]`)).not.toBeNull();
+
+    h.permissions = ["customers", "orders", "orders-edit"];
+    expect(invoiceButtons(await mountJourney())).toEqual(["Send invoice", "View invoice"]);
+
+    h.permissions = ["customers"];
+    const none = await mountJourney();
+    expect(none.textContent).toContain("Order #MP-1 paid");
+    expect(invoiceButtons(none)).toEqual([]);
   });
 });

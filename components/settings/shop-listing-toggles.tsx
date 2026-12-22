@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Loader2, Package, PackagePlus, Pencil } from "lucide-react";
+import { Eye, Loader2, Package, PackagePlus, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { savedToasts } from "@/lib/shop/stripe-warnings";
 import { Button } from "@/components/ui/button";
@@ -39,7 +39,13 @@ async function fetchListings(): Promise<ShopProductListing[]> {
   return json.rows ?? [];
 }
 
-export function ShopListingToggles({ onAddFromInventory }: { onAddFromInventory?: () => void }) {
+export function ShopListingToggles({
+  canEdit,
+  onAddFromInventory,
+}: {
+  canEdit: boolean;
+  onAddFromInventory?: () => void;
+}) {
   const pathname = usePathname() ?? "/";
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const to = useCallback((p: string) => withLocale(p, locale), [locale]);
@@ -174,9 +180,9 @@ export function ShopListingToggles({ onAddFromInventory }: { onAddFromInventory?
                           <Link
                             href={to(`/settings/products/${row.id}`)}
                             className="-m-2 rounded-md p-2 text-muted-foreground hover:text-foreground active:bg-press"
-                            aria-label={`Edit ${row.title}: photos and description`}
+                            aria-label={`${canEdit ? "Edit" : "View"} ${row.title}: photos and description`}
                           >
-                            <Pencil className="h-3.5 w-3.5" />
+                            {canEdit ? <Pencil className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                           </Link>
                         </div>
                         <div className="text-xs text-muted-foreground">{detailLabel(row)}</div>
@@ -187,7 +193,7 @@ export function ShopListingToggles({ onAddFromInventory }: { onAddFromInventory?
                     </div>
                     <Switch
                       checked={row.listed}
-                      disabled={pendingId === row.id || (!!row.blocker && !row.listed)}
+                      disabled={!canEdit || pendingId === row.id || (!!row.blocker && !row.listed)}
                       onCheckedChange={(checked) => void toggle(row, checked)}
                       aria-label={`Sell ${row.title} in the shop`}
                     />

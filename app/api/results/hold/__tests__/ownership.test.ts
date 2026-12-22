@@ -142,7 +142,7 @@ const signInAdmin = (perms: string[]) =>
   h.requireAnyAdmin.mockImplementation(async (wanted: string[]) =>
     wanted.some((p) => perms.includes(p))
       ? null
-      : NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+      : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 }),
   );
 
 const post = (extra: Record<string, unknown> = {}) =>
@@ -281,7 +281,7 @@ describe("POST /api/results/hold — re-submitting an existing Result", () => {
   });
 
   it("mints a fresh token when Staff re-submit without the Owner's token", async () => {
-    signInAdmin(["results", "orders"]);
+    signInAdmin(["results", "results-edit", "orders"]);
     const res = await post({ email: "next-customer@x.test" });
     expect(res.status).toBe(200);
     const { accessToken } = await res.json();
@@ -291,6 +291,13 @@ describe("POST /api/results/hold — re-submitting an existing Result", () => {
 
   it("refuses a viewer (orders, no results) re-submitting a customer's Result", async () => {
     signInAdmin(["orders", "analytics"]);
+    const res = await post({ email: "viewer@x.test" });
+    expect(res.status).toBe(403);
+    expect(h.rows.get(ID)).toEqual(heldRow);
+  });
+
+  it("refuses Staff who can see Results but not change them, re-submitting a customer's Result", async () => {
+    signInAdmin(["results", "orders", "orders-edit"]);
     const res = await post({ email: "viewer@x.test" });
     expect(res.status).toBe(403);
     expect(h.rows.get(ID)).toEqual(heldRow);

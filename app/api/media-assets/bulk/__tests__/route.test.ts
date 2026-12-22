@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
 vi.mock("@/lib/auth/admin", () => ({
   requireAdmin: vi.fn(async (permission: string) => {
     if (!h.grants) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    return h.grants.has(permission) ? null : NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return h.grants.has(permission) ? null : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 });
   }),
 }));
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: h.supabaseAdmin }));
@@ -37,6 +37,13 @@ describe("POST /api/media-assets/bulk", () => {
     expect(h.supabaseAdmin).not.toHaveBeenCalled();
   });
 
+  it("refuses a role that can only view Media, before any read", async () => {
+    h.grants = new Set(["media"]);
+    const res = await post(JSON.stringify({ action: "delete", ids: [ID] }));
+    expect(res.status).toBe(403);
+    expect(h.supabaseAdmin).not.toHaveBeenCalled();
+  });
+
   it("refuses an anonymous caller", async () => {
     const res = await post(JSON.stringify({ action: "delete", ids: [ID] }));
     expect(res.status).toBe(401);
@@ -44,7 +51,7 @@ describe("POST /api/media-assets/bulk", () => {
   });
 
   it("answers 400 with the reason for a bad request", async () => {
-    h.grants = new Set(["media"]);
+    h.grants = new Set(["media", "media-edit"]);
     const ids = Array.from({ length: 501 }, (_, i) => `${i.toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`);
     const res = await post(JSON.stringify({ action: "delete", ids }));
     expect(res.status).toBe(400);
@@ -53,14 +60,14 @@ describe("POST /api/media-assets/bulk", () => {
   });
 
   it("answers 400 for a body that is not JSON", async () => {
-    h.grants = new Set(["media"]);
+    h.grants = new Set(["media", "media-edit"]);
     const res = await post("{action:");
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Send a JSON body" });
   });
 
   it("answers 500 when the database fails", async () => {
-    h.grants = new Set(["media"]);
+    h.grants = new Set(["media", "media-edit"]);
     const res = await post(JSON.stringify({ action: "delete", ids: [ID] }));
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "this test reaches no database" });

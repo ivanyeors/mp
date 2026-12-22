@@ -83,7 +83,7 @@ beforeEach(() => {
 
 describe("Telegram access API", () => {
   it("requires the users permission on every method", async () => {
-    h.requireAdminContext.mockRejectedValue(NextResponse.json({ error: "Forbidden" }, { status: 403 }));
+    h.requireAdminContext.mockRejectedValue(NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 }));
     expect((await collection.GET()).status).toBe(403);
     expect((await collection.POST(json({ staff_profile_id: JESS, actions: [] }))).status).toBe(403);
     expect((await item.PATCH(json({ is_active: false }, "PATCH"), params())).status).toBe(403);
@@ -255,7 +255,7 @@ describe("Telegram access API", () => {
     expect(res.status).toBe(502);
     expect((await res.json()).error).toBe("TELEGRAM_BOT_TOKEN is not set");
 
-    h.requireAdminContext.mockRejectedValueOnce(NextResponse.json({ error: "Forbidden" }, { status: 403 }));
+    h.requireAdminContext.mockRejectedValueOnce(NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 }));
     expect((await preview.POST()).status).toBe(403);
     expect(h.preview).toHaveBeenCalledTimes(2);
   });

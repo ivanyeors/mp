@@ -10,7 +10,7 @@ const BodySchema = z.object({ url: z.string().min(1).max(2048) });
 
 export async function POST(req: Request) {
   try {
-    await requireAdminContext("page-builder");
+    await requireAdminContext("page-builder-edit");
   } catch (res) {
     return res as NextResponse;
   }

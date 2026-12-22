@@ -223,9 +223,10 @@ interface ElementsEditorProps {
   locale: Locale;
   errors: Record<string, string>;
   onChange: (next: SectionElement[]) => void;
+  readOnly?: boolean;
 }
 
-export function ElementsEditor({ slot, elements, locale, errors, onChange }: ElementsEditorProps) {
+export function ElementsEditor({ slot, elements, locale, errors, onChange, readOnly = false }: ElementsEditorProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const catalogue = useMemo(
     () => Object.fromEntries(slot.kinds.map((kind) => [kind, KINDS[kind]])) as unknown as BlockCatalogue<SectionElement>,
@@ -238,7 +239,7 @@ export function ElementsEditor({ slot, elements, locale, errors, onChange }: Ele
     <div className="space-y-2" data-elements-editor="">
       <div>
         <Label className="text-sm font-medium">{slot.label}</Label>
-        <p className="text-xs text-muted-foreground">{slot.hint} Drag to reorder.</p>
+        <p className="text-xs text-muted-foreground">{readOnly ? slot.hint : `${slot.hint} Drag to reorder.`}</p>
       </div>
       <EditingLocale.Provider value={locale}>
         <BlockEditorRoot
@@ -250,6 +251,7 @@ export function ElementsEditor({ slot, elements, locale, errors, onChange }: Ele
           max={slot.max}
           newId={newId}
           modalMenus={false}
+          readOnly={readOnly}
         >
           <BlockEditor
             label={slot.label}

@@ -43,8 +43,13 @@ directions were weighed:
 - **Sending money back is its own key** (owner, 2026-11-22). An edit-only **Refund money** row sits
   under Orders (`orders-refund`, requires `orders-edit`) and under Returns (`returns-refund`,
   requires `returns-edit`). A role can process orders and returns without being able to refund.
-  - Every staff path that reaches `refundPayment` requires a Refund money key: the Order refund, approving a
-    refund request, cancelling a paid order, and the RMA refund. An AST test holds this.
+  - Every staff path that sends money back requires a Refund money key: the Order refund, approving a
+    refund request, cancelling a paid order, Record refund on an Order (money returned outside Stripe),
+    and the RMA refund (Issue or Record refund). An AST test (`lib/auth/__tests__/refund-guard.test.ts`)
+    holds this, following `refundPayment` and `recordOutsideRefund` through helpers.
+  - Cancelling a paid re-adjustment visit stays with `appointments-edit`: it refunds the fee by the fixed
+    cancellation rules. Moving it needs a production check that every Appointments role also holds
+    Orders (owner's call).
   - Rejecting a refund request, cancelling an unpaid order, and releasing an authorization hold send no
     money back, so they stay with Edit.
   - On day one, every role holding `orders` or `returns` gets the matching refund key.
@@ -60,6 +65,8 @@ directions were weighed:
 - An AST test (generalising `lib/auth/__tests__/customers-write-guard.test.ts`) fails if a page's
   write path is guarded by its View key alone.
 - Pages pass `canEdit` from the server, as Customers does. There is no client permissions hook.
+  `usePageCanEdit` only carries a value the page's server layout computed; it is not a client
+  permission check.
 - The Roles grid shows View and Edit ticks per role, and indented tab rows. Each catalog entry
   carries one "what this unlocks" line.
 - Edit is enforced on the server only. Browser reads under row-level security are SELECT-only, and

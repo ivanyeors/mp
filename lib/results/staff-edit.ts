@@ -67,7 +67,7 @@ export async function loadStaffEditResult(
 ): Promise<StaffEditResult | null> {
   if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return null;
   const staff = await getAdminContext();
-  if (!staff || !hasPermission(staff, "results")) return null;
+  if (!staff || !hasPermission(staff, "results-edit")) return null;
 
   const admin = supabaseAdmin();
   const { data: row } = await admin

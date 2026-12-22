@@ -28,13 +28,14 @@ interface TikTokVideosEditorProps {
   content: Content;
   locale: Locale;
   setContent: (update: (prev: Content) => Content) => void;
+  canUpload: boolean;
 }
 
 function asVideos(value: unknown): Video[] {
   return Array.isArray(value) ? (value as Video[]) : [];
 }
 
-export function TikTokVideosEditor({ content, locale, setContent }: TikTokVideosEditorProps) {
+export function TikTokVideosEditor({ content, locale, setContent, canUpload }: TikTokVideosEditorProps) {
   const videos = asVideos(content.videos);
   const direction = content.direction === "right" ? "right" : "left";
   const [checks, setChecks] = useState<Record<string, LinkCheck>>({});
@@ -217,6 +218,7 @@ export function TikTokVideosEditor({ content, locale, setContent }: TikTokVideos
                   </div>
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <ImagePicker
+                      canUpload={canUpload}
                       onSelect={(s) =>
                         update(idx, (v) => {
                           const next: Video = { ...v, image: s.url, media_asset_id: s.assetId ?? null };

@@ -52,7 +52,9 @@ const NEW_RULE = (priority: number): EasyshipShippingRule => ({
 export function ShippingRulesEditor({
   rules,
   onChange,
+  canEdit,
 }: {
+  canEdit: boolean;
   rules: EasyshipShippingRule[];
   onChange: (rules: EasyshipShippingRule[]) => void;
 }) {
@@ -113,23 +115,30 @@ export function ShippingRulesEditor({
             <div className="flex items-center gap-2">
               <Switch
                 aria-label="Rule active"
+                disabled={!canEdit}
                 checked={r.active}
                 onCheckedChange={(v) => onChange(rules.map((x, j) => (j === i ? { ...x, active: v } : x)))}
               />
-              <Button variant="ghost" size="sm" aria-label="Edit rule" onClick={() => setEditing({ index: i, draft: structuredClone(r) })}>
-                <Pencil className="h-4 w-4" />
-              </Button>
-              <Button variant="ghost" size="sm" aria-label="Delete rule" onClick={() => onChange(rules.filter((_, j) => j !== i))}>
-                <Trash2 className="h-4 w-4" />
-              </Button>
+              {canEdit ? (
+                <>
+                  <Button variant="ghost" size="sm" aria-label="Edit rule" onClick={() => setEditing({ index: i, draft: structuredClone(r) })}>
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button variant="ghost" size="sm" aria-label="Delete rule" onClick={() => onChange(rules.filter((_, j) => j !== i))}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </>
+              ) : null}
             </div>
           </CardContent>
         </Card>
       ))}
 
-      <Button variant="outline" onClick={() => setEditing({ index: -1, draft: NEW_RULE(rules.length) })}>
-        <Plus className="h-4 w-4" /> Add rule
-      </Button>
+      {canEdit ? (
+        <Button variant="outline" onClick={() => setEditing({ index: -1, draft: NEW_RULE(rules.length) })}>
+          <Plus className="h-4 w-4" /> Add rule
+        </Button>
+      ) : null}
 
       <Sheet open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-xl">

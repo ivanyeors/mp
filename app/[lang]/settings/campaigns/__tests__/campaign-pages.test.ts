@@ -81,7 +81,7 @@ const savedPage = async () => ((await CampaignPage({ params: Promise.resolve({ l
 beforeEach(() => {
   h.final = null;
   h.frozen = [];
-  h.permissions = ["campaigns", "customers", "customers-edit"];
+  h.permissions = ["campaigns", "campaigns-edit", "customers", "customers-edit"];
   h.segments = [
     segment("seg-tan", "Mrs Tan", { search: "tan@example.com", tags: "vip-only" }),
     segment("seg-lapsed", "At risk · Lapsed", { stage: "at-risk:lapsed" }),
@@ -97,7 +97,7 @@ describe("Create the Segment", () => {
   it("is offered on a saved, unsent campaign's page too, to Staff with customers-edit", async () => {
     expect((await savedPage()).canCreateSegments).toBe(true);
     expect((await newPage({})).canCreateSegments).toBe(true);
-    h.permissions = ["campaigns"];
+    h.permissions = ["campaigns", "campaigns-edit"];
     expect((await savedPage()).canCreateSegments).toBe(false);
     expect((await newPage({})).canCreateSegments).toBe(false);
   });
@@ -108,7 +108,11 @@ describe("Create the Segment", () => {
 });
 
 describe("a Segment's filters", () => {
-  it.each([[["campaigns"]], [["campaigns", "customers"]], [["campaigns", "customers", "customers-edit"]]])("never reach the editor (%j)", async (permissions) => {
+  it.each([
+    [["campaigns", "campaigns-edit"]],
+    [["campaigns", "campaigns-edit", "customers"]],
+    [["campaigns", "campaigns-edit", "customers", "customers-edit"]],
+  ])("never reach the editor (%j)", async (permissions) => {
     h.permissions = permissions;
     for (const props of [await newPage({ stage: "at-risk", after: `${PARENT}:not-clicked`, starter: "playbook_we_miss_you" }), await savedPage()]) {
       const sent = JSON.stringify({ ...props, segments: props.segments.map((s) => ({ ...(s as object), customersHref: undefined })) });
@@ -120,7 +124,7 @@ describe("a Segment's filters", () => {
   });
 
   it("link to the Customers list only for a role with customers, as before", async () => {
-    h.permissions = ["campaigns"];
+    h.permissions = ["campaigns", "campaigns-edit"];
     expect((await newPage({})).segments.map((s) => (s as { customersHref: unknown }).customersHref)).toEqual([null, null, null]);
   });
 });
@@ -192,5 +196,35 @@ describe("a completed campaign's page", () => {
     h.campaigns.set(SAVED, { ...campaign(SAVED, "December"), lockedAt: "2026-11-02T00:00:00Z" });
     expect((await savedPage()).final).toBeNull();
     expect(h.frozen).toEqual([]);
+  });
+});
+
+describe("Upload in image blocks", () => {
+  it("is offered on both campaign pages only to Staff with media-edit", async () => {
+    h.permissions = ["campaigns", "campaigns-edit", "media"];
+    expect((await savedPage()).canUpload).toBe(false);
+    expect((await newPage({})).canUpload).toBe(false);
+    h.permissions = ["campaigns", "campaigns-edit", "media", "media-edit"];
+    expect((await savedPage()).canUpload).toBe(true);
+    expect((await newPage({})).canUpload).toBe(true);
+  });
+});
+
+describe("the campaign pages hand the editor canEdit and canSend", () => {
+  type Can = { canEdit: boolean; canSend: boolean };
+  it.each([
+    [["campaigns"], { canEdit: false, canSend: false }],
+    [["campaigns", "campaigns-edit"], { canEdit: true, canSend: false }],
+    [["campaigns", "campaigns-edit", "campaigns-send"], { canEdit: true, canSend: true }],
+  ] as [string[], Can][])("a saved campaign's page for %j", async (permissions, can) => {
+    h.permissions = permissions;
+    expect(await savedPage()).toMatchObject(can);
+  });
+
+  it("sends a role without campaigns-edit from New campaign back to the list", async () => {
+    h.permissions = ["campaigns", "campaigns-send"];
+    await expect(newPage({})).rejects.toThrow("NEXT_REDIRECT");
+    h.permissions = ["campaigns", "campaigns-edit"];
+    expect(await newPage({})).toMatchObject({ canEdit: true, canSend: false });
   });
 });

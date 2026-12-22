@@ -9,10 +9,10 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/admin", () => ({
   requireAdmin: vi.fn(async (p: string) =>
-    h.permissions.has(p) ? null : new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 }),
+    h.permissions.has(p) ? null : new Response(JSON.stringify({ error: "You don't have permission to change this" }), { status: 403 }),
   ),
   requireAdminContext: vi.fn(async (p: string) => {
-    if (!h.permissions.has(p)) throw new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 });
+    if (!h.permissions.has(p)) throw new Response(JSON.stringify({ error: "You don't have permission to change this" }), { status: 403 });
     return { memberId: "m1", userId: "u1", email: "staff@mpillow.com", permissions: h.permissions };
   }),
 }));

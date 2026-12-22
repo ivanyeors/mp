@@ -25,7 +25,7 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const denied = await requireAdmin("orders");
+  const denied = await requireAdmin("orders-edit");
   if (denied) return denied;
 
   const { id: orderId } = await params;
@@ -74,6 +74,9 @@ export async function POST(
 
     return NextResponse.json({ ok: true, action: "reject" });
   }
+
+  const refundDenied = await requireAdmin("orders-refund");
+  if (refundDenied) return refundDenied;
 
   const approveDenied = operatorApproveDeniedReason(
     order,

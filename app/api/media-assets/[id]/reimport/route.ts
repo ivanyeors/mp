@@ -10,7 +10,7 @@ export async function POST(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const denied = await requireAdmin("media");
+  const denied = await requireAdmin("media-edit");
   if (denied) return denied;
 
   const { id } = await params;

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAdminContext, type AdminContext } from "@/lib/auth/admin";
 import { adminActionRecorded } from "@/lib/auth/audit";
 import { hasPermission } from "@/lib/auth/permissions";
+import { PERMISSION_REFUSAL } from "@/lib/auth/refusal";
 import { normalizePhone } from "@/lib/appointments/phone";
 import { findOrCreateCustomerId, newCustomerFields } from "@/lib/crm/customisation-customer";
 import { PILLOW_FOR_KEYS } from "@/lib/customer-pillow/pillow-for";
@@ -83,12 +84,12 @@ const json = (body: unknown, status = 200) => NextResponse.json(body, { status }
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   let ctx: AdminContext;
   try {
-    ctx = await requireAdminContext("customers-edit");
+    ctx = await requireAdminContext("results-edit");
   } catch (denied) {
     if (denied instanceof NextResponse) return denied;
     throw denied;
   }
-  if (!hasPermission(ctx, "results")) return json({ error: "Forbidden" }, 403);
+  if (!hasPermission(ctx, "customers-edit")) return json({ error: PERMISSION_REFUSAL }, 403);
 
   const { id } = await params;
   const parsed = BodySchema.safeParse(await req.json().catch(() => null));

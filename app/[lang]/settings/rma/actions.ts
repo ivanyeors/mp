@@ -14,7 +14,7 @@ import { rmaRefundAmount, type RmaRefundLine, type RmaRefundOrder } from "@/lib/
 import { getSiteSettings } from "@/lib/site-settings";
 
 export async function saveAdminNote(rmaId: string, note: string) {
-  const actor = await assertAdmin("returns");
+  const actor = await assertAdmin("returns-edit");
   const admin = supabaseAdmin();
 
   const { data: before } = await admin
@@ -52,7 +52,7 @@ async function staffTransition(opts: {
   emailMessage?: string | null;
   patch?: Record<string, unknown>;
 }) {
-  const actor = await assertAdmin("returns");
+  const actor = await assertAdmin("returns-edit");
   const admin = supabaseAdmin();
   const res = await applyRmaTransition(admin, { ...opts, actorType: "staff", actor });
   if (!res.ok) throw new Error(res.error ?? "Transition failed.");
@@ -104,7 +104,7 @@ export async function completeReturn(rmaId: string, trackingNumber: string, trac
 }
 
 export async function issueRmaRefund(rmaId: string) {
-  const actor = await assertAdmin("returns");
+  const actor = await assertAdmin("returns-refund");
   const admin = supabaseAdmin();
 
   const { data, error } = await admin

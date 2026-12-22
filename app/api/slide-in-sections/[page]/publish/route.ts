@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { requireAdminContext } from "@/lib/auth/admin";
+import { requireAdminContext, type AdminContext } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
 import { invalidateTag } from "@/lib/cache/invalidate";
 import { isSlideInPageKey, type SlideInPageKey } from "@/lib/slide-in-pages/pages";
@@ -12,13 +12,7 @@ export const runtime = "nodejs";
 
 type Params = { params: Promise<{ page: string }> };
 
-async function guard(params: Params["params"]) {
-  let ctx;
-  try {
-    ctx = await requireAdminContext("page-builder");
-  } catch (res) {
-    return { denied: res as NextResponse } as const;
-  }
+async function subPage(ctx: AdminContext, params: Params["params"]) {
   const { page } = await params;
   if (!isSlideInPageKey(page)) {
     return { denied: NextResponse.json({ error: "No such sub page" }, { status: 404 }) } as const;
@@ -27,7 +21,13 @@ async function guard(params: Params["params"]) {
 }
 
 export async function GET(_req: Request, { params }: Params) {
-  const g = await guard(params);
+  let ctx: AdminContext;
+  try {
+    ctx = await requireAdminContext("page-builder");
+  } catch (res) {
+    return res as NextResponse;
+  }
+  const g = await subPage(ctx, params);
   if ("denied" in g) return g.denied;
   try {
     return NextResponse.json({ ok: true, pending: summariseSlideInPending(g.page, await listSlideInRows(g.page)) });
@@ -37,7 +37,13 @@ export async function GET(_req: Request, { params }: Params) {
 }
 
 export async function POST(_req: Request, { params }: Params) {
-  const g = await guard(params);
+  let ctx: AdminContext;
+  try {
+    ctx = await requireAdminContext("page-builder-edit");
+  } catch (res) {
+    return res as NextResponse;
+  }
+  const g = await subPage(ctx, params);
   if ("denied" in g) return g.denied;
   try {
     const pending = summariseSlideInPending(g.page, await listSlideInRows(g.page));
@@ -68,7 +74,13 @@ export async function POST(_req: Request, { params }: Params) {
 }
 
 export async function DELETE(_req: Request, { params }: Params) {
-  const g = await guard(params);
+  let ctx: AdminContext;
+  try {
+    ctx = await requireAdminContext("page-builder-edit");
+  } catch (res) {
+    return res as NextResponse;
+  }
+  const g = await subPage(ctx, params);
   if ("denied" in g) return g.denied;
   try {
     const pending = summariseSlideInPending(g.page, await listSlideInRows(g.page));

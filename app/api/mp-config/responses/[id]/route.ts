@@ -70,7 +70,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 }
 
 export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin("results");
+  const denied = await requireAdmin("results-edit");
   if (denied) return denied;
 
   const { id } = await ctx.params;

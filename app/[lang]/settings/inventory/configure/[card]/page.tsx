@@ -67,6 +67,7 @@ import {
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { useSettingsBreadcrumbDetail } from "@/components/settings/settings-breadcrumb-context";
+import { usePageCanEdit } from "@/components/settings/page-can-edit";
 import {
   FillingTemplateTable,
   TemplateNameEditor,
@@ -324,6 +325,7 @@ export default function ConfigureCardPage() {
             ? ("Long (1.2m)" as const)
             : null
       : null;
+  const canEdit = usePageCanEdit();
   const pillowDrafts = useDraftKeys(templateDraftScope("pillow", selectedSize ?? ""));
   const bolsterDrafts = useDraftKeys(
     templateDraftScope("bolster", keyPart === "short" || keyPart === "long" ? keyPart : "medium"),
@@ -910,20 +912,24 @@ export default function ConfigureCardPage() {
                         <Button variant="ghost" size="sm" onClick={() => void selectPillowTemplate('')}>
                           Unlink
                         </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={deletingTemplate}
-                          onClick={() => setPillowDeleteOpen(true)}
-                        >
-                          <Trash2 className="size-4" />
-                          Delete
-                        </Button>
+                        {canEdit ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={deletingTemplate}
+                            onClick={() => setPillowDeleteOpen(true)}
+                          >
+                            <Trash2 className="size-4" />
+                            Delete
+                          </Button>
+                        ) : null}
                       </>
                     )}
-                    <Button size="sm" onClick={() => saveSelected(selectedPillowKind, selectedSize)} disabled={saving || linesFailed || picking}>
-                      {saving ? 'Saving…' : 'Save changes'}
-                    </Button>
+                    {canEdit ? (
+                      <Button size="sm" onClick={() => saveSelected(selectedPillowKind, selectedSize)} disabled={saving || linesFailed || picking}>
+                        {saving ? 'Saving…' : 'Save changes'}
+                      </Button>
+                    ) : null}
                   </>
                 }
               />
@@ -962,73 +968,77 @@ export default function ConfigureCardPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1">
-                  <div className="text-sm font-medium text-muted-foreground">Save as template</div>
-                  <div className="flex gap-2">
-                    <Input
-                      placeholder="Template name"
-                      value={pillowTemplateName}
-                      onChange={(e) => setPillowTemplateName(e.target.value)}
-                    />
-                    <Button
-                      variant="destructive"
-                      size="icon"
-                      className="lg:hidden"
-                      disabled={pillowSelectedTemplateId === '' || deletingTemplate}
-                      onClick={() => setPillowDeleteOpen(true)}
-                      title={pillowSelectedTemplateId === '' ? 'Select a template to delete' : 'Delete selected template'}
-                    >
-                      <Trash2 className="size-4" />
-                      <span className="sr-only">Delete template</span>
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      disabled={linesFailed}
-                      onClick={async () => {
-                        const name = pillowTemplateName.trim();
-                        if (!name) { toast.message('Enter a template name.'); return; }
-                        try {
-                          const res = await fetch(settingsPath("/settings/inventory/configure/templates"), {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                              kind: 'pillow',
-                              key: selectedSize,
-                              pillowKind: selectedPillowKind,
-                              pillowVariant: selectedPillowKind === 'premium' ? premiumVariant : undefined,
-                              name,
-                              notes: pillowTemplateNotes.trim() || undefined,
-                              role: 'warehouse',
-                              lines: buildPayloadLines(bomByKind[selectedPillowKind][selectedSize] ?? []),
-                            }),
-                          });
-                          const payload = await res.json().catch(() => null);
-                          if (!res.ok) throw new Error(payload?.error ?? "Couldn't save the template.");
-                          const list = await loadTemplates(
-                            'pillow',
-                            selectedSize,
-                            selectedPillowKind,
-                            selectedPillowKind === 'premium' ? premiumVariant : undefined,
-                          );
-                          setPillowTemplates(list);
-                          setPillowTemplateName('');
-                          setPillowTemplateNotes('');
-                          toast.success(payload?.updatedExisting ? 'Template updated' : 'Template saved');
-                        } catch (err) {
-                          toast.error(err instanceof Error ? err.message : "Couldn't save the template.");
-                        }
-                      }}
-                    >
-                      Save
-                    </Button>
+                {canEdit ? (
+                  <div className="space-y-1">
+                    <div className="text-sm font-medium text-muted-foreground">Save as template</div>
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="Template name"
+                        value={pillowTemplateName}
+                        onChange={(e) => setPillowTemplateName(e.target.value)}
+                      />
+                      <Button
+                        variant="destructive"
+                        size="icon"
+                        className="lg:hidden"
+                        disabled={pillowSelectedTemplateId === '' || deletingTemplate}
+                        onClick={() => setPillowDeleteOpen(true)}
+                        title={pillowSelectedTemplateId === '' ? 'Select a template to delete' : 'Delete selected template'}
+                      >
+                        <Trash2 className="size-4" />
+                        <span className="sr-only">Delete template</span>
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={linesFailed}
+                        onClick={async () => {
+                          const name = pillowTemplateName.trim();
+                          if (!name) { toast.message('Enter a template name.'); return; }
+                          try {
+                            const res = await fetch(settingsPath("/settings/inventory/configure/templates"), {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                kind: 'pillow',
+                                key: selectedSize,
+                                pillowKind: selectedPillowKind,
+                                pillowVariant: selectedPillowKind === 'premium' ? premiumVariant : undefined,
+                                name,
+                                notes: pillowTemplateNotes.trim() || undefined,
+                                role: 'warehouse',
+                                lines: buildPayloadLines(bomByKind[selectedPillowKind][selectedSize] ?? []),
+                              }),
+                            });
+                            const payload = await res.json().catch(() => null);
+                            if (!res.ok) throw new Error(payload?.error ?? "Couldn't save the template.");
+                            const list = await loadTemplates(
+                              'pillow',
+                              selectedSize,
+                              selectedPillowKind,
+                              selectedPillowKind === 'premium' ? premiumVariant : undefined,
+                            );
+                            setPillowTemplates(list);
+                            setPillowTemplateName('');
+                            setPillowTemplateNotes('');
+                            toast.success(payload?.updatedExisting ? 'Template updated' : 'Template saved');
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : "Couldn't save the template.");
+                          }
+                        }}
+                      >
+                        Save
+                      </Button>
+                    </div>
                   </div>
-                </div>
+                ) : null}
               </div>
-              <Input
-                placeholder="Template notes (optional)"
-                value={pillowTemplateNotes}
-                onChange={(e) => setPillowTemplateNotes(e.target.value)}
-              />
+              {canEdit ? (
+                <Input
+                  placeholder="Template notes (optional)"
+                  value={pillowTemplateNotes}
+                  onChange={(e) => setPillowTemplateNotes(e.target.value)}
+                />
+              ) : null}
               </div>
               <Dialog open={pillowDeleteOpen} onOpenChange={setPillowDeleteOpen}>
                 <DialogContent>
@@ -1054,39 +1064,41 @@ export default function ConfigureCardPage() {
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
-              <Separator className="lg:hidden" />
-              <DefaultFillingPicker
-                kind="pillow"
-                templateKey={selectedSize}
-                items={items}
-                selectedId={defaultFillingByPillow[selectedPillowKind][selectedSize]}
-                onSelectedIdChange={(next) => {
-                  setDefaultFillingByPillow((prev) => ({
-                    ...prev,
-                    [selectedPillowKind]: { ...prev[selectedPillowKind], [selectedSize]: next },
-                  }));
-                }}
-                loadFillingTemplates={loadFillingTemplates}
-                loadTemplateLines={loadTemplateLines}
-              />
-              <Separator className="lg:hidden" />
-              {linesFailed ? (
-                <p role="alert" className="text-sm text-destructive">
-                  Couldn&apos;t load this pillow&apos;s parts. Refresh the page to try again.
-                </p>
-              ) : (
-                <SizeEditor
-                  size={selectedSize}
+              <fieldset disabled={!canEdit} className="min-w-0 space-y-3">
+                <Separator className="lg:hidden" />
+                <DefaultFillingPicker
+                  kind="pillow"
+                  templateKey={selectedSize}
                   items={items}
-                  bom={bomByKind[selectedPillowKind]}
-                  setBom={(next) => {
-                    setBomByKind((prev) => ({
+                  selectedId={defaultFillingByPillow[selectedPillowKind][selectedSize]}
+                  onSelectedIdChange={(next) => {
+                    setDefaultFillingByPillow((prev) => ({
                       ...prev,
-                      [selectedPillowKind]: typeof next === 'function' ? (next as (p: BomState) => BomState)(prev[selectedPillowKind]) : next,
-                    }))
+                      [selectedPillowKind]: { ...prev[selectedPillowKind], [selectedSize]: next },
+                    }));
                   }}
+                  loadFillingTemplates={loadFillingTemplates}
+                  loadTemplateLines={loadTemplateLines}
                 />
-              )}
+                <Separator className="lg:hidden" />
+                {linesFailed ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    Couldn&apos;t load this pillow&apos;s parts. Refresh the page to try again.
+                  </p>
+                ) : (
+                  <SizeEditor
+                    size={selectedSize}
+                    items={items}
+                    bom={bomByKind[selectedPillowKind]}
+                    setBom={(next) => {
+                      setBomByKind((prev) => ({
+                        ...prev,
+                        [selectedPillowKind]: typeof next === 'function' ? (next as (p: BomState) => BomState)(prev[selectedPillowKind]) : next,
+                      }))
+                    }}
+                  />
+                )}
+              </fieldset>
               </div>
               </div>
               </TabsContent>
@@ -1103,7 +1115,7 @@ export default function ConfigureCardPage() {
                 />
               </TabsContent>
             </Tabs>
-          {pillowDrawerTab === "product" && (
+          {pillowDrawerTab === "product" && canEdit && (
             <>
               <div className="hidden justify-end md:flex lg:hidden">
                 <Button
@@ -1176,20 +1188,24 @@ export default function ConfigureCardPage() {
                         <Button variant="ghost" size="sm" onClick={() => void selectBolsterTemplate('')}>
                           Unlink
                         </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={deletingTemplate}
-                          onClick={() => setBolsterDeleteOpen(true)}
-                        >
-                          <Trash2 className="size-4" />
-                          Delete
-                        </Button>
+                        {canEdit ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={deletingTemplate}
+                            onClick={() => setBolsterDeleteOpen(true)}
+                          >
+                            <Trash2 className="size-4" />
+                            Delete
+                          </Button>
+                        ) : null}
                       </>
                     )}
-                    <Button size="sm" onClick={saveBolster} disabled={saving || linesFailed || picking}>
-                      {saving ? 'Saving…' : 'Save'}
-                    </Button>
+                    {canEdit ? (
+                      <Button size="sm" onClick={saveBolster} disabled={saving || linesFailed || picking}>
+                        {saving ? 'Saving…' : 'Save'}
+                      </Button>
+                    ) : null}
                   </>
                 }
               />
@@ -1214,67 +1230,71 @@ export default function ConfigureCardPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1">
-                  <div className="text-sm font-medium text-muted-foreground">Save as template</div>
-                  <div className="flex gap-2">
-                    <Input
-                      placeholder="Template name"
-                      value={bolsterTemplateName}
-                      onChange={(e) => setBolsterTemplateName(e.target.value)}
-                    />
-                    <Button
-                      variant="destructive"
-                      size="icon"
-                      className="lg:hidden"
-                      disabled={bolsterSelectedTemplateId === '' || deletingTemplate}
-                      onClick={() => setBolsterDeleteOpen(true)}
-                      title={bolsterSelectedTemplateId === '' ? 'Select a template to delete' : 'Delete selected template'}
-                    >
-                      <Trash2 className="size-4" />
-                      <span className="sr-only">Delete template</span>
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      disabled={linesFailed}
-                      onClick={async () => {
-                        const name = bolsterTemplateName.trim();
-                        if (!name) { toast.message('Enter a template name.'); return; }
-                        const key = getBolsterTemplateKey(bolsterVariant);
-                        try {
-                          const res = await fetch(settingsPath("/settings/inventory/configure/templates"), {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                              kind: 'bolster',
-                              key,
-                              name,
-                              notes: bolsterTemplateNotes.trim() || undefined,
-                              role: 'warehouse',
-                              lines: buildPayloadLines(bolsterLines ?? []),
-                            }),
-                          });
-                          const payload = await res.json().catch(() => null);
-                          if (!res.ok) throw new Error(payload?.error ?? "Couldn't save the template.");
-                          const list = await loadTemplates('bolster', key);
-                          setBolsterTemplates(list);
-                          setBolsterTemplateName('');
-                          setBolsterTemplateNotes('');
-                          toast.success(payload?.updatedExisting ? 'Template updated' : 'Template saved');
-                        } catch (err) {
-                          toast.error(err instanceof Error ? err.message : "Couldn't save the template.");
-                        }
-                      }}
-                    >
-                      Save
-                    </Button>
+                {canEdit ? (
+                  <div className="space-y-1">
+                    <div className="text-sm font-medium text-muted-foreground">Save as template</div>
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="Template name"
+                        value={bolsterTemplateName}
+                        onChange={(e) => setBolsterTemplateName(e.target.value)}
+                      />
+                      <Button
+                        variant="destructive"
+                        size="icon"
+                        className="lg:hidden"
+                        disabled={bolsterSelectedTemplateId === '' || deletingTemplate}
+                        onClick={() => setBolsterDeleteOpen(true)}
+                        title={bolsterSelectedTemplateId === '' ? 'Select a template to delete' : 'Delete selected template'}
+                      >
+                        <Trash2 className="size-4" />
+                        <span className="sr-only">Delete template</span>
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={linesFailed}
+                        onClick={async () => {
+                          const name = bolsterTemplateName.trim();
+                          if (!name) { toast.message('Enter a template name.'); return; }
+                          const key = getBolsterTemplateKey(bolsterVariant);
+                          try {
+                            const res = await fetch(settingsPath("/settings/inventory/configure/templates"), {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                kind: 'bolster',
+                                key,
+                                name,
+                                notes: bolsterTemplateNotes.trim() || undefined,
+                                role: 'warehouse',
+                                lines: buildPayloadLines(bolsterLines ?? []),
+                              }),
+                            });
+                            const payload = await res.json().catch(() => null);
+                            if (!res.ok) throw new Error(payload?.error ?? "Couldn't save the template.");
+                            const list = await loadTemplates('bolster', key);
+                            setBolsterTemplates(list);
+                            setBolsterTemplateName('');
+                            setBolsterTemplateNotes('');
+                            toast.success(payload?.updatedExisting ? 'Template updated' : 'Template saved');
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : "Couldn't save the template.");
+                          }
+                        }}
+                      >
+                        Save
+                      </Button>
+                    </div>
                   </div>
-                </div>
+                ) : null}
               </div>
-              <Input
-                placeholder="Template notes (optional)"
-                value={bolsterTemplateNotes}
-                onChange={(e) => setBolsterTemplateNotes(e.target.value)}
-              />
+              {canEdit ? (
+                <Input
+                  placeholder="Template notes (optional)"
+                  value={bolsterTemplateNotes}
+                  onChange={(e) => setBolsterTemplateNotes(e.target.value)}
+                />
+              ) : null}
               </div>
               <Dialog open={bolsterDeleteOpen} onOpenChange={setBolsterDeleteOpen}>
                 <DialogContent>
@@ -1300,32 +1320,34 @@ export default function ConfigureCardPage() {
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
-              <Separator className="lg:hidden" />
-              <DefaultFillingPicker
-                kind="bolster"
-                templateKey={getBolsterTemplateKey(bolsterVariant)}
-                items={items}
-                selectedId={defaultFillingByBolster[getBolsterTemplateKey(bolsterVariant)]}
-                onSelectedIdChange={(next) => {
-                  const key = getBolsterTemplateKey(bolsterVariant);
-                  setDefaultFillingByBolster((prev) => ({ ...prev, [key]: next }));
-                }}
-                loadFillingTemplates={loadFillingTemplates}
-                loadTemplateLines={loadTemplateLines}
-              />
-              <Separator className="lg:hidden" />
-              {linesFailed ? (
-                <p role="alert" className="text-sm text-destructive">
-                  Couldn&apos;t load this bolster&apos;s parts. Refresh the page to try again.
-                </p>
-              ) : (
-                <BolsterEditor
+              <fieldset disabled={!canEdit} className="min-w-0 space-y-3">
+                <Separator className="lg:hidden" />
+                <DefaultFillingPicker
+                  kind="bolster"
+                  templateKey={getBolsterTemplateKey(bolsterVariant)}
                   items={items}
-                  lines={bolsterLines}
-                  setLines={setBolsterLines}
-                  variant={bolsterVariant}
+                  selectedId={defaultFillingByBolster[getBolsterTemplateKey(bolsterVariant)]}
+                  onSelectedIdChange={(next) => {
+                    const key = getBolsterTemplateKey(bolsterVariant);
+                    setDefaultFillingByBolster((prev) => ({ ...prev, [key]: next }));
+                  }}
+                  loadFillingTemplates={loadFillingTemplates}
+                  loadTemplateLines={loadTemplateLines}
                 />
-              )}
+                <Separator className="lg:hidden" />
+                {linesFailed ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    Couldn&apos;t load this bolster&apos;s parts. Refresh the page to try again.
+                  </p>
+                ) : (
+                  <BolsterEditor
+                    items={items}
+                    lines={bolsterLines}
+                    setLines={setBolsterLines}
+                    variant={bolsterVariant}
+                  />
+                )}
+              </fieldset>
               </div>
               </div>
               </TabsContent>
@@ -1342,7 +1364,7 @@ export default function ConfigureCardPage() {
                 />
               </TabsContent>
             </Tabs>
-          {bolsterDrawerTab === "product" && (
+          {bolsterDrawerTab === "product" && canEdit && (
             <>
               <div className="hidden justify-end md:flex lg:hidden">
                 <Button onClick={saveBolster} disabled={saving || linesFailed || picking}>{saving ? 'Saving…' : 'Save'}</Button>
@@ -1492,6 +1514,7 @@ function FillingConfigPanel({
   colorOverrides: ColorOverrideRow[];
   dimensionOverrides?: DimensionOverridesPayload;
 }) {
+  const canEdit = usePageCanEdit();
   const [templates, setTemplates] = useState<FillingTemplateRow[]>([]);
   const [selectedId, setSelectedId] = useState<number | "">("");
   const [name, setName] = useState("");
@@ -2016,10 +2039,12 @@ function FillingConfigPanel({
       search={search}
       onSearchChange={setSearch}
       action={
-        <Button size="sm" variant="outline" onClick={resetEditor} disabled={saving}>
-          <Plus className="size-4" />
-          New
-        </Button>
+        canEdit ? (
+          <Button size="sm" variant="outline" onClick={resetEditor} disabled={saving}>
+            <Plus className="size-4" />
+            New
+          </Button>
+        ) : undefined
       }
       filters={
         <>
@@ -2057,7 +2082,7 @@ function FillingConfigPanel({
           selected={selectedId === t.id}
           onSelect={() => void selectTemplate(t.id)}
           title={t.name}
-          onRename={() => setRenamingId(t.id)}
+          onRename={canEdit ? () => setRenamingId(t.id) : undefined}
           editing={
             renamingId === t.id ? (
               <TemplateNameEditor
@@ -2083,6 +2108,7 @@ function FillingConfigPanel({
           trailing={
             <Switch
               checked={t.is_active}
+              disabled={!canEdit}
               onCheckedChange={(checked) => void toggleActive(t.id, checked)}
               aria-label={`${t.name} active`}
             />
@@ -2115,19 +2141,21 @@ function FillingConfigPanel({
             : null
         }
         actions={
-          <>
-            {selectedId !== "" && (
-              <Button variant="outline" size="sm" disabled={saving} onClick={() => void deleteTemplate()}>
-                <Trash2 className="size-4" />
-                {deleteConfirm
-            ? `Delete from all ${scopeKeys.length} ${kind === "bolster" ? "lengths" : "sizes"}`
-            : "Delete"}
+          canEdit ? (
+            <>
+              {selectedId !== "" && (
+                <Button variant="outline" size="sm" disabled={saving} onClick={() => void deleteTemplate()}>
+                  <Trash2 className="size-4" />
+                  {deleteConfirm
+              ? `Delete from all ${scopeKeys.length} ${kind === "bolster" ? "lengths" : "sizes"}`
+              : "Delete"}
+                </Button>
+              )}
+              <Button size="sm" onClick={() => void saveTemplate()} disabled={saving}>
+                {saving ? "Saving…" : "Save filling template"}
               </Button>
-            )}
-            <Button size="sm" onClick={() => void saveTemplate()} disabled={saving}>
-              {saving ? "Saving…" : "Save filling template"}
-            </Button>
-          </>
+            </>
+          ) : null
         }
       />
       <div className="space-y-3 lg:rounded-xl lg:border lg:p-4">
@@ -2153,69 +2181,73 @@ function FillingConfigPanel({
           </SelectContent>
         </Select>
       </div>
-      <Input
-        placeholder="Filling template name"
-        value={name}
-        maxLength={120}
-        onChange={(e) => setName(e.target.value)}
-      />
-      <TemplateScopeField
-        kind={kind}
-        keys={scopeKeys}
-        currentKey={templateKey}
-        disabled={saving}
-        fitBySize={kind === "pillow" ? fitBySize : undefined}
-        onChange={(next) => {
-          setDeleteConfirm(false);
-          setScopeKeys(next);
-        }}
-      />
-      <div className="flex flex-wrap items-center gap-4">
-        <label className="flex items-center gap-2 text-sm">
-          <Switch checked={active} onCheckedChange={setActive} />
-          Active (selectable on assign)
-        </label>
-        <div className="flex flex-wrap gap-2 lg:hidden">
-          <Button variant="secondary" onClick={() => void saveTemplate()} disabled={saving}>
-            {saving ? "Saving…" : "Save filling template"}
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={selectedId === "" || saving}
-            onClick={() => void deleteTemplate()}
-          >
-            {deleteConfirm ? `Delete ×${scopeKeys.length}` : "Delete"}
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              autosave.discard();
-              resetEditor();
-            }}
-            disabled={saving}
-          >
-            Clear
-          </Button>
-        </div>
-        {dirty && <DraftSavedHint savedAt={autosave.savedAt} className="lg:hidden" />}
-      </div>
-      {deleteConfirm && (
-        <p className="text-xs text-amber-700 dark:text-amber-400">
-          This recipe also applies to {formatTemplateKeys(kind, scopeKeys.filter((k) => k !== templateKey))}.
-          Deleting removes it from all of them. To drop only{" "}
-          {templateKeyLabel(kind, templateKey)}, switch that {kind === "bolster" ? "length" : "size"} off
-          above and save instead.
-        </p>
-      )}
-      {selectedId !== "" && (
-        <SharedTemplateNotice
+      <fieldset disabled={!canEdit} className="min-w-0 space-y-3">
+        <Input
+          placeholder="Filling template name"
+          value={name}
+          maxLength={120}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <TemplateScopeField
           kind={kind}
           keys={scopeKeys}
           currentKey={templateKey}
-          forking={forking}
-          onFork={() => void forkForThisKey()}
+          disabled={saving}
+          fitBySize={kind === "pillow" ? fitBySize : undefined}
+          onChange={(next) => {
+            setDeleteConfirm(false);
+            setScopeKeys(next);
+          }}
         />
-      )}
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={active} onCheckedChange={setActive} />
+            Active (selectable on assign)
+          </label>
+          {canEdit ? (
+            <div className="flex flex-wrap gap-2 lg:hidden">
+              <Button variant="secondary" onClick={() => void saveTemplate()} disabled={saving}>
+                {saving ? "Saving…" : "Save filling template"}
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={selectedId === "" || saving}
+                onClick={() => void deleteTemplate()}
+              >
+                {deleteConfirm ? `Delete ×${scopeKeys.length}` : "Delete"}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  autosave.discard();
+                  resetEditor();
+                }}
+                disabled={saving}
+              >
+                Clear
+              </Button>
+            </div>
+          ) : null}
+          {dirty && <DraftSavedHint savedAt={autosave.savedAt} className="lg:hidden" />}
+        </div>
+        {deleteConfirm && (
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            This recipe also applies to {formatTemplateKeys(kind, scopeKeys.filter((k) => k !== templateKey))}.
+            Deleting removes it from all of them. To drop only{" "}
+            {templateKeyLabel(kind, templateKey)}, switch that {kind === "bolster" ? "length" : "size"} off
+            above and save instead.
+          </p>
+        )}
+        {selectedId !== "" && (
+          <SharedTemplateNotice
+            kind={kind}
+            keys={scopeKeys}
+            currentKey={templateKey}
+            forking={forking}
+            onFork={() => void forkForThisKey()}
+          />
+        )}
+      </fieldset>
       </div>
       <FillingTemplateTable
         kind={kind}
@@ -2226,10 +2258,10 @@ function FillingConfigPanel({
         renaming={renaming}
         isUnauthored={isUnauthoredTemplate}
         onSelect={(id) => void selectTemplate(id)}
-        onStartRename={setRenamingId}
+        onStartRename={canEdit ? setRenamingId : undefined}
         onCancelRename={() => setRenamingId("")}
         onRename={(id, next) => void renameTemplate(id, next)}
-        onToggleActive={(id, checked) => void toggleActive(id, checked)}
+        onToggleActive={canEdit ? (id, checked) => void toggleActive(id, checked) : undefined}
       />
       <div className="space-y-3">
           {isLegacyFlat && (
@@ -2314,6 +2346,7 @@ function FillingConfigPanel({
             )}
             <Textarea
               placeholder="Assembly notes (optional): how the fillings go together"
+              disabled={!canEdit}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               maxLength={2000}
@@ -2336,16 +2369,18 @@ function FillingConfigPanel({
                         #{idx + 1}: {entry.count} result{entry.count === 1 ? "" : "s"}.{" "}
                         {entry.packList.map((l) => `${itemLabel(l.item_id)} ×${l.count}`).join(", ")}
                       </div>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          setPromoteTarget(entry);
-                          setPromoteName("");
-                        }}
-                      >
-                        Promote
-                      </Button>
+                      {canEdit ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setPromoteTarget(entry);
+                            setPromoteName("");
+                          }}
+                        >
+                          Promote
+                        </Button>
+                      ) : null}
                     </div>
                     {kind === "pillow" && (
                       <div className="mt-1 text-xs text-muted-foreground">

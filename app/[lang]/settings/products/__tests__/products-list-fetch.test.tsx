@@ -68,7 +68,7 @@ beforeEach(async () => {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(<ProductsClient initialData={initialData} categories={categories} stripeMode="test" />));
+  act(() => root!.render(<ProductsClient initialData={initialData} categories={categories} stripeMode="test" canEdit canEditCategories canUpload />));
   await settle(400);
 });
 afterEach(async () => {
@@ -157,7 +157,7 @@ describe("ProductsClient category filter", () => {
     const host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    act(() => root!.render(<ProductsClient categories={categories} stripeMode="test" />));
+    act(() => root!.render(<ProductsClient categories={categories} stripeMode="test" canEdit canEditCategories canUpload />));
     await settle();
 
     expect(optionsOf(CATEGORY)).toEqual(["All categories", "Pillows"]);

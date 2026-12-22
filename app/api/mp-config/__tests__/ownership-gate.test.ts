@@ -44,7 +44,7 @@ const signInViewer = () =>
   h.requireAnyAdmin.mockImplementation(async (wanted: string[]) =>
     wanted.some((p) => ["orders", "analytics"].includes(p))
       ? null
-      : NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+      : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 }),
   );
 
 const ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

@@ -22,6 +22,7 @@ import {
 } from "@/lib/auth/permissions";
 import { pageOf } from "@/lib/auth/page-tabs";
 import { migrationGrant, withMigrationGrant } from "@/supabase/tests/rbac/view-edit-grant";
+import { withMediaView } from "@/supabase/tests/rbac/media-view-grant";
 
 const ROLES = Object.keys(ROLE_PERMISSIONS) as AdminRole[];
 
@@ -136,7 +137,8 @@ describe("role → permission matrix", () => {
 
   it("every seeded role keeps Edit, its tab rows and Refund money on each page it holds (day one, ADR 0055)", () => {
     for (const role of ["manager", "staff", "viewer"] as const) {
-      for (const page of permissionsForRole(role).filter((k) => permissionEntry(k).href)) {
+      const mediaViewOnly = !roleHasPermission(role, "media-edit");
+      for (const page of permissionsForRole(role).filter((k) => permissionEntry(k).href && !(k === "media" && mediaViewOnly))) {
         for (const key of DAY_ONE.get(page) ?? []) expect(permissionsForRole(role), `${role} ${key}`).toContain(key);
       }
     }
@@ -180,14 +182,14 @@ describe("one key per page: the split changed no one's access", () => {
   const expand = (keys: string[]) =>
     new Set(keys.flatMap((k) => SPLIT[k] ?? [k as Permission]));
 
-  it.each(ROLES)("%s holds exactly the expansion of its old keys, plus the View/Edit day-one keys", (role) => {
+  it.each(ROLES)("%s holds exactly the expansion of its old keys, plus the View/Edit day-one keys and Media View for image pickers", (role) => {
     const legacy = LEGACY_ROLE_PERMISSIONS[role];
     const now = new Set(permissionsForRole(role));
     if (legacy === "all") {
       expect([...now].sort()).toEqual([...ADMIN_PERMISSIONS].sort());
       return;
     }
-    expect([...now].sort()).toEqual([...withMigrationGrant(expand(legacy))].sort());
+    expect([...now].sort()).toEqual([...withMediaView(withMigrationGrant(expand(legacy)))].sort());
   });
 
   it("no key is named for more than one page", () => {
@@ -254,7 +256,7 @@ describe("permission catalog", () => {
   });
 
   it("pages that pick images require Media", () => {
-    for (const key of ["page-builder", "blogs", "partners", "products", "campaigns"] as Permission[]) {
+    for (const key of ["page-builder", "blogs", "partners", "products", "campaigns", "inventory", "configure"] as Permission[]) {
       expect(applyRequires([key]).has("media"), key).toBe(true);
     }
   });
@@ -327,10 +329,10 @@ describe("permission catalog", () => {
     expect(isPermission("orders-refund-edit")).toBe(false);
   });
 
-  it("customers-edit, customer-import and categories are as they were", () => {
+  it("customers-edit, customer-import and categories are as they were, except that Categories uploads (slice 08)", () => {
     expect(permissionEntry("customers-edit")).toMatchObject({ label: "Customers: make changes (Customers page)", requires: ["customers"] });
     expect(permissionEntry("customer-import")).toMatchObject({ label: "Customer import (Customers page)", requires: ["customers", "customers-edit"] });
-    expect(permissionEntry("categories")).toMatchObject({ label: "Categories (Products tab)", requires: ["products"] });
+    expect(permissionEntry("categories")).toMatchObject({ label: "Categories (Products tab)", requires: ["products", "media-edit"] });
     expect(permissionEntry("customer-fittings").requires).toEqual(["customers", "customers-edit"]);
   });
 
@@ -361,7 +363,7 @@ describe("permission catalog", () => {
   });
 
   it("applyRequires closes over chains and isSubset compares sets", () => {
-    expect([...applyRequires(["categories"])].sort()).toEqual(["categories", "media", "products"]);
+    expect([...applyRequires(["categories"])].sort()).toEqual(["categories", "media", "media-edit", "products"]);
     expect(isSubset(["faq"], ["faq", "forms"])).toBe(true);
     expect(isSubset(["faq", "media"], ["faq"])).toBe(false);
   });
@@ -417,9 +419,9 @@ describe("admin_roles seed (slice 03)", () => {
     ["manager", "manager"],
     ["fulfilment", "staff"],
     ["viewer", "viewer"],
-  ] as const)("seeds %s with the code matrix's %s list, after the data migrations and the View/Edit day-one keys", (key, legacy) => {
+  ] as const)("seeds %s with the code matrix's %s list, after the data migrations, the View/Edit day-one keys and Media View for image pickers", (key, legacy) => {
     const stored = afterDataMigrations(seeded(key) ?? []).filter(isPermission);
-    expect([...withMigrationGrant(stored)].sort()).toEqual([...ROLE_PERMISSIONS[legacy]].sort());
+    expect([...withMediaView(withMigrationGrant(stored))].sort()).toEqual([...ROLE_PERMISSIONS[legacy]].sort());
   });
 
   it("the customers-edit migration adds the key to every custom role holding customers, once", () => {

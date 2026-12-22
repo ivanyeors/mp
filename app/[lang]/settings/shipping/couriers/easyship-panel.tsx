@@ -107,7 +107,7 @@ function StatusRow({ ok, label, detail }: { ok: boolean; label: string; detail?:
     );
 }
 
-export function EasyshipPanel({ onShowAddresses }: { onShowAddresses: () => void }) {
+export function EasyshipPanel({ onShowAddresses, canEdit }: { onShowAddresses: () => void; canEdit: boolean }) {
     const [status, setStatus] = useState<EasyshipStatus | null>(null);
     const [form, setForm] = useState<FormState | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -295,103 +295,107 @@ export function EasyshipPanel({ onShowAddresses }: { onShowAddresses: () => void
                         <InfoTip label="About customs & quotes">How cross-border parcels are declared and how quotes are shown.</InfoTip>
                     </div>
                 </CardHeader>
-                <CardContent className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                        <Label>Duties &amp; taxes (incoterms)</Label>
-                        <Select value={form.incoterms} onValueChange={(v) => setField("incoterms", v as "DDU" | "DDP")}>
-                            <SelectTrigger className="w-full min-w-0">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="DDU">DDU: receiver pays on delivery</SelectItem>
-                                <SelectItem value="DDP">DDP: included in the shipping rate</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3 sm:mt-6">
-                        <Label htmlFor="insure_shipments" className="cursor-pointer font-medium max-md:-my-3 max-md:min-h-11 max-md:flex-1 max-md:active:opacity-60">
-                            Insure shipments
-                        </Label>
-                        <Switch
-                            id="insure_shipments"
-                            checked={form.insure_shipments}
-                            onCheckedChange={(v) => setField("insure_shipments", v)}
-                        />
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor="hs_code">HS code</Label>
-                        <Input
-                            id="hs_code"
-                            value={form.hs_code}
-                            onChange={(e) => setField("hs_code", e.target.value.replace(/\D/g, ""))}
-                            className="text-base md:text-sm"
-                        />
-                        <p className="text-xs text-muted-foreground">9404.90 covers pillows and cushions.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor="item_category">Courier item category</Label>
-                        <Input
-                            id="item_category"
-                            value={form.item_category}
-                            onChange={(e) => setField("item_category", e.target.value)}
-                            className="text-base md:text-sm"
-                        />
-                        <p className="text-xs text-muted-foreground">Used only when the HS code is empty.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor="handling_days">Handling days</Label>
-                        <Input
-                            id="handling_days"
-                            type="number"
-                            min="0"
-                            max="30"
-                            value={form.handling_days}
-                            onChange={(e) => setField("handling_days", e.target.value)}
-                            className="text-base md:text-sm"
-                        />
-                        <p className="text-xs text-muted-foreground">
-                            Added to courier transit times shown to shoppers (packing, customisation).
-                        </p>
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor="quote_ttl_minutes">Quote valid for (minutes)</Label>
-                        <Input
-                            id="quote_ttl_minutes"
-                            type="number"
-                            min="5"
-                            max="1440"
-                            value={form.quote_ttl_minutes}
-                            onChange={(e) => setField("quote_ttl_minutes", e.target.value)}
-                            className="text-base md:text-sm"
-                        />
-                        <p className="text-xs text-muted-foreground">
-                            A shopper who pays within this window is charged exactly the rate they saw.
-                        </p>
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor="estimate_declared_value">Estimator item value (SGD)</Label>
-                        <Input
-                            id="estimate_declared_value"
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={form.estimate_declared_value}
-                            onChange={(e) => setField("estimate_declared_value", e.target.value)}
-                            className="text-base md:text-sm"
-                        />
-                        <p className="text-xs text-muted-foreground">
-                            Declared value for delivery estimates made without a cart.
-                        </p>
-                    </div>
+                <CardContent>
+                    <fieldset disabled={!canEdit} className="grid min-w-0 gap-4 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                            <Label>Duties &amp; taxes (incoterms)</Label>
+                            <Select value={form.incoterms} onValueChange={(v) => setField("incoterms", v as "DDU" | "DDP")}>
+                                <SelectTrigger disabled={!canEdit} className="w-full min-w-0">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="DDU">DDU: receiver pays on delivery</SelectItem>
+                                    <SelectItem value="DDP">DDP: included in the shipping rate</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3 sm:mt-6">
+                            <Label htmlFor="insure_shipments" className="cursor-pointer font-medium max-md:-my-3 max-md:min-h-11 max-md:flex-1 max-md:active:opacity-60">
+                                Insure shipments
+                            </Label>
+                            <Switch
+                                id="insure_shipments"
+                                checked={form.insure_shipments}
+                                onCheckedChange={(v) => setField("insure_shipments", v)}
+                            />
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="hs_code">HS code</Label>
+                            <Input
+                                id="hs_code"
+                                value={form.hs_code}
+                                onChange={(e) => setField("hs_code", e.target.value.replace(/\D/g, ""))}
+                                className="text-base md:text-sm"
+                            />
+                            <p className="text-xs text-muted-foreground">9404.90 covers pillows and cushions.</p>
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="item_category">Courier item category</Label>
+                            <Input
+                                id="item_category"
+                                value={form.item_category}
+                                onChange={(e) => setField("item_category", e.target.value)}
+                                className="text-base md:text-sm"
+                            />
+                            <p className="text-xs text-muted-foreground">Used only when the HS code is empty.</p>
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="handling_days">Handling days</Label>
+                            <Input
+                                id="handling_days"
+                                type="number"
+                                min="0"
+                                max="30"
+                                value={form.handling_days}
+                                onChange={(e) => setField("handling_days", e.target.value)}
+                                className="text-base md:text-sm"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Added to courier transit times shown to shoppers (packing, customisation).
+                            </p>
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="quote_ttl_minutes">Quote valid for (minutes)</Label>
+                            <Input
+                                id="quote_ttl_minutes"
+                                type="number"
+                                min="5"
+                                max="1440"
+                                value={form.quote_ttl_minutes}
+                                onChange={(e) => setField("quote_ttl_minutes", e.target.value)}
+                                className="text-base md:text-sm"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                A shopper who pays within this window is charged exactly the rate they saw.
+                            </p>
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="estimate_declared_value">Estimator item value (SGD)</Label>
+                            <Input
+                                id="estimate_declared_value"
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={form.estimate_declared_value}
+                                onChange={(e) => setField("estimate_declared_value", e.target.value)}
+                                className="text-base md:text-sm"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Declared value for delivery estimates made without a cart.
+                            </p>
+                        </div>
+                    </fieldset>
                 </CardContent>
             </Card>
 
-            <div className="flex justify-end">
-                <Button onClick={handleSave} disabled={saving}>
-                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                    {saving ? "Saving…" : "Save connection settings"}
-                </Button>
-            </div>
+            {canEdit ? (
+                <div className="flex justify-end">
+                    <Button onClick={handleSave} disabled={saving}>
+                        {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                        {saving ? "Saving…" : "Save connection settings"}
+                    </Button>
+                </div>
+            ) : null}
 
             <Card>
                 <CardHeader>

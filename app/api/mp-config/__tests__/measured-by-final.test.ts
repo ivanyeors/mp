@@ -20,7 +20,7 @@ vi.mock("@/lib/auth/admin", async () => {
   const { NextResponse } = await import("next/server");
   const allowed = (perms: string[]) => {
     if (!h.ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    return perms.some((p) => h.ctx!.permissions.has(p as Permission)) ? null : NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return perms.some((p) => h.ctx!.permissions.has(p as Permission)) ? null : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 });
   };
   return {
     getAdminContext: vi.fn(async () => h.ctx),
@@ -268,11 +268,105 @@ describe("a Result not yet submitted behaves as before", () => {
     expect(result()).toMatchObject({ measured_by_type: "staff", measured_by_staff_id: JESS });
   });
 
-  it("a Staff-finished Result that was never sent to the group stays open as today", async () => {
-    seed({ is_final: false, status: "held", order_id: null });
+});
+
+describe("on a Result Staff finished by hand, only an Owner or Admin changes Measured by", () => {
+  const HAND_FINISHED = {
+    is_final: false,
+    status: "held",
+    order_id: null,
+    assigned_at: null,
+    assigned_size: "M",
+    assigned_tier: "premium",
+    final_amount: 436,
+  };
+
+  it.each([
+    ["Owner", OWNER, OWEN],
+    ["Admin", ADMIN, ADELE],
+  ])("%s moves it from one Staff profile to another, recorded as theirs", async (_who, actor, profile) => {
+    seed(HAND_FINISHED);
+    h.ctx = actor;
+    const before = structuredClone(result());
+    const res = await post(toStaff(JESS));
+    expect(res.status).toBe(200);
+    expect(result()).toEqual({ ...before, measured_by_type: "staff", measured_by_staff_id: JESS });
+    expect(work()).toEqual([
+      expect.objectContaining({
+        action: "result.measured_by_change",
+        entity_type: "mp_config_response",
+        entity_id: ID,
+        actor_id: actor.userId,
+        actor_profile_id: profile,
+        before: { measured_by_type: "staff", measured_by_staff_id: WEI },
+        after: { measured_by_type: "staff", measured_by_staff_id: JESS },
+      }),
+    ]);
+  });
+
+  it("leaves the measurement fee, the amounts and the payment state as they were", async () => {
+    seed(HAND_FINISHED);
+    h.ctx = ADMIN;
+    const before = structuredClone(result());
+    expect((await post(toStaff(JESS))).status).toBe(200);
+    const after = result();
+    expect(measurementServiceKey(after)).toBe("measurement_premium");
+    for (const key of ["status", "is_final", "final_amount", "authorized_amount", "payment_intent_id", "order_id", "assigned_at"]) {
+      expect(after[key], key).toEqual(before[key]);
+    }
+  });
+
+  it.each(["held", "assigned", "awaiting_payment", "captured", "cancelled"])(
+    "a custom role with Results: make changes is refused once it is %s, and nothing is written",
+    async (status) => {
+      seed({ ...HAND_FINISHED, status, order_id: status === "awaiting_payment" || status === "captured" ? ORDER : null });
+      h.ctx = LEAD;
+      const before = structuredClone(result());
+      const res = await post(toStaff(JESS));
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toMatch(/Owner or Admin/);
+      expect(result()).toEqual(before);
+      expect(work()).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["Owner", OWNER],
+    ["Admin", ADMIN],
+    ["a custom role", LEAD],
+  ])("%s cannot switch it between Staff and the customer, which would change the measurement fee", async (_who, actor) => {
+    h.ctx = actor;
+    for (const [from, to] of [
+      [{ measured_by_type: "staff", measured_by_staff_id: WEI }, toCustomer],
+      [{ measured_by_type: "by_user", measured_by_staff_id: null }, toStaff(JESS)],
+      [{ measured_by_type: null, measured_by_staff_id: null }, toStaff(JESS)],
+    ] as const) {
+      seed({ ...HAND_FINISHED, ...from });
+      const before = structuredClone(result());
+      const res = await post(to);
+      expect(res.status, JSON.stringify(from)).toBe(400);
+      expect((await res.json()).error).toMatch(/measurement fee/);
+      expect(result()).toEqual(before);
+    }
+    expect(work()).toEqual([]);
+  });
+
+  it("the lock starts once Staff finish it: a custom role picks who measured on the Draft, then cannot after", async () => {
+    seed({ is_final: false, status: null, order_id: null, assigned_size: null, assigned_tier: null, final_amount: null });
     h.ctx = LEAD;
-    expect((await post(toCustomer)).status).toBe(200);
-    expect(result().measured_by_type).toBe("by_user");
+    expect((await post(toStaff(JESS))).status).toBe(200);
+    Object.assign(result(), { status: "held", assigned_size: "M", assigned_tier: "premium", final_amount: 436 });
+    expect((await post(toStaff(WEI))).status).toBe(403);
+    expect(result()).toMatchObject({ measured_by_type: "staff", measured_by_staff_id: JESS });
+    expect(work().map((r) => r.action)).toEqual(["result.measured_by_change"]);
+  });
+
+  it("a custom role still sends it to the group, and saving the same Staff profile is not a change", async () => {
+    seed(HAND_FINISHED);
+    h.ctx = LEAD;
+    expect((await post(toStaff(WEI))).status).toBe(200);
+    expect((await send({ isFinal: true })).status).toBe(200);
+    expect(result()).toMatchObject({ is_final: true, measured_by_type: "staff", measured_by_staff_id: WEI });
   });
 });
 
@@ -401,6 +495,22 @@ describe("on a submitted Paired build, the Owner's or Admin's pick names both bu
       [OLD_COMPANION, WEI],
     ]);
     expect(work().map((r) => r.entity_id)).toEqual([ID]);
+  });
+
+  it("a pair Staff finished by hand is refused to a custom role, and an Owner's pick names both builds", async () => {
+    pair({ is_final: false, order_id: null });
+    for (const id of [ID, COMPANION]) row(id).status = "held";
+    h.ctx = LEAD;
+    expect((await post(toStaff(JESS), COMPANION)).status).toBe(403);
+    expect(measurers().every(([, staff]) => staff === WEI)).toBe(true);
+    h.ctx = OWNER;
+    expect((await post(toStaff(JESS), ID)).status).toBe(200);
+    expect(measurers()).toEqual([
+      [ID, JESS],
+      [COMPANION, JESS],
+      [OLD_COMPANION, WEI],
+    ]);
+    expect(work().map((r) => r.entity_id).sort()).toEqual([ID, COMPANION].sort());
   });
 });
 

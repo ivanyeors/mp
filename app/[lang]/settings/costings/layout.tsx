@@ -1,5 +1,7 @@
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
+import { PageCanEditProvider } from "@/components/settings/page-can-edit";
 
 export default async function CostingsLayout({
   children,
@@ -9,6 +11,6 @@ export default async function CostingsLayout({
   params: Promise<{ lang: string }>;
 }) {
   const { lang } = await params;
-  await requireAdminPage("costings", isSupportedLocale(lang) ? lang : DEFAULT_LOCALE);
-  return children;
+  const ctx = await requireAdminPage("costings", isSupportedLocale(lang) ? lang : DEFAULT_LOCALE);
+  return <PageCanEditProvider canEdit={hasPermission(ctx, "costings-edit")}>{children}</PageCanEditProvider>;
 }

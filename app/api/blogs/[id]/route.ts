@@ -28,7 +28,7 @@ export async function GET(_req: Request, { params }: RouteParams) {
 }
 
 export async function PATCH(req: Request, { params }: RouteParams) {
-    const denied = await requireAdmin("blogs");
+    const denied = await requireAdmin("blogs-edit");
     if (denied) return denied;
 
     const { id } = await params;
@@ -103,7 +103,7 @@ export async function PATCH(req: Request, { params }: RouteParams) {
 }
 
 export async function DELETE(_req: Request, { params }: RouteParams) {
-    const denied = await requireAdmin("blogs");
+    const denied = await requireAdmin("blogs-edit");
     if (denied) return denied;
 
     const { id } = await params;

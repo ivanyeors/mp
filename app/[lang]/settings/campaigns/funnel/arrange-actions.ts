@@ -37,7 +37,7 @@ const NEEDS_SEGMENTS_EDIT = "only someone who can edit Customers (an Owner or Ad
 // leaves a valid arrangement, so a failure part-way says which email did not move and the page
 // reads the flow again. The upgrade is an RPC that applies a plan in one transaction.
 export async function moveFunnelEmail(input: FunnelMove): Promise<MoveAnswer> {
-  const ctx = await assertAdmin("campaigns");
+  const ctx = await assertAdmin("campaigns-edit");
   const parsed = MoveSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That is not a move the Email flow makes.", moved: [] };
   const move = parsed.data as FunnelMove;
@@ -122,7 +122,7 @@ export async function moveFunnelEmail(input: FunnelMove): Promise<MoveAnswer> {
 }
 
 export async function addPlaybookDraft(starterId: string): Promise<{ ok: true; id: string } | Failure> {
-  const ctx = await assertAdmin("campaigns");
+  const ctx = await assertAdmin("campaigns-edit");
   const starter = typeof starterId === "string" ? PLAYBOOK_STARTERS.find((s) => s.id === starterId) : undefined;
   const wanted = starter ? starterWants(starter) : null;
   if (!starter || !wanted) return { ok: false, error: "That Playbook is not offered: its words wait for the owner." };

@@ -33,7 +33,7 @@ vi.mock("@/lib/auth/admin", async () => {
   return {
     requireAdminContext: async (key: string) => {
       if (!h.staff) throw R.json({ error: "Unauthorized" }, { status: 401 });
-      if (!h.staff.permissions.has(key)) throw R.json({ error: "Forbidden" }, { status: 403 });
+      if (!h.staff.permissions.has(key)) throw R.json({ error: "You don't have permission to change this" }, { status: 403 });
       return h.staff;
     },
     requireAnyAdmin: async () => (h.staff ? null : R.json({ error: "Unauthorized" }, { status: 401 })),
@@ -70,7 +70,7 @@ const MUM = "22222222-2222-4222-8222-222222222222";
 const STAFF: StaffCtx = {
   userId: "u-1",
   email: "staff@x.test",
-  permissions: new Set(["results", "customers", "customers-edit", "customer-fittings"]),
+  permissions: new Set(["results", "results-edit", "customers", "customers-edit", "customer-fittings"]),
 };
 
 const ANSWERS = {

@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { loadMediaGallerySeed } from "@/lib/media-assets/admin/gallery";
 import MediaPage from "./media-page";
 import { parseMediaTab } from "./tabs";
@@ -16,9 +17,15 @@ export default async function MediaRoute({
   const [{ lang }, { tab }] = await Promise.all([params, searchParams]);
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
 
-  await requireAdminPage("media", locale);
+  const ctx = await requireAdminPage("media", locale);
 
   const seed = await loadMediaGallerySeed().catch(() => null);
 
-  return <MediaPage initialData={seed} initialTab={parseMediaTab(tab)} />;
+  return (
+    <MediaPage
+      initialData={seed}
+      initialTab={parseMediaTab(tab)}
+      canEdit={hasPermission(ctx, "media-edit")}
+    />
+  );
 }

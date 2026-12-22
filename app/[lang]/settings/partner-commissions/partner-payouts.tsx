@@ -30,7 +30,7 @@ type PayoutRow = {
 const money = (n: number) => `$${n.toFixed(2)}`;
 const today = () => new Date().toISOString().slice(0, 10);
 
-export async function PartnerPayouts() {
+export async function PartnerPayouts({ canEdit }: { canEdit: boolean }) {
   const admin = supabaseAdmin();
 
   await settleDueCommissions(admin);
@@ -166,6 +166,7 @@ export async function PartnerPayouts() {
                 </div>
               </div>
 
+              {canEdit ? (
               <RecordPayoutToggle partnerName={p.name ?? "this partner"}>
                 <form
                   action={recordPayoutAction}
@@ -232,6 +233,7 @@ export async function PartnerPayouts() {
                   </div>
                 </form>
               </RecordPayoutToggle>
+              ) : null}
 
               {history.length > 0 && (
                 <>

@@ -12,6 +12,7 @@ Breakdown of the PRD (`../permissions-view-edit-prd.md`). Each slice ships on it
 - Wave 3: 04, and 03b (`staff-work-on-results` 03).
 - Wave 4: 05, 06, 07, 08. Slice 06 moves slice 10's cost writes to `costings-edit`.
 - Wave 5: 12 (after 07, which shares the Order cancel route).
+- Wave 6: 13 (the shared refusal wording and the stronger guard test, once every page has moved).
 - Then 11, on staging, by the owner, after 02 is applied to the live database.
 
 ## Slices
@@ -22,14 +23,15 @@ Breakdown of the PRD (`../permissions-view-edit-prd.md`). Each slice ships on it
 | 02 | Role migration: every role keeps Edit and refunding on what it has | AFK | 01 | 5 | **supabase/** | done |
 | 03 | Roles screen redesign: 03a access (View / Edit, tab rows, "what this unlocks", Users page on the tab registry); 03b Staff work (PRD `staff-work-on-results` 03) | AFK | 01 (03b also `staff-work-on-results` 02) | 1–4, 10 | code | done (03a and 03b) |
 | 04 | Write-guard test + General, Users, Appointments, Analytics, read-only pages | AFK | 02 | 6, 7, 11 | code | done |
-| 05 | Store: Products, Categories, Configure, Rules Engine, Shipping, Couriers | AFK | 04 | 6, 7 | **money** (variant prices) | todo |
-| 06 | Inventory, Costings, Discounts | AFK | 04 | 6, 7 | **money** | todo |
-| 07 | CRM: Results, Orders, Returns, Campaigns + Send, Email templates (refund paths excluded) | AFK | 04 | 6, 7 | **money** (RMA, payment links, holds) | todo |
-| 08 | Landing site: Page Builder, Partners, applications, commissions, Blogs, FAQ, Forms, Media | AFK | 04 | 6, 7 | **money** (commissions) | todo |
+| 05 | Store: Products, Categories, Configure, Rules Engine, Shipping, Couriers | AFK | 04 | 6, 7 | **money** (variant prices) | done |
+| 06 | Inventory, Costings, Discounts | AFK | 04 | 6, 7 | **money** | done |
+| 07 | CRM: Results, Orders, Returns, Campaigns + Send, Email templates (refund paths excluded) | AFK | 04 | 6, 7 | **money** (RMA, payment links, holds) | done |
+| 08 | Landing site: Page Builder, Partners, applications, commissions, Blogs, FAQ, Forms, Media | AFK | 04 | 6, 7 | **money** (commissions) | done |
 | 09 | Cross-page needs: Review SLA, product pickers on Page FAQs and Discounts | AFK | none | 8 | code (+money for Discounts) | done |
 | 10 | Cost price follows Costings everywhere | AFK | none (writes: 06) | 9 | **money** | done (reviewer: done) |
 | 11 | Staging QA signoff | HITL | 03–10, 12 | all | — | todo |
-| 12 | Refund money: its own row under Orders and Returns | AFK | 01, 02 applied | 12, 13 | **money** | todo |
+| 12 | Refund money: its own row under Orders and Returns | AFK | 01, 02 applied | 12, 13 | **money** | done |
+| 13 | Refusal wording ("You don't have permission to change this") and guards whose result is enforced | AFK | 05–08, 12 | 6, 7 | code | done |
 
 "Owner review" follows `scripts/pr-risk.mjs`. Every non-docs change waits for the owner unless `AUTO_MERGE_CODE` is on. **money** slices also get the `reviewer` subagent's second check (`.claude/rules/money.md`). **supabase/** slices are applied by the owner or on the owner's word.
 

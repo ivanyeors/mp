@@ -283,6 +283,7 @@ export function SelectionBar({
   usageLoading,
   usageError,
   library,
+  canEdit,
 }: {
   selected: LibraryAsset[];
   matchingCount: number;
@@ -294,6 +295,7 @@ export function SelectionBar({
   usageLoading: boolean;
   usageError: boolean;
   library: Pick<MediaLibrary, "updateAssets" | "removeAssets" | "reloadAssets" | "reloadUsage">;
+  canEdit: boolean;
 }) {
   const [busy, setBusy] = useState<Busy>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -500,6 +502,8 @@ export function SelectionBar({
             <span className="mx-1 h-6 w-px bg-border max-md:hidden" aria-hidden />
 
             <div className="flex flex-wrap items-center justify-center gap-1 max-md:hidden">
+              {canEdit ? (
+              <>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="sm" disabled={busy != null}>
@@ -524,6 +528,8 @@ export function SelectionBar({
                   {tagPanel}
                 </PopoverContent>
               </Popover>
+              </>
+              ) : null}
               <Button variant="ghost" size="sm" disabled={busy != null} onClick={() => void copyUrls()}>
                 <Copy aria-hidden />
                 Copy URLs
@@ -535,6 +541,7 @@ export function SelectionBar({
                   Export list
                 </Button>
               </ReasonTooltip>
+              {canEdit ? (
               <Button
                 variant="ghost"
                 size="sm"
@@ -545,6 +552,7 @@ export function SelectionBar({
                 <Trash2 aria-hidden />
                 Delete
               </Button>
+              ) : null}
             </div>
 
             <div className="ml-auto md:hidden">
@@ -574,6 +582,8 @@ export function SelectionBar({
                       <DropdownMenuSeparator />
                     </>
                   )}
+                  {canEdit ? (
+                  <>
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger className="gap-2">
                       <FolderInput className="size-4 text-muted-foreground" aria-hidden />
@@ -585,6 +595,8 @@ export function SelectionBar({
                     <Tag aria-hidden />
                     Tag…
                   </DropdownMenuItem>
+                  </>
+                  ) : null}
                   <DropdownMenuItem onSelect={() => void copyUrls()}>
                     <Copy aria-hidden />
                     Copy URLs
@@ -604,11 +616,15 @@ export function SelectionBar({
                       "Export list"
                     )}
                   </DropdownMenuItem>
+                  {canEdit ? (
+                  <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" onSelect={fromMenu(() => setDeleteOpen(true))}>
                     <Trash2 aria-hidden />
                     Delete
                   </DropdownMenuItem>
+                  </>
+                  ) : null}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>

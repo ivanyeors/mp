@@ -181,11 +181,17 @@ export function ProductsClient({
     categories,
     initialTab = "products",
     stripeMode,
+    canEdit,
+    canEditCategories,
+    canUpload,
 }: {
     initialData?: ProductsInitialData;
     categories: Category[];
     initialTab?: string;
     stripeMode: StripeMode;
+    canEdit: boolean;
+    canEditCategories: boolean;
+    canUpload: boolean;
 }) {
     const pathname = usePathname() ?? "/";
     const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
@@ -331,7 +337,7 @@ export function ProductsClient({
         }
     };
 
-    useMobileDockActions([
+    useMobileDockActions(canEdit ? [
         {
             id: "add-from-inventory",
             title: "Add from Inventory",
@@ -350,7 +356,7 @@ export function ProductsClient({
             icon: DollarSign,
             onClick: () => void resyncPrices(),
         },
-    ]);
+    ] : []);
 
     const allSelected =
         products.length > 0 && products.every((p) => selected.has(p.id));
@@ -408,6 +414,7 @@ export function ProductsClient({
     const categoryMap = new Map(categories.map((c) => [c.id, c]));
 
     const isAccessoriesTab = typeFilter === "accessory";
+    const selectable = isAccessoriesTab && canEdit;
     const stockColumnLabel = "Stock";
 
     const renderProductTable = () => {
@@ -424,7 +431,7 @@ export function ProductsClient({
                 <EmptyState
                     icon={Package}
                     action={
-                        activeTab === "accessories" ? (
+                        activeTab === "accessories" && canEdit ? (
                             <Button size="sm" variant="outline" onClick={() => setPushSheetOpen(true)}>
                                 Add from Inventory
                             </Button>
@@ -445,7 +452,7 @@ export function ProductsClient({
                 <Table>
                     <TableHeader>
                         <TableRow className="bg-muted/50 hover:bg-muted/50">
-                            {isAccessoriesTab && (
+                            {selectable && (
                                 <TableHead className="w-10 px-4">
                                     <Checkbox
                                         checked={allSelected}
@@ -486,7 +493,7 @@ export function ProductsClient({
                                 <TableRow
                                     key={product.id}
                                     className="cursor-pointer transition-colors"
-                                    data-selected={isAccessoriesTab ? isSelected : undefined}
+                                    data-selected={selectable ? isSelected : undefined}
                                     onClick={(e) => {
                                         const target = e.target as HTMLElement;
                                         if (
@@ -497,7 +504,7 @@ export function ProductsClient({
                                         router.push(to(`/settings/products/${product.id}`));
                                     }}
                                 >
-                                    {isAccessoriesTab && (
+                                    {selectable && (
                                         <TableCell
                                             className="w-10 px-4"
                                             onClick={(e) => e.stopPropagation()}
@@ -724,6 +731,7 @@ export function ProductsClient({
                 </TabsList>
 
                 <TabsContent value="products" className="mt-6 space-y-6">
+                    {canEdit ? (
                     <PageActions docked>
                         <Button
                             size="sm"
@@ -762,10 +770,11 @@ export function ProductsClient({
                             Resync prices
                         </Button>
                     </PageActions>
+                    ) : null}
 
                     {renderToolbar()}
 
-                    {selected.size > 0 && (
+                    {canEdit && selected.size > 0 && (
                         <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5">
                             <span className="text-sm font-medium text-destructive">
                                 {selected.size} selected
@@ -801,24 +810,27 @@ export function ProductsClient({
                 <TabsContent value="shop" className="mt-6">
                     <ShopListingToggles
                         key={shopListVersion}
-                        onAddFromInventory={() => setPushSheetOpen(true)}
+                        canEdit={canEdit}
+                        onAddFromInventory={canEdit ? () => setPushSheetOpen(true) : undefined}
                     />
                 </TabsContent>
 
                 <TabsContent value="categories" className="mt-6">
-                    <CategoriesManager />
+                    <CategoriesManager canEdit={canEditCategories} canUpload={canUpload} />
                 </TabsContent>
 
             </Tabs>
 
-            <InventoryPushSheet
-                open={pushSheetOpen}
-                onOpenChange={setPushSheetOpen}
-                onPushed={() => {
-                    void fetchProducts();
-                    setShopListVersion((v) => v + 1);
-                }}
-            />
+            {canEdit ? (
+                <InventoryPushSheet
+                    open={pushSheetOpen}
+                    onOpenChange={setPushSheetOpen}
+                    onPushed={() => {
+                        void fetchProducts();
+                        setShopListVersion((v) => v + 1);
+                    }}
+                />
+            ) : null}
         </div>
     );
 }

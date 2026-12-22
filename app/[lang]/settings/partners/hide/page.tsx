@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { invalidateTag } from "@/lib/cache/invalidate";
 import { assertAdmin, requireAdminPage } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { withLocale } from "@/lib/i18n/routing";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
@@ -20,7 +21,7 @@ export default async function HidePartnerListingPage({
 }) {
   const { lang } = await params;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
-  await requireAdminPage("partners", locale);
+  const ctx = await requireAdminPage("partners", locale);
 
   const { partner: partnerId } = await searchParams;
   if (!partnerId || !UUID_RE.test(partnerId)) {
@@ -45,9 +46,18 @@ export default async function HidePartnerListingPage({
     );
   }
 
+  if (!hasPermission(ctx, "partners-edit")) {
+    return (
+      <Shell
+        title="You can't hide this listing"
+        body={`Hiding “${partner.name}” needs Partners: make changes. Ask an Owner or Admin to hide it, or to give your role that.`}
+      />
+    );
+  }
+
   async function hide() {
     "use server";
-    await assertAdmin("partners");
+    await assertAdmin("partners-edit");
     if (!partnerId || !UUID_RE.test(partnerId)) return;
     await supabaseAdmin().from("partners").update({ visible: false }).eq("id", partnerId);
     invalidateTag("locations");

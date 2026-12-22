@@ -90,7 +90,7 @@ function open(
   act(() =>
     root!.render(
       <>
-        <CampaignEditor
+        <CampaignEditor canEdit canSend
           campaign={null}
           draft={draft}
           stats={null}

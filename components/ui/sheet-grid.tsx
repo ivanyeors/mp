@@ -57,6 +57,7 @@ export function SheetGrid({
   leadHead,
   trailingHeads,
   renderTrailing,
+  readOnly = false,
 }: {
   label: string;
   columns: SheetColumn[];
@@ -67,6 +68,7 @@ export function SheetGrid({
   leadHead: ReactNode;
   trailingHeads?: ReactNode;
   renderTrailing?: (rowId: string) => ReactNode;
+  readOnly?: boolean;
 }) {
   const uid = useId();
   const gridRef = useRef<HTMLTableElement>(null);
@@ -117,8 +119,9 @@ export function SheetGrid({
   const isActive = (r: number, c: number) => sel?.anchor.r === r && sel.anchor.c === c;
 
   const valueAt = ({ r, c }: Cell) => value(rows[r].id, columns[c].key);
-  const write = (cells: Cell[], v: (cell: Cell) => string) =>
-    onChange(cells.map((cell) => ({ rowId: rows[cell.r].id, colKey: columns[cell.c].key, value: v(cell) })));
+  const write = (cells: Cell[], v: (cell: Cell) => string) => {
+    if (!readOnly) onChange(cells.map((cell) => ({ rowId: rows[cell.r].id, colKey: columns[cell.c].key, value: v(cell) })));
+  };
 
   const select = (anchor: Cell, focus: Cell = anchor) => setSel({ anchor: clamp(anchor), focus: clamp(focus) });
 
@@ -134,7 +137,7 @@ export function SheetGrid({
   };
 
   const startEdit = (draft: string, caret: boolean) => {
-    if (sel) setEditing({ draft, caret });
+    if (sel && !readOnly) setEditing({ draft, caret });
   };
 
   /** Writes the open edit — to every selected cell when several are selected — then optionally moves. */
@@ -263,6 +266,7 @@ export function SheetGrid({
           role="grid"
           aria-label={label}
           aria-multiselectable
+          aria-readonly={readOnly || undefined}
           aria-activedescendant={sel ? cellId(sel.anchor.r, sel.anchor.c) : undefined}
           tabIndex={0}
           className="w-full border-collapse text-sm select-none focus:outline-none"
@@ -385,11 +389,13 @@ export function SheetGrid({
         </table>
       </div>
       <p className="text-[11px] text-muted-foreground pointer-coarse:hidden">
-        {cellCount > 1
-          ? `${cellCount} cells selected — type a value and press Enter to fill them all, or paste.`
-          : "Click a header to select a whole column · drag or Shift-click for a range · arrows / Tab / Enter to move · type to edit · ⌘C / ⌘V with Sheets or Excel · ⌘D fills down."}
+        {readOnly
+          ? "Click a header to select a whole column · drag or Shift-click for a range · ⌘C copies to Sheets or Excel."
+          : cellCount > 1
+            ? `${cellCount} cells selected — type a value and press Enter to fill them all, or paste.`
+            : "Click a header to select a whole column · drag or Shift-click for a range · arrows / Tab / Enter to move · type to edit · ⌘C / ⌘V with Sheets or Excel · ⌘D fills down."}
       </p>
-      <p className="hidden text-[11px] text-muted-foreground pointer-coarse:block">Tap a cell to change it.</p>
+      {readOnly ? null : <p className="hidden text-[11px] text-muted-foreground pointer-coarse:block">Tap a cell to change it.</p>}
     </div>
   );
 }

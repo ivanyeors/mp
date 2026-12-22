@@ -14,12 +14,12 @@ const h = vi.hoisted(() => ({
 vi.mock("@/lib/auth/admin", () => ({
   requireAdmin: vi.fn(async (permission: Parameters<typeof roleHasPermission>[1]) => {
     if (h.grants) {
-      return h.grants.has(permission) ? null : NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return h.grants.has(permission) ? null : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 });
     }
     if (!h.role) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     return roleHasPermission(h.role, permission)
       ? null
-      : NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 });
   }),
 }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));

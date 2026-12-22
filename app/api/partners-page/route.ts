@@ -41,7 +41,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
-  const denied = await requireAdmin("partners");
+  const denied = await requireAdmin("partners-edit");
   if (denied) return denied;
 
   try {

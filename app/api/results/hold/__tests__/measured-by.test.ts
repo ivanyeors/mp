@@ -234,7 +234,7 @@ describe("POST /api/results/hold — who measured, and the fee it decides", () =
   });
 
   it("stamps a brand-new row with the Staff profile working this device", async () => {
-    h.adminCtx = { userId: "u1", email: "staff@x.test", memberId: "m1", permissions: new Set(["results"]) };
+    h.adminCtx = { userId: "u1", email: "staff@x.test", memberId: "m1", permissions: new Set(["results", "results-edit"]) };
     h.workingAs = { id: STAFF, name: "Wei" };
     const res = await post({ token: undefined });
     expect(res.status).toBe(200);
@@ -273,7 +273,7 @@ describe("POST /api/results/hold — who measured, and the fee it decides", () =
   });
 
   it("lets Staff add spare fillings and pillow cases as add-ons, with their quantities", async () => {
-    h.adminCtx = { userId: "u1", email: "staff@x.test", memberId: "m1", permissions: new Set(["results"]) };
+    h.adminCtx = { userId: "u1", email: "staff@x.test", memberId: "m1", permissions: new Set(["results", "results-edit"]) };
     h.workingAs = { id: STAFF, name: "Wei" };
     const addonLines = [
       { item_id: 3, quantity: 2 },

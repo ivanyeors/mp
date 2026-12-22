@@ -14,7 +14,7 @@ vi.mock("@/lib/auth/admin", () => ({
     if (!h.role) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     return roleHasPermission(h.role, permission)
       ? null
-      : NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 });
   }),
   adminCanSeeCost: vi.fn(async () => (h.role ? roleHasPermission(h.role, "costings") : false)),
 }));

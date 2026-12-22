@@ -60,7 +60,8 @@ assert.match(section, /Loft allowance/, "the allowance is editable");
 assert.doesNotMatch(section, /kind:\s*"pillow"|sectionWidthsMm|scaledOutline|SILHOUETTE_MASTER/, "pillow geometry has no edit path on the page");
 
 const route = readFileSync("app/[lang]/settings/product-builder/dimensions/route.ts", "utf8");
-assert.equal(route.match(/const denied = await requireAdmin\('configure'\)/g)?.length, 3, "GET, POST and DELETE are admin-gated");
+assert.equal(route.match(/const denied = await requireAdmin\('configure'\)/g)?.length, 1, "GET is gated by the View key");
+assert.equal(route.match(/const denied = await requireAdmin\('configure-edit'\)/g)?.length, 2, "POST and DELETE are gated by the Edit key");
 assert.match(route, /min_thickness_mm <= d\.thickness_mm/, "the route enforces min thickness ≤ thickness");
 assert.match(route, /min_width_mm <= d\.width_mm/, "the route enforces min width ≤ width");
 assert.match(route, /LOFT_ALLOWANCE_MAX_PCT/, "the allowance is capped");
