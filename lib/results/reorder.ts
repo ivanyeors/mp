@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { addonLineOf, type AddonLine } from "@/lib/results/addon-discounts";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild } from "@/lib/results/assigned-build";
 
 export const REORDER_CARRIED_COLUMNS = [
@@ -118,6 +119,9 @@ export async function reorderResult(
   const carried: Record<string, unknown> = {};
   for (const key of REORDER_CARRIED_COLUMNS) {
     if (key in source) carried[key] = source[key];
+  }
+  if (Array.isArray(source.addon_lines)) {
+    carried.addon_lines = (source.addon_lines as AddonLine[]).map((l) => addonLineOf(l.item_id, l.quantity));
   }
 
   const { error: insertErr } = await admin.from("mp_config_responses").insert({

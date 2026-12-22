@@ -61,7 +61,8 @@ later.
   path: a card authorised, or no card taken at all. An abandoned Checkout holds nothing. At
   Accept the Order gets `coupon_id`, `coupon_code` and `discount_amount`, and the coupon's
   `usage_count` goes up once — after which the Result no longer counts as live.
-- **A reorder does not carry the code.** Its limits were checked for the old sale.
+- **A reorder does not carry the code.** Its limits were checked for the old sale. Nor does it carry
+  Staff's discounts on add-on lines: the items and quantities come over at list price.
 
 ## Consequences
 

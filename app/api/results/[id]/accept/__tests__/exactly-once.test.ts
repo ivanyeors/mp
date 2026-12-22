@@ -187,6 +187,7 @@ describe("POST /api/results/[id]/accept — exactly once", () => {
     });
     await accept();
     expect(h.db.orders[0]).toMatchObject({ subtotal: 100, discount_amount: 25, shipping_amount: 10, total: 85, coupon_code: null });
+    expect(h.db.order_items[0]).toMatchObject({ total_price: 100, discount_amount: 25 });
     expect(h.captureHold).toHaveBeenCalledExactlyOnceWith(expect.anything(), 85);
   });
 

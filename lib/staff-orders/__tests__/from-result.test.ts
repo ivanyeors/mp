@@ -427,15 +427,18 @@ describe("createOrderFromResult: Staff's discounts on add-on lines", () => {
     expect(await stripeCharges(made.orderId)).toBe(order.total);
   });
 
-  it("a refund of everything gives back what was paid, and of the build no more than its net", async () => {
-    seed([discounted(25)]);
+  it.each([
+    { label: "no code: 425.00 less 25.00, with its 9% GST", extra: { coupon_terms: null, coupon_id: null, coupon_code: null }, paid: 487.6, build: 436 },
+    { label: "a 10% code as well: its share of the 436.00 paid for goods", extra: {}, paid: 444, build: 396.36 },
+  ])("a refund of everything gives back what was paid, and of the build exactly what was paid for it ($label)", async ({ extra, paid, build }) => {
+    seed([discounted(25, "amount", extra)]);
     const made = await make();
     const order = orderOf(made.orderId) as never as Parameters<typeof lineRefundAmount>[0] & { total: number };
     const items = itemsOf(made.orderId) as never as Parameters<typeof lineRefundAmount>[1] & Array<{ id: string; quantity: number }>;
     const everything = { items: items.map((l) => ({ order_item_id: l.id, quantity: 1 })), shipping: true };
-    expect(selectionRefundAmount(order, items, everything)).toBe(order.total);
-    const listPriceRefund = lineRefundAmount(order, items.map((l) => ({ ...l, discount_amount: 0 })), items[0], 1);
-    expect(lineRefundAmount(order, items, items[0], 1)).toBeLessThan(listPriceRefund);
+    expect(selectionRefundAmount(order, items, everything)).toBe(paid);
+    expect(order.total).toBe(paid);
+    expect(lineRefundAmount(order, items, items[0], 1)).toBe(build);
   });
 });
 

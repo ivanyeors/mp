@@ -30,7 +30,7 @@ export function cappedAddon<T extends { msrp: number | null; quantity: number; d
 }
 
 export function addonDiscountsOf(lines: ReadonlyArray<AddonLine>): Record<number, LineDiscount> {
-  return Object.fromEntries(lines.flatMap((l) => (l.discount ? [[l.item_id, l.discount]] : [])));
+  return parseAddonDiscounts(Object.fromEntries(lines.map((l) => [l.item_id, l.discount])));
 }
 
 export function setAddonDiscount(
