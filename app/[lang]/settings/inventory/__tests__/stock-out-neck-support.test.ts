@@ -15,6 +15,7 @@ const COVER = 1;
 const FILL = 60;
 const OTHER = 55;
 const NECK = 62;
+const RETIRED = 56;
 
 beforeEach(() =>
   f.resetDb({
@@ -29,11 +30,12 @@ beforeEach(() =>
       { template_id: 7, item_id: NECK, made_of_item_id: FILL },
     ],
     items: [
-      { id: BOX, category: "packaging", name: "Box", size: "M" },
-      { id: COVER, category: "cover", name: "Cover", size: "M" },
-      { id: FILL, category: "filling", name: "6D", size: "S" },
-      { id: OTHER, category: "filling", name: "3D", size: "S" },
-      { id: NECK, category: "accessories", name: "Cervical Neck Support", size: "M" },
+      { id: BOX, category: "packaging", name: "Box", size: "M", is_active: true },
+      { id: COVER, category: "cover", name: "Cover", size: "M", is_active: true },
+      { id: FILL, category: "filling", name: "6D", size: "S", is_active: true },
+      { id: OTHER, category: "filling", name: "3D", size: "S", is_active: true },
+      { id: RETIRED, category: "filling", name: "5D", size: "S", is_active: false },
+      { id: NECK, category: "accessories", name: "Cervical Neck Support", size: "M", is_active: true },
     ],
   }),
 );
@@ -58,6 +60,7 @@ describe("Stock out of a recipe holding 3 of a filling and one Neck support", ()
     ["an answer for another size", [{ itemId: 63, madeOfItemId: FILL }], /Choose which filling/],
     ["more answers than Neck supports", [1, 2].map(() => ({ itemId: NECK, madeOfItemId: FILL })), /don't match this filling mix/],
     ["one made of a cover", [{ itemId: NECK, madeOfItemId: COVER }], /must be made of a filling/],
+    ["one made of a retired filling", [{ itemId: NECK, madeOfItemId: RETIRED }], /That filling is retired/],
     ["one made of an unknown Item", [{ itemId: NECK, madeOfItemId: 999 }], /Unknown item_id: 999/],
   ])("with %s, is refused and writes nothing", async (_name, answers, error) => {
     await expect(sell(answers)).rejects.toThrow(error);

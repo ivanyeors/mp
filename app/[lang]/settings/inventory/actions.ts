@@ -215,6 +215,15 @@ async function templateBuildSaleRows(
   if ([...madeOf.byId.values()].some((category) => category !== 'filling')) {
     throw new Error('A Cervical Neck Support must be made of a filling.')
   }
+  const { data: active, error: aErr } = await admin
+    .from('items')
+    .select('id')
+    .in('id', [...madeOf.byId.keys()])
+    .eq('is_active', true)
+  if (aErr) throw new Error(aErr.message)
+  if ((active ?? []).length < madeOf.byId.size) {
+    throw new Error('That filling is retired. Choose another for the Cervical Neck Support.')
+  }
 
   const combined = combineTemplateSaleLines(
     toStockLines(
