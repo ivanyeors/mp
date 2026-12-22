@@ -12,13 +12,12 @@ import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { cn } from "@/lib/utils";
 
-import { Board } from "./board";
 import { COPY, ERRORS, stop } from "./copy";
 import { NameStep } from "./name-step";
 
 export const COUNT_MS = 900;
 
-export type DialogStage = Extract<StarCatchSnapshot, { phase: "result" | "error" | "board" | "name" | "claiming" }>;
+export type DialogStage = Extract<StarCatchSnapshot, { phase: "result" | "error" | "name" | "claiming" }>;
 
 export const TITLE = "outline-none";
 const HEADING = "text-xl font-semibold outline-none";
@@ -294,8 +293,6 @@ export function ResultDialog({
             onEditName={h.onEditName}
             onSignIn={h.onSignIn}
           />
-        ) : stage?.phase === "board" ? (
-          <Board stage={stage} onRange={h.onRange} onBack={h.onBack} onAgain={h.onAgain} onRetry={h.onRetry} onHide={h.onHide} />
         ) : stage?.phase === "name" ? (
           <NameStep stage={stage} onSave={h.onSaveName} onSkip={h.onSkipName} />
         ) : stage?.phase === "claiming" ? (

@@ -20,7 +20,7 @@ export interface ExploreScene {
   fx: Pick<StarFx, "setStars" | "catchAt" | "nudge" | "miss" | "absorb" | "beat" | "go" | "finish" | "cue" | "clear">;
   setRound(on: boolean): void;
   onFrame(hook: (() => void) | null): void;
-  poem: { drawable(): boolean; show(poem: SkyPoem | null): void };
+  poem: { drawable(): boolean; show(poem: SkyPoem | null, fade?: boolean): void };
   sheepLook(at: { x: number; y: number } | null): void;
   dispose(): void;
 }
@@ -900,9 +900,9 @@ export function createExploreScene(host: HTMLElement, options: ExploreSceneOptio
   const poem = createPoemLayer();
   disposables.push(poem);
   scene.add(into(FRONT, poem.mesh));
-  const showPoem = (next: SkyPoem | null) => {
+  const showPoem = (next: SkyPoem | null, fade = false) => {
     const box = host.getBoundingClientRect();
-    poem.show(next, { left: box.left, top: box.top, width, height }, window.devicePixelRatio || 1, performance.now());
+    poem.show(next, { left: box.left, top: box.top, width, height }, window.devicePixelRatio || 1, performance.now(), fade);
     dirty = true;
   };
 

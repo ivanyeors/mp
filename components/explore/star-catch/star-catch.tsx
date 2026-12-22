@@ -6,13 +6,14 @@ import type { Locale } from "@/lib/i18n/locales";
 import type { StarCatchSnapshot } from "@/lib/star-catch/store";
 import { cn } from "@/lib/utils";
 
+import { BoardPanel } from "./board";
 import { Callouts } from "./callouts";
 import { COPY, n } from "./copy";
 import { Hud } from "./hud";
 import { InviteCard } from "./invite-card";
 import { COUNT_MS, ResultDialog, type DialogHandlers, type DialogStage } from "./result-dialog";
 
-const DIALOG = new Set<StarCatchSnapshot["phase"]>(["result", "error", "board", "name", "claiming"]);
+const DIALOG = new Set<StarCatchSnapshot["phase"]>(["result", "error", "name", "claiming"]);
 const ROUND = new Set<StarCatchSnapshot["phase"]>(["starting", "playing", "finishing"]);
 const STYLE =
   "@keyframes sc-go{0%{opacity:0;transform:translate(-50%,-50%) scale(.92)}15%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.04)}}" +
@@ -40,6 +41,7 @@ export function StarCatch({ game, locale, ink = "light" }: { game: StarCatchGame
   const centre = rect ? { x: rect.ox + rect.width / 2, y: rect.oy + rect.height * 0.42 } : { x: 0, y: 0 };
   const at = rect ? centre : { x: typeof window === "undefined" ? 0 : window.innerWidth / 2, y: typeof window === "undefined" ? 0 : window.innerHeight * 0.4 };
   const stage = DIALOG.has(snap.phase) ? (snap as DialogStage) : null;
+  const board = snap.phase === "board" ? snap : null;
   const handlers: DialogHandlers = {
     guarded: game.guarded,
     fromBoard: game.backFromBoard,
@@ -64,6 +66,7 @@ export function StarCatch({ game, locale, ink = "light" }: { game: StarCatchGame
         board={snap.phase === "invited" && (snap.best !== null || snap.played)}
         reducedMotion={game.reducedMotion}
         ink={ink}
+        fadeOut={snap.phase !== "starting"}
         poemRef={game.poemEl}
         onStart={game.start}
         onBoard={game.openBoard}
@@ -121,6 +124,7 @@ export function StarCatch({ game, locale, ink = "light" }: { game: StarCatchGame
       ) : null}
       {snap.phase === "finishing" ? <Counting total={snap.local.score} animate={!game.reducedMotion} at={at} /> : null}
       <ResultDialog stage={stage} lang={locale} reducedMotion={game.reducedMotion} handlers={handlers} />
+      <BoardPanel stage={board} ink={ink} handlers={handlers} />
     </>
   );
 }

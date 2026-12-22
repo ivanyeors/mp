@@ -210,13 +210,16 @@ describe("ExploreExperience", () => {
       expect(wanders()).toBe(0);
     });
 
-    it("closing the card, or a second tap on the sheep, sends it wandering again", async () => {
+    it("a tap away from the card, or a second tap on the sheep, sends it wandering again", async () => {
       await load();
       await tap();
       await arrive();
       await wait(300);
-      const close = document.querySelector<HTMLButtonElement>('[data-star-catch-card] button[aria-label="Close"]')!;
-      await act(async () => close.click());
+      await wait(0);
+      await act(async () => {
+        document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+        document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+      });
       expect(card()).toBeNull();
       expect(wanders()).toBe(1);
       await wait(600);
