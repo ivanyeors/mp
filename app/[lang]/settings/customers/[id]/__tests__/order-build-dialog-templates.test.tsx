@@ -399,6 +399,13 @@ describe("the filling a Neck support is made of, on a Staff order's pillow", () 
         expect(add().disabled).toBe(true);
     });
 
+    it("a Basic pillow, which offers no neck support, is never held back for a filling it cannot enter", async () => {
+        await open({ ...options, tier: "basic", items: options.items.filter((i) => i.id !== NECK) } as StaffOrderBuildOptions);
+        expect(asked()).toBeNull();
+        expect(reason()).toBeNull();
+        expect(add().disabled).toBe(false);
+    });
+
     it("a build opened again shows its answer and does not ask", async () => {
         await open(options, {
             templateId: 5,

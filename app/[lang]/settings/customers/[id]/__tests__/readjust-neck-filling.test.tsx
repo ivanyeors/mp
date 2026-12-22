@@ -55,7 +55,7 @@ const pillow = (madeOf: number | null, from: "recipe" | "readjusted" | "order"):
     size: "M",
     template: { id: 57, name: "Type-8", keys: ["M"] },
     link: from === "order" ? null : { linkedAt: "2026-12-01T00:00:00Z", linkedBy: null, readjusted: from === "readjusted" },
-    placements: [neck(madeOf)],
+    placements: [from === "recipe" ? { ...neck(null), suggested_made_of_item_id: madeOf } : neck(madeOf)],
     items,
     colorOverrides: [],
     dimensionOverrides: undefined,
@@ -65,7 +65,7 @@ const KEY = "readjust-test";
 let root: Root | null = null;
 let posted: Array<{ placements: ReturnType<typeof neck>[]; fillingTemplateId: number | null }>;
 
-const open = async (view: CustomerPillowView) => {
+const open = async (view: CustomerPillowView, catalog: typeof items | null = items) => {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -78,7 +78,7 @@ const open = async (view: CustomerPillowView) => {
         open
         onOpenChange={() => undefined}
         onSaved={() => undefined}
-        catalog={items}
+        catalog={catalog}
         onCatalog={() => undefined}
       />,
     ),
@@ -160,6 +160,15 @@ describe("Re-adjust asks which filling a Neck support is made of", () => {
     expect(asked()).toBeNull();
     await click(button("Restore it"));
     expect(asked()).not.toBeNull();
+    expect(save().disabled).toBe(true);
+  });
+
+  it("asks for no filling while there is no list to choose from", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Could not load the fillings." }), { status: 500 })));
+    await open(pillow(60, "recipe"), null);
+    expect(asked()).toBeNull();
+    expect(reason()).toBeNull();
+    expect(document.body.textContent).toContain("Could not load the fillings.");
     expect(save().disabled).toBe(true);
   });
 

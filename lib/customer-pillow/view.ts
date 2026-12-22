@@ -1,5 +1,5 @@
 import type { ColorOverrideRow } from "@/lib/spatial-fillings/color-overrides";
-import { madeOf, type PillowPlacementRow } from "@/lib/spatial-fillings/core";
+import { madeOf, placedItemIds, type PillowDraftRow, type PillowPlacementRow } from "@/lib/spatial-fillings/core";
 import type { DimensionOverridesPayload } from "@/lib/spatial-fillings/dimension-overrides";
 import type { FillingMixItem } from "@/lib/results/admin/filling-mix";
 import type { PillowOwnership } from "./bought";
@@ -21,7 +21,7 @@ export type CustomerPillowView = {
   } | null;
   fitting: { id: string; fittedAt: string; label: string } | null;
   match: FittingTemplateMatch | null;
-  placements: PillowPlacementRow[];
+  placements: PillowDraftRow[];
   items: FillingMixItem[];
   colorOverrides: ColorOverrideRow[];
   dimensionOverrides: DimensionOverridesPayload | undefined;
@@ -61,6 +61,7 @@ export function ownPillowView(pillow: CustomerPillowView): OwnPillowView | null 
 
 export function customerFacingPillow(pillow: CustomerPillowView): OwnPillowView | null {
   if (pillow.source === "none") return null;
+  const placed = new Set(placedItemIds(pillow.placements));
   return {
     source: pillow.source,
     size: pillow.size,
@@ -86,7 +87,7 @@ export function customerFacingPillow(pillow: CustomerPillowView): OwnPillowView 
       offset_y_mm: p.offset_y_mm ?? null,
       ...madeOf(p),
     })),
-    items: pillow.items.map((i) => ({ id: i.id, name: i.name, subtype: i.subtype, size: i.size, category: i.category })),
+    items: pillow.items.filter((i) => placed.has(i.id)).map((i) => ({ id: i.id, name: i.name, subtype: i.subtype, size: i.size, category: i.category })),
     colorOverrides: pillow.colorOverrides,
     dimensionOverrides: pillow.dimensionOverrides,
   };

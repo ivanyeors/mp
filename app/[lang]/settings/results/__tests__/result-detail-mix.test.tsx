@@ -47,7 +47,12 @@ vi.mock("../[id]/filling-mix-workbench", () => ({
       {packList}
     </div>
   ),
-  WorkbenchTile: ({ title, aside }: { title: string; aside?: ReactNode }) => <section aria-label={title}>{aside}</section>,
+  WorkbenchTile: ({ title, aside, children }: { title: string; aside?: ReactNode; children?: ReactNode }) => (
+    <>
+      <div aria-label={title}>{aside}</div>
+      {children}
+    </>
+  ),
 }));
 
 const { default: ResultDetailPage } = await import("../[id]/result-detail-client");
@@ -357,5 +362,29 @@ describe("Result detail: the filling a Neck support is made of", () => {
     expect(button("Save mix").disabled).toBe(false);
     await click(button("Save mix"));
     expect(sent("/api/results/r1/filling-mix").placements).toEqual([expect.objectContaining({ item_id: NECK, made_of_item_id: 60 })]);
+  });
+
+  describe("on a Basic pillow, where no neck support is allowed", () => {
+    const BASIC = { suggested_tier: "basic" };
+    const PREMIUM_ONLY = "A Cervical Neck Support is for premium pillows only";
+
+    it.each([
+      ["a recipe that lands", async () => {
+        await mount(null, items, BASIC);
+        await preview(10).answer(recipe(60));
+      }],
+      ["a saved mix with none chosen", () => mount(saved(null), items, BASIC)],
+      ["a saved mix with one chosen", () => mount(saved(67), items, BASIC)],
+    ])("%s says why it cannot be saved, asks nothing, and saves once the neck support is out", async (_name, start) => {
+      await start();
+      expect(asked()).toBeNull();
+      expect(reason()).toContain(PREMIUM_ONLY);
+      expect(reason()).not.toContain("Choose the filling");
+      expect(button("Save assignment").disabled).toBe(true);
+
+      await click(host.querySelector('[aria-label^="Remove all Neck M"], [aria-label^="Remove all Cervical"]')!);
+      expect(reason()).toBeNull();
+      expect(button("Save assignment").disabled).toBe(false);
+    });
   });
 });

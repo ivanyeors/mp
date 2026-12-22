@@ -4,7 +4,7 @@ import { PILLOW_TEMPLATE_KEYS } from "@/lib/filling-templates/keys";
 import { loadTemplateKeys } from "@/lib/filling-templates/membership";
 import { fittingLabel, type FittingAnswersView } from "@/lib/fitting-import/view";
 import { loadPlacedItems, loadXrayOverrides } from "@/lib/results/admin/filling-mix";
-import type { PillowPlacementRow } from "@/lib/spatial-fillings/core";
+import { recipeRowsAsSuggestions, type PillowDraftRow, type PillowPlacementRow } from "@/lib/spatial-fillings/core";
 import {
   boughtPillows,
   pillowOwnership,
@@ -180,7 +180,8 @@ async function pillowOnRecord(
     template = match.template;
   }
 
-  if (template && source !== "order" && !readjusted) {
+  const fromRecipe = template !== null && source !== "order" && !readjusted;
+  if (template && fromRecipe) {
     const { data, error } = await admin
       .from("filling_template_placements")
       .select("section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm, made_of_item_id")
@@ -191,6 +192,7 @@ async function pillowOnRecord(
   }
   const items = await loadPlacedItems(admin, placements);
   if (!items.ok) return items;
+  const shown: PillowDraftRow[] = fromRecipe ? recipeRowsAsSuggestions(placements) : placements;
 
   return {
     ok: true,
@@ -211,7 +213,7 @@ async function pillowOnRecord(
         : null,
       fitting: fitting ? { id: fitting.id, fittedAt: fitting.fittedAt, label: fittingLabel(fitting) } : null,
       match,
-      placements,
+      placements: shown,
       items: items.items,
       colorOverrides: shared.colorOverrides,
       dimensionOverrides: shared.dimensionOverrides,

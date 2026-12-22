@@ -86,6 +86,7 @@ import { softBodyFromPayload } from "@/lib/spatial-fillings/soft-body-settings";
 import { BolsterCompartmentList, type BolsterListItem } from "@/components/spatial/bolster-compartment-list";
 import {
   bolsterPlacementsToRows,
+  NECK_SUPPORT_PREMIUM_ONLY,
   pillowPlacementsToRows,
   asSuggestions,
   placementsExactMatch,
@@ -1022,10 +1023,15 @@ export default function ResultDetailPage({
         : !sameMix(placements, savedMix.pillow),
     [productType, placements, bolsterMix, savedMix],
   );
-  const neckReason = useMemo(
-    () => (productType === "pillow" ? unansweredNecksReason(unansweredNecks(placements, mixItems)) : null),
-    [productType, placements, mixItems],
-  );
+  const neckAllowed = assignTier === "premium";
+  const neckReason = useMemo(() => {
+    if (productType !== "pillow") return null;
+    if (neckAllowed) return unansweredNecksReason(unansweredNecks(placements, pickerItems));
+    const necks = new Set(mixItems.filter((i) => NECK_SUPPORT.test(i.name)).map((i) => i.id));
+    return placements.some((p) => necks.has(p.itemId))
+      ? `${NECK_SUPPORT_PREMIUM_ONLY}. Take it out of the pack list, or change the tier to Premium.`
+      : null;
+  }, [productType, neckAllowed, placements, pickerItems, mixItems]);
   const { itemSubtypes: pickerItemSubtypes, itemSizes: pickerItemSizes, itemDims: pickerItemDims } = useItemMaps(pickerItems, dimensionOverrides);
   const softBody = useMemo(() => softBodyFromPayload(dimensionOverrides), [dimensionOverrides]);
   const bolsterLength = (["short", "medium", "long"] as const).find((l) => l === assignLength) ?? "medium";
@@ -1382,7 +1388,7 @@ export default function ResultDetailPage({
 
     const xray = isPillow ? (
       <div className="mx-auto w-full max-w-[52rem] space-y-3">
-        {editable && <NeckFillingAnswers placements={placements} onPlacementsChange={setPlacements} items={pickerItems} />}
+        {editable && neckAllowed && <NeckFillingAnswers placements={placements} onPlacementsChange={setPlacements} items={pickerItems} />}
         <XrayEditor
           placements={placements}
           onPlacementsChange={editable ? setPlacements : undefined}

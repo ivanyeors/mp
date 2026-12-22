@@ -30,12 +30,10 @@ import { PILLOW_TEMPLATE_KEYS } from "@/lib/filling-templates/keys";
 import type { PillowSizeKey } from "@/lib/customer-pillow/match";
 import type { CustomerPillowReadjustInput, CustomerPillowView } from "@/lib/customer-pillow/view";
 import {
-    asSuggestions,
     draftRowsToPillowPlacements,
     flattenToPackList,
     pillowPlacementsToDraftRows,
     pillowPlacementsToRows,
-    rowsToPillowPlacements,
     type PillowPlacement,
     type PillowDraftRow,
     type Section,
@@ -133,11 +131,7 @@ export function ReadjustDialog({
     catalog: FillingItem[] | null;
     onCatalog: (items: FillingItem[]) => void;
 }) {
-    const fromRecipe = pillow.source !== "order" && !pillow.link?.readjusted;
-    const initial = useMemo(() => {
-        const rows = rowsToPillowPlacements(pillow.placements);
-        return fromRecipe ? asSuggestions(rows) : rows;
-    }, [pillow.placements, fromRecipe]);
+    const initial = useMemo(() => draftRowsToPillowPlacements(pillow.placements), [pillow.placements]);
     const savedSize: PillowSizeKey = pillow.size ?? "M";
     const base = useMemo(() => pillowBase(savedSize, initial), [savedSize, initial]);
     const [kept, setKept] = useState(() => readDraft<ReadjustDraft>(draftKey));
@@ -182,8 +176,8 @@ export function ReadjustDialog({
     }, [catalog, pillow.items]);
     const labelItems: FillingItem[] = items ?? pillow.items;
     const neckReason = useMemo(
-        () => unansweredNecksReason(unansweredNecks(placements, labelItems)),
-        [placements, labelItems],
+        () => (items ? unansweredNecksReason(unansweredNecks(placements, items)) : null),
+        [placements, items],
     );
 
     const fit = usePillowFit(placements, size, items ?? pillow.items, pillow.dimensionOverrides);

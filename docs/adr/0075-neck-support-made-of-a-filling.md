@@ -108,8 +108,8 @@ below amends this record when it is built.
   `made_of_name` beside `made_of_item_id`, so renaming the Item later does not change an old Order.
 - **Staff read** "Cervical Neck Support (M), made of 6D+ S", or "…, filling not chosen" for one inside a
   pillow with no answer. One bought on its own, on a past Order or Result, is only named.
-- **A customer reads** "Neck M · 6D+ S" on their Profile and pillow sheet, and "Neck M" when it is not
-  known. The Result emails and status page add "made of 6D+ S" when known and are otherwise unchanged.
+- **A customer reads** "Neck M · 6D+ S" on their Profile and pillow sheet, and "Neck M" when nobody
+  chose one for them. The Result emails and status page add "made of 6D+ S" when known and are otherwise unchanged.
   A customer never sees "not chosen".
 
 ## Asking, as built (slice 03)
@@ -144,6 +144,11 @@ below amends this record when it is built.
   back to a recipe's lines is refused when they hold a Neck support.
 - **Customers are asked and refused nothing.** A shopper's hold carries no mix, and finish, accept and
   payment of a Result assigned with none chosen do not check. Staff answer the next time they save its mix.
+- **A pillow on record that is still its recipe carries only the suggestion.** `pillowOnRecord` moves the
+  recipe's filling to `suggested_made_of_item_id` for a linked recipe or a fitting's match. Staff read
+  "filling not chosen", Re-adjust offers it, and the customer's Profile and pillow sheet name the Neck
+  support alone. A re-adjusted or ordered pillow keeps its answer.
+- **On a Basic pillow Result detail says a Neck support is for premium pillows only**, and asks nothing.
 - **A saved answer is kept.** A saved mix, a re-adjusted or ordered pillow, or a build opened again shows its
   answer; loading a recipe over it asks.
 - **`sameMix` decides whether there is anything to save** on Result detail, so a change of filling alone

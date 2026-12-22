@@ -141,6 +141,12 @@ export function pillowPlacementsToRows(placements: PillowPlacement[]): PillowPla
   }));
 }
 
+export function recipeRowsAsSuggestions(rows: PillowPlacementRow[]): PillowDraftRow[] {
+  return rows.map((r) =>
+    r.made_of_item_id == null ? r : { ...r, made_of_item_id: null, suggested_made_of_item_id: r.made_of_item_id },
+  );
+}
+
 export function asSuggestions(placements: PillowPlacement[]): PillowPlacement[] {
   return placements.map(({ madeOfItemId, ...p }) =>
     madeOfItemId === undefined ? p : { ...p, suggestedMadeOfItemId: madeOfItemId },
@@ -182,6 +188,10 @@ const ACCESSORY_NAME: Readonly<Record<string, string>> = {
   ear_pad: "An Ear Comfort Pad",
 };
 
+const premiumOnly = (accessory: string) => `${accessory} is for premium pillows only`;
+
+export const NECK_SUPPORT_PREMIUM_ONLY = premiumOnly(ACCESSORY_NAME.neck_support);
+
 function assertFillingItem(
   itemId: number,
   itemCategories: ReadonlyMap<number, string>,
@@ -190,7 +200,7 @@ function assertFillingItem(
   const kind = itemCategories.get(itemId);
   if (kind === undefined) return `Unknown item_id: ${itemId}`;
   const name = ACCESSORY_NAME[kind];
-  if (name && !accessory.allowed) return `${name} is for premium pillows only`;
+  if (name && !accessory.allowed) return premiumOnly(name);
   if (kind !== "filling" && !name) {
     return `Placements may only use filling items, a neck support or an ear pad (rejected item_id: ${itemId})`;
   }
