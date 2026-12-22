@@ -2,7 +2,8 @@
 
 Status: Accepted (2026-11-05). Amends the **Listed** switch added in `b466660`, which listed Inventory
 families directly. Amended 2026-11-30: fillings and Other can be pushed too (refills and vouchers
-are sold on their own); packaging is the only category that cannot.
+are sold on their own); packaging is the only category that cannot. Amended 2026-12-22: the pillow
+configurator offers a cover only when it is Listed.
 
 A cover, case, protector or accessory added in Inventory had two ways to go wrong on its way to
 the shop. Settings → Products → In the shop listed every such Item straight from Inventory, so a
@@ -31,6 +32,11 @@ The path is **Inventory → Costings → Products → In the shop**, one step pe
   not archived ones). Its switch writes the product: `status` active, or back to draft. Listing
   re-reads prices from Costings and refuses a product with an unpriced Variant. Nothing reaches
   the shop that is not on the Products page.
+
+- **The configurator follows the switch for covers.** A pillow's cover choices are the covers in its
+  own recipe plus those that are Listed, so a cover added in Inventory is not shown to customers until
+  it is pushed and switched on. Cases are not held to this: bolster cases are offered while their
+  product is a draft. Staff building a Staff order still choose from every active cover (ADR 0058).
 
 **Listed** keeps its meaning (CONTEXT.md): `products.status = 'active'` with an active Variant.
 Only where it is switched changed.

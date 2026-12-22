@@ -227,7 +227,7 @@ _Avoid_: reading `bom_templates.key` as the scope (it is only the primary — fi
 The baseline filling mix for one Configure product card (e.g. Basic Size S, Premium Size M, Bolster medium). Stored on that **Composed sellable**, not on a warehouse preset name. Any template whose **Size membership** covers the card's size is eligible, including one authored at another size. Shown as a hint at assignment; the operator must actively confirm or override. Changing assigned size×tier (or length) on a **Result** clears any filling selection and reloads the hint for the new product card.
 
 **Customer preference**:
-Shopper-chosen **Item**s on a customisation preview. **Mpillow** (full/basic): cover and case only. **Mbolster**: case only (`bolster_case`) — no cover category in inventory or Configure for bolsters. When exactly one eligible case is available to choose, the preview auto-selects it. Protector (`pillow_protector` / `bolster_protector`) is owned on the **Composed sellable** BOM, not a preference.
+Shopper-chosen **Item**s on a customisation preview. **Mpillow** (full/basic): cover and case only. A cover is offered only when it is in the pillow's own recipe or **Listed** (ADR 0045); a case needs only to be active. **Mbolster**: case only (`bolster_case`) — no cover category in inventory or Configure for bolsters. When exactly one eligible case is available to choose, the preview auto-selects it. Protector (`pillow_protector` / `bolster_protector`) is owned on the **Composed sellable** BOM, not a preference.
 _Avoid_: showing a Cover Style picker on mbolster-config; treating bolster protector as a shopper choice
 
 **Add-on**:
