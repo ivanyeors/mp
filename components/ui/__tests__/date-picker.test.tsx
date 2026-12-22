@@ -291,6 +291,15 @@ describe("DateRangePicker", () => {
     expect(inBand()).toEqual(["2026-08-29"]);
   });
 
+  it("does not preview an end the person never pointed at, after jumping months", () => {
+    mount({ from: "2026-08-01", to: "2026-08-02" });
+    click(edge("Start"));
+    click(day("2026-08-05"));
+    jump(/month/i, 0, 9);
+    expect(summary()).toBe("From 5 Aug 2026");
+    expect(inBand()).toEqual([]);
+  });
+
   it("draws every day once, with none from outside its month", () => {
     mount({ from: "2026-12-10", to: "2027-01-20" });
     click(edge("Start"));

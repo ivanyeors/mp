@@ -33,7 +33,7 @@ function rangeOf(fromDay: SgDay, toDay: SgDay): SgDayRange {
 export function sgDayRange(from: string, to: string): SgDayRange {
   const fromMs = Date.parse(from);
   const toMs = Date.parse(to);
-  if (Number.isNaN(fromMs) || Number.isNaN(toMs)) throw new Error("Invalid date range");
+  if (Number.isNaN(fromMs) || Number.isNaN(toMs) || toMs <= fromMs) throw new Error("Invalid date range");
   return rangeOf(sgDate(new Date(fromMs)), sgDate(new Date(toMs - 1)));
 }
 

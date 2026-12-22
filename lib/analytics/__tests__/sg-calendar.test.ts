@@ -49,6 +49,7 @@ describe("Singapore days", () => {
   it("refuses a range that ends before it starts, and one that is not dates", () => {
     expect(() => sgDayRange("2026-06-01T00:00:00Z", "2026-03-01T00:00:00Z")).toThrow("Invalid date range");
     expect(() => sgDayRange("2026-06-01T00:00:00+08:00", "2026-06-01T00:00:00+08:00")).toThrow("Invalid date range");
+    expect(() => sgDayRange("2026-09-06T10:00:00+08:00", "2026-09-06T05:00:00+08:00")).toThrow("Invalid date range");
     expect(() => sgDayRange("nope", "2026-03-01T00:00:00Z")).toThrow("Invalid date range");
     expect(() => sgDayRangeIso("2026-09-17", "2026-09-05")).toThrow("Invalid date range");
     for (const junk of ["", "nope", "2026-13-01", "2026-02-31", "2026-9-5"]) {

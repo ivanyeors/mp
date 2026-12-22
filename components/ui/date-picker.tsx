@@ -331,6 +331,8 @@ function DateRangePicker({
   const pillRef = React.useRef<HTMLDivElement>(null)
   const openerRef = React.useRef<HTMLButtonElement | null>(null)
   const leftByClickRef = React.useRef(false)
+  // The calendar also moves focus by itself when the month changes; only a key pressed on a day previews.
+  const keyedDayRef = React.useRef(false)
   const limits = limitsOf(min, max)
 
   const held = draft ?? value
@@ -513,7 +515,18 @@ function DateRangePicker({
                   })}
                 </div>
               ) : null}
-              <div onMouseLeave={() => setHovered(null)}>
+              <div
+                onMouseLeave={() => setHovered(null)}
+                onKeyDownCapture={(e) => {
+                  keyedDayRef.current = e.target instanceof Element && e.target.closest("td[data-day]") !== null
+                }}
+                onPointerDownCapture={() => {
+                  keyedDayRef.current = false
+                }}
+                onChangeCapture={() => {
+                  keyedDayRef.current = false
+                }}
+              >
                 <Calendar
                   mode="range"
                   captionLayout="dropdown"
@@ -534,13 +547,18 @@ function DateRangePicker({
                   numberOfMonths={isMobile ? 1 : 2}
                   month={month}
                   defaultMonth={month}
-                  onMonthChange={setMonth}
+                  onMonthChange={(next) => {
+                    setMonth(next)
+                    if (!keyedDayRef.current) setHovered(null)
+                  }}
                   startMonth={limits.startMonth}
                   endMonth={limits.endMonth}
                   disabled={limits.disabled}
                   onSelect={(_, day) => pick(day)}
                   onDayMouseEnter={isMobile ? undefined : preview}
-                  onDayFocus={preview}
+                  onDayFocus={(day, modifiers) => {
+                    if (keyedDayRef.current) preview(day, modifiers)
+                  }}
                 />
               </div>
             </div>
