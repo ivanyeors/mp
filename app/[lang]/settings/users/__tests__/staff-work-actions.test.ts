@@ -89,9 +89,9 @@ beforeEach(() => {
 describe("Staff work server actions", () => {
   it("refuse a custom role with Roles and Results but not Staff work, before reading any Staff work", async () => {
     signedInAs(ROLES_AND_RESULTS);
-    await expect(loadStaffWorkSummary(SUMMARY)).rejects.toThrow("You don't have permission to change this");
-    await expect(loadStaffWorkResults(RESULTS)).rejects.toThrow("You don't have permission to change this");
-    await expect(loadStaffWorkSummary({ from: "bad", to: "bad", scope: "nope" })).rejects.toThrow("You don't have permission to change this");
+    await expect(loadStaffWorkSummary(SUMMARY)).rejects.toThrow("You don't have permission to do this");
+    await expect(loadStaffWorkResults(RESULTS)).rejects.toThrow("You don't have permission to do this");
+    await expect(loadStaffWorkSummary({ from: "bad", to: "bad", scope: "nope" })).rejects.toThrow("You don't have permission to do this");
     expect(staffWorkReads()).toEqual([]);
   });
 

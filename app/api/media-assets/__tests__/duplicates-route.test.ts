@@ -9,7 +9,7 @@ vi.mock("@/lib/auth/admin", async () => {
   const { NextResponse } = await import("next/server");
   return {
     requireAdmin: vi.fn(async (permission: string) =>
-      h.denied ? NextResponse.json({ error: `You don't have permission to change this (${permission})` }, { status: 403 }) : null,
+      h.denied ? NextResponse.json({ error: `You don't have permission to do this (${permission})` }, { status: 403 }) : null,
     ),
   };
 });

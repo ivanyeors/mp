@@ -20,7 +20,7 @@ vi.mock("@/lib/auth/admin", async () => {
   const { NextResponse } = await import("next/server");
   const allowed = (perms: string[]) => {
     if (!h.ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    return perms.some((p) => h.ctx!.permissions.has(p as Permission)) ? null : NextResponse.json({ error: "You don't have permission to change this" }, { status: 403 });
+    return perms.some((p) => h.ctx!.permissions.has(p as Permission)) ? null : NextResponse.json({ error: "You don't have permission to do this" }, { status: 403 });
   };
   return {
     getAdminContext: vi.fn(async () => h.ctx),

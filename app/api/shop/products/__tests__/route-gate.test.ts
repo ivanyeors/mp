@@ -75,9 +75,9 @@ describe("Products: writes check products-edit", () => {
       await MODERATE_REVIEW(send("PATCH", { status: "rejected" }), { params: Promise.resolve({ id: "rev-1" }) }),
     ]) {
       expect(res.status).toBe(403);
-      expect(await res.json()).toEqual({ error: "You don't have permission to change this" });
+      expect(await res.json()).toEqual({ error: "You don't have permission to do this" });
     }
-    await expect(deleteProduct(PRODUCT_ID)).rejects.toThrow("You don't have permission to change this");
+    await expect(deleteProduct(PRODUCT_ID)).rejects.toThrow("You don't have permission to do this");
     expect(JSON.stringify(h.db)).toBe(before);
   });
 

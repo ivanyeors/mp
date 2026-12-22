@@ -18,7 +18,7 @@ vi.mock("@/lib/auth/admin", () => ({
     return { permissions: h.permissions, email: "owner@mpillow.com", memberId: "m1", userId: "u1" };
   }),
   assertAdmin: vi.fn(async (permission: string) => {
-    if (!h.permissions.has(permission)) throw new Error("You don't have permission to change this");
+    if (!h.permissions.has(permission)) throw new Error("You don't have permission to do this");
     return { permissions: h.permissions, email: "owner@mpillow.com", memberId: "m1", userId: "u1" };
   }),
 }));
@@ -98,10 +98,10 @@ describe("email-templates in the catalog", () => {
   it.each(["manager", "fulfilment", "viewer"] as const)("sends %s to the denied page, and refuses their actions", async (role) => {
     signInAs(role);
     await expect(ListPage({ params: Promise.resolve({ lang: "en-US" }) })).rejects.toThrow("denied=email-templates");
-    await expect(actions.saveEmailCopy(ID, words())).rejects.toThrow("You don't have permission to change this");
-    await expect(actions.resetEmailCopy(ID)).rejects.toThrow("You don't have permission to change this");
-    await expect(actions.previewEmailCopy(ID, null, words())).rejects.toThrow("You don't have permission to change this");
-    await expect(actions.sendEmailCopyTest(ID, null, words(), ["a@x.test"])).rejects.toThrow("You don't have permission to change this");
+    await expect(actions.saveEmailCopy(ID, words())).rejects.toThrow("You don't have permission to do this");
+    await expect(actions.resetEmailCopy(ID)).rejects.toThrow("You don't have permission to do this");
+    await expect(actions.previewEmailCopy(ID, null, words())).rejects.toThrow("You don't have permission to do this");
+    await expect(actions.sendEmailCopyTest(ID, null, words(), ["a@x.test"])).rejects.toThrow("You don't have permission to do this");
   });
 });
 
@@ -242,9 +242,9 @@ describe("View and Edit", () => {
     h.permissions = new Set(VIEW);
     await expect(ListPage({ params: Promise.resolve({ lang: "en-US" }) })).resolves.toBeTruthy();
     expect((await actions.previewEmailCopy(ID, null, words())).ok).toBe(true);
-    await expect(actions.saveEmailCopy(ID, words({ heading: "Hello" }))).rejects.toThrow("You don't have permission to change this");
-    await expect(actions.resetEmailCopy(ID)).rejects.toThrow("You don't have permission to change this");
-    await expect(actions.sendEmailCopyTest(ID, null, words(), ["me@mpillow.com"])).rejects.toThrow("You don't have permission to change this");
+    await expect(actions.saveEmailCopy(ID, words({ heading: "Hello" }))).rejects.toThrow("You don't have permission to do this");
+    await expect(actions.resetEmailCopy(ID)).rejects.toThrow("You don't have permission to do this");
+    await expect(actions.sendEmailCopyTest(ID, null, words(), ["me@mpillow.com"])).rejects.toThrow("You don't have permission to do this");
     expect(h.rows.size).toBe(0);
     expect(h.sent).toEqual([]);
     expect(h.audit).toEqual([]);

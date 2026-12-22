@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/admin", () => ({
   assertAdmin: vi.fn(async (permission: string) => {
-    if (!h.permissions.has(permission)) throw new Error("You don't have permission to change this");
+    if (!h.permissions.has(permission)) throw new Error("You don't have permission to do this");
     return { permissions: h.permissions };
   }),
   assertAnyAdmin: vi.fn(),
@@ -242,7 +242,7 @@ describe("a role with inventory but not inventory-edit", () => {
       await write().then(
         () => {},
         (e: unknown) => {
-          if (e instanceof Error && e.message === "You don't have permission to change this") refused.push(name);
+          if (e instanceof Error && e.message === "You don't have permission to do this") refused.push(name);
         },
       );
     }

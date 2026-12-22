@@ -68,7 +68,7 @@ const form = (fields: Record<string, string>) => {
 };
 
 type Outcome = "refused" | "served";
-const REFUSAL = "You don't have permission to change this";
+const REFUSAL = "You don't have permission to do this";
 async function answered(res: Response): Promise<Outcome> {
   expect(res.status, "signed in, so never 401").not.toBe(401);
   if (res.status !== 403) return "served";

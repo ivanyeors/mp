@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({ permissions: new Set<string>(), db: {} as FakeDb, 
 
 vi.mock("@/lib/auth/admin", () => ({
   assertAdmin: vi.fn(async (permission: string) => {
-    if (!h.permissions.has(permission)) throw new Error("You don't have permission to change this");
+    if (!h.permissions.has(permission)) throw new Error("You don't have permission to do this");
     return { userId: "u1", email: "ops@example.com", permissions: h.permissions };
   }),
 }));
@@ -87,7 +87,7 @@ describe("getGoogleAdsReport", () => {
   it("is refused without the Analytics permission", async () => {
     configure();
     signInWith(permissionsForRole("staff"));
-    await expect(getGoogleAdsReport({ ...OCTOBER, attribution: "last" })).rejects.toThrow("You don't have permission to change this");
+    await expect(getGoogleAdsReport({ ...OCTOBER, attribution: "last" })).rejects.toThrow("You don't have permission to do this");
     expect(h.clients).toBe(0);
   });
 

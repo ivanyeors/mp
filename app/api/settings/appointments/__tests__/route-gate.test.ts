@@ -65,7 +65,7 @@ describe("Appointments: writes check appointments-edit", () => {
       await REMOVE_BLOCK(send("/api/settings/appointments/blocks?id=evt1", "DELETE")),
     ]) {
       expect(res.status).toBe(403);
-      expect(await res.json()).toEqual({ error: "You don't have permission to change this" });
+      expect(await res.json()).toEqual({ error: "You don't have permission to do this" });
     }
     expect(JSON.stringify(h.db)).toBe(before);
   });

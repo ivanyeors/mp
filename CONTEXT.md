@@ -356,7 +356,7 @@ A tab or sub-page with its own View and Edit keys because it is a different job 
 _Avoid_: a row for every tab; hiding a tab as its only protection
 
 **Read-only mode**:
-How a page looks to a Member with its **View** and not its **Edit**: the same data, inputs disabled, and the buttons that change things not shown. The server page passes `canEdit` (and `canEditTab` for a **Tab row**), and a change tried anyway is refused: a route answers 403 with `{ error: "You don't have permission to change this" }`, and a server action throws those words. Every shared guard in `lib/auth/admin.ts` says it, for a missing View key as well as a missing Edit key; a refusal that is not about a key (not signed in, a customer's token, a secret) keeps its own words. A page gets it in the slice that moves its writes to **Edit** (slices 04–08); until then Customers is the only page that has it.
+How a page looks to a Member with its **View** and not its **Edit**: the same data, inputs disabled, and the buttons that change things not shown. The server page passes `canEdit` (and `canEditTab` for a **Tab row**), and a change tried anyway is refused: a route answers 403 with `{ error: "You don't have permission to do this" }`, and a server action throws those words. Every shared guard in `lib/auth/admin.ts` says it, for a missing View key as well as a missing Edit key; a refusal that is not about a key (not signed in, a customer's token, a secret) keeps its own words. A page gets it in the slice that moves its writes to **Edit** (slices 04–08); until then Customers is the only page that has it.
 _Avoid_: hiding data in read-only mode (that is a View question, not Edit); a client-side permissions hook
 
 **Refund money**:

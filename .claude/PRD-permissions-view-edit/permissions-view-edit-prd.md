@@ -171,7 +171,7 @@ Live roles (read 2026-11-22): admin and owner (`grants_all`), fulfilment, manage
 
 - The server page passes `canEdit` (and `canEditTab` where a tab has a row) to its client, as Customers does (`app/[lang]/settings/customers/page.tsx:65`).
 - Without Edit, inputs render disabled, and Save, Delete, Create and row actions are not rendered. Data is never hidden by read-only mode.
-- A failed write shows the server's "You don't have permission to change this" (403), never a generic error.
+- A failed write shows the server's "You don't have permission to do this" (403), never a generic error.
 
 ### Guards
 
@@ -260,3 +260,11 @@ Every staff refund goes through `refundPayment` (`lib/stripe/refunds.ts:12`), fr
 13. **Inventory and Configure require Media**, like the other image-picker pages. Built in slice 08 (moved from 01 after review): plain `media` allows Media and site-settings writes until 08 makes it View-only, so its migration (Media for roles holding Inventory or Configure) is applied after promote, not with the day-one migration.
 14. **Saving a Filling Template from staff assist** takes `configure-edit` (was `inventory`); the day-one migration gives Configure and its Edit to roles holding Inventory.
 
+## Owner decisions (2026-12-22, the four left open by #701)
+
+All four are closed. The first three are overridden: they work as the owner intended, so nothing changes.
+
+15. **Cancelling a paid re-adjustment stays on `appointments-edit`** (overridden). It refunds that visit's fee without Refund money.
+16. **`orders-edit` can set an Order's status to Refunded or Partially refunded** without Refund money (overridden). No money moves.
+17. **MSRP on a new Inventory item needs only `inventory-edit`** (overridden).
+18. **Refusal wording** is now "You don't have permission to do this", so it also fits a refused read. This replaces slice 13's "change this".
