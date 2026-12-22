@@ -629,6 +629,7 @@ export interface ResultPricing {
   currency: string;
   authorized: number | null;
   services?: Array<{ label: string; amount: number }>;
+  lineDiscounts?: number;
   discount?: { code: string; amount: number };
 }
 
@@ -637,8 +638,11 @@ function serviceRows(pricing: ResultPricing): Array<{ label: string; value: stri
 }
 
 function discountRows(pricing: ResultPricing): Array<{ label: string; value: string }> {
-  if (!pricing.discount) return [];
+  const lineDiscounts = pricing.lineDiscounts ?? 0;
+  const lines = lineDiscounts > 0 ? [{ label: "Add-on discounts", value: `−${money(lineDiscounts, pricing.currency)}` }] : [];
+  if (!pricing.discount) return lines;
   return [
+    ...lines,
     {
       label: `Discount (${pricing.discount.code})`,
       value:
@@ -647,6 +651,10 @@ function discountRows(pricing: ResultPricing): Array<{ label: string; value: str
           : "Free shipping",
     },
   ];
+}
+
+function beforeShipping(pricing: ResultPricing): number {
+  return Math.round((pricing.subtotal - (pricing.lineDiscounts ?? 0)) * 100) / 100;
 }
 
 function buildSpecRows(p: {
@@ -717,7 +725,7 @@ export function renderResultAssignedEmail(p: {
 
   const priceLines = finish
     ? p.pricing
-      ? [`From: ${money(p.pricing.subtotal, p.pricing.currency)} (before shipping)`]
+      ? [`From: ${money(beforeShipping(p.pricing), p.pricing.currency)} (before shipping)`]
       : []
     : p.pricing
     ? [
@@ -760,7 +768,7 @@ export function renderResultAssignedEmail(p: {
 
   const pricingRows = finish
     ? p.pricing
-      ? [{ label: "From (before shipping)", value: money(p.pricing.subtotal, p.pricing.currency), strong: true }]
+      ? [{ label: "From (before shipping)", value: money(beforeShipping(p.pricing), p.pricing.currency), strong: true }]
       : []
     : p.pricing
     ? [

@@ -48,7 +48,8 @@ later.
 - **Off the goods only.** The discount comes off the build, preferences and add-ons, never off
   Service fees, shipping or tax; tax is due on what is left. A free-shipping code zeroes the
   Result's own shipping. `free_above` is still judged on goods before the discount, as in shop
-  checkout.
+  checkout. Staff's discounts on add-on lines come off the goods first: the code and `free_above`
+  both work on what is left.
 - **Scope maps a build to its storefront product.** A coupon limited to products or categories
   applies to a customisation through the storefront product its Composed sellable is listed as
   (`resultCouponLineItems`). A coupon scoped to the Mpillow product therefore works on an Mpillow

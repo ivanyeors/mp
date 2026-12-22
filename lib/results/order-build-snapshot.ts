@@ -65,6 +65,7 @@ export function buildResultOrderSnapshot(input: {
     quantity: line.quantity,
     role: line.role,
     ...(line.category === undefined ? {} : { category: line.category }),
+    ...(line.discount ? { discount: line.discount } : {}),
     name: input.nameByItem.get(line.item_id) ?? `Item #${line.item_id}`,
   });
   const build_lines = input.buildLines.map(named);

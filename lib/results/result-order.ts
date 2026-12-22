@@ -86,7 +86,7 @@ export function resultOrderTotals(
     memberIds: members.map((m) => m.row.id),
     finalAmount: mate ? round2(members[0].finalAmount + members[1].finalAmount) : members[0].finalAmount,
     orderSubtotal: members.reduce((t, m) => t + m.build.pricing.goods + sumServiceLines(m.serviceLines), 0),
-    orderDiscount: round2(members.reduce((t, m) => t + m.build.pricing.discount, 0)),
+    orderDiscount: round2(members.reduce((t, m) => t + m.build.pricing.lineDiscounts + m.build.pricing.discount, 0)),
     couponHolder: members.find((m) => m.row.coupon_id || m.row.coupon_code)?.row ?? null,
   };
 }

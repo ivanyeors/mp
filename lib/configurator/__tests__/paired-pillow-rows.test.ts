@@ -37,6 +37,12 @@ describe("the Mpillow's Measurement service on step 2", () => {
     expect(rows.reduce((s, r) => s + (r.amount ?? 0), 0)).toBe(handoff.pillow.ballpark);
   });
 
+  it("shows the pillow at list price beside its line discounts, which survive the hand-off", () => {
+    const pillow = { ...handoff.pillow, ballpark: 505, lineDiscounts: 15 };
+    expect(pairedPillowRows(pillow).map((r) => r.amount)).toEqual([470, 50]);
+    expect(parsePairedHandoff(JSON.parse(JSON.stringify({ ...handoff, pillow })))?.pillow).toEqual(pillow);
+  });
+
   it("shows one row when the customer measured themselves", () => {
     expect(pairedPillowRows({ ...handoff.pillow, goods: 520, services: [] })).toEqual([
       { key: "pillow", label: "Mpillow M · premium", amount: 520 },

@@ -7,12 +7,11 @@ import {
   addonDisplayRows,
   addonLinesAtCustomerFinish,
   addonLinesOf,
-  addonsTotal,
+  addonTotals,
   keepOfferedAddons,
   parseAddonQuantities,
   staffExtraAddons,
   staffSparesKeptAtFinish,
-  keptStaffSparesTotal,
   suggestAddons,
 } from "@/lib/results/addons";
 
@@ -188,11 +187,15 @@ describe("add-on quantities", () => {
       { item_id: 2, quantity: 1 },
     ]);
     const priced = [
-      { item_id: 1, msrp: 20 },
-      { item_id: 2, msrp: 22 },
-      { item_id: 5, msrp: 12 },
+      { item_id: 1, name: "Pad", msrp: 20 },
+      { item_id: 2, name: "Case", msrp: 22 },
+      { item_id: 5, name: "Cover", msrp: 12 },
     ];
-    expect(addonsTotal(priced, selected, quantities)).toBe(82);
+    expect(addonTotals(priced, selected, quantities)).toEqual({ gross: 82, off: 0, tooMuch: null });
+    const discounts = { 1: { kind: "amount" as const, value: 15 }, 2: { kind: "percent" as const, value: 100 }, 5: { kind: "percent" as const, value: 50 } };
+    expect(addonTotals(priced, selected, quantities, discounts)).toEqual({ gross: 82, off: 37, tooMuch: null });
+    expect(addonLinesOf(selected, quantities, discounts)[0]).toEqual({ item_id: 1, quantity: 3, discount: discounts[1] });
+    expect(addonTotals(priced, selected, quantities, { 2: { kind: "amount", value: 23 } })).toEqual({ gross: 82, off: 0, tooMuch: "Case" });
   });
 
   it("keeps a quantity between 1 and 20 and drops what is not a quantity", () => {
@@ -257,7 +260,8 @@ describe("staffSparesKeptAtFinish", () => {
       items,
     );
     expect(kept).toEqual([{ item_id: 2, name: "Satin White", quantity: 3, msrp: 46 }]);
-    expect(keptStaffSparesTotal(kept)).toBe(138);
+    const given = { kind: "percent" as const, value: 50 };
+    expect(staffSparesKeptAtFinish([{ item_id: 2, quantity: 3, discount: given }], items)).toEqual([{ ...kept[0], discount: given }]);
   });
 });
 
@@ -278,8 +282,8 @@ describe("addonDisplayRows", () => {
         items,
       ),
     ).toEqual([
-      { item_id: 2, name: "Satin White", quantity: 3, amount: 138 },
-      { item_id: 4, name: "Ear Comfort Pad", quantity: 1, amount: 20.5 },
+      { item_id: 2, name: "Satin White", quantity: 3, amount: 138, net: 138, discount: null },
+      { item_id: 4, name: "Ear Comfort Pad", quantity: 1, amount: 20.5, net: 20.5, discount: null },
     ]);
   });
 
@@ -293,14 +297,29 @@ describe("addonDisplayRows", () => {
         items,
       ),
     ).toEqual([
-      { item_id: 9, name: "Item #9", quantity: 2, amount: null },
-      { item_id: 3, name: "Unpriced filling", quantity: 4, amount: null },
+      { item_id: 9, name: "Item #9", quantity: 2, amount: null, net: null, discount: null },
+      { item_id: 3, name: "Unpriced filling", quantity: 4, amount: null, net: null, discount: null },
+    ]);
+  });
+
+  it("shows what Staff took off a line beside its list price, capped at the line", () => {
+    expect(
+      addonDisplayRows(
+        [
+          { item_id: 2, quantity: 2, discount: { kind: "percent", value: 25 } },
+          { item_id: 4, quantity: 1, discount: { kind: "amount", value: 30 } },
+        ],
+        items,
+      ).map((r) => [r.amount, r.net, r.discount]),
+    ).toEqual([
+      [92, 69, "25% off"],
+      [20.5, 0, "SGD 20.50 off"],
     ]);
   });
 
   it("treats a line saved without a quantity as one", () => {
     expect(addonDisplayRows([{ item_id: 2 }], items)).toEqual([
-      { item_id: 2, name: "Satin White", quantity: 1, amount: 46 },
+      { item_id: 2, name: "Satin White", quantity: 1, amount: 46, net: 46, discount: null },
     ]);
   });
 

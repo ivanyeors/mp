@@ -3,8 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { orderLinesCosts } from "@/lib/ecommerce/order-line-cost";
 import type { StaffOrderQuote } from "@/lib/staff-orders/quote";
 import {
+  discountsNote,
   isFreeTotal,
-  lineDiscountLabel,
   lineTotal,
   payLinkExpiry,
   type StaffOrderLine,
@@ -23,29 +23,12 @@ export type CreateOutcome =
   | ({ ok: true } & CreatedStaffOrder)
   | { ok: false; status: number; error: string };
 
-const sgd = (n: number) => `S$${n.toFixed(2)}`;
-
 function lineName(line: StaffOrderLine): string {
   return line.kind === "goods" ? [line.title, line.variantTitle].filter(Boolean).join(" · ") : line.title;
 }
 
-export function lineDiscountsNote(lines: readonly StaffOrderLine[]): {
-  text: string;
-  metadata: Array<{ line: string; kind: string; value: number; amount: number }>;
-} | null {
-  const discounted = lines.filter((l) => l.discount);
-  if (discounted.length === 0) return null;
-  return {
-    text: discounted
-      .map((l) => `${lineName(l)}: ${lineDiscountLabel(l.discount!, sgd)} (−${sgd(l.discount!.amount)})`)
-      .join("; "),
-    metadata: discounted.map((l) => ({
-      line: lineName(l),
-      kind: l.discount!.kind,
-      value: l.discount!.value,
-      amount: l.discount!.amount,
-    })),
-  };
+export function lineDiscountsNote(lines: readonly StaffOrderLine[]): ReturnType<typeof discountsNote> {
+  return discountsNote(lines.flatMap((l) => (l.discount ? [{ name: lineName(l), discount: l.discount }] : [])));
 }
 
 export async function createStaffOrder(

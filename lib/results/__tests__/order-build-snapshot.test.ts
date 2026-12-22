@@ -32,7 +32,7 @@ describe("slice 10 — order build snapshot", () => {
       { item_id: 40, quantity: 1, role: "addon" },
     ],
     nameByItem,
-    pricing: { goods: 140, services: 0, subtotal: 140, discount: 0, shipping: 8, tax: 12, total: 160 },
+    pricing: { goods: 140, services: 0, subtotal: 140, lineDiscounts: 0, discount: 0, shipping: 8, tax: 12, total: 160 },
   });
 
   it("AC1: snapshot includes composed sellable, Filling Template, prefs, add-ons with names and quantities", () => {
@@ -85,7 +85,7 @@ describe("slice 10 — order build snapshot", () => {
       fillingTemplateName: null,
       buildLines: [{ item_id: 99, quantity: 2, role: "filling", category: "filling" }],
       nameByItem: new Map(),
-      pricing: { goods: 0, services: 0, subtotal: 0, discount: 0, shipping: 0, tax: 0, total: 0 },
+      pricing: { goods: 0, services: 0, subtotal: 0, lineDiscounts: 0, discount: 0, shipping: 0, tax: 0, total: 0 },
     });
     expect(bare.build_lines[0]?.name).toBe("Item #99");
   });

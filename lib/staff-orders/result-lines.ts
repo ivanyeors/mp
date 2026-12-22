@@ -76,6 +76,7 @@ export async function insertResultOrderItems(
         quantity: 1,
         unit_price: m.build.pricing.goods,
         total_price: m.build.pricing.goods,
+        discount_amount: m.build.pricing.lineDiscounts,
         unit_cost: m.build.cogs,
         total_cost: m.build.cogs,
         customization_snapshot: snapshot,

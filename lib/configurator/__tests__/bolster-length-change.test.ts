@@ -86,7 +86,15 @@ describe("carrySelectionsToLength", () => {
       caseId: null,
       addonIds: [186, 300],
       addonQuantities: { 186: 2, 300: 1 },
+      addonDiscounts: {},
       clearedNames: ["Short-only pouch"],
     });
+  });
+
+  it("moves a line's discount with its add-on, and drops it with one that is dropped", () => {
+    const half = { kind: "percent", value: 50 } as const;
+    expect(
+      carry({ addonIds: [164, 301], addonQuantities: { 164: 2, 301: 1 }, addonDiscounts: { 164: half, 301: half } }).addonDiscounts,
+    ).toEqual({ 186: half });
   });
 });

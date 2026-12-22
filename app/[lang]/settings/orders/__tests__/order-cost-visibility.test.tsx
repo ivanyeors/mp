@@ -108,7 +108,7 @@ function seed() {
               preference_lines: [],
               addon_lines: [],
               cogs: 41,
-              pricing: { goods: 100, services: 30, subtotal: 130, discount: 0, shipping: 0, tax: 0, total: 130 },
+              pricing: { goods: 100, services: 30, subtotal: 130, lineDiscounts: 0, discount: 0, shipping: 0, tax: 0, total: 130 },
               service_lines: [{ key: "readjustment", label: "Re-adjustment", msrp: 30, costPrice: 8 }],
             },
             created_at: "2026-11-01T01:00:00.000Z",

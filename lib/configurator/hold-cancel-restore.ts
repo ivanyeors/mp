@@ -1,4 +1,6 @@
 import { isBolsterLength, parseAddonQuantities, type BolsterLength } from "@/lib/results/addons";
+import { parseAddonDiscounts } from "@/lib/results/addon-discounts";
+import type { LineDiscount } from "@/lib/staff-orders/shared";
 import {
   parsePillowAssistDraft,
   type PillowAssistDraft,
@@ -18,6 +20,7 @@ export type HoldPrepSelections = {
   selectedCase: number | null;
   selectedAddons: number[];
   addonQuantities?: Record<number, number>;
+  addonDiscounts?: Record<number, LineDiscount>;
   selectedShippingId: string;
   holdEmail: string;
   holdPhone: string;
@@ -96,6 +99,7 @@ export function parseHoldPrepSelections(raw: unknown): HoldPrepSelections | null
     selectedCase: (caseId as number | null) ?? null,
     selectedAddons: addons,
     addonQuantities: parseAddonQuantities(s.addonQuantities),
+    addonDiscounts: parseAddonDiscounts(s.addonDiscounts),
     selectedShippingId: typeof s.selectedShippingId === "string" ? s.selectedShippingId : "",
     holdEmail: typeof s.holdEmail === "string" ? s.holdEmail : "",
     holdPhone: typeof s.holdPhone === "string" ? s.holdPhone : "",

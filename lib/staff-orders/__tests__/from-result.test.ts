@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
+import { lineRefundAmount, selectionRefundAmount } from "@/lib/ecommerce/admin-refund";
 import { whyNotPendingPoints } from "@/lib/points/__tests__/earns-points";
 
 type Row = Record<string, unknown>;
@@ -363,6 +364,78 @@ describe("createOrderFromResult: the Order's price is the Result's own price", (
     }
     expect(result(PILLOW).final_amount).toBe(444);
     expect(result(COMPANION).final_amount).toBe(130.8);
+  });
+});
+
+describe("createOrderFromResult: Staff's discounts on add-on lines", () => {
+  const discounted = (value: number, kind = "amount", extra: Row = {}) =>
+    pillowResult({ addon_lines: [{ item_id: 41, quantity: 2, discount: { kind, value } }], ...extra });
+
+  it("takes the line discount off first, then the code and the tax, and keeps the build's row at list price", async () => {
+    seed([discounted(25)]);
+    const made = await make();
+    const order = orderOf(made.orderId);
+    expect(order).toMatchObject({ subtotal: 465, discount_amount: 65, shipping_amount: 8, tax_amount: 36, total: 444 });
+    expect(made.total).toBe(444);
+    expect(await stripeCharges(made.orderId)).toBe(444);
+    const [build, fee] = itemsOf(made.orderId);
+    expect(build).toMatchObject({ unit_price: 425, total_price: 425, discount_amount: 25 });
+    expect(Number(fee.discount_amount ?? 0)).toBe(0);
+    expect(result(PILLOW).final_amount).toBe(444);
+  });
+
+  it("the Order records which add-on got which discount", async () => {
+    seed([discounted(100, "percent", { coupon_terms: null, coupon_id: null, coupon_code: null })]);
+    const made = await make();
+    const [build] = itemsOf(made.orderId);
+    const given = { kind: "percent", value: 100, amount: 50 };
+    const snapshot = build.customization_snapshot as { build_lines: Row[] };
+    expect(snapshot.build_lines.find((l) => l.role === "addon")).toMatchObject({ item_id: 41, quantity: 2, discount: given });
+    expect(build.discount_amount).toBe(50);
+    const note = h.db.order_timeline.find((t) => t.event_type === "order_created")!;
+    expect(note.message).toContain("Line discounts: Travel Pouch: Free (−S$50.00).");
+    expect(note.metadata).toMatchObject({ line_discounts: [{ line: "Travel Pouch", kind: "percent", value: 100, amount: 50 }] });
+  });
+
+  it("a stored amount more than its line makes the line free, not the build cheaper", async () => {
+    seed([discounted(80, "amount", { coupon_terms: null, coupon_id: null, coupon_code: null })]);
+    const made = await make();
+    expect(itemsOf(made.orderId)[0]).toMatchObject({ total_price: 425, discount_amount: 50 });
+    expect(orderOf(made.orderId)).toMatchObject({ subtotal: 465, discount_amount: 50 });
+  });
+
+  it("judges the free-shipping threshold after the line discount", async () => {
+    const plain = { coupon_terms: null, coupon_id: null, coupon_code: null };
+    seed([discounted(26, "amount", plain)]);
+    h.db.shipping_methods[0].free_above = 400;
+    expect(orderOf((await make()).orderId).shipping_amount).toBe(8);
+    seed([discounted(25, "amount", plain)]);
+    h.db.shipping_methods[0].free_above = 400;
+    expect(orderOf((await make()).orderId).shipping_amount).toBe(0);
+  });
+
+  it("each build of a Paired build carries its own line discounts", async () => {
+    seed([
+      discounted(25, "amount", { paired_build_id: PILLOW }),
+      bolsterResult(COMPANION, { paired_build_id: PILLOW, addon_lines: [{ item_id: 41, quantity: 1, discount: { kind: "percent", value: 40 } }] }),
+    ]);
+    const made = await make();
+    const builds = itemsOf(made.orderId).filter((i) => i.kind !== "service");
+    expect(builds.map((b) => [b.total_price, b.discount_amount])).toEqual([[425, 25], [145, 10]]);
+    const order = orderOf(made.orderId);
+    expect(order.discount_amount).toBe(75);
+    expect(await stripeCharges(made.orderId)).toBe(order.total);
+  });
+
+  it("a refund of everything gives back what was paid, and of the build no more than its net", async () => {
+    seed([discounted(25)]);
+    const made = await make();
+    const order = orderOf(made.orderId) as never as Parameters<typeof lineRefundAmount>[0] & { total: number };
+    const items = itemsOf(made.orderId) as never as Parameters<typeof lineRefundAmount>[1] & Array<{ id: string; quantity: number }>;
+    const everything = { items: items.map((l) => ({ order_item_id: l.id, quantity: 1 })), shipping: true };
+    expect(selectionRefundAmount(order, items, everything)).toBe(order.total);
+    const listPriceRefund = lineRefundAmount(order, items.map((l) => ({ ...l, discount_amount: 0 })), items[0], 1);
+    expect(lineRefundAmount(order, items, items[0], 1)).toBeLessThan(listPriceRefund);
   });
 });
 

@@ -6,6 +6,7 @@ import { preferenceCategoryAllowed } from "@/lib/configurator/preference-policy"
 import { loadAssignedBuild } from "@/lib/results/assigned-build";
 import { decideFillingAssign } from "@/lib/results/filling-assign";
 import { addonCategoryAllowed } from "@/lib/results/addons";
+import { addonLinesToSave } from "@/lib/results/addon-discounts";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import { ShippingAddressInputSchema, resolveShippingAddress } from "@/lib/shipping/self-collect";
 import { staffEditableResult } from "@/lib/results/staff-edit";
@@ -109,10 +110,13 @@ export async function POST(
       ...input.addonLines.map((l) => l.item_id),
     ]),
   ];
-  const [{ data: items }, { data: shippingRow }] = await Promise.all([
+  const [{ data: items }, { data: prices, error: pricesErr }, { data: shippingRow }] = await Promise.all([
     itemIds.length
-      ? admin.from("items").select("id, category").in("id", itemIds)
-      : Promise.resolve({ data: [] as Array<{ id: number; category: string }> }),
+      ? admin.from("items").select("id, name, category").in("id", itemIds)
+      : Promise.resolve({ data: [] as Array<{ id: number; name: string; category: string }> }),
+    itemIds.length
+      ? admin.from("item_prices").select("item_id, msrp").in("item_id", itemIds)
+      : Promise.resolve({ data: [] as Array<{ item_id: number; msrp: number | null }>, error: null }),
     input.shippingMethodId
       ? admin
           .from("shipping_methods")
@@ -122,6 +126,7 @@ export async function POST(
           .maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
+  if (pricesErr) return NextResponse.json({ error: pricesErr.message }, { status: 500 });
   if (input.shippingMethodId && !shippingRow) {
     return NextResponse.json({ error: "Invalid shipping method" }, { status: 400 });
   }
@@ -145,6 +150,15 @@ export async function POST(
       return NextResponse.json({ error: `Invalid add-on item ${line.item_id}` }, { status: 400 });
     }
   }
+
+  const addons = addonLinesToSave({
+    sent: input.addonLines,
+    stored: null,
+    staff: true,
+    msrpByItem: new Map((prices ?? []).flatMap((p) => (p.msrp == null ? [] : [[p.item_id as number, Number(p.msrp)]]))),
+    nameByItem: new Map((items ?? []).map((i) => [i.id as number, String(i.name)])),
+  });
+  if (!addons.ok) return NextResponse.json({ error: addons.error }, { status: 400 });
 
   const placementRows = input.placements as PillowPlacementRow[];
   let persistedTemplateId: number | null = row.filling_template_id as number | null;
@@ -215,7 +229,7 @@ export async function POST(
       quantity: l.quantity,
       category: l.category,
     })),
-    addon_lines: input.addonLines.map((l) => ({ item_id: l.item_id, quantity: l.quantity })),
+    addon_lines: addons.lines,
     filling_template_id: persistedTemplateId,
     ...(shippingPatch ?? {}),
     ...(input.measurements ? { data: await keepOnlyTrustedPillowFor(admin, id, input.measurements) } : {}),

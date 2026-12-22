@@ -177,7 +177,7 @@ beforeEach(() => {
     ok: true,
     lines: [{ item_id: 1, quantity: 1, role: "composed" }],
     cogs: 30,
-    pricing: { goods: 100, services: 0, subtotal: 100, discount: 0, shipping: 10, tax: 0, total: 110 },
+    pricing: { goods: 100, services: 0, subtotal: 100, lineDiscounts: 0, discount: 0, shipping: 10, tax: 0, total: 110 },
     serviceLines: [],
     basePrice: 90,
     shortages: [],

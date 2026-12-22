@@ -26,7 +26,8 @@ vi.mock("@/lib/supabase/server", () => ({
         update: (p: Row) => ((update = p), b),
         maybeSingle: async () => ({ data: table === "mp_config_responses" ? { ...h.result } : null, error: null }),
         then: (res: (v: unknown) => unknown) => {
-          if (table === "items") return Promise.resolve({ data: [{ id: 1, category: "cover" }], error: null }).then(res);
+          if (table === "items") return Promise.resolve({ data: [{ id: 1, category: "cover" }, { id: 5, name: "Travel Pouch", category: "accessories" }], error: null }).then(res);
+          if (table === "item_prices") return Promise.resolve({ data: [{ item_id: 5, msrp: 50 }], error: null }).then(res);
           if (update && wanted.some(([c, v]) => (h.result[c] ?? null) !== v)) {
             return Promise.resolve({ data: [], error: null }).then(res);
           }
@@ -49,7 +50,7 @@ const ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const MUM = "22222222-2222-4222-8222-222222222222";
 const THEIR_MUM = "33333333-3333-4333-8333-333333333333";
 
-const reconfigure = (measurements: Row) =>
+const reconfigure = (measurements: Row, more: Row = {}) =>
   POST(
     new Request(`https://x.test/api/results/${ID}/reconfigure`, {
       method: "POST",
@@ -59,6 +60,7 @@ const reconfigure = (measurements: Row) =>
         assignedTier: "premium",
         measurements,
         preferenceLines: [{ item_id: 1, quantity: 1, category: "cover" }],
+        ...more,
       }),
     }),
     { params: Promise.resolve({ id: ID }) },
@@ -86,6 +88,21 @@ describe("POST /api/results/[id]/reconfigure — who the pillow is for", () => {
   it("keeps the person already on the Result", async () => {
     expect((await reconfigure({ name: "Mum", pillowFor: "other", sleeperId: MUM })).status).toBe(200);
     expect(h.updates[0].data).toEqual({ name: "Mum", pillowFor: "other", sleeperId: MUM });
+  });
+});
+
+describe("POST /api/results/[id]/reconfigure: discounts on add-on lines", () => {
+  it("saves the discount Staff gave", async () => {
+    const line = { item_id: 5, quantity: 1, discount: { kind: "percent", value: 20 } };
+    expect((await reconfigure({}, { addonLines: [line] })).status).toBe(200);
+    expect(h.updates[0].addon_lines).toEqual([line]);
+  });
+
+  it("refuses an amount more than its line, writing nothing", async () => {
+    const res = await reconfigure({}, { addonLines: [{ item_id: 5, quantity: 1, discount: { kind: "amount", value: 60 } }] });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("Travel Pouch");
+    expect(h.updates).toEqual([]);
   });
 });
 
