@@ -36,7 +36,7 @@ function Counting({ total, animate, at }: { total: number; animate: boolean; at:
 
 const focusField = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
 
-export function StarCatch({ game, sound, locale, ink = "light" }: { game: StarCatchGame; sound: ExploreSound; locale: Locale; ink?: "light" | "dark" }) {
+export function StarCatch({ game, sound, locale, ink = "light" }: { game: StarCatchGame; sound: Pick<ExploreSound, "unlock">; locale: Locale; ink?: "light" | "dark" }) {
   const { snap, rect } = game;
   const inRound = ROUND.has(snap.phase);
   const centre = rect ? { x: rect.ox + rect.width / 2, y: rect.oy + rect.height * 0.42 } : { x: 0, y: 0 };
@@ -118,7 +118,7 @@ export function StarCatch({ game, sound, locale, ink = "light" }: { game: StarCa
             {COPY.start.go}
           </div>
           <div onKeyDown={game.keyDown}>
-            <Hud hud={snap.hud} field={snap.field} rect={rect} pool={game.pool} sound={sound} onLeave={game.leave} />
+            <Hud hud={snap.hud} field={snap.field} rect={rect} pool={game.pool} onLeave={game.leave} />
           </div>
         </>
       ) : null}

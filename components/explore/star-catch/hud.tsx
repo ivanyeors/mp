@@ -1,10 +1,9 @@
 "use client";
 
-import { Volume2, VolumeX, X } from "lucide-react";
+import { X } from "lucide-react";
 
-import type { ExploreSound } from "@/hooks/use-explore-sound";
 import type { FieldId } from "@/lib/star-catch/field";
-import type { RainbowPip, StarCatchHud } from "@/lib/star-catch/store";
+import type { StarCatchHud } from "@/lib/star-catch/store";
 import type { ViewRect } from "@/lib/star-catch/view";
 import { cn } from "@/lib/utils";
 
@@ -12,53 +11,20 @@ import type { CalloutPool } from "./bridge";
 import { clock, COPY, n } from "./copy";
 
 const SHADOW = "[text-shadow:0_1px_14px_rgba(6,10,36,0.6)]";
-export const RAINBOW_FILL = "linear-gradient(135deg,#ff5d73,#ff9f45,#ffe45c,#6fe28a,#4fc3ff,#8f7bff,#d47bff)";
 const TOP_MULT = 5;
 
 export function ComboChip({ hud }: { hud: StarCatchHud }) {
   const top = hud.mult >= TOP_MULT;
-  const size = hud.step?.size ?? 5;
-  const done = hud.step?.done ?? size;
   return (
     <div
       data-part="combo"
       aria-label={COPY.hud.combo(hud.mult)}
       className={cn(
-        "flex h-7 items-center gap-2 rounded-full border px-3 text-sm font-semibold tabular-nums",
+        "flex h-7 items-center rounded-full border px-3 text-sm font-semibold tabular-nums",
         top ? "border-[#5eead4] bg-[#5eead4]/25 text-[#5eead4]" : "border-white/30 bg-white/12 text-white",
       )}
     >
       <span aria-hidden="true">×{hud.mult}</span>
-      <span className="flex items-center gap-[3px]" aria-hidden="true">
-        {Array.from({ length: size }, (_, i) => (
-          <span
-            key={i}
-            data-pip={i < done ? "on" : "off"}
-            className={cn("size-[5px] rounded-full", i < done ? (top ? "bg-[#5eead4]" : "bg-white") : "bg-white/30")}
-          />
-        ))}
-      </span>
-    </div>
-  );
-}
-
-export function RainbowPips({ pips }: { pips: RainbowPip[] }) {
-  return (
-    <div className="flex items-center gap-1.5" aria-hidden="true">
-      {pips.map((p, i) => (
-        <span
-          key={i}
-          data-rainbow={p}
-          className={cn(
-            "relative size-3 overflow-hidden rounded-full",
-            p === "pending" && "border-[1.5px] border-white/40",
-            p === "away" && "border-[1.5px] border-[#8792a8]",
-          )}
-          style={p === "caught" ? { background: RAINBOW_FILL } : undefined}
-        >
-          {p === "away" ? <span className="absolute left-1/2 top-[-2px] h-4 w-[1.5px] -translate-x-1/2 rotate-45 bg-[#8792a8]" /> : null}
-        </span>
-      ))}
     </div>
   );
 }
@@ -68,14 +34,12 @@ export function Hud({
   field,
   rect,
   pool,
-  sound,
   onLeave,
 }: {
   hud: StarCatchHud;
   field: FieldId;
   rect: ViewRect | null;
   pool: CalloutPool;
-  sound: Pick<ExploreSound, "on" | "toggle">;
   onLeave(): void;
 }) {
   const wide = field === "wide";
@@ -124,9 +88,8 @@ export function Hud({
           <div className="mx-auto grid w-[640px] max-w-[calc(100vw-7rem)] grid-cols-[1fr_auto_1fr] items-start gap-4">
             {dust}
             {time}
-            <div className="flex flex-col items-end gap-2">
+            <div className="flex justify-end">
               <ComboChip hud={hud} />
-              <RainbowPips pips={hud.rainbows} />
             </div>
           </div>
         ) : (
@@ -136,9 +99,8 @@ export function Hud({
               {time}
               <span />
             </div>
-            <div className="flex items-center justify-between">
+            <div className="flex">
               <ComboChip hud={hud} />
-              <RainbowPips pips={hud.rainbows} />
             </div>
           </div>
         )}
@@ -168,21 +130,6 @@ export function Hud({
       >
         {hud.leaveArmed ? <span>{COPY.hud.leaveArmed}</span> : null}
         <X className="size-5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        data-part="sound"
-        onClick={sound.toggle}
-        aria-label={COPY.hud.sound}
-        aria-pressed={sound.on}
-        className={cn(
-          "fixed z-30 flex touch-manipulation items-center justify-center rounded-full bg-white/12 text-white hover:bg-white/20",
-          wide
-            ? "left-[calc(env(safe-area-inset-left)+8px)] top-[calc(env(safe-area-inset-top)+16px)] size-11"
-            : "right-[calc(env(safe-area-inset-right)+12px)] top-[calc(env(safe-area-inset-top)+56px)] size-9",
-        )}
-      >
-        {sound.on ? <Volume2 className="size-5" aria-hidden="true" /> : <VolumeX className="size-5" aria-hidden="true" />}
       </button>
     </>
   );

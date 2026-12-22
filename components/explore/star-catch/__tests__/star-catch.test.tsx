@@ -12,7 +12,7 @@ import { SIM_VERSION } from "@/lib/star-catch/version";
 import type { ExploreSceneOptions } from "../../explore-scene";
 import { createBridge, createPool, stepCallout } from "../bridge";
 import { COPY } from "../copy";
-import { ComboChip, Hud, RainbowPips } from "../hud";
+import { ComboChip, Hud } from "../hud";
 import { LETTER_FADE_MS, writePoem, type SkyPoem } from "../sky-poem";
 import { CARD_DELAY_MS, fieldFloor, START_DELAY_MS } from "@/hooks/use-star-catch";
 
@@ -567,6 +567,15 @@ describe("Star catch, the round", () => {
     expect(actions.finishStarCatch).not.toHaveBeenCalled();
   });
 
+  it("the music button is there for the round only, and Escape on it still asks to leave", async () => {
+    await play();
+    const music = button("Music")!;
+    await act(async () => void music.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(button("Press again to leave")).toBeTruthy();
+    await click(button("Press again to leave"));
+    expect(button("Music")).toBeUndefined();
+  });
+
   it("an armed Leave disarms after 3 s", async () => {
     await play();
     await click(button("Leave the round"));
@@ -711,10 +720,8 @@ const hud = (over: Partial<StarCatchHud> = {}): StarCatchHud => ({
   stardust: 1240,
   combo: 0,
   mult: 1,
-  step: { done: 0, size: 5 },
   rushUntil: 0,
   secondsLeft: 42,
-  rainbows: ["pending", "pending", "pending", "pending"],
   best: 3840,
   bestPassed: false,
   leaveArmed: false,
@@ -727,56 +734,39 @@ function mount(node: React.ReactNode) {
 }
 
 describe("HUD parts from a snapshot", () => {
-  it("combo chip at each step: multiplier and pips", () => {
-    const steps: [number, number, number, number][] = [
-      [0, 1, 0, 5],
-      [3, 1, 3, 5],
-      [5, 2, 0, 7],
-      [14, 3, 2, 9],
-      [25, 4, 4, 11],
-    ];
-    for (const [combo, mult, done, size] of steps) {
-      const el = mount(<ComboChip hud={hud({ combo, mult, step: { done, size } })} />);
-      const chip = el.querySelector("[data-part=combo]")!;
+  it("the combo chip is the multiplier alone, and nothing in the HUD hints at rarer stars", () => {
+    for (const mult of [1, 2, 3, 4, 5]) {
+      const chip = mount(<ComboChip hud={hud({ mult })} />).querySelector("[data-part=combo]")!;
       expect(chip.getAttribute("aria-label")).toBe(`Combo ×${mult}`);
       expect(chip.textContent).toBe(`×${mult}`);
-      expect(chip.querySelectorAll("[data-pip=on]")).toHaveLength(done);
-      expect(chip.querySelectorAll("[data-pip]")).toHaveLength(size);
+      expect(chip.querySelectorAll("*")).toHaveLength(1);
+      expect(chip.className.includes("#5eead4")).toBe(mult === 5);
     }
-    const top = mount(<ComboChip hud={hud({ combo: 40, mult: 5, step: null })} />).querySelector("[data-part=combo]")!;
-    expect(top.textContent).toBe("×5");
-    expect(top.className).toContain("#5eead4");
-    expect(top.querySelectorAll("[data-pip=on]")).toHaveLength(5);
-  });
-
-  it("rainbow pips in all three states", () => {
-    const el = mount(<RainbowPips pips={["caught", "away", "pending", "pending"]} />);
-    expect([...el.querySelectorAll("[data-rainbow]")].map((p) => p.getAttribute("data-rainbow"))).toEqual(["caught", "away", "pending", "pending"]);
-    expect(el.querySelector<HTMLElement>("[data-rainbow=caught]")!.style.background).toContain("linear-gradient");
-    expect(el.querySelector("[data-rainbow=away]")!.className).toContain("#8792a8");
-    expect(el.querySelector("[data-rainbow=away] span")).not.toBeNull();
-    expect(el.querySelector("[data-rainbow=pending]")!.className).toContain("border-white/40");
+    for (const field of ["tall", "wide"] as const) {
+      const el = mount(<Hud hud={hud()} field={field} rect={null} pool={createPool()} onLeave={() => undefined} />);
+      expect(el.querySelector("[data-part=combo]")!.parentElement!.children).toHaveLength(1);
+    }
   });
 
   it("stardust, Best then New best, the time going amber at 0:10, and the rush bar", () => {
     const pool = createPool();
-    let el = mount(<Hud hud={hud()} field="tall" rect={null} pool={pool} sound={{ on: true, toggle: () => undefined }} onLeave={() => undefined} />);
+    let el = mount(<Hud hud={hud()} field="tall" rect={null} pool={pool} onLeave={() => undefined} />);
     expect(el.querySelector("[data-part=stardust]")!.textContent).toBe("1,240");
     expect(el.querySelector("[data-part=best]")!.textContent).toBe("Best 3,840");
     expect(el.querySelector("[data-part=time]")!.textContent).toBe("0:42");
     expect(el.querySelector("[data-part=time]")!.className).not.toContain("#ffd76a");
     expect(el.querySelector("[data-part=rush]")!.textContent).toBe("Rainbow rush ×2");
-    el = mount(<Hud hud={hud({ stardust: 3900, bestPassed: true, secondsLeft: 10 })} field="wide" rect={null} pool={pool} sound={{ on: true, toggle: () => undefined }} onLeave={() => undefined} />);
+    el = mount(<Hud hud={hud({ stardust: 3900, bestPassed: true, secondsLeft: 10 })} field="wide" rect={null} pool={pool} onLeave={() => undefined} />);
     expect(el.querySelector("[data-part=best]")!.textContent).toBe("New best");
     expect(el.querySelector("[data-part=time]")!.textContent).toBe("0:10");
     expect(el.querySelector("[data-part=time]")!.className).toContain("#ffd76a");
-    el = mount(<Hud hud={hud({ best: null })} field="wide" rect={null} pool={pool} sound={{ on: true, toggle: () => undefined }} onLeave={() => undefined} />);
+    el = mount(<Hud hud={hud({ best: null })} field="wide" rect={null} pool={pool} onLeave={() => undefined} />);
     expect(el.querySelector("[data-part=best]")).toBeNull();
   });
 
   it("the rush bar shows and drains while a rush runs, and the stardust glows", () => {
     const pool = createPool();
-    mount(<Hud hud={hud()} field="wide" rect={null} pool={pool} sound={{ on: true, toggle: () => undefined }} onLeave={() => undefined} />);
+    mount(<Hud hud={hud()} field="wide" rect={null} pool={pool} onLeave={() => undefined} />);
     const round = replay(RULES, SEED, "wide", [])!.round;
     let t = 20_000;
     round.rushUntil = 23_000;

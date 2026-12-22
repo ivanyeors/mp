@@ -184,7 +184,6 @@ describe("starting", () => {
     await r.clock.advance(1);
     const s = playing(r);
     expect(s.hud).toMatchObject({ stardust: 0, combo: 0, mult: 1, secondsLeft: 60, leaveArmed: false });
-    expect(s.hud.rainbows).toEqual(["pending", "pending", "pending", "pending"]);
     expect(r.store.frame()).toMatchObject({ t: 0, cues: [{ type: "go" }] });
   });
 
@@ -676,15 +675,6 @@ describe("playing", () => {
     const f = r.store.frame();
     expect(f?.events.map((e) => (e.type === "escape" ? e.star : -1))).toEqual(expected);
     expect(r.store.frame()?.events).toEqual([]);
-  });
-
-  it("with no frames the rainbow pips still turn to away", async () => {
-    const r = rig();
-    await toPlaying(r, SEED);
-    const first = buildStars(RULES, SEED, "wide").find((s) => s.kind === "rainbow");
-    if (!first) throw new Error("no rainbow");
-    await r.clock.advance(first.endMs + 1000);
-    expect(playing(r).hud.rainbows[0]).toBe("away");
   });
 
   describe("the field is fixed from start until the round is over", () => {

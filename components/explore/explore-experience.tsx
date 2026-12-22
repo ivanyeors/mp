@@ -3,12 +3,13 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, House, Volume2, VolumeX } from "lucide-react";
+import { ArrowRight, House } from "lucide-react";
 
 import { claimExplorePoints, pickExploreFlower } from "@/app/[lang]/explore/actions";
 import { ExploreClaimDialog, type ClaimStage } from "@/components/explore/explore-claim-dialog";
 import { ExploreFlowerDialog, type FlowerPopup } from "@/components/explore/explore-flower-dialog";
 import type { ExploreScene } from "@/components/explore/explore-scene";
+import { SoundButton } from "@/components/explore/sound-button";
 import { StarCatch } from "@/components/explore/star-catch/star-catch";
 import { COPY as STAR_CATCH } from "@/components/explore/star-catch/copy";
 import type { FxDemoOptions } from "@/components/explore/star-catch-fx-demo";
@@ -341,17 +342,6 @@ export function ExploreExperience({
             <Image src={LOGO_SRC} unoptimized alt="Mpillow" width={44} height={44} className="size-11 object-contain" priority />
           </Link>
           <div className="flex items-center gap-1 sm:gap-2">
-            {sound.available && quiet ? (
-              <button
-                type="button"
-                onClick={sound.toggle}
-                aria-label={STAR_CATCH.hud.sound}
-                aria-pressed={sound.on}
-                className="pointer-events-auto inline-flex size-11 items-center justify-center rounded-full"
-              >
-                {sound.on ? <Volume2 className="size-5" aria-hidden="true" /> : <VolumeX className="size-5" aria-hidden="true" />}
-              </button>
-            ) : null}
             {launched ? (
               <Link
                 href={links.home}
@@ -504,6 +494,7 @@ export function ExploreExperience({
       ))}
 
       <StarCatch game={game} sound={sound} locale={locale} ink={sky.ink} />
+      {sound.available ? <SoundButton sound={sound} onKeyDown={game.keyDown} /> : null}
 
       <ExploreClaimDialog
         open={open}

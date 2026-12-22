@@ -730,7 +730,7 @@ function Bare({ sc, claimStars }: { sc: ReturnType<typeof scene.create> | null; 
   return (
     <>
       <p data-phase={game.snap.phase} />
-      <StarCatch game={game} sound={{ on: true, available: true, toggle: () => undefined, unlock: () => undefined }} locale="en-US" />
+      <StarCatch game={game} sound={{ unlock: () => undefined }} locale="en-US" />
     </>
   );
 }
