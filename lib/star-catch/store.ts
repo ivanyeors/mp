@@ -45,16 +45,12 @@ export interface StarCatchDeps {
   reload(): void;
 }
 
-export type RainbowPip = "pending" | "caught" | "away";
-
 export interface StarCatchHud {
   stardust: number;
   combo: number;
   mult: number;
-  step: { done: number; size: number } | null;
   rushUntil: number;
   secondsLeft: number;
-  rainbows: RainbowPip[];
   best: number | null;
   bestPassed: boolean;
   leaveArmed: boolean;
@@ -212,24 +208,12 @@ function sameHud(a: StarCatchHud, b: StarCatchHud): boolean {
     a.stardust === b.stardust &&
     a.combo === b.combo &&
     a.mult === b.mult &&
-    (a.step === b.step || (!!a.step && !!b.step && a.step.done === b.step.done && a.step.size === b.step.size)) &&
     a.rushUntil === b.rushUntil &&
     a.secondsLeft === b.secondsLeft &&
-    a.rainbows.length === b.rainbows.length &&
-    a.rainbows.every((p, i) => p === b.rainbows[i]) &&
     a.best === b.best &&
     a.bestPassed === b.bestPassed &&
     a.leaveArmed === b.leaveArmed
   );
-}
-
-function comboStep(combo: number): { done: number; size: number } | null {
-  let from = 0;
-  for (const step of RULES.combo.steps) {
-    if (step > combo) return { done: combo - from, size: step - from };
-    from = step;
-  }
-  return null;
 }
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -518,19 +502,12 @@ export function createStarCatchStore(deps: StarCatchDeps): StarCatchStore {
   function hud(l: Live): StarCatchHud {
     const r = l.round;
     const t = Math.min(RULES.durationMs, Math.max(0, Math.floor(deps.now() - l.t0)));
-    const rainbows: RainbowPip[] = [];
-    for (const s of r.stars) {
-      if (s.kind !== "rainbow") continue;
-      rainbows.push(r.caught[s.index] ? "caught" : s.endMs <= r.now ? "away" : "pending");
-    }
     return {
       stardust: r.catchScore,
       combo: r.combo,
       mult: multiplier(RULES, r.combo),
-      step: comboStep(r.combo),
       rushUntil: r.rushUntil,
       secondsLeft: Math.ceil((RULES.durationMs - t) / 1000),
-      rainbows,
       best: l.best,
       bestPassed: l.best !== null && r.catchScore > l.best,
       leaveArmed: l.leaveArmed,

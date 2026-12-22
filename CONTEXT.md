@@ -699,6 +699,7 @@ _Avoid_: a headline, banner or copy on the page that says there is a game
 
 **Star catch**:
 The hidden game on the **Explore page** (ADR 0071). Tapping the sheep on the island (or, from the keyboard, a visually hidden button) offers a **Round**: catch falling stars for 60 seconds. Nothing outside the game's own card and dialogs says it exists. The server decides every total by replaying the taps against the seed it drew. There is no keyboard play in version 1.
+A round has music (2026-12-22, owner): it fades in at Start and out when the round ends, and a button in the round turns it off, which the browser remembers. The page's own morning and evening tracks have a place in `lib/explore/sound.ts` and are silent until a file is added.
 2026-12-21 (ADR 0071, amendment): there is no How to play. Nothing explains the rules; a visitor learns them by playing.
 _Avoid_: "mini-game", "challenge", "contest"; any mention of it outside its own card and dialogs; a How to play, tutorial or rules screen
 

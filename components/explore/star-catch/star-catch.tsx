@@ -1,5 +1,6 @@
 "use client";
 
+import type { ExploreSound } from "@/hooks/use-explore-sound";
 import type { StarCatchGame } from "@/hooks/use-star-catch";
 import { useCountUp } from "@/hooks/use-count-up";
 import type { Locale } from "@/lib/i18n/locales";
@@ -35,18 +36,22 @@ function Counting({ total, animate, at }: { total: number; animate: boolean; at:
 
 const focusField = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
 
-export function StarCatch({ game, locale, ink = "light" }: { game: StarCatchGame; locale: Locale; ink?: "light" | "dark" }) {
+export function StarCatch({ game, sound, locale, ink = "light" }: { game: StarCatchGame; sound: Pick<ExploreSound, "unlock">; locale: Locale; ink?: "light" | "dark" }) {
   const { snap, rect } = game;
   const inRound = ROUND.has(snap.phase);
   const centre = rect ? { x: rect.ox + rect.width / 2, y: rect.oy + rect.height * 0.42 } : { x: 0, y: 0 };
   const at = rect ? centre : { x: typeof window === "undefined" ? 0 : window.innerWidth / 2, y: typeof window === "undefined" ? 0 : window.innerHeight * 0.4 };
   const stage = DIALOG.has(snap.phase) ? (snap as DialogStage) : null;
   const board = snap.phase === "board" ? snap : null;
+  const withSound = (go: () => void) => () => {
+    sound.unlock();
+    go();
+  };
   const handlers: DialogHandlers = {
     guarded: game.guarded,
     fromBoard: game.backFromBoard,
-    onAgain: game.again,
-    onRetry: game.retry,
+    onAgain: withSound(game.again),
+    onRetry: withSound(game.retry),
     onClose: game.dismiss,
     onCloseFocus: game.focusReturn,
     onBoard: game.openBoard,
@@ -68,7 +73,7 @@ export function StarCatch({ game, locale, ink = "light" }: { game: StarCatchGame
         ink={ink}
         fadeOut={snap.phase !== "starting"}
         poemRef={game.poemEl}
-        onStart={game.start}
+        onStart={withSound(game.start)}
         onBoard={game.openBoard}
         onClose={game.dismiss}
         onCloseFocus={game.focusReturn}

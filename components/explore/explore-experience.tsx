@@ -9,10 +9,12 @@ import { claimExplorePoints, pickExploreFlower } from "@/app/[lang]/explore/acti
 import { ExploreClaimDialog, type ClaimStage } from "@/components/explore/explore-claim-dialog";
 import { ExploreFlowerDialog, type FlowerPopup } from "@/components/explore/explore-flower-dialog";
 import type { ExploreScene } from "@/components/explore/explore-scene";
+import { SoundButton } from "@/components/explore/sound-button";
 import { StarCatch } from "@/components/explore/star-catch/star-catch";
 import { COPY as STAR_CATCH } from "@/components/explore/star-catch/copy";
 import type { FxDemoOptions } from "@/components/explore/star-catch-fx-demo";
 import type { SheepState } from "@/components/explore/star-catch-sheep-motion";
+import { useExploreSound } from "@/hooks/use-explore-sound";
 import { useStarCatch } from "@/hooks/use-star-catch";
 import { resubscribeMe } from "@/lib/auth/sign-in-actions";
 import { LOGO_SRC } from "@/lib/brand-logo";
@@ -246,6 +248,7 @@ export function ExploreExperience({
   const onSheep = useEffectEvent(() => game.sheep("sheep"));
   const onSheepArrive = useEffectEvent(() => game.arrive());
   const phase = game.snap.phase;
+  const sound = useExploreSound(phase, sky.sun.elevation);
   const quiet = phase === "hidden" || phase === "invited" || !game.played;
 
   const skyRef = useRef(sky);
@@ -490,7 +493,8 @@ export function ExploreExperience({
         </span>
       ))}
 
-      <StarCatch game={game} locale={locale} ink={sky.ink} />
+      <StarCatch game={game} sound={sound} locale={locale} ink={sky.ink} />
+      {sound.available ? <SoundButton sound={sound} onKeyDown={game.keyDown} /> : null}
 
       <ExploreClaimDialog
         open={open}
