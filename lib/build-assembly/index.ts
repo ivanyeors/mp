@@ -1,4 +1,4 @@
-import { madeOf } from "@/lib/spatial-fillings/core";
+import { madeOf, pieceCost, type StockLine } from "@/lib/spatial-fillings/core";
 
 export type BomLineInput = {
   item_id: number;
@@ -125,7 +125,7 @@ export function assembleBuild(input: AssembleBuildInput): AssembleBuildResult {
 
   let cogs = 0;
   for (const l of lines) {
-    cogs += l.quantity * (input.costByItem.get(l.item_id) ?? 0);
+    cogs += l.quantity * pieceCost(l, input.costByItem);
   }
 
   return { ok: true, lines, cogs };
@@ -139,7 +139,7 @@ export type StockShortage = {
 };
 
 export function findStockShortages(
-  lines: BuildLine[],
+  lines: ReadonlyArray<StockLine & { role?: BuildLineRole }>,
   onHandByItem: Map<number, number>,
   nameByItem: Map<number, string> = new Map(),
 ): StockShortage[] {

@@ -9,6 +9,7 @@ import {
 } from "@/lib/ecommerce/inventory-deduction";
 import { filterSelectableFillingTemplates } from "@/lib/filling-templates";
 import { templateIdsForKey } from "@/lib/filling-templates/membership";
+import { loadNeckSupports } from "@/lib/inventory/neck-supports";
 import { loadXrayOverrides, type FillingMixItem } from "@/lib/results/admin/filling-mix";
 import { placedChargeLines, priceComposedBuild, type PricedComponent } from "@/lib/pricing/composed-price";
 import {
@@ -28,6 +29,7 @@ import {
   placementsExactMatch,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
+  toStockLines,
   validateBolsterPlacements,
   validatePillowPlacements,
   type AnyPlacement,
@@ -566,7 +568,8 @@ export async function buildShortage(
     ...build.fillingLines.map((l) => ({ item_id: Number(l.item_id), ...madeOf(l), quantity: Number(l.quantity), category: "filling" })),
   ]);
   const needed = new Map<number, number>();
-  for (const l of lines) needed.set(l.item_id, (needed.get(l.item_id) ?? 0) + l.quantity * build.quantity);
+  const necks = await loadNeckSupports(admin, lines.map((l) => l.item_id));
+  for (const l of toStockLines(lines, necks)) needed.set(l.item_id, (needed.get(l.item_id) ?? 0) + l.quantity * build.quantity);
   const ids = [...needed.keys()];
   if (ids.length === 0) return null;
 

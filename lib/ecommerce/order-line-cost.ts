@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveOrderItemUnitCost } from "@/lib/ecommerce/order-cost";
 import { stockLinesForOrderItem, type StockVariant } from "@/lib/ecommerce/inventory-deduction";
+import { placedItemIds } from "@/lib/spatial-fillings/core";
 
 export type CostableOrderLine = {
   variant: (StockVariant & { cost_price: number | string | null }) | null;
@@ -30,7 +31,7 @@ export async function orderLinesCosts(
     ),
   );
 
-  const itemIds = [...new Set(builds.flatMap((b) => (b ?? []).map((l) => l.item_id)))];
+  const itemIds = placedItemIds(builds.flatMap((b) => b ?? []));
   const costByItem = new Map<number, number>();
   if (itemIds.length) {
     const { data, error } = await admin.from("item_prices").select("item_id, cost_price").in("item_id", itemIds);

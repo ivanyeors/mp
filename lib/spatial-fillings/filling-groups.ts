@@ -15,6 +15,12 @@ export function isNeckSupportItem(item: { category?: string | null; name: string
   return item.category === "accessories" && NECK_SUPPORT.test(item.name);
 }
 
+export function neckSupportsIn<T extends { id: number; category?: string | null; name: string }>(
+  items: readonly T[],
+): Map<number, T> {
+  return new Map(items.filter(isNeckSupportItem).map((i) => [Number(i.id), i]));
+}
+
 export const EAR_PAD = /ear comfort/i;
 
 export function isEarPadItem(item: { category?: string | null; name: string }): boolean {

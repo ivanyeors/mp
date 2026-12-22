@@ -5,7 +5,10 @@ import { z } from 'zod'
 import { assertAdmin } from '@/lib/auth/admin'
 import { hasPermission } from '@/lib/auth/permissions'
 import { loadTemplateKeys, templateIdsForKey } from '@/lib/filling-templates/membership'
-import { combineTemplateSaleLines } from '@/lib/inventory/template-sale-lines'
+import { answeredStockLines, combineTemplateSaleLines } from '@/lib/inventory/template-sale-lines'
+import { toStockLines } from '@/lib/spatial-fillings/core'
+import { loadNeckSupports } from '@/lib/inventory/neck-supports'
+import { lookupItemCategories } from '@/lib/bom-sanitizer'
 import { loadFillingTemplatePack } from '@/lib/filling-templates/pack'
 import { alterationBaseId, assertConvertible, stockInRows, type StockItem } from '@/lib/inventory/alteration-stock'
 import { findItemUses, removeItemUses } from '@/lib/inventory/item-uses'
@@ -31,6 +34,10 @@ const SellFromTemplateSchema = z.object({
   templateId: z.number().int().positive(),
   fillingTemplateId: z.number().int().positive(),
   quantity: z.number().int().positive(),
+  neckFillings: z
+    .array(z.object({ itemId: z.number().int().positive(), madeOfItemId: z.number().int().positive() }))
+    .max(250)
+    .default([]),
 })
 
 const SellCartSchema = z.object({
@@ -200,12 +207,24 @@ async function templateBuildSaleRows(
   if (!warehouseLines?.length) throw new Error('Warehouse template has no lines')
   if (!fillingLines.length) throw new Error(`Filling template "${fillingTemplate.name}" has no fillings`)
 
+  const necks = await loadNeckSupports(admin, [...warehouseLines, ...fillingLines].map((l) => Number(l.item_id)))
+  const answered = answeredStockLines(fillingLines, necks, build.neckFillings)
+  if (!answered.ok) throw new Error(answered.error)
+  const madeOf = await lookupItemCategories(admin, [...new Set(build.neckFillings.map((n) => n.madeOfItemId))])
+  if (!madeOf.ok) throw new Error(madeOf.error)
+  if ([...madeOf.byId.values()].some((category) => category !== 'filling')) {
+    throw new Error('A Cervical Neck Support must be made of a filling.')
+  }
+
   const combined = combineTemplateSaleLines(
-    warehouseLines.map((l: { item_id: number | string; quantity: number | string }) => ({
-      item_id: Number(l.item_id),
-      quantity: Number(l.quantity),
-    })),
-    fillingLines,
+    toStockLines(
+      warehouseLines.map((l: { item_id: number | string; quantity: number | string }) => ({
+        item_id: Number(l.item_id),
+        quantity: Number(l.quantity),
+      })),
+      necks,
+    ),
+    answered.lines,
     build.quantity,
   )
   const metadata = {

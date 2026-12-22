@@ -2,8 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { preferenceRoleOf } from "@/lib/build-assembly";
 import { loadFillingTemplatePack } from "@/lib/filling-templates/pack";
-import { madeOf } from "@/lib/spatial-fillings/core";
-import { isResultOrderBuildSnapshot } from "@/lib/results/order-build-snapshot";
+import { loadNeckSupports, type NeckSupport } from "@/lib/inventory/neck-supports";
+import { madeOf, toStockLines, type StockLine } from "@/lib/spatial-fillings/core";
+import { isResultOrderBuildSnapshot, type ResultOrderBuildSnapshot } from "@/lib/results/order-build-snapshot";
 
 export type InventoryLine = { item_id: number; made_of_item_id?: number | null; quantity: number };
 
@@ -65,29 +66,13 @@ export function mergeBuildLines(chosen: CategorisedLine[], defaults: Categorised
     .map((l) => ({ item_id: l.item_id, ...madeOf(l), quantity: l.quantity }));
 }
 
-// ponytail: stock goes by the neck support's own Item; take the filling's Item from stockItemId once neck supports stop being stocked.
-export function linesByOwnItem<T extends InventoryLine & { role?: string }>(lines: readonly T[]): T[] {
-  const merged: T[] = [];
-  for (const line of lines) {
-    const at = merged.findIndex(
-      (m) =>
-        m.item_id === line.item_id &&
-        m.role === line.role &&
-        (m.made_of_item_id ?? null) !== (line.made_of_item_id ?? null),
-    );
-    if (at < 0) merged.push(line);
-    else merged[at] = { ...merged[at], quantity: merged[at].quantity + line.quantity };
-  }
-  return merged;
-}
-
 export function buildSaleDeductionTransactions(
-  lines: InventoryLine[],
+  lines: StockLine[],
   orderQuantity: number,
   orderId: string,
   customizationId?: string | null
 ) {
-  return linesByOwnItem(lines).map((line) => ({
+  return lines.map((line) => ({
     item_id: line.item_id,
     quantity_signed: -(line.quantity * orderQuantity),
     reason: "sale" as const,
@@ -129,7 +114,7 @@ async function composedDefaults(
     .filter((l) => l.category !== "filling");
   if (!withFillings || defaultFillingTemplateId == null) return recipe;
   const pack = await loadFillingTemplatePack(admin, defaultFillingTemplateId);
-  return [...recipe, ...pack.map((l) => ({ ...l, category: "filling" }))];
+  return [...recipe, ...pack.map((l) => ({ item_id: l.item_id, quantity: l.quantity, category: "filling" }))];
 }
 
 async function pillowDefaults(
@@ -204,17 +189,42 @@ export async function stockLinesForOrderItem(
   return null;
 }
 
-function resultSaleRows(orderId: string, item: OrderItemForDeduction) {
-  const snapshot = item.customization_snapshot;
-  if (!isResultOrderBuildSnapshot(snapshot)) return [];
-  return linesByOwnItem(snapshot.build_lines)
+function resultSaleRows(
+  orderId: string,
+  item: OrderItemForDeduction,
+  snapshot: ResultOrderBuildSnapshot,
+  necks: ReadonlyMap<number, NeckSupport>,
+) {
+  return toStockLines(snapshot.build_lines, necks)
     .filter((l) => l.quantity > 0)
     .map((l) => ({
       item_id: l.item_id,
       quantity_signed: -(l.quantity * item.quantity),
       reason: "sale" as const,
-      metadata: { order_id: orderId, result_id: snapshot.result_id, role: l.role },
+      metadata: { order_id: orderId, result_id: snapshot.result_id, role: l.role, ...madeInto(l) },
     }));
+}
+
+const madeInto = (l: StockLine) => (l.made_into_item_id == null ? {} : { made_into_item_id: l.made_into_item_id });
+
+async function noteNeckSupportsNotChosen(
+  admin: SupabaseClient,
+  orderId: string,
+  sold: readonly InventoryLine[],
+  necks: ReadonlyMap<number, NeckSupport>,
+): Promise<void> {
+  const notChosen = new Set(sold.filter((l) => l.made_of_item_id == null && l.quantity > 0).map((l) => l.item_id));
+  const events = [...necks.values()]
+    .filter((neck) => notChosen.has(neck.id))
+    .map((neck) => ({
+      order_id: orderId,
+      event_type: "filling_not_chosen",
+      message: `${["Neck support", neck.size].filter(Boolean).join(" ")}: filling not chosen. No filling was taken from stock.`,
+      metadata: { item_id: neck.id },
+    }));
+  if (events.length === 0) return;
+  const { error } = await admin.from("order_timeline").insert(events);
+  if (error) console.error(`[inventory-deduction] Neck support note not written for order ${orderId}: ${error.message}`);
 }
 
 export async function deductInventoryForOrder(
@@ -222,13 +232,19 @@ export async function deductInventoryForOrder(
   items: OrderItemForDeduction[],
   admin: SupabaseClient = supabaseAdmin(),
 ): Promise<void> {
-  const transactions: Array<Record<string, unknown>> = [];
+  const sales: Array<{
+    lines: InventoryLine[];
+    rows: (necks: ReadonlyMap<number, NeckSupport>) => Array<Record<string, unknown>>;
+  }> = [];
   const manualStock: Array<{ variantId: string; quantity: number }> = [];
 
   for (const item of items) {
     if (item.kind === "service") continue;
     if (!item.variant_id) {
-      transactions.push(...resultSaleRows(orderId, item));
+      const snapshot = item.customization_snapshot;
+      if (isResultOrderBuildSnapshot(snapshot)) {
+        sales.push({ lines: snapshot.build_lines, rows: (necks) => resultSaleRows(orderId, item, snapshot, necks) });
+      }
       continue;
     }
 
@@ -249,8 +265,16 @@ export async function deductInventoryForOrder(
       });
       continue;
     }
-    transactions.push(...buildSaleDeductionTransactions(lines, item.quantity, orderId, item.customization_id));
+    sales.push({
+      lines,
+      rows: (necks) =>
+        buildSaleDeductionTransactions(toStockLines(lines, necks), item.quantity, orderId, item.customization_id),
+    });
   }
+
+  const sold = sales.flatMap((s) => s.lines);
+  const necks = await loadNeckSupports(admin, sold.map((l) => l.item_id));
+  const transactions = sales.flatMap((s) => s.rows(necks));
 
   if (transactions.length > 0) {
     const { error } = await admin.from("inventory_transactions").insert(transactions);
@@ -263,4 +287,5 @@ export async function deductInventoryForOrder(
       .eq("id", m.variantId);
     if (error) throw new Error(error.message);
   }
+  await noteNeckSupportsNotChosen(admin, orderId, sold, necks);
 }

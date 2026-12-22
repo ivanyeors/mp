@@ -48,10 +48,10 @@ below amends this record when it is built.
   `placementsExactMatch` do not read `made_of_item_id`. Slice 04 will show the filling used beside the
   Neck support.
 - **A Neck support's own cost means cover and sewing only** (3), and the chosen filling's cost is added
-  to it. Slice 05 will count both in COGS and slice 07 will show both in Costings. The owner still has
+  to it. Slice 05 counts both in COGS and slice 07 will show both in Costings. The owner still has
   to give the four new costs; they are entered when slice 05 is promoted.
-- **One pouch goes into one Neck support, at every size** (4). Slice 05 will take it from the chosen
-  filling's stock. A Neck support with none chosen will take nothing and will not block a payment.
+- **One pouch goes into one Neck support, at every size** (4), `POUCHES_PER_NECK_SUPPORT`. It leaves the
+  chosen filling's stock. A Neck support with none chosen takes nothing and does not block a payment.
 - **It is no longer sold on its own** (5): "Stop selling it alone. A neck support only comes inside a
   premium pillow." So there is **no usual filling** per size (6). Slice 06 will take it out of the shop,
   the Add-ons and Staff orders.
@@ -61,7 +61,20 @@ below amends this record when it is built.
 - **The shop's *Build Your Pillow* is unchanged**: "nothing should change here". Staff choose the filling
   where they already review a pillow, before Save assignment. No slice adds a step or a refusal there.
 
-Until slice 05 is built, stock and COGS use the Neck support's own Item, as before.
+## Stock and COGS (slice 05)
+
+- **`toStockLines` turns build lines into stock lines**, and every sale, shortage check and Variant-line
+  restock goes through it: the chosen filling's Item in place of the Neck support's, and a Neck support
+  with none chosen left out. The Neck support's own Item never gets a stock row. The functions that take
+  stock lines do not accept a line that still carries `made_of_item_id`, so a caller cannot skip it.
+- **Shortages add the pouch to the loose ones** of the same filling, and name the filling.
+- **COGS** is `pieceCost`: the Neck support's own cost plus the filling's; its own only when none is chosen.
+- **A sale that leaves one out says so** on the Order's timeline (`filling_not_chosen`).
+- **A Default Filling Template's choice is dropped** when a sale falls back on that template: nobody
+  answered for that customer. **Stock out from a recipe asks**, because Staff are there, and the server
+  refuses it without an answer for each Neck support.
+- **Restock puts back what the sale took, except a Neck support.** An Order sold before this took one from
+  the Neck support's own count, which is being written off, so nothing goes back for it, on either Item.
 
 ## Considered options
 

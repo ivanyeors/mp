@@ -2119,7 +2119,7 @@ describe("The filling a Neck support is made of is carried from hold to Order", 
     expect(snapshot.filling_placements.map((p) => [p.item_id, p.made_of_item_id])).toEqual([[11, null], [NECK, NECK_FILLING]]);
   });
 
-  it("two made of different fillings charge, cost and take from stock what two with no choice do", async () => {
+  it("two made of different fillings charge what two with no choice do, and cost and take their own fillings", async () => {
     const two = [at("left", 1, 11), at("center", 1, NECK, NECK_FILLING), at("center", 2, NECK, 11)];
     const sell = async (placements: Row[]) => {
       await heldAndPaid({ skip: true });
@@ -2136,9 +2136,45 @@ describe("The filling a Neck support is made of is carried from hold to Order", 
     f.rows("inventory_balances").push({ item_id: NECK, on_hand: 5 });
     f.resetStripe();
     const notChosen = await sell(withoutChoice(two));
-    expect(chosen).toEqual(notChosen);
-    expect(chosen.sales).toContainEqual([NECK, -2]);
-    expect(chosen.sales.some(([item]) => item === NECK_FILLING)).toBe(false);
+    expect([chosen.total, chosen.unit]).toEqual([notChosen.total, notChosen.unit]);
+    const taken = (sales: unknown[][], item: number) =>
+      sales.filter(([id]) => id === item).reduce((sum, [, qty]) => sum + Number(qty), 0);
+    expect([NECK, NECK_FILLING, 11].map((id) => taken(chosen.sales, id))).toEqual([0, -1, -2]);
+    expect([NECK, NECK_FILLING, 11].map((id) => taken(notChosen.sales, id))).toEqual([0, 0, -1]);
+    expect(Number(chosen.cost)).toBe(Number(notChosen.cost) + 1 + 1);
+    expect(f.rows("order_timeline").map((t) => t.message)).toContain(
+      "Neck support: filling not chosen. No filling was taken from stock.",
+    );
+  });
+
+  it("assign and Accept need the filling, counted with the loose ones, and never the Neck support", async () => {
+    const onHand = (id: number, n: number) => {
+      f.rows("inventory_balances").find((b) => b.item_id === id)!.on_hand = n;
+    };
+    onHand(NECK, 0);
+    onHand(NECK_FILLING, 3);
+    await heldAndPaid({ skip: true });
+    const loose = [1, 2, 3].map((slot) => at("left", slot, NECK_FILLING));
+    const short = await assignPillow({ placements: [...loose, at("center", 1, NECK, NECK_FILLING)] });
+    expect(short.status).toBe(409);
+    expect(short.body.error).toBe("Insufficient stock to assign: Latex chips: need 4, have 3");
+
+    const res = await assignPillow({ placements: [...loose.slice(1), at("center", 1, NECK, NECK_FILLING)] });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    onHand(NECK_FILLING, 2);
+    const refused = await accept();
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toBe("Insufficient stock to accept: Latex chips: need 3, have 2");
+    onHand(NECK_FILLING, 3);
+    expect((await accept()).status).toBe(200);
+  });
+
+  it("one not chosen blocks neither assign nor Accept", async () => {
+    f.rows("inventory_balances").find((b) => b.item_id === NECK)!.on_hand = 0;
+    await heldAndPaid({ skip: true });
+    expect((await assignPillow({ placements: [at("left", 1, 11), at("center", 1, NECK)] })).status).toBe(200);
+    expect((await accept()).status).toBe(200);
+    expect(saleRows().map(([id]) => id)).not.toContain(NECK);
   });
 
   it("Reconfigure saves a changed one, and a payload without the field reads not chosen", async () => {

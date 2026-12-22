@@ -57,7 +57,7 @@ flowchart LR
   | keys | writer |
   |---|---|
   | `order_id`, `customization_id`? | Variant lines of an Order (`deductInventoryForOrder`) |
-  | `order_id`, `result_id`, `role` | Result lines of an Order (`role` = composed / filling / preference / addon) |
+  | `order_id`, `result_id`, `role`, `made_into_item_id`? | Result lines of an Order (`role` = composed / filling / preference / addon; `made_into_item_id` = the Neck support this pouch went into) |
   | `order_id`, `order_item_id`, `restock`, `stripe_refund_id`? | `restockOrderItem` |
   | `shopify_queue_id`, `shopify_order_id`, `shopify_line_item_id` (+ `template_*` or `replace_lines`) | the removed Shopify sales commit; old rows only |
   | `sale_id`, `sale_line` (+ `template_*`, `filling_template_*` on a build) | in-store Stock out `sellCart`; unique per sale × line × Item |

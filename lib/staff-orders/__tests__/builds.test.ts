@@ -699,7 +699,7 @@ describe("the order a build becomes", () => {
       expect(snapshot.filling_lines[1]).not.toHaveProperty("made_of_item_id");
     });
 
-    it("prices, costs and takes from stock the Neck support itself, one row however many fillings", async () => {
+    it("takes each one's own filling from stock and adds its cost, at the same price", async () => {
       const sell = async (first: number | null, second: number | null) => {
         h.db.inventory_transactions = [];
         const { pillow, created } = await made({ placements: [neckCell(1, first), neckCell(2, second)] });
@@ -711,9 +711,29 @@ describe("the order a build becomes", () => {
         };
       };
       const chosen = await sell(FILL_S, FILL_M);
-      expect(chosen).toEqual(await sell(null, null));
-      expect(chosen.stock.filter(([id]) => id === NECK)).toEqual([[NECK, -2]]);
-      expect(chosen.stock.map(([id]) => id)).not.toContain(FILL_M);
+      const notChosen = await sell(null, null);
+      expect(chosen.price).toBe(notChosen.price);
+      expect(notChosen).toMatchObject({ cost: 12 + 8 + 2 * 10, stock: [[COVER, -1], [CASE, -1]] });
+      expect(chosen.cost).toBe(notChosen.cost! as number + 3 + 4);
+      expect(chosen.stock).toEqual(expect.arrayContaining([[FILL_S, -1], [FILL_M, -1]]));
+      expect(chosen.stock.map(([id]) => id)).not.toContain(NECK);
+    });
+
+    it("counts its filling with the loose ones, names it when short, and never the Neck support", async () => {
+      const onHand = (id: number, n: number) => {
+        h.db.inventory_balances.find((b) => b.item_id === id)!.on_hand = n;
+      };
+      onHand(NECK, 0);
+      onHand(FILL_S, 3);
+      const loose = [1, 2, 3].map((slot) => cell("left", "front", slot, FILL_S));
+      expect(await refusal({ builds: [build({ placements: [...loose, neckCell(1, FILL_S)] })] })).toBe(
+        "Not enough stock to build Mpillow Premium · Size M: 6D S (need 4, have 3).",
+      );
+      await quoted({ builds: [build({ placements: [...loose, neckCell(1, null)] })] });
+      const { items } = await made({ placements: [...loose.slice(1), neckCell(1, FILL_S)] });
+      expect(await savedBuildsShortage(admin(), items as never)).toBeNull();
+      onHand(FILL_S, 2);
+      expect(await savedBuildsShortage(admin(), items as never)).toMatch(/6D S \(need 3, have 2\)/);
     });
 
     it("refuses one made of a cover or of an unknown Item", async () => {
