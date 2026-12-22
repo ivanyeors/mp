@@ -2,22 +2,22 @@
 
 Breakdown of the PRD (`../neck-support-filling-choice-prd.md`). The owner's eight decisions of 2026-12-22 are in it. Published locally.
 
-**Triage:** 01 is built and merged into `claude/neck-support-filling-choice`. 06 is being built. Nothing waits for a decision.
+**Triage (2026-12-22):** 01 to 09 are built, reviewed and merged into `claude/neck-support-filling-choice`. 10 part B's migration and check are built and merged; it is not applied. Slice 01's migration is on live. Left for the owner: 10 part A, applying 10 part B after promotion, and 11.
 
 ## Slices
 
 | # | Title | Type | Blocked by | User stories | Owner review | Status |
 |---|-------|------|------------|--------------|--------------|--------|
-| 01 | Column, core rules, ADR, glossary | AFK | none | 9 | **supabase/** | in progress |
-| 02 | Carry the choice through every read and write | AFK | 01 | 9 | **money** | todo |
-| 03 | Ask for the filling in the picker; Configure templates | AFK | 02 | 1, 5 | code | todo |
-| 04 | Ask every time on a customer's pillow | AFK | 03 | 2, 5 | **money** | todo |
-| 05 | Stock and COGS follow the chosen filling | AFK | 02 | 4, 6 | **money** | todo |
-| 06 | A neck support is no longer sold on its own | AFK | none | 7 | **money** | todo |
-| 07 | Costings shows the filling's cost | AFK | 05 | 6 | **money** | todo |
-| 08 | Inventory stops counting neck supports | AFK | 05, 06 | 4 | code | todo |
-| 09 | Orders, Profile and pillow sheet name the filling | AFK | 02 | 3, 8 | code | todo |
-| 10 | Live data: take the product down, write off the counts | HITL | A: 06. B: 05, 08 | 4, 7 | **supabase/**, live data | todo |
+| 01 | Column, core rules, ADR, glossary | AFK | none | 9 | **supabase/** | done |
+| 02 | Carry the choice through every read and write | AFK | 01 | 9 | **money** | done |
+| 03 | Ask for the filling in the picker; Configure templates | AFK | 02 | 1, 5 | code | done |
+| 04 | Ask every time on a customer's pillow | AFK | 03 | 2, 5 | **money** | done |
+| 05 | Stock and COGS follow the chosen filling | AFK | 02 | 4, 6 | **money** | done |
+| 06 | A neck support is no longer sold on its own | AFK | none | 7 | **money** | done |
+| 07 | Costings shows the filling's cost | AFK | 05 | 6 | **money** | done |
+| 08 | Inventory stops counting neck supports | AFK | 05, 06 | 4 | code | done |
+| 09 | Orders, Profile and pillow sheet name the filling | AFK | 02 | 3, 8 | code | done |
+| 10 | Live data: take the product down, write off the counts | HITL | A: 06. B: 05, 08 | 4, 7 | **supabase/**, live data | B built, not applied; A todo |
 | 11 | Staging sign-off and release | HITL | 02–10 | all | n/a | todo |
 
 "money" slices match `.claude/rules/money.md`: 02 and 04 (`app/api/results/hold/**`, `lib/staff-orders/**`), 06 (those, `app/api/shop/checkout/**` and `app/api/shop/products/*/variants/**`), 07 (`lib/costings/**`, `app/*/settings/costings/**`, `lib/shop/price-sync.ts`), 05 (`lib/staff-orders/**`, `lib/ecommerce/order-stock.ts`). 05 would count anyway: it sets COGS and takes stock, although `inventory-deduction.ts` is not listed. Each gets the `reviewer` subagent. 08 and 09 touch no price or payment; 09 edits only names in `lib/staff-orders/builds.ts`, so it matches the rule's path and gets the reviewer too.
