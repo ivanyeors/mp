@@ -463,7 +463,10 @@ export async function submitResult(
       });
     } else {
       const placements = rowsToPillowPlacements(input.assistFilling.placements);
-      const valid = validatePillowPlacements(placements, itemCategories, { tier: input.suggestedTier });
+      const valid = validatePillowPlacements(placements, itemCategories, {
+        tier: input.suggestedTier,
+        requireNeckFilling: true,
+      });
       if (!valid.ok) {
         return NextResponse.json({ error: valid.error }, { status: 400 });
       }

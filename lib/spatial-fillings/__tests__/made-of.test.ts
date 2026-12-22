@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  asSuggestions,
   derivePackList,
+  draftRowsToPillowPlacements,
   fingerprintPlacements,
   flattenToPackList,
+  pillowPlacementsToDraftRows,
   pillowPlacementsToRows,
   placementKind,
   placementsExactMatch,
   rowsToPillowPlacements,
+  sameMix,
   stockItemId,
   validateBolsterPlacements,
   validatePillowPlacements,
@@ -38,6 +42,42 @@ const at = (slot: number, itemId: number, madeOfItemId?: number): PillowPlacemen
   slot,
   itemId,
   ...(madeOfItemId === undefined ? {} : { madeOfItemId }),
+});
+
+describe("a recipe's filling on a customer's pillow", () => {
+  const recipe = [at(1, FILLING_B), at(2, NECK.M, FILLING_A), at(3, NECK.S)];
+
+  it("becomes a suggestion, and no answer is sent", () => {
+    const loaded = asSuggestions(recipe);
+    expect(loaded).toEqual([at(1, FILLING_B), { ...at(2, NECK.M), suggestedMadeOfItemId: FILLING_A }, at(3, NECK.S)]);
+    const rows = pillowPlacementsToRows(loaded);
+    expect(rows.map((r) => r.made_of_item_id)).toEqual([null, null, null]);
+    expect(JSON.stringify(rows)).not.toContain(String(FILLING_A));
+    expect(validatePillowPlacements(loaded, kinds, { requireNeckFilling: true }).ok).toBe(false);
+  });
+
+  it("is kept in a draft, apart from the answer", () => {
+    const mix = [...asSuggestions([at(2, NECK.M, FILLING_A)]), { ...at(3, NECK.M, FILLING_B), suggestedMadeOfItemId: FILLING_A }];
+    const stored = JSON.parse(JSON.stringify(pillowPlacementsToDraftRows(mix)));
+    expect(draftRowsToPillowPlacements(stored)).toEqual(mix);
+    expect(draftRowsToPillowPlacements(pillowPlacementsToRows([at(3, NECK.S)]))).toEqual([at(3, NECK.S)]);
+  });
+});
+
+describe("sameMix", () => {
+  it("sees a change of filling alone, which placementsExactMatch does not", () => {
+    const a = [at(1, NECK.M, FILLING_A), at(2, FILLING_B)];
+    const b = [at(1, NECK.M, FILLING_B), at(2, FILLING_B)];
+    expect(placementsExactMatch(a, b)).toBe(true);
+    expect(sameMix(a, b)).toBe(false);
+    expect(sameMix(a, [at(1, NECK.M), at(2, FILLING_B)])).toBe(false);
+    expect(sameMix(a, [at(2, NECK.M, FILLING_A), at(1, FILLING_B)])).toBe(true);
+    expect(sameMix(a, [at(1, NECK.M, FILLING_A), at(2, FILLING_A)])).toBe(false);
+  });
+
+  it("does not count a suggestion", () => {
+    expect(sameMix(asSuggestions([at(1, NECK.M, FILLING_A)]), [at(1, NECK.M)])).toBe(true);
+  });
 });
 
 describe("made_of_item_id through the row mappers", () => {

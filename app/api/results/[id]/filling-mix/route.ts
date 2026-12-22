@@ -89,7 +89,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (placements.length) {
     const kinds = await lookupPlacementKinds(admin, placedItemIds(input.placements));
     if (!kinds.ok) return NextResponse.json({ error: kinds.error }, { status: 400 });
-    const valid = validatePillowPlacements(placements, kinds.byId, { tier: input.tier });
+    const valid = validatePillowPlacements(placements, kinds.byId, { tier: input.tier, requireNeckFilling: true });
     if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
   }
 

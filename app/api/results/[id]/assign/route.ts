@@ -11,8 +11,10 @@ import { loadTemplateKeys } from "@/lib/filling-templates/membership";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { assignKeepsDropped, DRAFT_NOT_FINISHABLE, finishesDraft } from "@/lib/results/dropped-assignment";
 import { decideFillingAssign } from "@/lib/results/filling-assign";
-import { madeOfLabel, neckNames } from "@/lib/spatial-fillings/filling-groups";
+import { keptNeckFillingError } from "@/lib/results/kept-neck-filling";
+import { madeOfLabel, neckNames, neckSupportsIn, shortageNames } from "@/lib/spatial-fillings/filling-groups";
 import {
+  CHOOSE_NECK_FILLING,
   derivePackList,
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
@@ -28,7 +30,6 @@ import {
   type BolsterPlacementRow,
   type PillowPlacementRow,
 } from "@/lib/spatial-fillings";
-import { neckSupportsIn } from "@/lib/spatial-fillings/filling-groups";
 import { priceResult } from "@/lib/result-pricing";
 import { placedChargeLines, priceComposedBuild, resolvePreferences } from "@/lib/pricing/composed-price";
 import { loadResultServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
@@ -244,7 +245,7 @@ export async function POST(
       if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 });
       const valid = isBolster
         ? validateBolsterPlacements(rowsToBolsterPlacements(placementRows), cats.byId)
-        : validatePillowPlacements(rowsToPillowPlacements(placementRows), cats.byId, { tier: assignedTier });
+        : validatePillowPlacements(rowsToPillowPlacements(placementRows), cats.byId, { tier: assignedTier, requireNeckFilling: true });
       if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
     }
   }
@@ -328,6 +329,14 @@ export async function POST(
     return { item_id: l.item_id, ...madeOf(l), quantity: l.count, category: item ? placementKind(item) : "unknown" };
   });
 
+  if (!isBolster && !placementRows) {
+    if (fillingTemplateLines.some((l) => l.category === "neck_support")) {
+      return NextResponse.json({ error: CHOOSE_NECK_FILLING }, { status: 400 });
+    }
+    const kept = templateHasNoLayout ? null : await keptNeckFillingError(admin, id, null);
+    if (kept) return NextResponse.json({ error: kept.error }, { status: kept.status });
+  }
+
   const assembled = assembleBuild({
     composedBomLines: composedBomRaw,
     fillingTemplateLines,
@@ -346,7 +355,7 @@ export async function POST(
   const shortages = findStockShortages(
     toStockLines(checkedNow, neckSupportsIn([...itemById.values()])),
     onHandByItem,
-    nameByItem,
+    shortageNames(itemById, nameByItem),
   );
   if (shortages.length > 0) {
     const detail = shortages

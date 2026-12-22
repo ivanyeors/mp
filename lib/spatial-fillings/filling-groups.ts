@@ -79,6 +79,17 @@ export function pieceLabel(item: FillingItemLike, madeOf?: FillingItemLike | nul
   return madeOf ? `${neck} · ${fillingLabel(madeOf)}` : neck;
 }
 
+export function shortageNames(
+  itemById: ReadonlyMap<number, Pick<FillingItemLike, "id" | "name" | "subtype"> & { size?: string | null; category?: string | null }>,
+  nameByItem: ReadonlyMap<number, string>,
+): Map<number, string> {
+  const names = new Map(nameByItem);
+  for (const [id, item] of itemById) {
+    if (item.category === "filling") names.set(id, fillingLabel({ ...item, size: item.size ?? null }));
+  }
+  return names;
+}
+
 type NeckNames = { name?: string; made_of_name?: string };
 
 export function neckNames(

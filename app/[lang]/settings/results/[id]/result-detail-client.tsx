@@ -28,10 +28,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { confirmSaveWithBolsterFit, confirmSaveWithOverCells } from "@/components/spatial/xray-fit-banner";
 import { useBolsterFit, useCut, useItemMaps, usePillowFit } from "@/components/spatial/use-pillow-fit";
 import type { BolsterLength } from "@/lib/spatial-fillings/xray-layout";
+import { NeckFillingAnswers, NeckFillingReason } from "@/components/spatial/neck-filling-answers";
 import { XrayPackList } from "@/components/spatial/xray-pack-list";
 import { XraySectionDock } from "@/components/spatial/xray-section-dock";
 import { EAR_PAD, fillingLabel, NECK_SUPPORT, PLACEABLE_ITEMS_OR } from "@/lib/spatial-fillings/filling-groups";
 import { useElementWidth } from "@/hooks/use-element-width";
+import { unansweredNecks, unansweredNecksReason } from "@/lib/configurator/staff-assist";
 import { fillingMixMode } from "@/lib/results/filling-mix";
 import { assignKeepsDropped, awaitsPaymentRequest, finishesDraft } from "@/lib/results/dropped-assignment";
 import type { ResultFillingMixPayload } from "@/lib/results/admin/filling-mix";
@@ -85,9 +87,11 @@ import { BolsterCompartmentList, type BolsterListItem } from "@/components/spati
 import {
   bolsterPlacementsToRows,
   pillowPlacementsToRows,
+  asSuggestions,
   placementsExactMatch,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
+  sameMix,
   type BolsterPlacement,
   type BolsterPlacementRow,
   type PillowPlacement,
@@ -537,7 +541,7 @@ export default function ResultDetailPage({
         setPlacements([]);
         setBolsterMix([]);
       } else if (!keepMix && preview) {
-        if (productType === "pillow") setPlacements(rowsToPillowPlacements(preview.placementRows as PillowPlacementRow[]));
+        if (productType === "pillow") setPlacements(asSuggestions(rowsToPillowPlacements(preview.placementRows as PillowPlacementRow[])));
         else setBolsterMix(rowsToBolsterPlacements(preview.placementRows as BolsterPlacementRow[]));
         setMixOrigin("template");
       }
@@ -1015,8 +1019,12 @@ export default function ResultDetailPage({
     () =>
       productType === "bolster"
         ? !placementsExactMatch(bolsterMix, savedMix.bolster)
-        : !placementsExactMatch(placements, savedMix.pillow),
+        : !sameMix(placements, savedMix.pillow),
     [productType, placements, bolsterMix, savedMix],
+  );
+  const neckReason = useMemo(
+    () => (productType === "pillow" ? unansweredNecksReason(unansweredNecks(placements, mixItems)) : null),
+    [productType, placements, mixItems],
   );
   const { itemSubtypes: pickerItemSubtypes, itemSizes: pickerItemSizes, itemDims: pickerItemDims } = useItemMaps(pickerItems, dimensionOverrides);
   const softBody = useMemo(() => softBodyFromPayload(dimensionOverrides), [dimensionOverrides]);
@@ -1373,7 +1381,8 @@ export default function ResultDetailPage({
     );
 
     const xray = isPillow ? (
-      <div className="mx-auto w-full max-w-[52rem]">
+      <div className="mx-auto w-full max-w-[52rem] space-y-3">
+        {editable && <NeckFillingAnswers placements={placements} onPlacementsChange={setPlacements} items={pickerItems} />}
         <XrayEditor
           placements={placements}
           onPlacementsChange={editable ? setPlacements : undefined}
@@ -1420,7 +1429,7 @@ export default function ResultDetailPage({
             if (productType === "bolster" && !confirmSaveWithBolsterFit(bolsterFit, "Save assignment")) return;
             void assign();
           }}
-          disabled={assigning || requestingPayment || !fillingTemplateId}
+          disabled={assigning || requestingPayment || !fillingTemplateId || neckReason !== null}
         >
           {assigning ? "Assigning…" : "Save assignment"}
         </Button>
@@ -1431,7 +1440,7 @@ export default function ResultDetailPage({
             if (!confirmSaveWithOverCells(fit, "Save mix")) return;
             void saveDraftMix();
           }}
-          disabled={savingMix || requestingPayment || !mixDirty}
+          disabled={savingMix || requestingPayment || !mixDirty || neckReason !== null}
         >
           {savingMix ? "Saving…" : mixDirty || !hasSavedMix ? "Save mix" : "Mix saved"}
         </Button>
@@ -1496,7 +1505,16 @@ export default function ResultDetailPage({
         picker={picker}
         xray={xray}
         dock={dock}
-        actions={actions}
+        actions={
+          mixMode === "assign" || mixMode === "draft" ? (
+            <div className="space-y-2">
+              <NeckFillingReason reason={neckReason} />
+              {actions}
+            </div>
+          ) : (
+            actions
+          )
+        }
         cuts={cuts}
         packList={packList}
         insertOrder={insertOrder}

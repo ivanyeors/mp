@@ -100,7 +100,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const kinds = await lookupPlacementKinds(admin, placedItemIds(parsed.data.placements));
   if (!kinds.ok) return NextResponse.json({ error: kinds.error }, { status: 400 });
-  const valid = validatePillowPlacements(placements, kinds.byId);
+  const valid = validatePillowPlacements(placements, kinds.byId, { requireNeckFilling: true });
   if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
 
   let fillingTemplateId: number | null = null;

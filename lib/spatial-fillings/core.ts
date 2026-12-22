@@ -13,6 +13,7 @@ export type PillowPlacement = {
   offsetXMm?: number;
   offsetYMm?: number;
   madeOfItemId?: number;
+  suggestedMadeOfItemId?: number;
 };
 
 export const MAX_OFFSET_MM = 200;
@@ -138,6 +139,28 @@ export function pillowPlacementsToRows(placements: PillowPlacement[]): PillowPla
     offset_y_mm: p.offsetYMm || null,
     made_of_item_id: p.madeOfItemId ?? null,
   }));
+}
+
+export function asSuggestions(placements: PillowPlacement[]): PillowPlacement[] {
+  return placements.map(({ madeOfItemId, ...p }) =>
+    madeOfItemId === undefined ? p : { ...p, suggestedMadeOfItemId: madeOfItemId },
+  );
+}
+
+export type PillowDraftRow = PillowPlacementRow & { suggested_made_of_item_id?: number | null };
+
+export function pillowPlacementsToDraftRows(placements: PillowPlacement[]): PillowDraftRow[] {
+  return pillowPlacementsToRows(placements).map((row, i) => {
+    const suggested = placements[i].suggestedMadeOfItemId;
+    return suggested === undefined ? row : { ...row, suggested_made_of_item_id: suggested };
+  });
+}
+
+export function draftRowsToPillowPlacements(rows: PillowDraftRow[]): PillowPlacement[] {
+  return rowsToPillowPlacements(rows).map((p, i) => {
+    const suggested = rows[i].suggested_made_of_item_id;
+    return suggested == null ? p : { ...p, suggestedMadeOfItemId: suggested };
+  });
 }
 
 export function rowsToBolsterPlacements(rows: BolsterPlacementRow[]): BolsterPlacement[] {
@@ -308,4 +331,10 @@ export function canonicalizePlacements(placements: AnyPlacement[]): Array<[strin
 
 export function placementsExactMatch(a: AnyPlacement[], b: AnyPlacement[]): boolean {
   return JSON.stringify(canonicalizePlacements(a)) === JSON.stringify(canonicalizePlacements(b));
+}
+
+export function sameMix(a: PillowPlacement[], b: PillowPlacement[]): boolean {
+  const pieces = (mix: PillowPlacement[]) =>
+    JSON.stringify(mix.map((p) => `${p.section}/${p.subSection}/${p.itemId}:${p.madeOfItemId ?? ""}`).sort());
+  return pieces(a) === pieces(b);
 }

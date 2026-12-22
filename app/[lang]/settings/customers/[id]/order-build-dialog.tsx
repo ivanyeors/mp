@@ -20,10 +20,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { BolsterCompartmentList } from "@/components/spatial/bolster-compartment-list";
 import { useBolsterFit, useCut, useItemMaps, usePillowFit } from "@/components/spatial/use-pillow-fit";
 import { confirmSaveWithBolsterFit, confirmSaveWithOverCells } from "@/components/spatial/xray-fit-banner";
+import { NeckFillingAnswers, NeckFillingReason } from "@/components/spatial/neck-filling-answers";
 import { XrayPackList } from "@/components/spatial/xray-pack-list";
 import { XraySectionDock } from "@/components/spatial/xray-section-dock";
 import { useStaffOrderBuildOptions } from "@/hooks/use-staff-order-build-options";
+import { unansweredNecks, unansweredNecksReason } from "@/lib/configurator/staff-assist";
 import {
+    asSuggestions,
     bolsterPlacementsToRows,
     pillowPlacementsToRows,
     placementsExactMatch,
@@ -168,18 +171,21 @@ function useBuildTemplate<P extends AnyPlacement>(
     options: StaffOrderBuildOptions,
     initial: OrderBuild | null,
     toPlacements: (rows: Template["placements"]) => P[],
+    fromRecipe: (placements: P[]) => P[],
 ) {
     const [templates, setTemplates] = useState<Template[]>(options.templates);
     const [template, setTemplate] = useState<Template | null>(() => startingTemplate(options, initial));
     const [placements, setPlacements] = useState<P[]>(() =>
-        toPlacements(initial ? (initial.placements as Template["placements"]) : (template?.placements ?? [])),
+        initial
+            ? toPlacements(initial.placements as Template["placements"])
+            : fromRecipe(toPlacements(template?.placements ?? [])),
     );
-    const templatePlacements = useMemo(() => (template ? toPlacements(template.placements) : []), [template, toPlacements]);
+    const templatePlacements = useMemo(() => (template ? fromRecipe(toPlacements(template.placements)) : []), [template, toPlacements, fromRecipe]);
     const matches = template !== null && placementsExactMatch(placements, templatePlacements);
     const choose = (value: string) => {
         const next = templates.find((t) => String(t.id) === value) ?? null;
         setTemplate(next);
-        setPlacements(next ? toPlacements(next.placements) : []);
+        setPlacements(next ? fromRecipe(toPlacements(next.placements)) : []);
     };
     const adopt = (saved: Template) => {
         setTemplates((prev) =>
@@ -353,10 +359,12 @@ function BuildFooter({
     children,
     saveLabel,
     disabled,
+    reason = null,
     onCancel,
     onSave,
 }: {
     children?: ReactNode;
+    reason?: string | null;
     saveLabel: string;
     disabled: boolean;
     onCancel: () => void;
@@ -364,13 +372,14 @@ function BuildFooter({
 }) {
     return (
         <div className="md:sticky md:-bottom-6 md:z-10 md:-mx-6 md:-mb-6 md:border-t md:bg-background md:px-6 md:py-4">
+            <NeckFillingReason reason={reason} className="pb-2" />
             <DialogFooter className="items-center gap-2 sm:justify-between">
                 <p className="text-sm text-muted-foreground">{children}</p>
                 <div className="flex flex-col-reverse gap-2 sm:flex-row">
                     <Button type="button" variant="outline" onClick={onCancel}>
                         Cancel
                     </Button>
-                    <Button type="button" onClick={onSave} disabled={disabled}>
+                    <Button type="button" onClick={onSave} disabled={disabled || reason !== null}>
                         {saveLabel}
                     </Button>
                 </div>
@@ -380,10 +389,11 @@ function BuildFooter({
 }
 
 const toPillow = (rows: Template["placements"]) => rowsToPillowPlacements(rows as PillowPlacementRow[]);
+const asIs = <P,>(placements: P[]) => placements;
 const toBolster = (rows: Template["placements"]) => rowsToBolsterPlacements(rows as BolsterPlacementRow[]);
 
 function PillowBuild({ options, initial, saveLabel, onCancel, onSave }: BuildProps) {
-    const build = useBuildTemplate<PillowPlacement>(options, initial, toPillow);
+    const build = useBuildTemplate<PillowPlacement>(options, initial, toPillow, asSuggestions);
     const parts = useBuildParts(options, initial);
     const { placements, setPlacements } = build;
     const { items, colorOverrides, dimensionOverrides } = options;
@@ -409,6 +419,7 @@ function PillowBuild({ options, initial, saveLabel, onCancel, onSave }: BuildPro
     }, [items, placements]);
 
     const rows = useMemo(() => pillowPlacementsToRows(placements), [placements]);
+    const neckReason = useMemo(() => unansweredNecksReason(unansweredNecks(placements, items)), [placements, items]);
 
     const save = () => {
         if (!confirmSaveWithOverCells(fit, saveLabel)) return;
@@ -443,6 +454,7 @@ function PillowBuild({ options, initial, saveLabel, onCancel, onSave }: BuildPro
                 />
             </TemplatePicker>
             <PartPickers options={options} ids={parts.ids} onChoose={parts.choose} />
+            <NeckFillingAnswers placements={placements} onPlacementsChange={setPlacements} items={items} />
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
                 <div className="mx-auto w-full min-w-0 max-w-[52rem]">
                     <XrayEditor
@@ -493,7 +505,7 @@ function PillowBuild({ options, initial, saveLabel, onCancel, onSave }: BuildPro
                     <XrayPackList placements={placements} onPlacementsChange={setPlacements} items={items} />
                 )}
             </section>
-            <BuildFooter saveLabel={saveLabel} disabled={pieces === 0} onCancel={onCancel} onSave={save}>
+            <BuildFooter saveLabel={saveLabel} disabled={pieces === 0} reason={neckReason} onCancel={onCancel} onSave={save}>
                 {build.filling}
                 {extras.count > 0
                     ? ` · ${extras.count} Ear Comfort Pad${extras.count === 1 ? "" : "s"} add${extras.count === 1 ? "s" : ""} ${money(extras.amount)}`
@@ -505,7 +517,7 @@ function PillowBuild({ options, initial, saveLabel, onCancel, onSave }: BuildPro
 }
 
 function BolsterBuild({ options, initial, saveLabel, onCancel, onSave }: BuildProps) {
-    const build = useBuildTemplate<BolsterPlacement>(options, initial, toBolster);
+    const build = useBuildTemplate<BolsterPlacement>(options, initial, toBolster, asIs);
     const parts = useBuildParts(options, initial);
     const { placements, setPlacements } = build;
     const { items, colorOverrides, dimensionOverrides } = options;

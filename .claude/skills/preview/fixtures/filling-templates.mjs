@@ -6,8 +6,8 @@
 // chosen filling (60 6D+ S), one from before that was asked, not chosen (ADR 0075).
 
 const TEMPLATE_ID = 501;
-const NECK_CHOSEN_ID = 502;
-const NECK_OPEN_ID = 503;
+export const NECK_CHOSEN_ID = 502;
+export const NECK_OPEN_ID = 503;
 
 /** One cell's pieces, top Layer first: [item, ...] → placement rows. `[item, filling]` is a Neck support made of it. */
 function cell(section, subSection, items, order, templateId = TEMPLATE_ID) {

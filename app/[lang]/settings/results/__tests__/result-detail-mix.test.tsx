@@ -10,7 +10,15 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/settings/results/r1",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
-vi.mock("next/dynamic", () => ({ default: () => () => null }));
+vi.mock("next/dynamic", () => ({
+  default: () =>
+    function XrayStub(p: { pillowSize?: string; placements?: Array<Record<string, unknown>>; onPlacementsChange?: (next: unknown) => void }) {
+      if (!p.pillowSize) return null;
+      return (
+        <button type="button" data-change-filling onClick={() => p.onPlacementsChange?.(p.placements!.map((q) => ({ ...q, madeOfItemId: 60 })))} />
+      );
+    },
+}));
 vi.mock("@/components/ui/select", () => ({
   Select: ({ value, onValueChange, children }: { value: string; onValueChange: (v: string) => void; children: ReactNode }) => (
     <select value={value} onChange={(e) => onValueChange(e.target.value)}>
@@ -24,16 +32,18 @@ vi.mock("@/components/ui/select", () => ({
   SelectItem: ({ value, children }: { value: string; children: ReactNode }) => <option value={value}>{children}</option>,
 }));
 vi.mock("@/components/spatial/use-pillow-fit", () => ({
-  usePillowFit: () => ({}),
+  usePillowFit: () => ({ cells: [] }),
   useBolsterFit: () => ({}),
   useItemMaps: () => ({ itemSubtypes: new Map(), itemSizes: new Map(), itemDims: new Map() }),
   useCut: () => ({ setCut: () => {}, onDiveChange: () => {} }),
 }));
 vi.mock("../[id]/filling-mix-workbench", () => ({
-  FillingMixWorkbench: ({ notice, picker, packList }: { notice?: ReactNode; picker?: ReactNode; packList?: ReactNode }) => (
+  FillingMixWorkbench: ({ notice, picker, packList, xray, actions }: Record<"notice" | "picker" | "packList" | "xray" | "actions", ReactNode>) => (
     <div>
       {notice}
       {picker}
+      {xray}
+      {actions}
       {packList}
     </div>
   ),
@@ -121,7 +131,7 @@ const savedMix = (n: number) => ({
   colorOverrides: [],
 });
 
-const mount = async (fillingMix: unknown = null) => {
+const mount = async (fillingMix: unknown = null, fillingItems: unknown[] = [], over: Record<string, unknown> = {}) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -130,12 +140,12 @@ const mount = async (fillingMix: unknown = null) => {
       <ResultDetailPage
         initialData={
           {
-            detail: { response: response(), order_number: null, order: null, suggestion: null },
+            detail: { response: response(over), order_number: null, order: null, suggestion: null },
             assignPrep: prep("M", 10, [
               { id: 11, name: "M firm" },
               { id: 12, name: "M soft" },
             ]),
-            fillingItems: [],
+            fillingItems,
             canEdit: true,
             fillingMix,
           } as never
@@ -289,5 +299,63 @@ describe("Result detail: the assignment's size and filling template", () => {
 
     expect(sizeSelect().value).toBe("L");
     expect(templateSelect().value).toBe("20");
+  });
+});
+
+describe("Result detail: the filling a Neck support is made of", () => {
+  const NECK = 62;
+  const items = [
+    { id: 60, name: "6D+", subtype: null, size: "S", label: "6D+ S" },
+    { id: 67, name: "6D", subtype: null, size: "S", label: "6D S" },
+    { id: NECK, name: "Cervical Neck Support", subtype: null, size: "M", label: "Cervical Neck Support M" },
+  ];
+  const neck = (made_of_item_id: number | null) => ({ section: "center", sub_section: "middle", slot: 1, item_id: NECK, made_of_item_id });
+  const recipe = (madeOf: number | null) => ({ ...pieces(0), placements: [neck(madeOf)] });
+  const saved = (madeOf: number | null) => ({ productType: "pillow", placements: [neck(madeOf)], items: [], colorOverrides: [] });
+  const PREMIUM = { suggested_tier: "premium" };
+  const asked = () => host.querySelector("[data-neck-filling-answers]");
+  const reason = () => host.querySelector("[data-neck-filling-reason]")?.textContent ?? null;
+  const button = (text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === text)!;
+  const click = (el: Element) => act(async () => void el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  const sent = (path: string) => {
+    const call = (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls.find(([url]) => url === path)!;
+    return JSON.parse(String(call[1]!.body)) as { fillingTemplateId: number; placements: { made_of_item_id: number | null }[] };
+  };
+
+  it("a recipe that lands only suggests it, and Save assignment waits for the answer", async () => {
+    await mount(null, items, PREMIUM);
+    await preview(10).answer(recipe(60));
+    expect(asked()!.textContent).toContain("6D+ S suggested");
+    expect(reason()).toBe("Choose the filling of Neck M (center middle) to save.");
+    expect(button("Save assignment").disabled).toBe(true);
+
+    await click(button("Use 6D+ S"));
+    expect(asked()).toBeNull();
+    expect(button("Save assignment").disabled).toBe(false);
+    await click(button("Save assignment"));
+    expect(sent("/api/results/r1/assign")).toMatchObject({ fillingTemplateId: 10, placements: [{ made_of_item_id: 60 }] });
+  });
+
+  it("a saved mix opened again shows its answer, and a recipe loaded over it asks", async () => {
+    await mount(saved(67), items, PREMIUM);
+    expect(asked()).toBeNull();
+    await choose(templateSelect(), "11");
+    await preview(11).answer(recipe(60));
+    expect(asked()!.textContent).toContain("6D+ S suggested");
+    expect(button("Save assignment").disabled).toBe(true);
+  });
+
+  it("a mix saved with none asks with no suggestion", async () => {
+    await mount(saved(null), items, PREMIUM);
+    expect([...asked()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Choose filling"]);
+  });
+
+  it("a change of filling alone turns Save mix on, and is what is saved", async () => {
+    await mount(saved(67), items, { ...PREMIUM, status: null });
+    expect(button("Mix saved").disabled).toBe(true);
+    await click(host.querySelector("[data-change-filling]")!);
+    expect(button("Save mix").disabled).toBe(false);
+    await click(button("Save mix"));
+    expect(sent("/api/results/r1/filling-mix").placements).toEqual([expect.objectContaining({ item_id: NECK, made_of_item_id: 60 })]);
   });
 });

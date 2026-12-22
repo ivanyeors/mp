@@ -1508,14 +1508,14 @@ export function XrayPillow({
             ? `pointer-events-auto flex items-center gap-0.5 px-1 hover:bg-accent ${CHIP_CLASS}`
             : "flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium hover:bg-accent max-md:min-h-11 md:dock:text-sm"
         }
-        aria-label={`Change filling of ${pieceLabel(selectedNeck)} in ${selectedNeck.section} ${selectedNeck.subSection}`}
+        aria-label={`${selectedNeck.madeOfItemId !== undefined ? "Change" : "Choose"} filling of ${pieceLabel(selectedNeck)} in ${selectedNeck.section} ${selectedNeck.subSection}`}
         onClick={() => {
           setOpenSub(null);
           setChanging(selectedKey);
         }}
       >
         <RefreshCw className={compact ? CHIP_ICON_CLASS : "size-4"} aria-hidden />
-        Change filling
+        {selectedNeck.madeOfItemId !== undefined ? "Change filling" : "Choose filling"}
       </button>
     );
   const pickerAt = changingNeck?.subSection ?? openSub;

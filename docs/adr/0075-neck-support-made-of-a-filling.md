@@ -41,11 +41,11 @@ below amends this record when it is built.
 
 - **Staff are asked on every customer's pillow** (1): "Yes, every time. The recipe's filling is only a
   suggestion." Slice 03 asks in the filling picker and makes a recipe's own choice required to save
-  it (see "Asking, as built"). Slice 04 will ask again on each customer's pillow, offer the recipe's filling as the suggestion,
-  and refuse to save until Staff have picked.
+  it (see "Asking, as built"). Slice 04 asks again on each customer's pillow, offers the recipe's filling as the suggestion,
+  and refuses to save until Staff have picked (see "Asking on a customer's pillow, as built").
 - **The filling inside a Neck support is never part of a recipe's fingerprint** (2). A Type-8 with
   another filling in its Neck support is still Type-8. This holds already: `canonicalizePlacements` and
-  `placementsExactMatch` do not read `made_of_item_id`. Slice 04 will show the filling used beside the
+  `placementsExactMatch` do not read `made_of_item_id`. The filling used is shown beside the
   Neck support.
 - **A Neck support's own cost means cover and sewing only** (3), and the chosen filling's cost is added
   to it. Slice 05 counts both in COGS and slice 07 will show both in Costings. The owner still has
@@ -121,6 +121,25 @@ below amends this record when it is built.
 - **Retiring a filling clears the choice, never the piece.** `item-uses.ts` lists a recipe that uses the
   Item inside a Neck support; confirming sets `made_of_item_id` to null, so the recipe reads *not chosen*
   and has to be answered at its next save. Results keep theirs: they are records.
+
+## Asking on a customer's pillow, as built (slice 04)
+
+- **A recipe's filling arrives as a suggestion.** `asSuggestions` moves each `madeOfItemId` to
+  `suggestedMadeOfItemId` wherever recipe rows enter a customer's editor: Staff assist, Result detail,
+  Create order, and Re-adjust on a pillow still drawn from its recipe. The suggestion lives on the screen
+  and in kept drafts; `pillowPlacementsToRows` never writes it.
+- **`NeckFillingAnswers` asks for each piece on its own**: "Use 6D+ S" and "Choose another", or only
+  "Choose filling" when the recipe has none. Save is off and names the pieces still to answer.
+- **The server refuses whatever the screen did** (`requireNeckFilling`): assign, filling mix, Reconfigure,
+  Re-adjust, a hold that carries a Staff mix, and Staff order builds. Assign and Reconfigure sent with no
+  layout keep the stored one, so they check that too (`keptNeckFillingError`), and an assign that would fall
+  back to a recipe's lines is refused when they hold a Neck support.
+- **Customers are asked and refused nothing.** A shopper's hold carries no mix, and finish, accept and
+  payment of a Result assigned with none chosen do not check. Staff answer the next time they save its mix.
+- **A saved answer is kept.** A saved mix, a re-adjusted or ordered pillow, or a build opened again shows its
+  answer; loading a recipe over it asks.
+- **`sameMix` decides whether there is anything to save** on Result detail, so a change of filling alone
+  counts. `placementsExactMatch` still decides whether it is the recipe, and still ignores the filling.
 
 ## Considered options
 
