@@ -25,10 +25,18 @@
 -- A sub-section lists its pieces top Layer first, one piece per Layer.
 -- "6D Fold S" is the item named "6D Fold", size S.
 --
--- Safe to run again: a row already as it should be is not touched. It stops,
--- changing nothing, when an item, card or template it needs is missing or
--- found twice, and does nothing on a database with none of the items (a fresh
--- one: the catalogue was named in the Admin Panel, not by a migration).
+-- Applying it again never resets Staff's work. It writes all ten templates or
+-- nothing, so the eight it creates (all but L and XL basic) say whether it has
+-- run: at least five of them there, by name and size, and it raises a notice
+-- and returns before writing anything, whatever Staff changed since; up to
+-- three may have been renamed, deleted or moved to another size. One to four
+-- there is neither state, so it stops for someone to look. None there is the
+-- first run.
+--
+-- It stops, changing nothing, when an item, card or template it needs is
+-- missing or found twice, and does nothing on a database with none of the
+-- items (a fresh one: the catalogue was named in the Admin Panel, not by a
+-- migration).
 do $migration$
 declare
   chart constant jsonb := $chart$
@@ -140,6 +148,7 @@ $chart$;
   v_size   text;
   v_name   text;
   v_diff   text;
+  v_made   int;
 begin
   -- Every item the chart names, as (label, category, name, size).
   drop table if exists pg_temp._chart_item;
@@ -161,6 +170,21 @@ begin
     return;
   end if;
 
+  select count(*) into v_made
+    from jsonb_array_elements(chart->'recipes') rec
+   where not (rec->>'tier' = 'basic' and rec->>'size' in ('L', 'XL'))
+     and exists (select 1 from bom_templates t
+                  where t.kind = 'pillow' and t.role = 'filling'
+                    and t.name = (rec->>'size') || ' - ' || (rec->>'tier') || ' - default'
+                    and (t.key = rec->>'size'
+                         or exists (select 1 from bom_template_keys k where k.template_id = t.id and k.key = rec->>'size')));
+  if v_made >= 5 then
+    raise notice 'material chart: already applied, nothing changed';
+    return;
+  elsif v_made > 0 then
+    raise exception 'material chart: % of the 8 Filling Templates this makes are already there, so it is neither applied nor not; rename them first', v_made;
+  end if;
+
   -- 1. The four new items.
   for r in select n->>'name' as name, n->>'size' as size, n->>'alteration' as alteration, n->>'base' as base
              from jsonb_array_elements(chart->'newItems') n loop
@@ -174,16 +198,21 @@ begin
       v_base := v_ids[1];
     end if;
 
-    if not exists (select 1 from items where category = 'filling' and name = r.name and size = r.size) then
+    select array_agg(id) into v_ids from items where category = 'filling' and name = r.name and size = r.size;
+    if v_ids is null then
       insert into items (category, name, size, alteration_of_item_id, alteration_name)
       values ('filling', r.name, r.size, v_base, r.alteration)
       returning id into v_id;
-      insert into item_prices (item_id, cost_price, msrp, currency, compare_at_price)
-      select v_id, cost_price, msrp, currency, compare_at_price from item_prices where item_id = v_base;
-    elsif not exists (select 1 from items where category = 'filling' and name = r.name and size = r.size and is_active
-                         and alteration_of_item_id is not distinct from v_base) then
-      raise exception 'material chart: filling "%" size % is already in Inventory, but deleted or made from another filling', r.name, r.size;
+    else
+      select id into v_id from items
+       where id = any(v_ids) and is_active and alteration_of_item_id is not distinct from v_base;
+      if v_id is null then
+        raise exception 'material chart: filling "%" size % is already in Inventory, but deleted or made from another filling', r.name, r.size;
+      end if;
     end if;
+    insert into item_prices (item_id, cost_price, msrp, currency, compare_at_price)
+    select v_id, cost_price, msrp, currency, compare_at_price from item_prices where item_id = v_base
+    on conflict (item_id) do nothing;
   end loop;
 
   -- Resolve every item to exactly one active row.
@@ -243,30 +272,12 @@ begin
       values ('pillow', v_size, v_name, 'filling', true) returning id into v_id;
     end if;
 
-    if exists (
-      (select section, sub_section, slot, item_id, row_index, null::int, null::smallint, null::smallint
-         from _chart_placement where size = r.size and tier = r.tier
-       except
-       select section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm
-         from filling_template_placements where template_id = v_id)
-      union all
-      (select section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm
-         from filling_template_placements where template_id = v_id
-       except
-       select section, sub_section, slot, item_id, row_index, null::int, null::smallint, null::smallint
-         from _chart_placement where size = r.size and tier = r.tier)
-    ) then
-      delete from filling_template_placements where template_id = v_id;
-      insert into filling_template_placements (template_id, section, sub_section, slot, item_id, row_index)
-      select v_id, section, sub_section, slot, item_id, row_index
-        from _chart_placement where size = r.size and tier = r.tier;
-      -- Stamps updated_at, as a save in the Admin Panel does.
-      update bom_templates set key = v_size, is_active = true where id = v_id;
-    else
-      update bom_templates set key = v_size, is_active = true
-       where id = v_id and (key <> v_size or not is_active);
-    end if;
-
+    delete from filling_template_placements where template_id = v_id;
+    insert into filling_template_placements (template_id, section, sub_section, slot, item_id, row_index)
+    select v_id, section, sub_section, slot, item_id, row_index
+      from _chart_placement where size = r.size and tier = r.tier;
+    -- Stamps updated_at, as a save in the Admin Panel does.
+    update bom_templates set key = v_size, is_active = true where id = v_id;
     delete from bom_template_lines where template_id = v_id;
     insert into bom_template_keys (template_id, key) values (v_id, v_size) on conflict do nothing;
     delete from bom_template_keys where template_id = v_id and key <> v_size;

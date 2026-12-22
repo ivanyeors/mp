@@ -76,6 +76,24 @@ const unmeasuredAsTheirBase = resolveItemDims(
   registry,
 );
 
+const OWNERS_CHART: Record<string, string> = {
+  "XS premium": "6D Fold S x1, 6D Home S x1, 6D+ Home S x1, 6D S x2, 6D+ S x2, 6D M x2, Cervical Neck Support XS x1",
+  "S premium": "6D Corner S x2, 6D Fold S x2, 6D Home S x1, 6D S x2, 6D+ S x2, 6D M x1, 6D+ L x2, Cervical Neck Support S x1",
+  "M premium":
+    "6D Corner S x2, 6D Fold S x2, 6D Home S x1, 6D S x3, 6D+ S x3, 6D M x1, 6D Chamfer L x2, 6D+ L x2, Cervical Neck Support M x1",
+  "L premium":
+    "6D Corner S x2, 6D+ Home S x1, 6D S x3, 6D+ S x3, 6D M x3, 6D Chamfer L x2, 6D+ L x4, Cervical Neck Support L x1",
+  "XL premium":
+    "6D Corner S x2, 6D+ Home S x1, 6D S x3, 6D+ S x5, 6D M x1, 6D Chamfer L x2, 6D+ L x4, 7D L x4, Cervical Neck Support L x1",
+  "XS basic": "6D Home S x1, 6D S x2, 6D M x4",
+  "S basic": "6D Fold S x1, 6D Home S x1, 6D S x2, 6D L x2, 6D+ L x2",
+  "M basic": "6D Fold S x1, 6D Home S x1, 6D S x2, 6D M x1, 6D L x6",
+  "L basic": "6D Fold S x1, 6D+ Home S x1, 6D+ S x1, 6D M x1, 6D+ L x2, 7D XL x4",
+  "XL basic": "6D Fold S x1, 6D+ Home S x1, 6D M x1, 6D L x4, 7D XL x6",
+};
+const piecesOf = (card: string) =>
+  Object.fromEntries(OWNERS_CHART[card].split(", ").map((line) => line.split(" x")).map(([label, n]) => [label, Number(n)]));
+
 const cards = chart.recipes.map((r) => `${r.size} ${r.tier}`).sort();
 assert.deepEqual(cards, PILLOW_SIZES.flatMap((s) => [`${s} basic`, `${s} premium`]).sort(), "one recipe per card");
 
@@ -99,9 +117,16 @@ for (const { size, tier, counts, sides, center } of chart.recipes) {
     Object.entries(counts).map(([label, count]) => ({ item_id: idOf(label), count })).sort((a, b) => a.item_id - b.item_id),
     `${card}: the layout holds the chart's pieces`,
   );
-  const necks = Object.entries(counts).filter(([label]) => label.startsWith("Cervical"));
-  const neckSize = size === "XL" ? "L" : size;
-  assert.deepEqual(necks, tier === "premium" ? [[`Cervical Neck Support ${neckSize}`, 1]] : [], `${card}: neck support`);
+  assert.deepEqual(counts, piecesOf(card), `${card}: the migration's counts are the owner's chart`);
+  for (const row of rows) {
+    const { label, name } = items[row.item_id - 1];
+    const where = `${card}: ${label} in ${row.section}/${row.sub_section}`;
+    if (name.endsWith(" Home")) assert.equal(row.section, "center", where);
+    if (name === "6D Corner") assert.ok(row.section !== "center" && row.sub_section === "back", where);
+    if (name === "Cervical Neck Support") {
+      assert.deepEqual([tier, row.section, row.sub_section], ["premium", "center", "middle"], where);
+    }
+  }
 
   assert.deepEqual(validatePillowPlacements(placements, kinds, { tier }), { ok: true }, `${card}: the Configure page would save it`);
   assert.ok(isSpatiallyAuthored(placements), `${card}: Spatially authored`);

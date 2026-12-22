@@ -1,8 +1,8 @@
 -- The live rows 20261222100000_material_chart_default_fillings.sql depends on,
 -- as they stood on 2026-12-22 (media ids left out): the filling items, neck
 -- supports and their prices, the ten product cards, the two templates it
--- rewrites (55, 61) and three it must leave alone (53 Type-8, 57 Type-12,
--- 62 Type-11). Loaded by scripts/check-material-chart-sql.sh over a throwaway
+-- rewrites (55, 61) and four it must leave alone (53 Type-8, 57 and 59
+-- Type-12, 62 Type-11). Loaded by scripts/check-material-chart-sql.sh over a throwaway
 -- database with every migration applied. Never run against a real project.
 
 truncate items, item_prices, pillow_products, bom_templates cascade;
@@ -59,6 +59,7 @@ insert into bom_templates (id, kind, key, name, notes, role, updated_at) overrid
   (53, 'pillow', 'M', 'Type-8', 'M premium Type-8 Long Neck sides (paper sheet)', 'filling', '2026-12-21T04:35:19.16994+00:00'),
   (55, 'pillow', 'L', 'L - basic - default', null, 'filling', '2026-07-04T17:17:38.801497+00:00'),
   (57, 'pillow', 'S', 'Type-12', 'L premium Type-12 (paper sheet)', 'filling', '2026-11-06T16:00:46.830344+00:00'),
+  (59, 'pillow', 'XL', 'Type-12', 'XL premium Type-12 (paper sheet)', 'filling', '2026-10-17T04:50:52.583512+00:00'),
   (61, 'pillow', 'XL', 'XL - basic - default', null, 'filling', '2026-07-04T17:17:38.801497+00:00'),
   (62, 'pillow', 'M', 'Type-11', 'M premium Type-11 Long Neck sides (paper sheet)', 'filling', '2026-10-20T11:00:27.076776+00:00');
 
@@ -68,6 +69,7 @@ insert into bom_template_keys (template_id, key) values
   (57, 'L'),
   (57, 'M'),
   (57, 'S'),
+  (59, 'XL'),
   (61, 'XL'),
   (62, 'M');
 
@@ -91,7 +93,13 @@ insert into bom_template_lines (template_id, item_id, quantity) values
   (57, 60, 3),
   (57, 67, 3),
   (57, 68, 3),
-  (57, 72, 2);
+  (57, 72, 2),
+  (59, 57, 4),
+  (59, 60, 3),
+  (59, 67, 3),
+  (59, 68, 1),
+  (59, 70, 4),
+  (59, 72, 2);
 
 insert into pillow_products (id, size, kind, default_filling_template_id) overriding system value values
   (1, 'XS', 'basic', null),
@@ -103,7 +111,7 @@ insert into pillow_products (id, size, kind, default_filling_template_id) overri
   (7, 'S', 'premium', null),
   (8, 'M', 'premium', 53),
   (9, 'L', 'premium', 57),
-  (10, 'XL', 'premium', null);
+  (10, 'XL', 'premium', 59);
 
 insert into filling_template_placements (template_id, section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm) values
   (53, 'center', 'back', 1, 67, 0, 3, null, null),
@@ -145,6 +153,26 @@ insert into filling_template_placements (template_id, section, sub_section, slot
   (57, 'right', 'middle', 2, 55, 1, 2, -3, -38),
   (57, 'right', 'middle', 3, 94, 2, 4, null, null),
   (57, 'right', 'middle', 4, 94, 2, 4, null, -40),
+  (59, 'center', 'back', 1, 67, 0, 3, null, null),
+  (59, 'center', 'back', 2, 67, 1, 4, null, null),
+  (59, 'center', 'front', 1, 67, 0, 1, null, null),
+  (59, 'center', 'middle', 1, 63, 0, 2, null, null),
+  (59, 'left', 'back', 1, 70, 0, 4, null, null),
+  (59, 'left', 'back', 2, 70, 1, 4, null, null),
+  (59, 'left', 'middle', 1, 55, 0, 1, null, null),
+  (59, 'left', 'middle', 2, 94, 1, 2, null, null),
+  (59, 'left', 'middle', 3, 94, 1, 2, null, null),
+  (59, 'left', 'middle', 4, 94, 2, 3, null, null),
+  (59, 'left', 'middle', 5, 94, 2, 3, null, null),
+  (59, 'left', 'middle', 6, 73, 0, 5, null, null),
+  (59, 'right', 'back', 1, 70, 0, 4, null, null),
+  (59, 'right', 'back', 2, 70, 1, 4, null, null),
+  (59, 'right', 'middle', 1, 55, 0, 1, null, null),
+  (59, 'right', 'middle', 2, 94, 1, 2, null, null),
+  (59, 'right', 'middle', 3, 94, 1, 2, null, null),
+  (59, 'right', 'middle', 4, 94, 2, 3, null, null),
+  (59, 'right', 'middle', 5, 94, 2, 3, null, null),
+  (59, 'right', 'middle', 6, 73, 0, 5, null, null),
   (61, 'center', 'front', 1, 68, null, null, null, null),
   (61, 'left', 'back', 1, 67, null, null, null, null),
   (61, 'left', 'back', 2, 68, null, null, null, null),

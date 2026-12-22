@@ -7,9 +7,13 @@
 # (supabase/tests/material-chart/fixture.sql), then:
 #   - an item, card or base filling missing stops it, with nothing written;
 #   - run once, supabase/tests/material-chart/assert.sql holds, and every
-#     other template (Type-8, Type-11, Type-12), old item and price is
+#     other template (Type-8, Type-11, both Type-12), old item and price is
 #     byte-identical;
-#   - run again, not one row changes, updated_at and row versions included.
+#   - run again, not one row changes, updated_at and row versions included,
+#     neither straight away nor after Staff edited the recipes
+#     (supabase/tests/material-chart/staff-edits.sql);
+#   - one of its templates made by hand beforehand stops it;
+#   - a new item Staff added first gets its base's price only if it has none.
 #
 #   ./scripts/check-material-chart-sql.sh
 #
@@ -55,10 +59,10 @@ state() {
 untouched() {
   "${PSQL[@]}" -c "select t.xmin, t.* from items t where id <= 200 order by id" \
     -c "select t.xmin, t.* from item_prices t where item_id <= 200 order by item_id" \
-    -c "select t.xmin, t.* from bom_templates t where id in (53, 57, 62) order by id" \
-    -c "select t.xmin, t.* from bom_template_keys t where template_id in (53, 57, 62) order by template_id, key" \
-    -c "select t.xmin, t.* from bom_template_lines t where template_id in (53, 57, 62) order by template_id, item_id" \
-    -c "select t.xmin, t.* from filling_template_placements t where template_id in (53, 57, 62) order by t::text"
+    -c "select t.xmin, t.* from bom_templates t where id in (53, 57, 59, 62) order by id" \
+    -c "select t.xmin, t.* from bom_template_keys t where template_id in (53, 57, 59, 62) order by template_id, key" \
+    -c "select t.xmin, t.* from bom_template_lines t where template_id in (53, 57, 59, 62) order by template_id, item_id" \
+    -c "select t.xmin, t.* from filling_template_placements t where template_id in (53, 57, 59, 62) order by t::text"
 }
 
 # refuses <what> <sql that breaks it> <expected message>
@@ -86,4 +90,23 @@ once="$(state)"
 "${PSQL[@]}" -1 -f "$TARGET" >/dev/null || fail "$TARGET (pass 2)"
 [ "$(state)" = "$once" ] || { diff <(echo "$once") <(state) | head; fail "the second run changed rows"; }
 
-echo "ok ($n migrations; $TARGET twice, the second changing nothing; Type-8, Type-11, Type-12, old items and prices byte-identical)"
+# Staff work on the recipes, then somebody applies it again.
+"${PSQL[@]}" -1 -f "$TESTS/staff-edits.sql" >/dev/null || fail "staff-edits.sql"
+edited="$(state)"
+"${PSQL[@]}" -1 -f "$TARGET" >/dev/null || fail "$TARGET (after Staff edits)"
+[ "$(state)" = "$edited" ] || { diff <(echo "$edited") <(state) | head -12; fail "applied again, it reset Staff's work"; }
+echo "applied again after Staff edits: not one row changed"
+
+# Some of the eight are there, but it never ran: it can't tell whose they are.
+"${PSQL[@]}" -1 -f "$TESTS/fixture.sql" >/dev/null
+refuses "a hand-made default" "insert into bom_templates (kind, key, name, role) values ('pillow', 'S', 'S - basic - default', 'filling')" '1 of the 8 Filling Templates this makes are already there'
+
+# Staff added two of the new items first: one unpriced, one at their own price.
+"${PSQL[@]}" -c "insert into items (category, name, size, alteration_of_item_id, alteration_name) values ('filling', '6D Home', 'S', 67, 'Home'), ('filling', '6D+ Home', 'S', 60, 'Home')" \
+  -c "insert into item_prices (item_id, cost_price, msrp) select id, 3, 12 from items where name = '6D+ Home'" >/dev/null
+"${PSQL[@]}" -1 -f "$TARGET" >/dev/null || fail "$TARGET (items already added)"
+got="$("${PSQL[@]}" -c "select string_agg(i.name || ' ' || coalesce(p.msrp || '/' || p.cost_price, 'no price'), ', ' order by i.name) from items i left join item_prices p on p.item_id = i.id where i.name in ('6D Home', '6D+ Home')")"
+[ "$got" = "6D Home 10.00/1.60, 6D+ Home 12.00/3.00" ] || fail "items Staff added first: $got"
+echo "items Staff added first: $got"
+
+echo "ok ($n migrations; $TARGET; Type-8, Type-11, both Type-12, old items and prices byte-identical)"
