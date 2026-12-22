@@ -18,7 +18,7 @@ Decision 5: "Stop selling it alone. A neck support only comes inside a premium p
 - Amend ADR 0045, `CONTEXT.md` (**Neck support**) and `docs/data-flows/settings.md`.
 - Not touched: the Items, their stored MSRP, past Orders and Results.
 
-**Waits for open decision 1:** the self-service cart. If A, `POST /api/shop/customize?action=apply` and checkout refuse a pillow whose build would hold a neck support, with a link to `/mp-config`. If B, `composedDefaults` keeps the recipe's choice for a cart pillow (slice 05). If C, a new slice adds the step to the Order page. Build the rest without it.
+**The self-service cart is not changed** (owner, 2026-12-22: "nothing should change here"; PRD, "Open decisions", answered). No refusal, no recipe fallback and no Order-page step is built for it.
 
 ## Files
 

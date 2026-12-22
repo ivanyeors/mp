@@ -54,7 +54,7 @@ graph TD
 ## Rules for every slice
 
 - No slice writes to the live database. Migrations are committed, and applied by hand on the owner's word.
-- 01's migration must be live before a build with 02 is promoted.
+- 01's migration must be on live before any build with slice 01 is merged to `main`: staged builds read the live database, and slice 01 already writes the column (PRD, "Release order").
 - Promotion order differs from build order: 03 and 04 go together, and 05 never before 04 (PRD, "Release order").
 - The four cover-and-sewing costs are entered when 05 is promoted, or COGS counts the filling twice.
 - `item_id` is what the piece is; `made_of_item_id` is what it is filled with. Only `stockItemId()` turns one into the other.

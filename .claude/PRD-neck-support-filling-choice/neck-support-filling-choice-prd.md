@@ -1,6 +1,6 @@
 # PRD: A Cervical Neck Support is made of a filling the person chooses
 
-Status: Decided. The owner answered all eight questions on 2026-12-22 (see "Decisions"). One new, small question is open; it blocks part of slice 06 only.
+Status: Decided. The owner answered all eight questions on 2026-12-22, and the ninth (the shop's "Build Your Pillow") the same day (see "Decisions" and "Open decisions"). Nothing is open.
 Source: Owner, 2026-12-22: "each cervical neck support size have different variation of the [filling] depending on the customer's needs … this would not count as an inventory, but every time cervical neck support is selected inside the [filling] configuration template, we need to always ask for an option which [filling] is used. And this can come from any size (xs / s / m / l)." This replaces his message earlier the same day, that each size simply uses a different filling size.
 ADR: `docs/adr/0075-neck-support-made-of-a-filling.md` (written by slice 01; take the next free number)
 Builds on: ADR 0003, 0008, 0019, 0045, 0057; PRD `xray-pillow-ux`; alterations (`lib/inventory/alteration-stock.ts`)
@@ -226,7 +226,7 @@ New term: **Made of** (the filling a placed Neck support is filled with; null = 
 
 ### Release order
 
-Merging does not apply migrations to live; they are applied by hand on the owner's word. Every query that names the new column fails without it, so **slice 01's migration must be on live before a build containing slice 02 is promoted**. It only adds, so applying early is safe. There is no other schema migration.
+Merging does not apply migrations to live; they are applied by hand on the owner's word. Staged builds read the live database (`CLAUDE.md`, "Merging to main does not go live"), so **slice 01's migration must be on live before any build that contains slice 01 is merged to `main`**, not merely before one is promoted. Since slice 01, `pillowPlacementsToRows` writes `made_of_item_id` on every row: without the column the hold and the Result filling-mix insert fail after the old rows were deleted, and that pillow loses its saved mix (found while building slice 01, 2026-12-22). From slice 02 every read names the column too. It only adds, so applying early is safe. There is no other schema migration.
 
 **Decision 3's four cover-and-sewing costs must be entered when slice 05 is promoted.** Until then the $3 and $10 still include a filling, and COGS counts it twice.
 
@@ -270,12 +270,12 @@ Slice 06 needs nothing else and can be promoted on its own. Its live steps (slic
 
 ## Open decisions (owner)
 
-### 1. In the shop, "Build Your Pillow" on the Premium page lets a customer pay straight away, with no Staff involved. Who picks the neck support's filling there?
+None.
 
-Nobody has bought a pillow this way so far. With the new recipes, every Premium default has a neck support in it.
+### Answered: the shop's "Build Your Pillow" (owner, 2026-12-22)
 
-- **A. (Recommended) Send them to the customisation page instead, where you confirm the pillow and pick the filling.** They can no longer pay for a Premium pillow with a neck support straight from the shop.
-- B. Let them pay, and use the filling saved in the recipe. Nobody is asked for those pillows.
-- C. Let them pay, and Staff pick the filling on the Order afterwards. This adds a new step to the Order page.
+Asked: on the Premium page, "Build Your Pillow" lets a customer pay straight from the shop with no Staff involved, and every Premium default now holds a neck support; who picks its filling there? Offered: A send them to the customisation page, B use the recipe's filling, C Staff pick on the Order afterwards.
 
-Blocks: only the self-service part of slice 06. Until it is answered, such a sale goes through, takes no filling from stock for the neck support, and says so on the Order.
+The owner chose none of the three. His words: "nothing should change here as we have alr allowed staff to view the recommendations and they can adjust/the filling of the cervical neck support before saving assignemnt."
+
+So the shop flow is not changed by this PRD, and no slice adds a refusal, a recipe fallback or an Order-page step for it. The filling is chosen where Staff already review a pillow: before Save assignment (slice 04). A pillow that reaches an Order without passing an assignment keeps the rule in "When nobody has chosen": it takes no filling from stock for the neck support and the Order's timeline says so. Nobody has bought a pillow that way so far; if that changes, raise it again.

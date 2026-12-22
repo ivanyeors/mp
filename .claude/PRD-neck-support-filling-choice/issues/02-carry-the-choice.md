@@ -31,4 +31,4 @@ Every path that reads, validates, copies or saves pillow Placements keeps `made_
 
 ## Blocked by
 
-- Slice 01. Its migration must be on live before this is promoted.
+- Slice 01. Its migration must be on live before a build with slice 01 or this one is merged to `main` (PRD, "Release order").
