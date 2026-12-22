@@ -12,6 +12,7 @@ export type PillowPlacement = {
   insertOrder?: number;
   offsetXMm?: number;
   offsetYMm?: number;
+  madeOfItemId?: number;
 };
 
 export const MAX_OFFSET_MM = 200;
@@ -30,6 +31,7 @@ export type PillowPlacementRow = {
   insert_order?: number | null;
   offset_x_mm?: number | null;
   offset_y_mm?: number | null;
+  made_of_item_id?: number | null;
 };
 
 export type BolsterPlacementRow = {
@@ -37,7 +39,11 @@ export type BolsterPlacementRow = {
   item_id: number;
 };
 
-export type PackLine = { item_id: number; count: number };
+export type PackLine = { item_id: number; made_of_item_id?: number | null; count: number };
+
+export function stockItemId(line: { item_id: number; made_of_item_id?: number | null }): number {
+  return line.made_of_item_id ?? line.item_id;
+}
 
 export const MAX_LAYERS_PER_CELL = 5;
 export const MAX_PIECES_PER_LAYER = 5;
@@ -69,6 +75,7 @@ export function rowsToPillowPlacements(rows: PillowPlacementRow[]): PillowPlacem
     ...(r.insert_order == null ? {} : { insertOrder: r.insert_order }),
     ...(r.offset_x_mm == null || r.offset_x_mm === 0 ? {} : { offsetXMm: r.offset_x_mm }),
     ...(r.offset_y_mm == null || r.offset_y_mm === 0 ? {} : { offsetYMm: r.offset_y_mm }),
+    ...(r.made_of_item_id == null ? {} : { madeOfItemId: r.made_of_item_id }),
   }));
 }
 
@@ -82,6 +89,7 @@ export function pillowPlacementsToRows(placements: PillowPlacement[]): PillowPla
     insert_order: p.insertOrder ?? null,
     offset_x_mm: p.offsetXMm || null,
     offset_y_mm: p.offsetYMm || null,
+    made_of_item_id: p.madeOfItemId ?? null,
   }));
 }
 
@@ -119,10 +127,32 @@ function assertFillingItem(
   return null;
 }
 
+function assertMadeOf(
+  p: PillowPlacement,
+  itemCategories: ReadonlyMap<number, string>,
+  requireNeckFilling: boolean,
+): string | null {
+  const isNeckSupport = itemCategories.get(p.itemId) === "neck_support";
+  if (p.madeOfItemId == null) {
+    return isNeckSupport && requireNeckFilling
+      ? "Choose which filling the Cervical Neck Support is made of."
+      : null;
+  }
+  if (!isNeckSupport) {
+    return `Only a Cervical Neck Support can be made of a filling (rejected item_id: ${p.itemId})`;
+  }
+  const kind = itemCategories.get(p.madeOfItemId);
+  if (kind === undefined) return `Unknown item_id: ${p.madeOfItemId}`;
+  if (kind !== "filling") {
+    return `A Cervical Neck Support must be made of a filling (rejected item_id: ${p.madeOfItemId})`;
+  }
+  return null;
+}
+
 export function validatePillowPlacements(
   placements: PillowPlacement[],
   itemCategories: ReadonlyMap<number, string>,
-  opts: { tier?: string | null } = {},
+  opts: { tier?: string | null; requireNeckFilling?: boolean } = {},
 ): Validation {
   const accessory = { allowed: opts.tier == null || opts.tier === "premium" };
   const seen = new Set<string>();
@@ -162,6 +192,8 @@ export function validatePillowPlacements(
     seen.add(slotKey);
     const itemError = assertFillingItem(p.itemId, itemCategories, accessory);
     if (itemError) return { ok: false, error: itemError };
+    const madeOfError = assertMadeOf(p, itemCategories, opts.requireNeckFilling ?? false);
+    if (madeOfError) return { ok: false, error: madeOfError };
   }
   return { ok: true };
 }
@@ -183,24 +215,31 @@ export function validateBolsterPlacements(
   return { ok: true };
 }
 
-function tally(entries: Array<[number, number]>): PackLine[] {
-  const counts = new Map<number, number>();
-  for (const [itemId, n] of entries) counts.set(itemId, (counts.get(itemId) ?? 0) + n);
-  return Array.from(counts.entries())
-    .map(([item_id, count]) => ({ item_id, count }))
-    .sort((a, b) => a.item_id - b.item_id);
+function tally(entries: PackLine[]): PackLine[] {
+  const lines = new Map<string, PackLine>();
+  for (const { item_id, made_of_item_id, count } of entries) {
+    const key = `${item_id}:${made_of_item_id ?? ""}`;
+    const line = lines.get(key);
+    if (line) line.count += count;
+    else lines.set(key, { item_id, ...(made_of_item_id == null ? {} : { made_of_item_id }), count });
+  }
+  return [...lines.values()].sort(
+    (a, b) => a.item_id - b.item_id || (a.made_of_item_id ?? 0) - (b.made_of_item_id ?? 0),
+  );
 }
 
-export function flattenToPackList(placements: Array<{ itemId: number }>): PackLine[] {
-  return tally(placements.map((p) => [p.itemId, 1]));
+export function flattenToPackList(placements: Array<{ itemId: number; madeOfItemId?: number }>): PackLine[] {
+  return tally(placements.map((p) => ({ item_id: p.itemId, made_of_item_id: p.madeOfItemId, count: 1 })));
 }
 
 export function derivePackList(
-  placementRows: Array<{ item_id: number }>,
+  placementRows: Array<{ item_id: number; made_of_item_id?: number | null }>,
   lines: Array<{ item_id: number; quantity: number }>,
 ): PackLine[] {
-  if (placementRows.length > 0) return tally(placementRows.map((r) => [r.item_id, 1]));
-  return tally(lines.map((l) => [l.item_id, Number(l.quantity)]));
+  if (placementRows.length > 0) {
+    return tally(placementRows.map((r) => ({ item_id: r.item_id, made_of_item_id: r.made_of_item_id, count: 1 })));
+  }
+  return tally(lines.map((l) => ({ item_id: l.item_id, count: Number(l.quantity) })));
 }
 
 export type AnyPlacement = PillowPlacement | BolsterPlacement;

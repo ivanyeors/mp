@@ -2,7 +2,9 @@
 
 Status: Accepted (owner, 2026-11-23). Amended by
 [ADR 0066](0066-in-person-customisation-paid-at-the-counter.md) (2026-12-16): the Order made for a
-Staff-device customisation carries the Result's build and keeps its `result_id`.
+Staff-device customisation carries the Result's build and keeps its `result_id`. Amended by
+[ADR 0075](0075-neck-support-made-of-a-filling.md) (2026-12-22): a placed Neck support says which
+filling it is made of.
 
 Amends ADR 0048 (*Which goods*: "except a pillow or bolster") and PRD
 `staff-orders-payment-links` (non-goal *Customised pillows and bolsters on a Staff order*).
@@ -46,6 +48,8 @@ carries the build.**
   its own line. *Amended by ADR 0058 (2026-11-24): Staff choose the cover and case too.*
 - **What may go in.** Placements are validated as a Result's are: filling Items in the nine
   cells (a bolster's one compartment), and a neck support or ear pad in a Premium pillow only.
+  *Amended by ADR 0075 (2026-12-22): a neck support's Placement also names the filling it is made of,
+  which does not move the price.*
   A Basic pillow and a bolster are offered only templates and Items they can take. A Filling
   Template must serve the size; one with no layout is not offered for a pillow, and a bolster's
   flat recipe is laid out one piece per unit.
