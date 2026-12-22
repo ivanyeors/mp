@@ -81,6 +81,7 @@ export function starCatchGuideSections(): DocSection[] {
             `Start appears under the poem once it is written. A returning player also sees their best ("${COPY.invite.best(1390)}") and a Leaderboard link.`,
             `Start counts in with "${COPY.start.ready}", then "${COPY.start.go}", and the ${seconds(RULES.durationMs).replace(" s", "")} seconds run.`,
             "Stars fall across the sky. Each tap catches the star under it, if there is one.",
+            "The game's music fades in when the round starts. When it ends, the page's own music fades back in: one track by day, another by night. The speaker button turns all of it off, and the browser remembers that choice.",
             `At the end the screen says "${COPY.finish.counting}" while the server checks the round, then the result shows the total, the stars caught of each kind, the best combo, any bonus, and the place this week.`,
             "From the result: Play again, or the Leaderboard.",
           ],
