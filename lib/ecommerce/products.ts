@@ -52,6 +52,29 @@ export function isListedShopProduct(product: {
   return product.status === "active" && isShopCatalogProduct(product) && (product.product_variants ?? []).some((v) => v.is_active);
 }
 
+export async function listedItemIds(
+  admin: ReturnType<typeof supabaseAdmin>,
+  itemIds: number[],
+): Promise<Set<number>> {
+  if (itemIds.length === 0) return new Set();
+  const { data, error } = await admin
+    .from("product_variants")
+    .select("item_id, is_active, products!inner(status, product_type)")
+    .in("item_id", itemIds)
+    .eq("is_active", true);
+  if (error) throw new Error(error.message);
+  type Product = { status: string; product_type: string };
+  type Row = { item_id: number; is_active: boolean; products: Product | Product[] };
+  return new Set(
+    ((data ?? []) as Row[])
+      .filter((v) => {
+        const product = Array.isArray(v.products) ? v.products[0] : v.products;
+        return product != null && isListedShopProduct({ ...product, product_variants: [v] });
+      })
+      .map((v) => Number(v.item_id)),
+  );
+}
+
 export interface GetProductsOpts {
   status?: string;
   category_id?: string;

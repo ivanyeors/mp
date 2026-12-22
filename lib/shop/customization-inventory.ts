@@ -4,6 +4,7 @@ import {
   type CategorisedLine,
   type ComposedSellableRef,
 } from "@/lib/ecommerce/inventory-deduction";
+import { listedItemIds } from "@/lib/ecommerce/products";
 import type { BolsterVariant, ComponentOption, ConfigLine, CustomizationProductType, FillingLine } from "@/lib/types/customization";
 import type { ItemOverlay, OverlayFit } from "@/lib/product-builder/overlays";
 
@@ -126,12 +127,21 @@ export async function getAvailableComponents(pillowProductId: number): Promise<{
   const pillowSize = pillowProduct.size;
   const packagingSize = ["XS", "S", "M"].includes(pillowSize) ? "S" : "L";
 
-  const relevantItems = items.filter((i: { category: string; size: string | null }) => {
+  const sizedItems = items.filter((i: { category: string; size: string | null }) => {
     if (i.category === "packaging") {
       return i.size === packagingSize;
     }
     return i.size === pillowSize || i.size === null;
   });
+
+  const listedCovers = await listedItemIds(
+    admin,
+    sizedItems.filter((i: { category: string }) => i.category === "cover").map((i: { id: number }) => i.id),
+  );
+  const relevantItems = sizedItems.filter(
+    (i: { id: number; category: string }) =>
+      i.category !== "cover" || bomMap.has(i.id) || listedCovers.has(i.id),
+  );
 
   const itemIds = relevantItems.map((i: { id: number }) => i.id);
   const { data: balances } = await admin
