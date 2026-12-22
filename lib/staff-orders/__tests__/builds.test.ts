@@ -115,6 +115,7 @@ vi.mock("@/lib/stripe/client", () => ({
 
 const { quoteStaffOrder } = await import("@/lib/staff-orders/quote");
 const { createStaffOrder } = await import("@/lib/staff-orders/create");
+const { CreateStaffOrderSchema } = await import("@/lib/staff-orders/shared");
 const { loadBuildOptions, savedBuildsShortage } = await import("@/lib/staff-orders/builds");
 const { openStaffOrderCheckout } = await import("@/lib/staff-orders/checkout");
 const { isStaffBuildSnapshot } = await import("@/lib/staff-orders/build-snapshot");
@@ -684,7 +685,10 @@ describe("the order a build becomes", () => {
     });
 
     it("is saved on the Order line, in its placements and its filling lines", async () => {
-      const { pillow } = await made({ placements: [cell("left", "front", 1, FILL_S), neckCell(1, FILL_M)] });
+      const sent = CreateStaffOrderSchema.parse(
+        draft({ builds: [build({ placements: [cell("left", "front", 1, FILL_S), neckCell(1, FILL_M)] })] }),
+      );
+      const { pillow } = await made({ placements: sent.builds[0].placements });
       const snapshot = pillow.customization_snapshot as { filling_lines: Row[]; filling_placements: Row[] };
       expect(snapshot.filling_placements.map((p) => [p.item_id, p.made_of_item_id])).toEqual([[FILL_S, null], [NECK, FILL_M]]);
       expect(snapshot.filling_lines).toEqual([
