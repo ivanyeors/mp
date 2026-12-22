@@ -9,7 +9,7 @@ type Row = Record<string, unknown>;
 type Pending = { table: string; filters: Row; answer: (rows: Row[]) => void };
 
 const db = vi.hoisted(() => ({ tables: {} as Record<string, Row[]>, pending: [] as Pending[] }));
-const { sellCart } = vi.hoisted(() => ({ sellCart: vi.fn() }));
+const { sellCart, saveStockLines } = vi.hoisted(() => ({ sellCart: vi.fn(), saveStockLines: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/settings/inventory",
@@ -32,8 +32,7 @@ vi.mock("@/components/ui/select", () => ({
   SelectItem: ({ value, children }: { value: string; children: ReactNode }) => <option value={value}>{children}</option>,
 }));
 vi.mock("../actions", () => ({
-  sellPart: vi.fn(),
-  receiveStock: vi.fn(),
+  saveStockLines,
   sellCart,
   listTemplates: vi.fn(async () => ({ templates: [] })),
   listFillingTemplates: vi.fn(async () => ({ templates: [] })),
@@ -100,6 +99,7 @@ const PRODUCT_SIZE: Record<number, string> = { 10: "M", 11: "S" };
 let root: Root | null = null;
 beforeEach(async () => {
   sellCart.mockReset();
+  saveStockLines.mockReset();
   db.pending = [];
   db.tables = {
     items: [SILK, SATIN, HOLLOW, VACUUM],
@@ -313,9 +313,7 @@ describe("Inventory filling conversion", () => {
     await click(tile("Fillings")!);
   }
 
-  it("counts the base stocked in by the same save and stocks it in before converting", async () => {
-    const { receiveStock } = await import("../actions");
-    vi.mocked(receiveStock).mockClear();
+  it("counts the base stocked in by the same save and sends both lines together", async () => {
     await openFillingsWithBaseOnHand(1);
 
     typeField(stockIn("6D Fold"), "4");
@@ -326,9 +324,8 @@ describe("Inventory filling conversion", () => {
 
     await click(save);
     await settle();
-    expect(vi.mocked(receiveStock).mock.calls.map(([args]) => args)).toEqual([
-      { itemId: 9, quantity: 3 },
-      { itemId: 8, quantity: 4 },
+    expect(saveStockLines.mock.calls).toEqual([
+      [{ stockIn: [{ itemId: 8, quantity: 4 }, { itemId: 9, quantity: 3 }], stockOut: [] }],
     ]);
   });
 
@@ -564,7 +561,7 @@ describe("Stock out of a recipe holding a Neck support", () => {
     vi.mocked(actions.listTemplates).mockResolvedValue({ templates: [{ id: 15, name: "Linen M" }] } as never);
     vi.mocked(actions.listFillingTemplates).mockResolvedValue({ templates: [{ id: 7, name: "Side sleeper" }] } as never);
     const packs: Record<string, Row> = {
-      15: { template: { name: "Linen M" }, lines: [{ item_id: 4, quantity: 1 }] },
+      15: { template: { name: "Linen M" }, lines: [{ item_id: 4, quantity: 1 }, { item_id: 62, quantity: 1 }] },
       7: {
         template: { name: "Side sleeper" },
         lines: [],
@@ -610,5 +607,113 @@ describe("Stock out of a recipe holding a Neck support", () => {
       { templateId: 15, fillingTemplateId: 7, quantity: 1, neckFillings: [{ itemId: 62, madeOfItemId: 60 }] },
     ]);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("Inventory of a Neck support", () => {
+  const NECKS = (["XS", "S", "M", "L"] as const).map((size, i) => item([66, 61, 62, 63][i], "accessories", "Cervical Neck Support", size));
+  const EAR_PAD = item(41, "accessories", "Ear Comfort Pad", null);
+  const family = (name: string, ids: number[]) => ({
+    key: `accessories\u0000${name}`,
+    category: "accessories",
+    name,
+    title: name,
+    sizes: ids.map((itemId) => ({ itemId, size: null, costCents: 300, msrpCents: 3900, productId: null })),
+    push: "new",
+    productId: null,
+    productSlug: null,
+    productStatus: null,
+  });
+  const familyBox = (drawer: HTMLElement, name: string) => buttonIn(drawer, `Toggle ${name}`)!.closest<HTMLElement>(".rounded.border")!;
+  const labels = (box: HTMLElement) =>
+    [...box.querySelectorAll("button,input")].map((el) => (el.getAttribute("aria-label") ?? el.textContent ?? "").trim());
+
+  async function openAccessories(which = "Accessories", title = "Accessories") {
+    const actions = await import("../actions");
+    vi.mocked(actions.getInventoryCostingState).mockResolvedValue({
+      canSeeCost: true,
+      canSetCost: true,
+      canPushToProducts: true,
+      prices: Object.fromEntries([41, 61, 62, 63, 66].map((id) => [id, { costCents: 300, msrpCents: 3900 }])),
+      families: [family("Cervical Neck Support", [66, 61, 62, 63]), family("Ear Comfort Pad", [41])],
+    } as never);
+    db.tables.inventory_balances = [
+      { item_id: 41, on_hand: 12 },
+      ...[10, 1, 92, 96].map((on_hand, i) => ({ item_id: NECKS[i].id, on_hand })),
+    ];
+    await realtimeReload([...NECKS, EAR_PAD]);
+    await click(tile(which)!);
+    return until(() => dialogTitled(title));
+  }
+
+  it.each([
+    ["Accessories", "Accessories"],
+    ["All Parts", "Custom parts"],
+  ])("in %s, shows words in place of the four counts and offers no stock move or Push", async (which, title) => {
+    const box = familyBox(await openAccessories(which, title), "Cervical Neck Support");
+    expect(box.textContent!.match(/Made from fillings, not counted/g)).toHaveLength(4);
+    expect(box.textContent).toContain("4 items, not in Products");
+    expect(box.textContent).not.toMatch(/on hand/i);
+    expect(labels(box).filter((l) => /^(Stock in|Stock out|Push|Add$)/.test(l))).toEqual([]);
+    expect(labels(box).filter((l) => l === "Rename")).toHaveLength(4);
+    expect(box.textContent).toContain("Cost $3.00");
+  });
+
+  it("keeps all of them on an Ear Comfort Pad", async () => {
+    const box = familyBox(await openAccessories(), "Ear Comfort Pad");
+    expect(box.textContent).toContain("1 item, 12 on hand");
+    expect(box.textContent).toContain("On hand: 12");
+    expect(box.textContent).not.toContain("not counted");
+    const offered = labels(box);
+    for (const start of ["Stock in for ", "Stock out for ", "Push Ear Comfort Pad", "Add", "Rename"]) {
+      expect(offered.some((l) => l.startsWith(start)), start).toBe(true);
+    }
+  });
+
+  it("leaves the four counts out of the Accessories total", async () => {
+    await openAccessories();
+    expect(tile("Accessories")!.textContent).toContain("On hand: 12");
+  });
+
+  it("does not let one limit a pillow or mark its category low", async () => {
+    db.tables.bom_lines = [
+      { product_id: 10, item_id: 4, quantity: 1 },
+      { product_id: 10, item_id: 62, quantity: 1 },
+    ];
+    db.tables.inventory_balances = [{ item_id: 4, on_hand: 50 }];
+    await realtimeReload([VACUUM, ...NECKS]);
+    expect(tile("M50")).not.toBeNull();
+    expect(tile("Accessories")!.textContent).not.toContain("Low stock");
+    expect(tile("Accessories")!.textContent).toContain("Made from fillings, not counted");
+  });
+
+  it("is left out of a Custom pillow whose parts list holds one", async () => {
+    await realtimeReload([SILK, HOLLOW, VACUUM, ...NECKS]);
+    await click(tile("Custom pillow")!);
+    const [read] = db.pending.splice(0);
+    await act(async () => read.answer([...BOM.M, { item_id: 62, quantity: 1 }]));
+    await settle();
+    expect(dialog()!.textContent).not.toContain("Cervical");
+    typeField([...dialog()!.querySelectorAll<HTMLInputElement>("input")].find((i) => i.placeholder === "Qty")!, "1");
+    await click(buttonIn(dialog(), "Sell")!);
+    expect(sellCart.mock.calls[0][0].parts).toEqual([
+      { itemId: 1, quantity: 1 },
+      { itemId: 3, quantity: 2 },
+      { itemId: 4, quantity: 1 },
+    ]);
+  });
+
+  it("offers no initial stock when one is added", async () => {
+    await click(buttonIn(document.body, "Add inventory item")!);
+    await choose(dialog()!.querySelector("select")!, "accessories");
+    typeField(document.querySelector<HTMLInputElement>("#add-item-initial-stock-0")!, "5");
+    typeField(document.querySelector<HTMLInputElement>("#add-item-name-0")!, "Cervical Neck Support");
+    expect(document.querySelector("#add-item-initial-stock-0")).toBeNull();
+    expect(dialog()!.textContent).toContain("Made from fillings, not counted");
+
+    const { addInventoryItem } = await import("../actions");
+    vi.mocked(addInventoryItem).mockResolvedValue({ ok: true, item: { id: 99 } } as never);
+    await act(async () => void dialog()!.querySelector("form")!.requestSubmit());
+    expect(vi.mocked(addInventoryItem).mock.lastCall![0]).toMatchObject({ name: "Cervical Neck Support", initialStock: 0 });
   });
 });

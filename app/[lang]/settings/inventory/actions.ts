@@ -7,10 +7,12 @@ import { hasPermission } from '@/lib/auth/permissions'
 import { loadTemplateKeys, templateIdsForKey } from '@/lib/filling-templates/membership'
 import { answeredStockLines, combineTemplateSaleLines } from '@/lib/inventory/template-sale-lines'
 import { toStockLines } from '@/lib/spatial-fillings/core'
-import { loadNeckSupports } from '@/lib/inventory/neck-supports'
+import { loadNeckSupports, NOT_COUNTED_REFUSAL } from '@/lib/inventory/neck-supports'
+import { isNeckSupportItem } from '@/lib/spatial-fillings/filling-groups'
+import { itemsNotSoldAlone, NOT_SOLD_ALONE } from '@/lib/ecommerce/sold-on-its-own'
 import { lookupItemCategories } from '@/lib/bom-sanitizer'
 import { loadFillingTemplatePack } from '@/lib/filling-templates/pack'
-import { alterationBaseId, assertConvertible, stockInRows, type StockItem } from '@/lib/inventory/alteration-stock'
+import { alterationBaseId, assertConvertible, stockInOrder, stockInRows, type StockItem } from '@/lib/inventory/alteration-stock'
 import { findItemUses, removeItemUses } from '@/lib/inventory/item-uses'
 import { setProductBaseImage, syncItemImageToProducts } from '@/lib/ecommerce/item-image-sync'
 import { resolveAddonImageUrls } from '@/lib/results/addon-images'
@@ -20,6 +22,10 @@ import { familiesWithoutCost, familyTitle, toCents, withoutCost, type CostingPri
 const ItemQtySchema = z.object({
   itemId: z.number().int().positive(),
   quantity: z.number().int().positive(),
+})
+const StockLinesSchema = z.object({
+  stockIn: z.array(ItemQtySchema).default([]),
+  stockOut: z.array(ItemQtySchema).default([]),
 })
 const DeleteItemSchema = z.object({
   itemId: z.number().int().positive(),
@@ -106,32 +112,52 @@ const AddItemSchema = z.object({
   }
 })
 
+async function assertCounted(admin: ReturnType<typeof supabaseAdmin>, itemIds: number[]) {
+  if ((await loadNeckSupports(admin, itemIds)).size > 0) throw new Error(NOT_COUNTED_REFUSAL)
+}
+
+async function assertSoldAlone(admin: ReturnType<typeof supabaseAdmin>, itemIds: number[]) {
+  if ((await itemsNotSoldAlone(admin, itemIds)).size > 0) throw new Error(NOT_SOLD_ALONE)
+}
+
 export async function sellPart(input: z.infer<typeof ItemQtySchema>) {
   await assertAdmin('inventory-edit')
-  const parsed = ItemQtySchema.parse(input)
-  const admin = supabaseAdmin()
-  const { error } = await admin.from('inventory_transactions').insert({
-    item_id: parsed.itemId,
-    quantity_signed: -parsed.quantity,
-    reason: 'sale',
-  })
-  if (error) throw new Error(error.message)
-  return { ok: true }
+  return saveStockLines({ stockOut: [input] })
 }
 
 export async function receiveStock(input: z.infer<typeof ItemQtySchema>) {
   await assertAdmin('inventory-edit')
-  const parsed = ItemQtySchema.parse(input)
+  return saveStockLines({ stockIn: [input] })
+}
+
+export async function saveStockLines(input: z.input<typeof StockLinesSchema>) {
+  await assertAdmin('inventory-edit')
+  const { stockIn, stockOut } = StockLinesSchema.parse(input)
   const admin = supabaseAdmin()
-  const { data: item, error: itemErr } = await admin
+  const outIds = stockOut.map((l) => l.itemId)
+  const inIds = stockIn.map((l) => l.itemId)
+  await assertSoldAlone(admin, outIds)
+  await assertCounted(admin, inIds)
+
+  const { data, error } = await admin
     .from('items')
     .select('id,category,alteration_of_item_id')
-    .eq('id', parsed.itemId)
-    .maybeSingle()
-  if (itemErr) throw new Error(itemErr.message)
-  if (!item) throw new Error('Item not found')
+    .in('id', [...new Set([...inIds, ...outIds])])
+  if (error) throw new Error(error.message)
+  const items = new Map(((data ?? []) as StockItem[]).map((i) => [Number(i.id), i]))
+  const itemOf = (id: number) => {
+    const item = items.get(id)
+    if (!item) throw new Error('Item not found')
+    return item
+  }
+  const lines = stockInOrder(stockIn.map((l) => ({ item: itemOf(l.itemId), quantity: l.quantity })))
+  const sales = stockOut.map((l) => ({ item_id: itemOf(l.itemId).id, quantity_signed: -l.quantity, reason: 'sale' }))
 
-  await insertStockIn(admin, item, parsed.quantity)
+  for (const line of lines) await insertStockIn(admin, line.item, line.quantity)
+  if (sales.length > 0) {
+    const { error: saleErr } = await admin.from('inventory_transactions').insert(sales)
+    if (saleErr) throw new Error(saleErr.message)
+  }
   return { ok: true }
 }
 
@@ -166,6 +192,7 @@ async function insertStockIn(admin: ReturnType<typeof supabaseAdmin>, item: Stoc
 export async function setThreshold(itemId: number, minLevel: number) {
   await assertAdmin('inventory-edit')
   const admin = supabaseAdmin()
+  await assertCounted(admin, [itemId])
   const { error } = await admin.from('item_thresholds').upsert({ item_id: itemId, min_level: minLevel })
   if (error) throw new Error(error.message)
   return { ok: true }
@@ -242,6 +269,8 @@ export async function sellCart(input: z.input<typeof SellCartSchema>) {
   await assertAdmin('inventory-edit')
   const parsed = SellCartSchema.parse(input)
   const admin = supabaseAdmin()
+
+  await assertSoldAlone(admin, parsed.parts.map((p) => p.itemId))
 
   const rows: Array<Record<string, unknown>> = []
   for (const [line, build] of parsed.builds.entries()) {
@@ -502,6 +531,8 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
   if (!canSetCost && parsed.costPrice !== undefined) {
     throw new Error('Only staff with Costings access can set a cost price.')
   }
+  const isNeckSupport = isNeckSupportItem(parsed)
+  if (isNeckSupport && parsed.initialStock > 0) throw new Error(NOT_COUNTED_REFUSAL)
   const admin = supabaseAdmin()
 
   const rawSize = parsed.size?.trim()
@@ -606,7 +637,7 @@ export async function addInventoryItem(input: z.infer<typeof AddItemSchema>) {
         if (reviveErr) throw new Error(reviveErr.message)
 
         await savePrices(Number(revived.id))
-        await clearStockLeftOnDelete(admin, Number(revived.id))
+        if (!isNeckSupport) await clearStockLeftOnDelete(admin, Number(revived.id))
 
         if (parsed.initialStock > 0) {
           await insertStockIn(
