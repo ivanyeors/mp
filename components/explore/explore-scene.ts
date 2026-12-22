@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { skyPalette, type Rgb, type SkyPalette, type SkyState } from "@/lib/explore/sky";
+import { ROUND_SKY, type Rgb, type SkyPalette, type SkyState } from "@/lib/explore/sky";
 import { createSheep, SHEEP_HIT_R, WOOL_RADIUS, type Sheep, type SheepState } from "@/components/explore/star-catch-sheep";
 import { onSheep, pickTarget, pointerState, type Circle, type FlowerSpot } from "@/components/explore/star-catch-sheep-motion";
 import { createStarFx, ROUND_IN_MS, ROUND_OUT_MS, ROUND_STILL_MS, roundEase, SKY_WARP_GLSL, type StarFx, woolAnchor } from "@/components/explore/star-catch-fx";
@@ -67,7 +67,6 @@ const RISE_SECONDS = 3.6;
 const RISE_FROM = 202;
 
 const v3 = (c: Rgb) => new THREE.Vector3(c[0], c[1], c[2]);
-const ROUND_SKY = skyPalette(-18, false);
 const hex = (h: string) => {
   const n = parseInt(h.slice(1), 16);
   return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);

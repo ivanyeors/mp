@@ -220,6 +220,8 @@ export function skyAt(at: Date, place: Place, raining = false): SkyState {
   return { palette, sun, moon: moonPosition(at, place), ink: inkFor(palette), raining };
 }
 
+export const ROUND_SKY = skyPalette(-18, false);
+
 export function skyCss(palette: SkyPalette): string {
   const { top, mid, horizon, seaShallow, seaDeep } = palette;
   return `linear-gradient(to bottom, ${toHex(top)} 0%, ${toHex(mid)} 42%, ${toHex(horizon)} 62%, ${toHex(seaShallow)} 62%, ${toHex(seaDeep)} 100%)`;
