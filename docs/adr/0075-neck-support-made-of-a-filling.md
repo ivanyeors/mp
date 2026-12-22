@@ -35,7 +35,7 @@ from any size (xs / s / m / l)", and it "would not count as an inventory".
 
 ## What the owner decided next, and which slice builds it
 
-The PRD put eight questions to the owner, and a ninth came up while planning. He answered them all on
+The PRD put eight questions to the owner, and a ninth came up while planning. The owner answered them all on
 2026-12-22. Slice 01, which wrote this record, built only the column and the rules above. Each slice
 below amends this record when it is built.
 
