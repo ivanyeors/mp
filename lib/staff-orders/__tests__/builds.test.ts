@@ -686,6 +686,18 @@ describe("the order a build becomes", () => {
       h.db.inventory_balances.push({ item_id: NECK, on_hand: 4 });
     });
 
+    const CHOOSE = "Mpillow Premium · Size M: Choose which filling the Cervical Neck Support is made of.";
+
+    it("is refused until every one says its filling, whatever the recipe names", async () => {
+      h.db.filling_template_placements.push({ template_id: SIDE_SLEEPER, ...neckCell(2, FILL_M) });
+      for (const placements of [[neckCell(1, null)], [neckCell(1, FILL_S), neckCell(2, null)], [cell("center", "middle", 1, NECK)]]) {
+        expect(await refusal({ builds: [build({ placements })] })).toBe(CHOOSE);
+      }
+      const { pillow } = await made({ placements: [neckCell(1, FILL_S)] });
+      const snapshot = pillow.customization_snapshot as { filling_placements: Row[] };
+      expect(snapshot.filling_placements.map((p) => p.made_of_item_id)).toEqual([FILL_S]);
+    });
+
     it("is saved on the Order line, in its placements and its filling lines", async () => {
       const sent = CreateStaffOrderSchema.parse(
         draft({ builds: [build({ placements: [cell("left", "front", 1, FILL_S), neckCell(1, FILL_M)] })] }),
@@ -700,20 +712,23 @@ describe("the order a build becomes", () => {
       expect(snapshot.filling_lines[1]).not.toHaveProperty("made_of_item_id");
     });
 
-    it("keeps the name of the filling at the time of sale, and none when nobody chose", async () => {
-      const { pillow } = await made({ placements: [neckCell(1, FILL_M), neckCell(2, null)] });
+    it("keeps the name of the filling at the time of sale", async () => {
+      const { pillow } = await made({ placements: [neckCell(1, FILL_M)] });
       const lines = (pillow.customization_snapshot as { filling_lines: Row[] }).filling_lines;
       const filling = h.db.items.find((i) => i.id === FILL_M)!;
       expect(lines.map((l) => [l.name, l.made_of_name])).toEqual([
-        ["Cervical Neck Support (M)", undefined],
         ["Cervical Neck Support (M)", fillingLabel(filling as never)],
       ]);
     });
 
     it("takes each one's own filling from stock and adds its cost, at the same price", async () => {
-      const sell = async (first: number | null, second: number | null) => {
+      const sell = async (first: number, second: number, soldBefore = false) => {
         h.db.inventory_transactions = [];
         const { pillow, created } = await made({ placements: [neckCell(1, first), neckCell(2, second)] });
+        if (soldBefore) {
+          const snapshot = pillow.customization_snapshot as { filling_placements: Row[]; filling_lines: Row[] };
+          for (const row of [...snapshot.filling_placements, ...snapshot.filling_lines]) delete row.made_of_item_id;
+        }
         await deductInventoryForOrder(created.orderId, [pillow] as never, admin());
         return {
           price: pillow.unit_price,
@@ -722,10 +737,11 @@ describe("the order a build becomes", () => {
         };
       };
       const chosen = await sell(FILL_S, FILL_M);
-      const notChosen = await sell(null, null);
-      expect(chosen.price).toBe(notChosen.price);
-      expect(notChosen).toMatchObject({ cost: 12 + 8 + 2 * 10, stock: [[COVER, -1], [CASE, -1]] });
-      expect(chosen.cost).toBe(notChosen.cost! as number + 3 + 4);
+      const other = await sell(FILL_M, FILL_M);
+      const notChosen = await sell(FILL_S, FILL_M, true);
+      expect(chosen.price).toBe(other.price);
+      expect(notChosen.stock).toEqual([[COVER, -1], [CASE, -1]]);
+      expect(chosen.cost).toBe(12 + 8 + 2 * 10 + 3 + 4);
       expect(chosen.stock).toEqual(expect.arrayContaining([[FILL_S, -1], [FILL_M, -1]]));
       expect(chosen.stock.map(([id]) => id)).not.toContain(NECK);
     });
@@ -740,7 +756,7 @@ describe("the order a build becomes", () => {
       expect(await refusal({ builds: [build({ placements: [...loose, neckCell(1, FILL_S)] })] })).toBe(
         "Not enough stock to build Mpillow Premium · Size M: 6D S (need 4, have 3).",
       );
-      await quoted({ builds: [build({ placements: [...loose, neckCell(1, null)] })] });
+      await quoted({ builds: [build({ placements: [...loose, neckCell(1, FILL_M)] })] });
       const { items } = await made({ placements: [...loose.slice(1), neckCell(1, FILL_S)] });
       expect(await savedBuildsShortage(admin(), items as never)).toBeNull();
       onHand(FILL_S, 2);
@@ -997,7 +1013,7 @@ describe("the Cervical Neck Support on a Staff order", () => {
   });
 
   it("still goes inside a Premium pillow, at the pillow's own price", async () => {
-    const q = await quoted({ builds: [build({ placements: [...TEMPLATE_CELLS, cell("center", "front", 1, NECK)] })] });
+    const q = await quoted({ builds: [build({ placements: [...TEMPLATE_CELLS, { ...cell("center", "front", 1, NECK), made_of_item_id: FILL_S }] })] });
     expect(q.lines[0]).toMatchObject({ kind: "goods", variantId: PILLOW, unitPrice: 460, build: { pieces: 4 } });
   });
 });

@@ -252,6 +252,8 @@ import {
   soldPillowTier,
   startingTemplateId,
   templateSuggestion,
+  unansweredNecks,
+  unansweredNecksReason,
   type LoadedTemplate,
   type SizeTier,
 } from "@/lib/configurator/staff-assist";
@@ -269,6 +271,7 @@ import { isInPillowAccessory, isNeckSupportItem } from "@/lib/spatial-fillings/f
 import { XrayPillow } from "@/components/spatial/xray-pillow";
 import { confirmSaveWithOverCells } from "@/components/spatial/xray-fit-banner";
 import { useCut, XrayCrossSection } from "@/components/spatial/xray-cross-section";
+import { NeckFillingAnswers, NeckFillingReason } from "@/components/spatial/neck-filling-answers";
 import { XrayPackList } from "@/components/spatial/xray-pack-list";
 import { XraySectionDock } from "@/components/spatial/xray-section-dock";
 import { fitPillow } from "@/lib/spatial-fillings/fit";
@@ -284,6 +287,7 @@ import { softBodyFromPayload } from "@/lib/spatial-fillings/soft-body-settings";
 import {
   flattenToPackList,
   pillowPlacementsToRows,
+  asSuggestions,
   rowsToPillowPlacements,
   type PillowPlacement,
   type PillowPlacementRow,
@@ -1967,8 +1971,8 @@ export function MpConfigClient({
           : startId === data.default_template?.id
             ? {
                 id: startId,
-                placements: rowsToPillowPlacements(
-                  (data.default_template?.placements ?? []) as PillowPlacementRow[],
+                placements: asSuggestions(
+                  rowsToPillowPlacements((data.default_template?.placements ?? []) as PillowPlacementRow[]),
                 ),
               }
             : await fetchPillowTemplate(startId).catch(() => null);
@@ -3216,7 +3220,9 @@ export function MpConfigClient({
         />
       </div>
     );
+    const neckReason = staffAssist ? unansweredNecksReason(unansweredNecks(assistPlacements, assistItems)) : null;
     const continueBlocked =
+      neckReason !== null ||
       holdSubmitting ||
       shopLoading ||
       !shopRecommendation ||
@@ -3402,6 +3408,14 @@ export function MpConfigClient({
                         </div>
                       )}
                     </div>
+                    {staffAssist && (
+                      <NeckFillingAnswers
+                        placements={assistPlacements}
+                        onPlacementsChange={setAssistPlacements}
+                        items={assistItems}
+                        className={cn(STAGE_BLOCK_CLASS, "max-md:mt-8")}
+                      />
+                    )}
                     {staffAssist && !wideStage && (
                       <XraySectionDock
                         dived={divedSection}
@@ -3844,6 +3858,7 @@ export function MpConfigClient({
                     </div>
                   </>
                 )}
+                <NeckFillingReason reason={neckReason} className="mb-3" />
                 <ConfiguratorStepActions
                   mobile={isMobile}
                   slot={mobileActionsSlot}

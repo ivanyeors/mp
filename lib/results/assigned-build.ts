@@ -22,7 +22,7 @@ import {
   type BolsterPlacementRow,
   type PillowPlacementRow,
 } from "@/lib/spatial-fillings";
-import { neckNames, neckSupportsIn } from "@/lib/spatial-fillings/filling-groups";
+import { neckNames, neckSupportsIn, shortageNames } from "@/lib/spatial-fillings/filling-groups";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type PrefLine = { item_id: number; quantity: number; category: string };
@@ -217,7 +217,7 @@ export async function loadAssignedBuild(
   const shortages = findStockShortages(
     toStockLines(assembled.lines, neckSupportsIn([...itemById.values()])),
     onHandByItem,
-    nameByItem,
+    shortageNames(itemById, nameByItem),
   );
 
   const familyByItem = new Map<number, string | null>(

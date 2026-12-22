@@ -9,6 +9,7 @@ import { addonLineError } from "@/lib/results/addons";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import { ShippingAddressInputSchema, resolveShippingAddress } from "@/lib/shipping/self-collect";
 import { staffEditableResult } from "@/lib/results/staff-edit";
+import { keptNeckFillingError } from "@/lib/results/kept-neck-filling";
 import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { quoteResultShipping, resultParcelTypes, sameQuoteDestination } from "@/lib/results/shipping";
 import {
@@ -156,7 +157,7 @@ export async function POST(
     const valid = validatePillowPlacements(
       rowsToPillowPlacements(placementRows),
       cats.byId,
-      { tier: input.assignedTier },
+      { tier: input.assignedTier, requireNeckFilling: true },
     );
     if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
 
@@ -179,6 +180,9 @@ export async function POST(
       persistedTemplateId = decision.fillingTemplateId;
       fingerprint = decision.fillingFingerprint;
     }
+  } else {
+    const kept = await keptNeckFillingError(admin, id, persistedTemplateId);
+    if (kept) return NextResponse.json({ error: kept.error }, { status: kept.status });
   }
 
   let shippingPatch: {

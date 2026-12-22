@@ -6,22 +6,22 @@ import {
 } from "@/lib/configurator/staff-assist";
 import {
   bolsterPlacementsToRows,
-  pillowPlacementsToRows,
+  draftRowsToPillowPlacements,
+  pillowPlacementsToDraftRows,
   rowsToBolsterPlacements,
-  rowsToPillowPlacements,
   SECTIONS,
   SUB_SECTIONS,
   type BolsterPlacement,
   type BolsterPlacementRow,
   type PillowPlacement,
-  type PillowPlacementRow,
+  type PillowDraftRow,
 } from "@/lib/spatial-fillings/core";
 
 export type PillowAssistDraft = {
   size: SizeTier["size"];
   tier: SizeTier["tier"];
-  placements: PillowPlacementRow[];
-  loadedTemplate: { id: number; placements: PillowPlacementRow[] } | null;
+  placements: PillowDraftRow[];
+  loadedTemplate: { id: number; placements: PillowDraftRow[] } | null;
 };
 
 export type BolsterAssistDraft = {
@@ -44,9 +44,9 @@ export function pillowAssistDraft(
   return {
     size: sizeTier.size,
     tier: sizeTier.tier,
-    placements: pillowPlacementsToRows(placements),
+    placements: pillowPlacementsToDraftRows(placements),
     loadedTemplate: loaded
-      ? { id: loaded.id, placements: pillowPlacementsToRows(loaded.placements as PillowPlacement[]) }
+      ? { id: loaded.id, placements: pillowPlacementsToDraftRows(loaded.placements as PillowPlacement[]) }
       : null,
   };
 }
@@ -72,9 +72,9 @@ export function restorePillowAssist(draft: PillowAssistDraft): {
 } {
   return {
     sizeTier: { size: draft.size, tier: draft.tier },
-    placements: rowsToPillowPlacements(draft.placements),
+    placements: draftRowsToPillowPlacements(draft.placements),
     loadedTemplate: draft.loadedTemplate
-      ? { id: draft.loadedTemplate.id, placements: rowsToPillowPlacements(draft.loadedTemplate.placements) }
+      ? { id: draft.loadedTemplate.id, placements: draftRowsToPillowPlacements(draft.loadedTemplate.placements) }
       : null,
   };
 }
@@ -97,7 +97,7 @@ const isPositiveInt = (v: unknown): v is number => Number.isInteger(v) && (v as 
 const isOptionalInt = (v: unknown, min: number) => v == null || (Number.isInteger(v) && (v as number) >= min);
 const isOptionalNumber = (v: unknown) => v == null || (typeof v === "number" && Number.isFinite(v));
 
-function isPillowRow(v: unknown): v is PillowPlacementRow {
+function isPillowRow(v: unknown): v is PillowDraftRow {
   if (!isObject(v)) return false;
   return (
     (SECTIONS as readonly unknown[]).includes(v.section) &&
@@ -108,7 +108,8 @@ function isPillowRow(v: unknown): v is PillowPlacementRow {
     isOptionalInt(v.insert_order, 1) &&
     isOptionalNumber(v.offset_x_mm) &&
     isOptionalNumber(v.offset_y_mm) &&
-    isOptionalInt(v.made_of_item_id, 1)
+    isOptionalInt(v.made_of_item_id, 1) &&
+    isOptionalInt(v.suggested_made_of_item_id, 1)
   );
 }
 

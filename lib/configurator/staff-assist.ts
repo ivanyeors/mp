@@ -12,6 +12,7 @@ import {
   type Section,
   type SubSection,
 } from "@/lib/spatial-fillings/core";
+import { fillingsOnly, isNeckPiece, pieceLabel, type FillingItemLike } from "@/lib/spatial-fillings/filling-groups";
 
 export const PILLOW_SIZES = ["XS", "S", "M", "L", "XL"] as const;
 export const PILLOW_TIERS = ["basic", "premium"] as const;
@@ -253,6 +254,34 @@ export function addPiece(
 
 export function setMadeOf(placements: PillowPlacement[], ref: PieceRef, madeOfItemId: number): PillowPlacement[] {
   return placements.map((p) => (inCell(p, ref) && p.slot === ref.slot ? { ...p, madeOfItemId } : p));
+}
+
+export type UnansweredNeck<T> = { ref: PieceRef; itemId: number; name: string; where: string; suggested?: T };
+
+export function unansweredNecks<T extends FillingItemLike & { category?: string | null }>(
+  placements: PillowPlacement[],
+  items: readonly T[],
+): UnansweredNeck<T>[] {
+  const fillings = fillingsOnly(items);
+  return PILLOW_CELLS.flatMap((cell) => {
+    const necks = cellPieces(placements, cell).flatMap((p) => {
+      const item = items.find((i) => i.id === p.itemId);
+      return item && isNeckPiece(item) ? [{ p, name: pieceLabel(item) }] : [];
+    });
+    return necks.flatMap(({ p, name }, i) => {
+      if (p.madeOfItemId !== undefined) return [];
+      const where = `${cell.section} ${cell.subSection}${necks.length > 1 ? `, ${i + 1} of ${necks.length}` : ""}`;
+      const suggested = fillings.find((f) => f.id === p.suggestedMadeOfItemId);
+      return [{ ref: { ...cell, slot: p.slot }, itemId: p.itemId, name, where, suggested }];
+    });
+  });
+}
+
+export function unansweredNecksReason(necks: ReadonlyArray<{ name: string; where: string }>): string | null {
+  if (necks.length === 0) return null;
+  const pieces = necks.map((n) => `${n.name} (${n.where})`);
+  const named = pieces.length === 1 ? pieces[0] : `${pieces.slice(0, -1).join(", ")} and ${pieces.at(-1)}`;
+  return `Choose the filling of ${named} to save.`;
 }
 
 export function removePiece(

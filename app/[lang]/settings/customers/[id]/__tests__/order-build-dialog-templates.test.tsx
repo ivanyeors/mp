@@ -4,6 +4,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { OrderBuild } from "@/app/[lang]/settings/customers/[id]/order-build-dialog";
 import type { StaffOrderBuildOptions } from "@/lib/staff-orders/builds";
 
 type Call = { url: string; method: string; body: unknown };
@@ -154,14 +155,14 @@ async function answer(url: string, init: RequestInit = {}): Promise<Response> {
     return new Response(JSON.stringify(json), { status: 200 });
 }
 
-async function open(options: StaffOrderBuildOptions) {
+async function open(options: StaffOrderBuildOptions, initial: OrderBuild | null = null) {
     h.options = options;
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => {
         root!.render(
-            <OrderBuildDialog open onOpenChange={() => undefined} variantId={options.variantId} title="Mpillow" initial={null} onSave={onSave} />,
+            <OrderBuildDialog open onOpenChange={() => undefined} variantId={options.variantId} title="Mpillow" initial={initial} onSave={onSave} />,
         );
     });
     await until(() => h.calls.some((c) => c.url === "/api/admin/context"));
@@ -305,5 +306,113 @@ describe.each(kinds)("the $kind build's Filling Template buttons", ({ options, k
         expect(document.querySelector('[role="group"][aria-label="Override Firm"]')).toBeNull();
         expect(writes()).toEqual([]);
         expect(adjusted()).toBe(true);
+    });
+});
+
+describe("the filling a Neck support is made of, on a Staff order's pillow", () => {
+    const NECK = 62;
+    const neck = (section: string, made_of_item_id: number | null) => ({
+        section,
+        sub_section: "middle",
+        slot: 1,
+        item_id: NECK,
+        row_index: 0,
+        made_of_item_id,
+    });
+    const options = {
+        ...kinds[0].options,
+        tier: "premium",
+        items: [
+            { id: 60, name: "6D+", subtype: null, size: "S", category: "filling" },
+            { id: 67, name: "6D", subtype: null, size: "S", category: "filling" },
+            { id: NECK, name: "Cervical Neck Support", subtype: null, size: "M", category: "accessories" },
+            ...items,
+        ],
+        templates: [
+            { id: 5, name: "Firm", placements: [neck("center", 60)] },
+            { id: 6, name: "Two necks", placements: [neck("left", 60), neck("right", null)] },
+        ],
+    } satisfies StaffOrderBuildOptions;
+    const asked = () => document.querySelector("[data-neck-filling-answers]");
+    const reason = () => document.querySelector("[data-neck-filling-reason]")?.textContent ?? null;
+    const add = () => button("Add to order")!;
+    const saved = () => (onSave.mock.calls.at(-1)![0] as OrderBuild).placements.map((p) => p.made_of_item_id);
+    const choose = async (id: string) => {
+        await act(async () => {
+            select().value = id;
+            select().dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        await settle(20);
+    };
+    const wedge = async (label: string) => {
+        const el = await until(() =>
+            [...document.querySelectorAll("[data-sunburst-bloom] [role=menuitem]")].filter((e) => e.getAttribute("aria-label") === label).at(-1),
+        );
+        await act(async () => void el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+        await settle(400);
+    };
+
+    it("the starting recipe only suggests it: Use sends the suggestion", async () => {
+        await open(options);
+        expect(asked()!.textContent).toContain("6D+ S suggested");
+        expect(reason()).toBe("Choose the filling of Neck M (center middle) to save.");
+        expect(add().disabled).toBe(true);
+        await click(button("Use 6D+ S"));
+        expect(asked()).toBeNull();
+        expect(add().disabled).toBe(false);
+        await click(add());
+        expect(saved()).toEqual([60]);
+        expect(JSON.stringify(onSave.mock.calls)).not.toContain("uggested");
+    });
+
+    it("Choose another sends the other filling, and the build keeps its recipe", async () => {
+        await open(options);
+        await click(button("Choose another"));
+        await wedge("6D");
+        await wedge("S");
+        await click(add());
+        expect(saved()).toEqual([67]);
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ templateId: 5, filling: "Firm" }));
+    });
+
+    it("a chosen recipe with two asks for each, and one answer is not enough", async () => {
+        await open(options);
+        await click(button("Use 6D+ S"));
+        await choose("6");
+        expect(reason()).toBe("Choose the filling of Neck M (left middle) and Neck M (right middle) to save.");
+        await click(button("Use 6D+ S"));
+        expect(reason()).toBe("Choose the filling of Neck M (right middle) to save.");
+        expect(add().disabled).toBe(true);
+        await click(button("Choose filling"));
+        await wedge("6D");
+        await wedge("S");
+        await click(add());
+        expect(saved()).toEqual([60, 67]);
+    });
+
+    it("going back to the recipe asks again", async () => {
+        await open(options);
+        await click(button("Use 6D+ S"));
+        await click(button("Add a filling"));
+        await click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Back to Firm"))!);
+        expect(asked()!.textContent).toContain("6D+ S suggested");
+        expect(add().disabled).toBe(true);
+    });
+
+    it("a build opened again shows its answer and does not ask", async () => {
+        await open(options, {
+            templateId: 5,
+            placements: [neck("center", 67)],
+            filling: "Firm",
+            pieces: 1,
+            coverItemId: null,
+            caseItemId: null,
+            cover: null,
+            case: null,
+            adds: 0,
+        });
+        expect(asked()).toBeNull();
+        await click(button("Save build"));
+        expect(saved()).toEqual([67]);
     });
 });

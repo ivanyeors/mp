@@ -507,7 +507,7 @@ async function parsePlacements(
     return { ok: false, error: "Every filling in a pillow needs a Section and a sub-section." };
   }
   const placements = rowsToPillowPlacements(rows as PillowPlacementRow[]);
-  const valid = validatePillowPlacements(placements, kinds.byId, { tier: key.tier });
+  const valid = validatePillowPlacements(placements, kinds.byId, { tier: key.tier, requireNeckFilling: true });
   return valid.ok ? { ok: true, placements, rows: pillowPlacementsToRows(placements) } : valid;
 }
 
