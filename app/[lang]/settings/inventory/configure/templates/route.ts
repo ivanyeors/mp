@@ -10,7 +10,8 @@ import {
   setTemplateKeys,
   templateIdsForKey,
 } from '@/lib/filling-templates/membership'
-import { lookupItemCategories, rejectFillingLines } from '@/lib/bom-sanitizer'
+import { lookupItemCategories, lookupPlacementKinds, rejectFillingLines } from '@/lib/bom-sanitizer'
+import { placedItemIds } from '@/lib/spatial-fillings'
 import { loadDimensionOverrides } from '@/lib/spatial-fillings/dimension-overrides.server'
 import type { DimensionOverridesPayload } from '@/lib/spatial-fillings/dimension-overrides'
 
@@ -143,15 +144,25 @@ export async function GET(req: NextRequest) {
   }
 
   let sectionCoverage: Record<number, string[]> | undefined
+  let neckFillingNotChosen: number[] | undefined
   if (role === 'filling' && parsed.data.kind === 'pillow' && templates.length) {
     const ids = templates.map((t: { id: number }) => Number(t.id))
     const { data: cov, error: covErr } = await admin
       .from('filling_template_placements')
-      .select('template_id,section')
+      .select('template_id,section,item_id,made_of_item_id')
       .in('template_id', ids)
     if (covErr) return NextResponse.json({ error: covErr.message }, { status: 500 })
+    type CoverageRow = { template_id: number; section: string; item_id: number; made_of_item_id: number | null }
+    const covRows = (cov ?? []) as CoverageRow[]
+    const open = covRows.filter((r) => r.made_of_item_id == null)
+    const kinds = await lookupPlacementKinds(admin, placedItemIds(open))
+    if (!kinds.ok) return NextResponse.json({ error: kinds.error }, { status: 500 })
+    const notChosen = new Set(
+      open.filter((r) => kinds.byId.get(Number(r.item_id)) === 'neck_support').map((r) => Number(r.template_id)),
+    )
+    neckFillingNotChosen = ids.filter((id) => notChosen.has(id))
     const bySection = new Map<number, Set<string>>()
-    for (const row of (cov ?? []) as Array<{ template_id: number; section: string }>) {
+    for (const row of covRows) {
       const id = Number(row.template_id)
       const set = bySection.get(id) ?? new Set<string>()
       set.add(row.section)
@@ -180,6 +191,7 @@ export async function GET(req: NextRequest) {
     templates,
     ...(templateKeys ? { templateKeys } : {}),
     ...(sectionCoverage ? { sectionCoverage } : {}),
+    ...(neckFillingNotChosen ? { neckFillingNotChosen } : {}),
     ...(colorOverrides ? { colorOverrides } : {}),
     ...(dimensionOverrides ? { dimensionOverrides } : {}),
   })

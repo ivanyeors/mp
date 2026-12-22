@@ -77,13 +77,14 @@ export function addAtSlabTarget(
   placements: PillowPlacement[],
   target: SlabDropTarget,
   itemId: number,
+  madeOfItemId: number | null = null,
 ): { ok: true; placements: PillowPlacement[] } | { ok: false; error: string } {
   const cell: Cell = { section: target.section, subSection: target.subSection };
-  if (target.kind === "cell") return addPiece(placements, cell, itemId, null);
-  if (target.kind === "layer") return addPiece(placements, cell, itemId, target.depth);
+  if (target.kind === "cell") return addPiece(placements, cell, itemId, null, madeOfItemId);
+  if (target.kind === "layer") return addPiece(placements, cell, itemId, target.depth, madeOfItemId);
   const layers = cellLayers(placements, cell).length;
-  if (layers >= MAX_LAYERS_PER_CELL) return addPiece(placements, cell, itemId, null);
-  const added = addPiece(placements, cell, itemId, layers);
+  if (layers >= MAX_LAYERS_PER_CELL) return addPiece(placements, cell, itemId, null, madeOfItemId);
+  const added = addPiece(placements, cell, itemId, layers, madeOfItemId);
   if (!added.ok || target.gap >= layers) return added;
   return { ok: true, placements: moveLayer(added.placements, cell, layers, Math.max(target.gap, 0)) };
 }

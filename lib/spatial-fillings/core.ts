@@ -139,6 +139,8 @@ function assertFillingItem(
   return null;
 }
 
+export const NECK_FILLING_NOT_CHOSEN = "Choose which filling the Cervical Neck Support is made of.";
+
 function assertMadeOf(
   p: PillowPlacement,
   itemCategories: ReadonlyMap<number, string>,
@@ -147,7 +149,7 @@ function assertMadeOf(
   const isNeckSupport = itemCategories.get(p.itemId) === "neck_support";
   if (p.madeOfItemId == null) {
     return isNeckSupport && requireNeckFilling
-      ? "Choose which filling the Cervical Neck Support is made of."
+      ? NECK_FILLING_NOT_CHOSEN
       : null;
   }
   if (!isNeckSupport) {

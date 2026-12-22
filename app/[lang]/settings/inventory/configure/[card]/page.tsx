@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/mobile-sticky-action-bar";
 import { formatFillingPreview } from "@/lib/filling-preview";
 import dynamic from "next/dynamic";
-import { isInPillowAccessory } from "@/lib/spatial-fillings/filling-groups";
+import { isInPillowAccessory, isNeckPiece, placedPieceName, placedPieceText } from "@/lib/spatial-fillings/filling-groups";
 import {
   isSpatiallyAuthored,
   isSpatiallyAuthoredCoverage,
@@ -56,6 +56,7 @@ import { useBolsterFit, useCut, useFitAtSizes, useItemMaps, usePillowFit } from 
 import { confirmSaveWithBolsterFit } from "@/components/spatial/xray-fit-banner";
 import {
   bolsterPlacementsToRows,
+  NECK_FILLING_NOT_CHOSEN,
   pillowPlacementsToRows,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
@@ -70,6 +71,7 @@ import { useSettingsBreadcrumbDetail } from "@/components/settings/settings-brea
 import { usePageCanEdit } from "@/components/settings/page-can-edit";
 import {
   FillingTemplateTable,
+  NeckNotChosenBadge,
   TemplateNameEditor,
   UnauthoredBadge,
 } from "@/components/settings/filling-template-list";
@@ -121,13 +123,14 @@ type FillingTemplateRow = {
   is_active: boolean;
   sections?: string[];
   keys?: string[];
+  neckNotChosen?: boolean;
 };
 
 type UnpromotedEntry = {
   fingerprint: string;
   count: number;
   placements: Array<PillowPlacementRow | BolsterPlacementRow>;
-  packList: Array<{ item_id: number; count: number }>;
+  packList: Array<{ item_id: number; made_of_item_id?: number | null; count: number }>;
 };
 
 type TemplateDraft = {
@@ -620,8 +623,10 @@ export default function ConfigureCardPage() {
     }
     const coverage = payload?.sectionCoverage as Record<number, string[]> | undefined;
     const membership = payload?.templateKeys as Record<number, string[]> | undefined;
+    const notChosen = new Set((payload?.neckFillingNotChosen ?? []) as number[]);
     return rows.map((t) => ({
       ...t,
+      neckNotChosen: notChosen.has(Number(t.id)),
       ...(coverage ? { sections: coverage[t.id] ?? [] } : {}),
       ...(membership ? { keys: membership[t.id] ?? [key] } : {}),
     }));
@@ -1788,6 +1793,10 @@ function FillingConfigPanel({
       toast.error(`A new filling template must apply to ${templateKeyLabel(kind, templateKey)}.`);
       return;
     }
+    if (kind === "pillow" && placements.some((p) => p.madeOfItemId == null && items.some((i) => i.id === p.itemId && isNeckPiece(i)))) {
+      toast.error(NECK_FILLING_NOT_CHOSEN);
+      return;
+    }
     if (kind === "pillow" && !confirmSaveWithOverCells(fit, "Save")) return;
     if (kind === "bolster" && !confirmSaveWithBolsterFit(bolsterFit, "Save")) return;
     const sent = draftData;
@@ -2020,14 +2029,18 @@ function FillingConfigPanel({
     const item = itemsById.get(itemId);
     return item ? getFillingDisplayLabel(item, templateKey) : `Item #${itemId}`;
   };
+  const pieceText = (r: { item_id: number; made_of_item_id?: number | null }) =>
+    placedPieceText(
+      placedPieceName(items, { itemId: r.item_id, madeOfItemId: r.made_of_item_id }, { labelOf: (i) => getFillingDisplayLabel(i, templateKey) }),
+    );
   const cellSummary = (rows: PillowPlacementRow[]) => {
-    const cells = new Map<string, number[]>();
+    const cells = new Map<string, string[]>();
     for (const r of rows) {
       const cell = `${r.section}/${r.sub_section}`;
-      cells.set(cell, [...(cells.get(cell) ?? []), r.item_id]);
+      cells.set(cell, [...(cells.get(cell) ?? []), pieceText(r)]);
     }
     return Array.from(cells.entries()).map(
-      ([cell, ids]) => `${cell}: ${ids.map((id) => itemLabel(id)).join(", ")}`,
+      ([cell, pieces]) => `${cell}: ${pieces.join(", ")}`,
     );
   };
 
@@ -2098,6 +2111,7 @@ function FillingConfigPanel({
               {!t.is_active && <Badge variant="secondary">Inactive</Badge>}
               {draftIds.has(String(t.id)) && <Badge variant="outline">Unsaved</Badge>}
               {isUnauthoredTemplate(t) && <UnauthoredBadge sections={t.sections ?? []} />}
+              {t.neckNotChosen && <NeckNotChosenBadge />}
               <TemplateScopeChips
                 kind={kind}
                 keys={t.keys ?? [templateKey]}
@@ -2367,7 +2381,7 @@ function FillingConfigPanel({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="font-medium">
                         #{idx + 1}: {entry.count} result{entry.count === 1 ? "" : "s"}.{" "}
-                        {entry.packList.map((l) => `${itemLabel(l.item_id)} ×${l.count}`).join(", ")}
+                        {entry.packList.map((l) => `${pieceText(l)} ×${l.count}`).join(", ")}
                       </div>
                       {canEdit ? (
                         <Button

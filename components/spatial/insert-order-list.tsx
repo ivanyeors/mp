@@ -4,27 +4,28 @@ import type { ReactNode } from "react";
 import { DragDropProvider } from "@dnd-kit/react";
 import { Trash2 } from "lucide-react";
 
+import { PlacedPieceLabel } from "@/components/spatial/filling-not-chosen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SortableRow } from "@/components/ui/sortable-row";
 import { removePiece, sectionInsertOrder, setSectionInsertOrder } from "@/lib/configurator/staff-assist";
 import { sortableMove, type SortableDragEndEvent } from "@/lib/dnd/sortable-move";
 import { SECTIONS, type PillowPlacement, type Section } from "@/lib/spatial-fillings/core";
-import { fillingLabel, type FillingItemLike } from "@/lib/spatial-fillings/filling-groups";
+import { fillingLabel, placedPieceName, placedPieceText, type FillingItemLike, type PlacedPieceName } from "@/lib/spatial-fillings/filling-groups";
 import { cn } from "@/lib/utils";
 
 const pieceId = (p: PillowPlacement) => `${p.subSection}/${p.slot}`;
 
 function Step({
   n,
-  label,
+  piece,
   where,
   grip,
   onRemove,
   removeLabel,
 }: {
   n: number;
-  label: string;
+  piece: PlacedPieceName;
   where: string;
   grip?: ReactNode;
   onRemove?: () => void;
@@ -36,8 +37,8 @@ function Step({
       <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums">
         {n}
       </span>
-      <span className="min-w-0 truncate rounded-full bg-primary/10 px-2.5 py-0.5 font-medium" title={label}>
-        {label}
+      <span className="min-w-0 truncate rounded-full bg-primary/10 px-2.5 py-0.5 font-medium" title={placedPieceText(piece)}>
+        <PlacedPieceLabel piece={piece} />
       </span>
       <span className="shrink-0 whitespace-nowrap text-xs capitalize text-muted-foreground">{where}</span>
       {onRemove && (
@@ -70,10 +71,12 @@ export function InsertOrderList({
   columns?: boolean;
   className?: string;
 }) {
-  const labelOf = (itemId: number) => {
-    const item = items.find((i) => i.id === itemId);
-    return item ? item.label ?? fillingLabel(item) : `Item #${itemId}`;
-  };
+  const nameOf = (p: PillowPlacement) =>
+    placedPieceName(items, p, {
+      labelOf: (item) => item.label ?? fillingLabel(item),
+      markNotChosen: Boolean(onPlacementsChange),
+    });
+  const labelOf = (p: PillowPlacement) => placedPieceText(nameOf(p));
   const stacked = new Set(placements.filter((p) => (p.row ?? 0) > 0).map((p) => `${p.section}/${p.subSection}`));
   const whereOf = (p: PillowPlacement) =>
     stacked.has(`${p.section}/${p.subSection}`) ? `${p.subSection} · layer ${(p.row ?? 0) + 1}` : p.subSection;
@@ -93,11 +96,11 @@ export function InsertOrderList({
         const step = (p: PillowPlacement, i: number, grip?: ReactNode) => (
           <Step
             n={i + 1}
-            label={labelOf(p.itemId)}
+            piece={nameOf(p)}
             where={whereOf(p)}
             grip={grip}
             onRemove={remove(p)}
-            removeLabel={`Remove step ${i + 1}, ${labelOf(p.itemId)}, from ${section} ${whereOf(p)}`}
+            removeLabel={`Remove step ${i + 1}, ${labelOf(p)}, from ${section} ${whereOf(p)}`}
           />
         );
         return (
@@ -122,7 +125,7 @@ export function InsertOrderList({
                     key={pieceId(p)}
                     id={pieceId(p)}
                     index={i}
-                    label={`step ${i + 1}, ${labelOf(p.itemId)}`}
+                    label={`step ${i + 1}, ${labelOf(p)}`}
                   >
                     {(grip) => step(p, i, grip)}
                   </SortableRow>

@@ -65,6 +65,42 @@ export function fillingLabel(item: FillingItemLike): string {
   return fillingLabelLines(fillingDescriptor(item), item.size).join(" ") || `Item #${item.id}`;
 }
 
+export function isNeckPiece(item: FillingItemLike & { category?: string | null }): boolean {
+  return item.category ? isNeckSupportItem(item) : fillingFamily(fillingDescriptor(item)).key === "neck";
+}
+
+export function fillingsOnly<T extends FillingItemLike & { category?: string | null }>(items: readonly T[]): T[] {
+  return items.filter((i) => {
+    if (i.category) return i.category === "filling";
+    const { key } = fillingFamily(fillingDescriptor(i));
+    return key !== "neck" && key !== "ear";
+  });
+}
+
+export const FILLING_NOT_CHOSEN = "filling not chosen";
+export const NOT_CHOSEN_GLYPH = "\u26A0\uFE0E";
+
+export type PlacedPieceName = { name: string; notChosen: boolean };
+
+export function placedPieceName<T extends FillingItemLike>(
+  items: readonly T[] | undefined,
+  piece: { itemId: number; madeOfItemId?: number | null },
+  { labelOf = fillingLabel, markNotChosen = true }: { labelOf?: (item: T) => string; markNotChosen?: boolean } = {},
+): PlacedPieceName {
+  const find = (id: number) => items?.find((i) => i.id === id);
+  const item = find(piece.itemId);
+  if (!item) return { name: `Item #${piece.itemId}`, notChosen: false };
+  if (!isNeckPiece(item)) return { name: labelOf(item), notChosen: false };
+  const name = pieceLabelLines(fillingDescriptor(item), item.size).join(" ");
+  if (piece.madeOfItemId == null) return { name, notChosen: markNotChosen };
+  const filling = find(piece.madeOfItemId);
+  return { name: `${name} · ${filling ? fillingLabel(filling) : `Item #${piece.madeOfItemId}`}`, notChosen: false };
+}
+
+export function placedPieceText({ name, notChosen }: PlacedPieceName): string {
+  return notChosen ? `${name} · ${FILLING_NOT_CHOSEN}` : name;
+}
+
 function variantName(descriptor: string): string {
   const paren = descriptor.match(/\(([^)]+)\)/)?.[1];
   if (paren) return paren.trim();

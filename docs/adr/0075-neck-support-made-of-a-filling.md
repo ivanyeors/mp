@@ -40,8 +40,8 @@ The PRD put eight questions to the owner, and a ninth came up while planning. Th
 below amends this record when it is built.
 
 - **Staff are asked on every customer's pillow** (1): "Yes, every time. The recipe's filling is only a
-  suggestion." Slice 03 will ask in the filling picker and make a recipe's own choice required to save
-  it. Slice 04 will ask again on each customer's pillow, offer the recipe's filling as the suggestion,
+  suggestion." Slice 03 asks in the filling picker and makes a recipe's own choice required to save
+  it (see "Asking, as built"). Slice 04 will ask again on each customer's pillow, offer the recipe's filling as the suggestion,
   and refuse to save until Staff have picked.
 - **The filling inside a Neck support is never part of a recipe's fingerprint** (2). A Type-8 with
   another filling in its Neck support is still Type-8. This holds already: `canonicalizePlacements` and
@@ -62,6 +62,23 @@ below amends this record when it is built.
   where they already review a pillow, before Save assignment. No slice adds a step or a refusal there.
 
 Until slice 05 is built, stock and COGS use the Neck support's own Item, as before.
+
+## Asking, as built (slice 03)
+
+- **One picker asks, wherever a piece is placed.** `FillingPicker`
+  (`components/spatial/filling-picker.tsx`) is the bloom of both the x-ray and the Cross-section. A Neck
+  support takes two picks, its size and then its filling, and nothing is placed before the second. It
+  offers every filling it was given and pre-selects none. **Change filling** on a selected one opens the
+  second ring alone.
+- **Refused on save** in Configure (`PUT …/templates/[templateId]`) and in Staff assist's
+  save-as-template (`POST /api/mp-config/assist`). Both check before they write, so a refused save leaves
+  the name, sizes and pieces as they were. A save that sends no Placements (rename, sizes, active) does
+  not ask. Fork and Promote do not ask either: they copy a recipe as it is.
+- **"Filling not chosen" is shown only where it can be put right.** A read-only x-ray or pack list, which
+  a customer may be reading, says plain "Neck M".
+- **Retiring a filling clears the choice, never the piece.** `item-uses.ts` lists a recipe that uses the
+  Item inside a Neck support; confirming sets `made_of_item_id` to null, so the recipe reads *not chosen*
+  and has to be answered at its next save. Results keep theirs: they are records.
 
 ## Considered options
 
@@ -85,5 +102,5 @@ Until slice 05 is built, stock and COGS use the Neck support's own Item, as befo
   a PostgREST embed of `items` from either must name its column. None exists today.
 - The foreign key refuses only a real SQL delete of a filling Item. Deleting one in Inventory retires it
   (`deleteInventoryItem` sets `is_active = false`), so the key never fires, and
-  `lib/inventory/item-uses.ts` looks only at `item_id`: today a filling used only inside a Neck support
-  is retired with no warning. Slice 03 will list those recipes first.
+  `lib/inventory/item-uses.ts` looked only at `item_id`: a filling used only inside a Neck support
+  was retired with no warning. Since slice 03 those recipes are listed first and their choice is cleared.

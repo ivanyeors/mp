@@ -2395,6 +2395,11 @@ function ItemInUseDialog({ inUse, removing, onKeep, onRemoveAll }: {
             );
           })}
         </div>
+        {uses.some((use) => use.insideNeck) ? (
+          <p className="text-sm text-muted-foreground">
+            {"A Neck support made of it stays in its recipe, marked \"filling not chosen\"."}
+          </p>
+        ) : null}
         {inShop > 0 ? (
           <p className="text-sm text-amber-700 dark:text-amber-400">
             {"It's also in Products. Take it off that product there first: deleting here never changes Products."}
