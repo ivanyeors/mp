@@ -553,3 +553,62 @@ describe("Inventory stock out naming", () => {
     expect(saysCart()).toEqual([]);
   });
 });
+
+describe("Stock out of a recipe holding a Neck support", () => {
+  const FILL_S = item(60, "filling", "6D+", "S");
+  const FILL_L = item(57, "filling", "6D+", "L");
+  const NECK = item(62, "accessories", "Cervical Neck Support", "M");
+
+  it("asks which filling it is made of, offers the recipe's, and sends the answer", async () => {
+    const actions = await import("../actions");
+    vi.mocked(actions.listTemplates).mockResolvedValue({ templates: [{ id: 15, name: "Linen M" }] } as never);
+    vi.mocked(actions.listFillingTemplates).mockResolvedValue({ templates: [{ id: 7, name: "Side sleeper" }] } as never);
+    const packs: Record<string, Row> = {
+      15: { template: { name: "Linen M" }, lines: [{ item_id: 4, quantity: 1 }] },
+      7: {
+        template: { name: "Side sleeper" },
+        lines: [],
+        packList: [{ item_id: 60, count: 3 }, { item_id: 62, made_of_item_id: 60, count: 1 }],
+      },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(packs[url.split("/").at(-1)!])));
+    sellCart.mockResolvedValue({ ok: true, alreadySold: false });
+    db.tables.bom_lines = [{ product_id: 10, item_id: 4, quantity: 1 }];
+    db.tables.inventory_balances = [
+      { item_id: 4, on_hand: 50 },
+      { item_id: 60, on_hand: 7 },
+      { item_id: 57, on_hand: 1 },
+      { item_id: 62, on_hand: 0 },
+    ];
+    await realtimeReload([VACUUM, FILL_S, FILL_L, NECK]);
+
+    await click(await until(() => tile("M50")));
+    const drawer = await until(() => dialogTitled("Sell pillow (M)"));
+    const [recipe, mix] = [...drawer.querySelectorAll("select")];
+    await choose(recipe, "15");
+    await choose(mix, "7");
+    const question = await until(() => drawer.querySelector<HTMLElement>('[role="group"]'));
+    expect(question.textContent).toContain("Neck support M: which filling is it made of? (required)");
+    expect(question.textContent).toContain("6D+ S suggested by the recipe");
+    expect(question.querySelector("select")!.value).toBe("");
+
+    await click(buttonIn(drawer, "Add to stock out")!);
+    expect(toast.error).toHaveBeenCalledWith("Choose which filling the Cervical Neck Support is made of.");
+
+    await choose(question.querySelector("select")!, "57");
+    expect(drawer.textContent).toContain("Available: 1");
+    await choose(question.querySelector("select")!, "");
+    await click(buttonIn(question, "Use 6D+ S")!);
+    expect(drawer.textContent).toContain("Available: 1");
+    await click(buttonIn(drawer, "Add to stock out")!);
+
+    await click(buttonIn(document.body, "Open stock out")!);
+    const cart = await until(() => dialogTitled("Stock out"));
+    expect(cart.textContent).toContain("Neck support M made of 6D+ S");
+    await click(buttonIn(cart, "Sell")!);
+    expect(sellCart.mock.calls[0][0].builds).toEqual([
+      { templateId: 15, fillingTemplateId: 7, quantity: 1, neckFillings: [{ itemId: 62, madeOfItemId: 60 }] },
+    ]);
+    vi.unstubAllGlobals();
+  });
+});

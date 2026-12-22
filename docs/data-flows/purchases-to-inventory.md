@@ -141,6 +141,17 @@ goods, and every other call sees it set and stops.
      filling choice, so it always ships its length's default fillings.
    - A chosen Item replaces the recipe line for the same Item.
    - Zero-quantity lines are dropped. The ledger refuses a 0 row.
+   - A Neck support in the Default Filling Template counts as *not chosen*: the
+     template's filling is only a suggestion (ADR 0075).
+
+   **A Neck support is not stock** (ADR 0075). `toStockLines`
+   (`lib/spatial-fillings/core.ts`) turns every case's lines into stock lines:
+   one pouch of the filling it is made of, in place of the Neck support. A Result
+   row then also carries `made_into_item_id`. With no filling chosen it takes
+   nothing, and the Order gets a `filling_not_chosen` timeline event. The
+   shortage checks (assign, Accept, Request payment, Staff orders, the shop's
+   customise and checkout) use the same lines, so the pouch is added to the loose
+   ones of that filling.
 
    A Filling Template's pack (`loadFillingTemplatePack`) is its placements,
    one unit each, or its flat `bom_template_lines` when it has none.
@@ -566,7 +577,7 @@ Analytics does not count these as a revenue channel.
 
 | Stock out line | Server action | Deducts |
 |---|---|---|
-| Pillow or bolster: Warehouse Template + Filling Template | `sellCart` | The warehouse template's lines plus the Filling Template's pack (placements first) |
+| Pillow or bolster: Warehouse Template + Filling Template | `sellCart` | The warehouse template's lines plus the Filling Template's pack (placements first). For each Neck support Staff pick its filling (`neckFillings`); without one the sale is refused. Summed to one row per Item |
 | Part, or the custom pillow/bolster drawers | `sellCart` | Those Items |
 | Part drawer, one Item | `sellPart` | That Item |
 
@@ -597,6 +608,9 @@ Found by reading the code, not by running it.
 - **Result accept checks then inserts.** The shortage check and the ledger
   insert are not atomic. The claim CAS makes the Order exactly-once, but not
   the stock check.
+- **Restock never puts back a Neck support** (ADR 0075). An Order sold before
+  2026-12 took one from its own count; that count is written off, so its restock
+  returns the other Items only.
 - **Restock of a shop line re-resolves its build today.** An Order sold
   before 2026-10-27 that deducted both the default and the chosen cover gets
   only the chosen one back.

@@ -21,12 +21,14 @@ import {
   placementKind,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
+  toStockLines,
   validateBolsterPlacements,
   validatePillowPlacements,
   type AnyPlacement,
   type BolsterPlacementRow,
   type PillowPlacementRow,
 } from "@/lib/spatial-fillings";
+import { neckSupportsIn } from "@/lib/spatial-fillings/filling-groups";
 import { priceResult } from "@/lib/result-pricing";
 import { placedChargeLines, priceComposedBuild, resolvePreferences } from "@/lib/pricing/composed-price";
 import { loadResultServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
@@ -338,10 +340,11 @@ export async function POST(
   }
 
   const finishLater = needsCustomerFinish(row);
+  const checkedNow = finishLater
+    ? assembled.lines.filter((l) => !(l.role === "composed" && preferenceRoleOf(l.category ?? "")))
+    : assembled.lines;
   const shortages = findStockShortages(
-    finishLater
-      ? assembled.lines.filter((l) => !(l.role === "composed" && preferenceRoleOf(l.category ?? "")))
-      : assembled.lines,
+    toStockLines(checkedNow, neckSupportsIn([...itemById.values()])),
     onHandByItem,
     nameByItem,
   );

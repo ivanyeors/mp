@@ -18,6 +18,10 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { collectLowStockCategories } from "@/lib/inventory/part-category-low-stock";
+import { answeredStockLines, neckPieces, sumByItem, type NeckFilling } from "@/lib/inventory/template-sale-lines";
+import { CHOOSE_NECK_FILLING } from "@/lib/spatial-fillings/core";
+import { neckSupportsIn } from "@/lib/spatial-fillings/filling-groups";
+import { NeckFillingQuestions, fillingName, neckSupportName } from "./neck-filling-questions";
 import { conversionPlan, stockInOrder, type BaseConversion } from "@/lib/inventory/alteration-stock";
 import { ITEM_USE_GROUPS, type ItemUse } from "@/lib/inventory/item-uses";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -178,6 +182,7 @@ export default function InventoryPage() {
     templateName: string | null;
     fillingTemplateId: number | null;
     fillingTemplateName: string | null;
+    neckFillings: NeckFilling[];
     quantity: number;
     pillowKind?: PillowKind;
     pillowSize?: string;
@@ -353,7 +358,8 @@ export default function InventoryPage() {
   const [sellDrawerFillingTemplates, setSellDrawerFillingTemplates] = useState<Array<{ id: number; name: string }>>([]);
   const [sellDrawerFillingTemplateId, setSellDrawerFillingTemplateId] = useState<number | "">("");
   const [sellDrawerFillingTemplateName, setSellDrawerFillingTemplateName] = useState<string | null>(null);
-  const [sellDrawerFillingLines, setSellDrawerFillingLines] = useState<Array<{ item_id: number; quantity: number }>>([]);
+  const [sellDrawerFillingLines, setSellDrawerFillingLines] = useState<Array<{ item_id: number; made_of_item_id?: number | null; quantity: number }>>([]);
+  const [sellDrawerNeckAnswers, setSellDrawerNeckAnswers] = useState<Array<number | undefined>>([]);
   const [sellDrawerQty, setSellDrawerQty] = useState<string>("1");
 
   const itemsById = useMemo(() => {
@@ -370,6 +376,26 @@ export default function InventoryPage() {
     return counts.length ? Math.max(0, Math.min(...counts)) : 0;
   }, [getEffectiveOnHand]);
 
+  const neckSupports = useMemo(() => neckSupportsIn(items), [items]);
+  const fillingItems = useMemo(() => items.filter((i) => i.category === "filling"), [items]);
+  const sellDrawerNeckPieces = neckPieces(sellDrawerFillingLines, neckSupports);
+  const sellDrawerNeckFillings = sellDrawerNeckPieces.flatMap(({ itemId }, i): NeckFilling[] => {
+    const madeOfItemId = sellDrawerNeckAnswers[i];
+    return madeOfItemId === undefined ? [] : [{ itemId, madeOfItemId }];
+  });
+  const sellDrawerAnswered = answeredStockLines(sellDrawerFillingLines, neckSupports, sellDrawerNeckFillings);
+  const sellDrawerStockLines = sumByItem(
+    sellDrawerAnswered.ok ? sellDrawerAnswered.lines : sellDrawerFillingLines.filter((l) => !neckSupports.has(l.item_id)),
+  );
+
+  const fillingMixRequest = useRef(0);
+  const clearFillingMix = () => {
+    fillingMixRequest.current += 1;
+    setSellDrawerFillingLines([]);
+    setSellDrawerNeckAnswers([]);
+    setSellDrawerFillingTemplateName(null);
+  };
+
   const openSellDrawerForPillow = async (size: string, pillowKind: PillowKind = "basic", premiumVariant: PremiumVariant = "linen") => {
     setSellDrawerKind("pillow");
     setSellDrawerSize(size);
@@ -378,10 +404,9 @@ export default function InventoryPage() {
     setSellDrawerTemplateId("");
     setSellDrawerTemplateName(null);
     setSellDrawerFillingTemplateId("");
-    setSellDrawerFillingTemplateName(null);
+    clearFillingMix();
     setSellDrawerQty("1");
     setSellDrawerLines([]);
-    setSellDrawerFillingLines([]);
     setSellDrawerTemplates([]);
     setSellDrawerFillingTemplates([]);
     setSellDrawerOpen(true);
@@ -406,10 +431,9 @@ export default function InventoryPage() {
     setSellDrawerTemplateId("");
     setSellDrawerTemplateName(null);
     setSellDrawerFillingTemplateId("");
-    setSellDrawerFillingTemplateName(null);
+    clearFillingMix();
     setSellDrawerQty("1");
     setSellDrawerLines([]);
-    setSellDrawerFillingLines([]);
     setSellDrawerTemplates([]);
     setSellDrawerFillingTemplates([]);
     setSellDrawerOpen(true);
@@ -439,16 +463,24 @@ export default function InventoryPage() {
     setSellDrawerTemplateName(name);
   }, []);
 
-  const loadSelectedFillingTemplateLines = useCallback(async (templateId: number) => {
+  const loadSelectedFillingTemplateLines = async (templateId: number) => {
+    clearFillingMix();
+    const request = fillingMixRequest.current;
     const res = await fetch(`/settings/inventory/configure/templates/${templateId}`);
     const payload = await res.json().catch(() => null);
+    if (request !== fillingMixRequest.current) return;
     if (!res.ok) throw new Error(payload?.error ?? "Couldn't load the filling template.");
-    type LineRow = { item_id: number | string; quantity: number | string };
-    const lines = ((payload?.lines ?? []) as LineRow[]).map((l) => ({ item_id: Number(l.item_id), quantity: Number(l.quantity) }));
-    setSellDrawerFillingLines(lines);
+    type PackRow = { item_id: number; made_of_item_id?: number | null; count: number };
+    setSellDrawerFillingLines(
+      ((payload?.packList ?? []) as PackRow[]).map((l) => ({
+        item_id: l.item_id,
+        made_of_item_id: l.made_of_item_id,
+        quantity: l.count,
+      })),
+    );
     const name = payload?.template?.name ? String(payload.template.name) : null;
     setSellDrawerFillingTemplateName(name);
-  }, []);
+  };
 
   const handleCreateItem = async (draft: AddInventoryDraft): Promise<number> => {
     try {
@@ -673,13 +705,13 @@ export default function InventoryPage() {
       toast.message("Nothing to stock out");
       return;
     }
-    const builds: Array<{ templateId: number; fillingTemplateId: number; quantity: number }> = [];
+    const builds: Array<{ templateId: number; fillingTemplateId: number; quantity: number; neckFillings: NeckFilling[] }> = [];
     for (const line of pillowLines) {
       if (!line.templateId || !line.fillingTemplateId) {
         toast.error('A stock out line has no template or filling mix.');
         return;
       }
-      builds.push({ templateId: line.templateId, fillingTemplateId: line.fillingTemplateId, quantity: line.quantity });
+      builds.push({ templateId: line.templateId, fillingTemplateId: line.fillingTemplateId, quantity: line.quantity, neckFillings: line.neckFillings });
     }
     const parts = partEntries.map(([itemId, qty]) => ({ itemId: Number(itemId), quantity: Number(qty) }));
     const saleId = lastSale.current?.cart === cart ? lastSale.current.id : crypto.randomUUID();
@@ -1025,6 +1057,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
                         Qty: {line.quantity}
                         {line.templateName ? `, template: ${line.templateName}` : ''}
                         {line.fillingTemplateName ? `, filling: ${line.fillingTemplateName}` : ''}
+                        {line.neckFillings.map((n) => `, ${neckSupportName(itemsById.get(n.itemId))} made of ${fillingName(itemsById, n.madeOfItemId)}`).join('')}
                       </div>
                     </div>
                     <Button size="sm" variant="secondary" onClick={() => undoCartLine("pillow", line.id)}>Remove</Button>
@@ -1138,7 +1171,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
                 onValueChange={(value) => {
                   const next: number | '' = value ? Number(value) : '';
                   setSellDrawerFillingTemplateId(next);
-                  if (next === '') { setSellDrawerFillingLines([]); setSellDrawerFillingTemplateName(null); return; }
+                  if (next === '') { clearFillingMix(); return; }
                   loadSelectedFillingTemplateLines(next).catch((err) => toast.error(err instanceof Error ? err.message : "Couldn't load the filling template."));
                 }}
               >
@@ -1166,13 +1199,22 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
                       const v = sellDrawerBolsterVariant;
                       return v === 'short' ? Number(buildableBolsterShort ?? 0) : v === 'long' ? Number(buildableBolsterLong ?? 0) : Number(buildableBolsterMedium ?? 0);
                     }
-                    const partial = sellDrawerTemplateId !== '' ? sellDrawerLines : sellDrawerFillingLines;
+                    const partial = sellDrawerTemplateId !== '' ? sellDrawerLines : sellDrawerStockLines;
                     return computeBuildableFromLines(partial);
                   }
-                  return computeBuildableFromLines([...sellDrawerLines, ...sellDrawerFillingLines]);
+                  return computeBuildableFromLines([...sellDrawerLines, ...sellDrawerStockLines]);
                 })()}
               </div>
             </div>
+            <NeckFillingQuestions
+              pieces={sellDrawerNeckPieces}
+              answers={sellDrawerNeckAnswers}
+              fillings={fillingItems}
+              itemsById={itemsById}
+              onAnswer={(piece, itemId) =>
+                setSellDrawerNeckAnswers((prev) => sellDrawerNeckPieces.map((_, i) => (i === piece ? itemId : prev[i])))
+              }
+            />
             <div className="flex items-center gap-2">
               <div className="text-sm text-muted-foreground">Qty</div>
               <Input type="number" min={1} value={sellDrawerQty} onChange={(e) => setSellDrawerQty(e.target.value)} className="w-24" />
@@ -1187,6 +1229,8 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
                 const fillingTemplateId = sellDrawerFillingTemplateId === '' ? null : Number(sellDrawerFillingTemplateId);
                 if (!templateId) { toast.error('Select a template'); return; }
                 if (!fillingTemplateId) { toast.error('Select a filling mix'); return; }
+                if (sellDrawerFillingLines.length === 0) { toast.error('The filling mix is still loading.'); return; }
+                if (sellDrawerNeckFillings.length < sellDrawerNeckPieces.length) { toast.error(CHOOSE_NECK_FILLING); return; }
                 const templateName = (sellDrawerTemplateName ?? null);
                 const fillingTemplateName = (sellDrawerFillingTemplateName ?? null);
                 const id = `${sellDrawerKind}:${sellDrawerKind === 'pillow' ? sellDrawerSize : sellDrawerBolsterVariant}:${templateId}:${fillingTemplateId}:${Date.now()}`;
@@ -1205,6 +1249,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
                       templateName,
                       fillingTemplateId,
                       fillingTemplateName,
+                      neckFillings: sellDrawerNeckFillings,
                       quantity: qty,
                       pillowKind: sellDrawerKind === 'pillow' ? sellDrawerPillowKind : undefined,
                       pillowSize: sellDrawerKind === 'pillow' ? sellDrawerSize : undefined,

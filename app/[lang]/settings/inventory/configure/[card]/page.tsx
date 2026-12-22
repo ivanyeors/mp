@@ -56,7 +56,7 @@ import { useBolsterFit, useCut, useFitAtSizes, useItemMaps, usePillowFit } from 
 import { confirmSaveWithBolsterFit } from "@/components/spatial/xray-fit-banner";
 import {
   bolsterPlacementsToRows,
-  NECK_FILLING_NOT_CHOSEN,
+  CHOOSE_NECK_FILLING,
   pillowPlacementsToRows,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
@@ -1794,7 +1794,7 @@ function FillingConfigPanel({
       return;
     }
     if (kind === "pillow" && placements.some((p) => p.madeOfItemId == null && items.some((i) => i.id === p.itemId && isNeckPiece(i)))) {
-      toast.error(NECK_FILLING_NOT_CHOSEN);
+      toast.error(CHOOSE_NECK_FILLING);
       return;
     }
     if (kind === "pillow" && !confirmSaveWithOverCells(fit, "Save")) return;

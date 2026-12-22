@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { linesByOwnItem, stockLinesForOrderItem } from "./inventory-deduction";
+import { loadNeckSupports } from "@/lib/inventory/neck-supports";
+import { toStockLines } from "@/lib/spatial-fillings/core";
+import { stockLinesForOrderItem } from "./inventory-deduction";
 
 interface OrderItemRow {
   id: string;
@@ -80,7 +82,25 @@ async function resultRestockTransactions(
     .eq("metadata->>order_id", item.order_id)
     .eq("metadata->>result_id", resultId);
   if (error) throw new Error(error.message);
-  return reverseSaleRows(data ?? [], item.quantity, units, { ...metadata, result_id: resultId });
+  const necks = await loadNeckSupports(admin, (data ?? []).map((r) => Number(r.item_id)));
+  const stocked = (data ?? []).filter((r) => !necks.has(Number(r.item_id)));
+  return reverseSaleRows(stocked, item.quantity, units, { ...metadata, result_id: resultId });
+}
+
+async function soldFromNeckSupportStock(
+  admin: SupabaseClient,
+  orderId: string,
+  neckIds: number[]
+): Promise<boolean> {
+  if (neckIds.length === 0) return false;
+  const { data, error } = await admin
+    .from("inventory_transactions")
+    .select("item_id")
+    .eq("reason", "sale")
+    .eq("metadata->>order_id", orderId)
+    .in("item_id", neckIds);
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
 }
 
 async function buildRestockTransactions(
@@ -100,7 +120,10 @@ async function buildRestockTransactions(
   if (!variant) return [];
 
   const lines = (await stockLinesForOrderItem(admin, variant, item)) ?? [];
-  return linesByOwnItem(lines).map((line) => ({
+  const necks = await loadNeckSupports(admin, lines.map((l) => l.item_id));
+  const oldSale = await soldFromNeckSupportStock(admin, item.order_id, [...necks.keys()]);
+  const taken = oldSale ? lines.filter((l) => !necks.has(l.item_id)) : lines;
+  return toStockLines(taken, necks).map((line) => ({
     item_id: line.item_id,
     quantity_signed: line.quantity * units,
     reason: "receive",

@@ -60,7 +60,9 @@ carries the build.**
 - **Stock.** The build (the recipe's non-filling Items and the chosen fillings, times the
   quantity, across every build in the order, after what the order's own accessory lines take of
   the same Items) is checked against `inventory_balances` when the order is priced and again
-  each time the customer opens Checkout. It leaves stock when the
+  each time the customer opens Checkout. *Amended by ADR 0075 (2026-12-22): a placed Neck support
+  counts as one pouch of the filling it is made of, in the check, in stock and in cost beside its own.*
+  It leaves stock when the
   order is paid, by link or marked paid, through the same claim as any Staff order.
 - **A pillow or bolster added without fillings is still refused**, by the server, with a message
   that says to choose them.

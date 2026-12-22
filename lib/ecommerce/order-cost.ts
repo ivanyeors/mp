@@ -1,9 +1,11 @@
-export type CostLine = { item_id: number; quantity: number };
+import { pieceCost } from "@/lib/spatial-fillings/core";
+
+export type CostLine = { item_id: number; made_of_item_id?: number | null; quantity: number };
 
 export function buildLinesCost(lines: CostLine[], costByItem: Map<number, number>): number {
   let total = 0;
   for (const line of lines) {
-    total += line.quantity * (costByItem.get(line.item_id) ?? 0);
+    total += line.quantity * pieceCost(line, costByItem);
   }
   return Math.round(total * 100) / 100;
 }

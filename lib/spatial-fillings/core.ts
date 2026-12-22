@@ -45,6 +45,41 @@ export function stockItemId(line: { item_id: number; made_of_item_id?: number | 
   return line.made_of_item_id ?? line.item_id;
 }
 
+export const POUCHES_PER_NECK_SUPPORT = 1;
+
+type BuiltLine = { item_id: number; made_of_item_id?: number | null; quantity: number };
+
+export type StockLine = { item_id: number; quantity: number; made_of_item_id?: never; made_into_item_id?: number };
+
+export function toStockLines<T extends BuiltLine>(
+  lines: readonly T[],
+  neckSupports: { has(itemId: number): boolean },
+): Array<Omit<T, "made_of_item_id"> & StockLine> {
+  type Resolved = Omit<T, "made_of_item_id"> & StockLine;
+  return lines.flatMap((line): Resolved[] => {
+    const { made_of_item_id, ...own } = line;
+    const rest = own as unknown as Resolved;
+    if (made_of_item_id == null) return neckSupports.has(line.item_id) ? [] : [rest];
+    return [
+      {
+        ...rest,
+        item_id: stockItemId(line),
+        quantity: line.quantity * POUCHES_PER_NECK_SUPPORT,
+        made_into_item_id: line.item_id,
+      },
+    ];
+  });
+}
+
+export function pieceCost(
+  line: { item_id: number; made_of_item_id?: number | null },
+  costByItem: ReadonlyMap<number, number>,
+): number {
+  const own = costByItem.get(line.item_id) ?? 0;
+  if (line.made_of_item_id == null) return own;
+  return own + POUCHES_PER_NECK_SUPPORT * (costByItem.get(line.made_of_item_id) ?? 0);
+}
+
 export function madeOf(line: { made_of_item_id?: number | null }): { made_of_item_id?: number } {
   return line.made_of_item_id == null ? {} : { made_of_item_id: line.made_of_item_id };
 }
@@ -139,7 +174,7 @@ function assertFillingItem(
   return null;
 }
 
-export const NECK_FILLING_NOT_CHOSEN = "Choose which filling the Cervical Neck Support is made of.";
+export const CHOOSE_NECK_FILLING = "Choose which filling the Cervical Neck Support is made of.";
 
 function assertMadeOf(
   p: PillowPlacement,
@@ -149,7 +184,7 @@ function assertMadeOf(
   const isNeckSupport = itemCategories.get(p.itemId) === "neck_support";
   if (p.madeOfItemId == null) {
     return isNeckSupport && requireNeckFilling
-      ? NECK_FILLING_NOT_CHOSEN
+      ? CHOOSE_NECK_FILLING
       : null;
   }
   if (!isNeckSupport) {

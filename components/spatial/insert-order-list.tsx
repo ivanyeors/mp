@@ -37,19 +37,21 @@ function Step({
       <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums">
         {n}
       </span>
-      <span
-        className={cn("min-w-0 bg-primary/10 px-2.5 py-0.5 font-medium", piece.notChosen ? "rounded-xl" : "truncate rounded-full")}
-        title={placedPieceText(piece)}
-      >
-        <PlacedPieceLabel piece={piece} />
-      </span>
-      <span className="shrink-0 whitespace-nowrap text-xs capitalize text-muted-foreground">{where}</span>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 py-0.5">
+        <span
+          className={cn("max-w-full bg-primary/10 px-2.5 py-0.5 font-medium", piece.notChosen ? "rounded-xl" : "truncate rounded-full")}
+          title={placedPieceText(piece)}
+        >
+          <PlacedPieceLabel piece={piece} />
+        </span>
+        <span className="shrink-0 whitespace-nowrap text-xs capitalize text-muted-foreground">{where}</span>
+      </div>
       {onRemove && (
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="ml-auto size-8 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          className="size-8 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           aria-label={removeLabel}
           title={removeLabel}
           onClick={onRemove}
