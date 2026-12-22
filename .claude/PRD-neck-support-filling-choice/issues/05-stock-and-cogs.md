@@ -13,7 +13,7 @@ Decisions 3 (cover and sewing + filling) and 4 (one pouch).
 - `findStockShortages` and `buildShortage` use the same resolver, total by filling, and name the filling. An unanswered neck support is never short.
 - Costs: `assembleBuild` and `buildLinesCost` add the filling's cost and the neck support's own. Unanswered: the neck support's own only.
 - A sale that drops one writes a line on the Order's timeline: "Neck support M: filling not chosen. No filling was taken from stock." It never blocks a payment or flags the Order as failed.
-- `composedDefaults` clears a recipe's choice on the default pack: with no customer answer it is only a suggestion. (Open decision 1 may change this for the shop cart.)
+- `composedDefaults` clears a recipe's choice on the default pack: with no customer answer it is only a suggestion. (The shop cart is the same: owner, 2026-12-22, "nothing should change here".)
 - **In-store Stock out from a recipe asks.** The Stock out drawer shows the question for each neck support in the chosen mix, the recipe's filling as the suggestion. `sellCart`'s `builds[]` carries the answers. The server refuses a build without them. `templateBuildSaleRows` resolves, then sums, then inserts, because the unique index allows one row per sale line × Item.
 - **Restock** never writes a row on a neck-support Item. A Result restock skips such rows from old sales; a Variant-line restock uses the resolver.
 - Pouches per neck support is one named constant.

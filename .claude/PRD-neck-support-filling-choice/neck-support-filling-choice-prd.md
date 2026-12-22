@@ -144,14 +144,14 @@ After slice 04 every pillow Staff save has an answer. These are the ways a sale 
 |---|---|---|
 | Result assigned before this shipped, then paid (`loadAssignedBuild` at Accept, Finish order, Pay, Mark paid) | Only if one is assigned before slice 04 is promoted. None today | Payment is never refused. No filling row, no filling cost. Staff can answer until it is paid |
 | Order again on an expired or declined Result (`lib/results/reorder.ts`) | Yes: 2 on live. The customer does it alone and it goes straight to `assigned` | A recorded answer is copied, since it is the same person's pillow. A missing one stays missing: Staff see it and can answer until it is paid; otherwise as above |
-| Self-service pillow in the shop cart ("Build Your Pillow" on `/shop/mpillow-premium`, and `/mp-maker`) | Yes. With no recipe picked it sends no fillings, so the sale adds the Default Filling Template (`pillowDefaults`). Picking a recipe that holds one is already refused ("only fillings allowed") | **Open decision 1.** Until then as the first row, and a recipe's own choice is not used: it is only a suggestion |
+| Self-service pillow in the shop cart ("Build Your Pillow" on `/shop/mpillow-premium`, and `/mp-maker`) | Yes. With no recipe picked it sends no fillings, so the sale adds the Default Filling Template (`pillowDefaults`). Picking a recipe that holds one is already refused ("only fillings allowed") | As the first row (owner, 2026-12-22: "nothing should change here"); a recipe's own choice is not used: it is only a suggestion |
 | In-store Stock out from a recipe (`templateBuildSaleRows`) | Yes, Staff are present | **Asks**, with the recipe's as the suggestion, and refuses without an answer (slice 05) |
 | Stock out of loose parts (`sellPart`, `sellCart` parts, Custom pillow drawer) | A neck support is refused | Refused (slice 08) |
 | Staff order build, draft Result, Save assignment, Reconfigure | No | Refused at save |
 | Staff order whose pay link was made before slice 04, paid later | Yes, for a few days around the release | As the first row. Staff can cancel and remake it to record an answer |
 | Order paid before this but not yet deducted | None on live | As the first row |
 
-When a sale does take nothing for one, the Order's timeline says so: "Neck support M: filling not chosen. No filling was taken from stock." None of these paths loses filling stock at volume today. The only one that could grow is the self-service cart, which is open decision 1. The larger risk is the release order: see below.
+When a sale does take nothing for one, the Order's timeline says so: "Neck support M: filling not chosen. No filling was taken from stock." None of these paths loses filling stock at volume today. The only one that could grow is the self-service cart, which the owner left unchanged (see "Open decisions", answered). The larger risk is the release order: see below.
 
 ### No longer sold on its own (decision 5)
 

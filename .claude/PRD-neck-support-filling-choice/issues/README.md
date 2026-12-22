@@ -2,7 +2,7 @@
 
 Breakdown of the PRD (`../neck-support-filling-choice-prd.md`). The owner's eight decisions of 2026-12-22 are in it. Published locally.
 
-**Triage:** 01 is being built. 06 can start now, beside it. Nothing waits for a decision except the self-service part of 06 (open decision 1).
+**Triage:** 01 is built and merged into `claude/neck-support-filling-choice`. 06 is being built. Nothing waits for a decision.
 
 ## Slices
 
