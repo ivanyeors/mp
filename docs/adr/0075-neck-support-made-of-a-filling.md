@@ -33,20 +33,35 @@ from any size (xs / s / m / l)", and it "would not count as an inventory".
   (`made_of_item_id ?? item_id`). That rule is written nowhere else.
 - **Mbolster is unchanged.** A Neck support never goes in one, so its tables have no such column.
 
-## Decisions still open
+## What the owner decided next, and which slice builds it
 
-The PRD puts these to the owner. This record decides none of them; the slice that builds each one amends
-it.
+The PRD put eight questions to the owner, and a ninth came up while planning. He answered them all on
+2026-12-22. Slice 01, which wrote this record, built only the column and the rules above. Each slice
+below amends this record when it is built.
 
-- Whether Staff are asked again on each customer's pillow when the recipe already says (1).
-- Whether the filling inside a Neck support is part of a recipe's identity: its fingerprint, and whether
-  a pillow still counts as that Filling Template (2). Until then the fingerprint does not see it.
-- What a Neck support costs once its filling is known (3), and how many pouches go into one (4).
-- What one sold on its own is made of, and so what it takes from stock and when the shop has it (5, 6).
-- What the neck supports counted in Inventory today are, and when that count goes (7).
-- How the recipes saved before this are filled in (8).
+- **Staff are asked on every customer's pillow** (1): "Yes, every time. The recipe's filling is only a
+  suggestion." Slice 03 will ask in the filling picker and make a recipe's own choice required to save
+  it. Slice 04 will ask again on each customer's pillow, offer the recipe's filling as the suggestion,
+  and refuse to save until Staff have picked.
+- **The filling inside a Neck support is never part of a recipe's fingerprint** (2). A Type-8 with
+  another filling in its Neck support is still Type-8. This holds already: `canonicalizePlacements` and
+  `placementsExactMatch` do not read `made_of_item_id`. Slice 04 will show the filling used beside the
+  Neck support.
+- **A Neck support's own cost means cover and sewing only** (3), and the chosen filling's cost is added
+  to it. Slice 05 will count both in COGS and slice 07 will show both in Costings. The owner still has
+  to give the four new costs; they are entered when slice 05 is promoted.
+- **One pouch goes into one Neck support, at every size** (4). Slice 05 will take it from the chosen
+  filling's stock. A Neck support with none chosen will take nothing and will not block a payment.
+- **It is no longer sold on its own** (5): "Stop selling it alone. A neck support only comes inside a
+  premium pillow." So there is **no usual filling** per size (6). Slice 06 will take it out of the shop,
+  the Add-ons and Staff orders.
+- **It is not separate stock** (7). Slice 08 will stop showing a count, and slice 10 will write the four
+  on-hand counts off to zero in the ledger.
+- **Recipes saved before this stay *not chosen*** until each is next saved (8). Nothing is backfilled.
+- **The shop's *Build Your Pillow* is unchanged**: "nothing should change here". Staff choose the filling
+  where they already review a pillow, before Save assignment. No slice adds a step or a refusal there.
 
-Until those slices are built, stock and COGS use the Neck support's own Item, as before.
+Until slice 05 is built, stock and COGS use the Neck support's own Item, as before.
 
 ## Considered options
 
@@ -61,11 +76,14 @@ Until those slices are built, stock and COGS use the Neck support's own Item, as
 
 ## Consequences
 
-- **The migration goes on live first**, before any build that contains it serves anyone, a staged one
-  included. `pillowPlacementsToRows` writes the column, and the hold and a Result's filling mix insert
+- **The migration goes on live first**, before any build that contains it is merged to `main`:
+  staged builds read the live database. `pillowPlacementsToRows` writes the column, and the hold and a Result's filling mix insert
   those rows as they are, so without the column those saves fail.
 - Every reader and writer of pillow Placements has to carry the column, or the choice is dropped
   silently. `lib/spatial-fillings/api-contract.check.ts` is where that is enforced (slice 02).
 - `filling_template_placements` and `result_filling_placements` now have two foreign keys to `items`, so
   a PostgREST embed of `items` from either must name its column. None exists today.
-- A filling Item used only inside a Neck support cannot be deleted while a Placement names it.
+- The foreign key refuses only a real SQL delete of a filling Item. Deleting one in Inventory retires it
+  (`deleteInventoryItem` sets `is_active = false`), so the key never fires, and
+  `lib/inventory/item-uses.ts` looks only at `item_id`: today a filling used only inside a Neck support
+  is retired with no warning. Slice 03 will list those recipes first.

@@ -6,6 +6,7 @@ import {
   flattenToPackList,
   pillowPlacementsToRows,
   placementKind,
+  placementsExactMatch,
   rowsToPillowPlacements,
   stockItemId,
   validateBolsterPlacements,
@@ -123,6 +124,27 @@ describe("a recipe with no choice", () => {
     expect(JSON.stringify(derivePackList(source, []))).toBe(RECORDED_ON_92ED607.packList);
     expect(JSON.stringify(flattenToPackList(placements))).toBe(RECORDED_ON_92ED607.packList);
     expect(fingerprintPlacements(placements)).toBe(RECORDED_ON_92ED607.fingerprint);
+  });
+});
+
+describe("the filling inside a neck support is not part of the recipe", () => {
+  const recipe = (madeOf?: number) => [at(1, FILLING_A), at(2, NECK.M, madeOf), at(3, FILLING_B)];
+  const variants = [
+    ["filling A", recipe(FILLING_A)],
+    ["filling B", recipe(FILLING_B)],
+    ["not chosen", recipe()],
+  ] as const;
+  const pairs = variants.flatMap(([a, left], i) =>
+    variants.slice(i + 1).map(([b, right]) => [a, b, left, right] as const),
+  );
+
+  it.each(pairs)("%s and %s give the same fingerprint", (_a, _b, left, right) => {
+    expect(left).not.toEqual(right);
+    expect(fingerprintPlacements(left)).toBe(fingerprintPlacements(right));
+  });
+
+  it.each(pairs)("%s and %s are an exact match", (_a, _b, left, right) => {
+    expect(placementsExactMatch(left, right)).toBe(true);
   });
 });
 
