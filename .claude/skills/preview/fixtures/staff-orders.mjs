@@ -151,12 +151,15 @@ export default function staffOrders({ now }) {
     offset_x_mm: null,
     offset_y_mm: null,
   });
-  // Costings' "Side sleeper" (template 202) with one more 6D S in the centre back.
+  // Costings' "Side sleeper" (template 202) with one more 6D S and two Neck supports M in the centre
+  // back, made of different fillings (60 6D+ S, 67 6D S).
   const builtPlacements = [
     piece("left", "middle", 1, 68),
     piece("left", "middle", 2, 68),
     piece("center", "middle", 1, 67),
     piece("center", "back", 1, 67),
+    { ...piece("center", "back", 2, 62), made_of_item_id: 60 },
+    { ...piece("center", "back", 3, 62), made_of_item_id: 67 },
     piece("right", "middle", 1, 68),
     piece("right", "middle", 2, 68),
   ];
@@ -174,11 +177,13 @@ export default function staffOrders({ now }) {
       { item_id: 44, category: "case", name: "Deep Blue Linen", size: "M", quantity: 1, is_addon: false, price_delta: 42 },
     ],
     filling_lines: [
+      { item_id: 62, made_of_item_id: 60, made_of_name: "6D+ S", subtype: "", name: "Cervical Neck Support (M)", quantity: 1 },
+      { item_id: 62, made_of_item_id: 67, made_of_name: "6D S", subtype: "", name: "Cervical Neck Support (M)", quantity: 1 },
       { item_id: 67, subtype: "", name: "6D S", quantity: 2 },
       { item_id: 68, subtype: "", name: "6D M", quantity: 4 },
     ],
     total_addon_price: 0,
-    summary: "Fillings: Adjusted from Side sleeper · 6 pieces · Cover: Satin White · Case: Deep Blue Linen",
+    summary: "Fillings: Adjusted from Side sleeper · 8 pieces · Cover: Satin White · Case: Deep Blue Linen",
   };
 
   return {

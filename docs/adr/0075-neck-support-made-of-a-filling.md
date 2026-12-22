@@ -61,6 +61,16 @@ below amends this record when it is built.
 - **The shop's *Build Your Pillow* is unchanged**: "nothing should change here". Staff choose the filling
   where they already review a pillow, before Save assignment. No slice adds a step or a refusal there.
 
+## Where a finished pillow is read back (slice 09)
+
+- **A sale keeps the filling's name.** An Order's build lines and a **Staff** order's filling lines store
+  `made_of_name` beside `made_of_item_id`, so renaming the Item later does not change an old Order.
+- **Staff read** "Cervical Neck Support (M), made of 6D+ S", or "…, filling not chosen" for one inside a
+  pillow with no answer. One bought on its own, on a past Order or Result, is only named.
+- **A customer reads** "Neck M · 6D+ S" on their Profile and pillow sheet, and "Neck M" when it is not
+  known. The Result emails and status page add "made of 6D+ S" when known and are otherwise unchanged.
+  A customer never sees "not chosen".
+
 Until slice 05 is built, stock and COGS use the Neck support's own Item, as before.
 
 ## Considered options

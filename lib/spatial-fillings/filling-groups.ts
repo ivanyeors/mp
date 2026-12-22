@@ -65,6 +65,46 @@ export function fillingLabel(item: FillingItemLike): string {
   return fillingLabelLines(fillingDescriptor(item), item.size).join(" ") || `Item #${item.id}`;
 }
 
+export const FILLING_NOT_CHOSEN = "filling not chosen";
+
+export function pieceLabel(item: FillingItemLike, madeOf?: FillingItemLike | null): string {
+  if (!NECK_SUPPORT.test(item.name)) return fillingLabel(item);
+  const neck = pieceLabelLines(item.name, item.size).join(" ");
+  return madeOf ? `${neck} · ${fillingLabel(madeOf)}` : neck;
+}
+
+type NeckNames = { name?: string; made_of_name?: string };
+
+export function neckNames(
+  line: { item_id: number; made_of_item_id?: number | null },
+  itemById: ReadonlyMap<number, Pick<FillingItemLike, "name" | "subtype"> & { size?: string | null }>,
+): NeckNames {
+  const item = itemById.get(line.item_id);
+  if (!item || !NECK_SUPPORT.test(item.name)) return {};
+  const [name, size] = fillingLabelLines(item.name, item.size ?? null);
+  const madeOfId = line.made_of_item_id;
+  const madeOf = madeOfId == null ? undefined : itemById.get(madeOfId);
+  return {
+    name: size ? `${name} (${size})` : name,
+    ...(madeOf && madeOfId != null
+      ? { made_of_name: fillingLabel({ id: madeOfId, name: madeOf.name, subtype: madeOf.subtype, size: madeOf.size ?? null }) }
+      : {}),
+  };
+}
+
+export function madeOfLabel(line: NeckNames, plain: string): string {
+  return line.name && line.made_of_name ? `${line.name}, made of ${line.made_of_name}` : plain;
+}
+
+export function orderLineLabel(
+  line: NeckNames & { item_id: number; made_of_item_id?: number | null },
+  insideThePillow: boolean,
+): string {
+  const name = line.name ?? `Item #${line.item_id}`;
+  if (line.made_of_item_id != null) return `${name}, made of ${line.made_of_name ?? `Item #${line.made_of_item_id}`}`;
+  return insideThePillow && NECK_SUPPORT.test(name) ? `${name}, ${FILLING_NOT_CHOSEN}` : name;
+}
+
 function variantName(descriptor: string): string {
   const paren = descriptor.match(/\(([^)]+)\)/)?.[1];
   if (paren) return paren.trim();

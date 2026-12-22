@@ -35,7 +35,7 @@ import {
   type PillowPlacementRow,
 } from "@/lib/spatial-fillings/core";
 import type { DimensionOverridesPayload } from "@/lib/spatial-fillings/dimension-overrides";
-import { PLACEABLE_ITEMS_OR, fillingLabel, isEarPadItem } from "@/lib/spatial-fillings/filling-groups";
+import { PLACEABLE_ITEMS_OR, fillingLabel, isEarPadItem, neckNames } from "@/lib/spatial-fillings/filling-groups";
 import {
   STAFF_BUILD_SOURCE,
   buildPartsLabel,
@@ -546,6 +546,7 @@ async function fillingLinesFor(admin: SupabaseClient, placements: AnyPlacement[]
       ...madeOf(l),
       subtype: item?.subtype ?? "",
       name: item ? fillingLabel(item) : `Item #${l.item_id}`,
+      ...neckNames(l, byId),
       quantity: l.count,
     };
   });

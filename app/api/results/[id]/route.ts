@@ -15,6 +15,7 @@ import { collectLocationOf } from "@/lib/shipping/self-collect";
 import { authorizeResultAccess, resultEmailForCaller, signedInWithResultEmail } from "@/lib/results/access";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { derivePackList, madeOf, placedItemIds } from "@/lib/spatial-fillings";
+import { madeOfLabel, neckNames } from "@/lib/spatial-fillings/filling-groups";
 import { listConfigUploads } from "@/lib/config-upload";
 import { asTheCustomerSees } from "@/lib/results/dropped-assignment";
 
@@ -104,14 +105,15 @@ async function buildPublicSummary(row: {
       ]),
     ];
     const { data: items } = allIds.length
-      ? await admin.from("items").select("id, name, subtype, category, price_family").in("id", allIds)
+      ? await admin.from("items").select("id, name, subtype, size, category, price_family").in("id", allIds)
       : { data: [] as Array<{ id: number; name: string; subtype: string | null }> };
     const nameByItem = new Map(
       (items ?? []).map((i) => [i.id as number, itemLabel(i.name, i.subtype)]),
     );
 
+    const itemById = new Map((items ?? []).map((i) => [i.id as number, i as { name: string; subtype: string | null; size?: string | null }]));
     fillingSummary = fillLines.map(
-      (l) => `${nameByItem.get(l.item_id) ?? `Item #${l.item_id}`} ×${l.quantity}`,
+      (l) => `${madeOfLabel(neckNames(l, itemById), nameByItem.get(l.item_id) ?? `Item #${l.item_id}`)} ×${l.quantity}`,
     );
 
     const preferences = preferenceLines.map(
