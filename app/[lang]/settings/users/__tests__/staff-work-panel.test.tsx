@@ -427,6 +427,8 @@ describe("a profile's Results", () => {
       return found;
     });
     await press(day);
+    expect(h.loadStaffWorkResults).not.toHaveBeenCalled();
+    await press(document.querySelector('td[data-day="2026-12-21"] button'));
     expect(h.loadStaffWorkResults).toHaveBeenCalledTimes(1);
     const asked = h.loadStaffWorkResults.mock.calls[0]![0] as { from: string; to: string; cursor: string | null; kind: string };
     expect(asked.from).toMatch(/-01$/);
