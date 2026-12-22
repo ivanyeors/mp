@@ -85,6 +85,7 @@ const template = (id: number, name: string, key: string, over: Record<string, un
 });
 
 const MIX = [piece("center", "middle", 1, 67), piece("left", "front", 1, 69, 0), piece("left", "front", 2, 69, 1)];
+const saved = (rows: ReturnType<typeof piece>[]) => rows.map((r) => ({ ...r, made_of_item_id: null }));
 
 beforeEach(() => {
   h.audit.mockReset();
@@ -183,7 +184,7 @@ describe.each(["crm-fitter", "owner"])("a role with customer-fittings (%s)", (ro
         customer_id: CUSTOMER,
         pillow_size: "L",
         filling_template_id: 57,
-        filling_placements: MIX,
+        filling_placements: saved(MIX),
         linked_by_user_id: `auth-${roleId}`,
         linked_by_profile_id: "p-mei",
       }),
@@ -196,7 +197,7 @@ describe.each(["crm-fitter", "owner"])("a role with customer-fittings (%s)", (ro
         entityType: "customer",
         entityId: CUSTOMER,
         before: null,
-        after: expect.objectContaining({ pillow_size: "L", filling_template_id: 57, pieces: 3, filling_placements: MIX }),
+        after: expect.objectContaining({ pillow_size: "L", filling_template_id: 57, pieces: 3, filling_placements: saved(MIX) }),
       }),
     );
   });
@@ -210,7 +211,7 @@ describe.each(["crm-fitter", "owner"])("a role with customer-fittings (%s)", (ro
     expect(h.audit).toHaveBeenLastCalledWith(
       expect.objectContaining({
         before: { pillow_size: "L", filling_template_id: 57, filling_placements: MIX },
-        after: expect.objectContaining({ filling_placements: next }),
+        after: expect.objectContaining({ filling_placements: saved(next) }),
       }),
     );
   });
