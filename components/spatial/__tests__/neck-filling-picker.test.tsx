@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { press, settle, until } from "@/components/block-editor/__tests__/dom";
 import { act, useState } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -250,6 +251,30 @@ describe("Change filling on a placed Neck support", () => {
     expect(asks()).toBe(false);
     expect(changes).toBe(0);
     expect(pouch().getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it.each([
+    ["Change filling", () => change()!],
+    ["Add filling", () => labelled("Add filling to center front")],
+  ])("a key that closes the %s picker does nothing else, though a browser unmounts it before the window hears the key", async (_name, opener) => {
+    const unmountBeforeWindowHears = () => flushSync(() => {});
+    document.addEventListener("keydown", unmountBeforeWindowHears);
+    try {
+      for (const key of ["Backspace", "Escape"]) {
+        await mount("xray", [neck(PLUS_S)]);
+        if (pouch().getAttribute("aria-pressed") !== "true") await click(pouch());
+        await click(opener());
+        press(key);
+        expect(document.querySelector("[data-filling-picker]")).toBeNull();
+        expect(mix).toEqual([neck(PLUS_S)]);
+        expect(changes).toBe(0);
+        expect(pouch().getAttribute("aria-pressed")).toBe("true");
+      }
+      press("Backspace");
+      expect(mix).toEqual([]);
+    } finally {
+      document.removeEventListener("keydown", unmountBeforeWindowHears);
+    }
   });
 
   it("is not offered for an ordinary filling", async () => {
