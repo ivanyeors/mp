@@ -10,6 +10,7 @@ type Item = {
   name: string;
   msrp: string;
   cost?: string | null;
+  compareAt?: string;
   size?: string;
   price_family?: string;
 };
@@ -88,14 +89,14 @@ vi.mock("@/lib/supabase/client", () => {
       const group = current;
       db.loads.push({
         answer: async (items, otherTables = {}) => {
-          const rows = items.map(({ id, category, name, msrp, cost = "5.00", size = null, price_family = null }) => ({
+          const rows = items.map(({ id, category, name, msrp, cost = "5.00", compareAt = null, size = null, price_family = null }) => ({
             id,
             category,
             name,
             size,
             subtype: null,
             price_family,
-            pricing: [{ cost_price: cost, msrp, compare_at_price: null }],
+            pricing: [{ cost_price: cost, msrp, compare_at_price: compareAt }],
           }));
           const { act: reactAct } = await import("react");
           await reactAct(async () => {
@@ -161,6 +162,7 @@ let holdFrames = false;
 let holdSave = false;
 let releaseSave: (() => void) | null = null;
 let templates: unknown[] = [];
+let retiredItems: unknown[] = [];
 let saveAnswer: { ok: boolean; status: number; body: unknown } | null = null;
 const offsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop")!;
 
@@ -175,6 +177,7 @@ beforeEach(() => {
   releaseSave = null;
   saveAnswer = null;
   templates = [];
+  retiredItems = [];
   vi.mocked(toast.error).mockClear();
   frames = [];
   holdFrames = false;
@@ -189,7 +192,7 @@ beforeEach(() => {
       const answer =
         saveAnswer && url.includes("/costings/save")
           ? { ok: saveAnswer.ok, status: saveAnswer.status, json: async () => saveAnswer!.body }
-          : { ok: true, status: 200, json: async () => ({ ok: true, templates }) };
+          : { ok: true, status: 200, json: async () => ({ ok: true, templates, retiredItems }) };
       if (holdSave && url.includes("/costings/save")) return new Promise((resolve) => (releaseSave = () => resolve(answer)));
       return Promise.resolve(answer);
     }),
@@ -926,15 +929,15 @@ describe("Costings for a Neck support", () => {
     ]);
   });
 
-  it("leaves the stored MSRP as it was when its cost is saved", async () => {
+  it("leaves the stored MSRP and compare-at as they were when its cost is saved", async () => {
     server.route = true;
-    server.itemPrices.set(62, { item_id: 62, cost_price: "4.00", msrp: "38.00", compare_at_price: null });
-    await db.loads[0].answer([NECK, EAR]);
+    server.itemPrices.set(62, { item_id: 62, cost_price: "4.00", msrp: "38.00", compare_at_price: "48.00" });
+    await db.loads[0].answer([{ ...NECK, compareAt: "48.00" }, EAR]);
     await openPart("Cervical");
     await typeInto(document.querySelector<HTMLInputElement>('input[aria-label^="Cover and sewing for"]')!, "3.20");
     await click(saveButton());
     await settle();
-    expect(server.itemPrices.get(62)).toEqual({ item_id: 62, cost_price: "3.20", msrp: "38.00", compare_at_price: null });
+    expect(server.itemPrices.get(62)).toEqual({ item_id: 62, cost_price: "3.20", msrp: "38.00", compare_at_price: "48.00" });
   });
 
   it("leaves Neck supports out of the on-hand value and still counts Ear Comfort Pads", async () => {
@@ -998,6 +1001,33 @@ describe("Costings for a Neck support", () => {
       await open([NECK, { ...SIX_D, cost: null }, THREE_D, LINEN, FIBRECOOL], pack(60));
       expect(neckRows()).toEqual([{ parts: ["Cover and sewing $4.00", "6D+ S filling Not set"], total: "$4.00" }]);
       expect(text()).toContain("No cost price for 6D+ Fillings (S), so this build costs at least this much.");
+    });
+
+    const retired = ({ id, category, name, size = undefined, cost = null, msrp }: Item) => ({
+      id, category, name, size: size ?? null, subtype: null, costCents: cost === null ? null : Number(cost) * 100, msrpCents: Number(msrp) * 100,
+    });
+
+    it("counts and names a retired filling, inside a Neck support and loose, without making it a part to edit", async () => {
+      retiredItems = [retired(SIX_D), retired(THREE_D)];
+      await open([NECK, LINEN, FIBRECOOL], pack(60));
+      expect(neckRows()).toEqual([{ parts: ["Cover and sewing $4.00", "6D+ S filling $1.60"], total: "$5.60" }]);
+      expect(text()).toContain("Mix $10.60 for 3 pieces");
+      expect(text()).toContain("Build $19.60");
+      expect(text()).not.toContain("No cost price for");
+      expect(cells("6D+")).toEqual([]);
+      expect(cells("3D")).toEqual([]);
+      expect(text()).toContain("Covers 2 active items");
+    });
+
+    it("knows a retired Neck support for one, so a Basic build still leaves it out", async () => {
+      retiredItems = [retired(NECK)];
+      templates = [{ id: 1, kind: "pillow", name: "Back sleeper", keys: ["M"], pack: pack(60) }];
+      await reload();
+      await db.loads[1].answer([SIX_D, THREE_D], {
+        pillow_products: [{ id: 3, size: "M", kind: "basic", default_filling_template_id: 1 }],
+      });
+      await settle();
+      expect(text()).toContain("Build cost$5.00");
     });
   });
 });

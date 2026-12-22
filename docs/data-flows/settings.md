@@ -141,7 +141,9 @@ flowchart TD
   Order's COGS makes); with none chosen it costs its own cost only and the
   card says "neck support filling not chosen" (ADR 0075).
   `GET /settings/costings/builds` supplies the pack lists, because the
-  placement tables are service-role only. `lib/costings/build-costs.ts` does
+  placement tables are service-role only. It also sends the name and prices of
+  each retired Item a recipe still names, so the build costs what its Order
+  would; those are never rows to edit and never on-hand value. `lib/costings/build-costs.ts` does
   the arithmetic.
 - **Services**: upserts `service_prices` and writes the re-adjustment policy to
   `site_settings`. This skips the Variant/Stripe sync.

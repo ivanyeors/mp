@@ -164,4 +164,20 @@ describe("GET /settings/costings/builds", () => {
     expect(h.orders.filling_template_placements).toEqual(["template_id", "item_id", "section", "sub_section", "slot"]);
     expect(h.orders.bolster_template_placements).toEqual(["template_id", "item_id", "slot"]);
   });
+
+  it("sends the name and prices of each retired Item a recipe names, and no other", async () => {
+    const item = (id: number, is_active: boolean, pricing: unknown) => ({ id, category: "filling", name: `F${id}`, size: "S", subtype: null, is_active, pricing });
+    h.tables.items = [
+      item(66, false, [{ cost_price: "1.60", msrp: "10.00" }]),
+      item(67, true, [{ cost_price: "2.00", msrp: null }]),
+      item(55, false, null),
+      item(12, false, [{ cost_price: "9.00", msrp: null }]),
+    ];
+    h.tables.filling_template_placements = [{ template_id: 1, item_id: 90, made_of_item_id: 66 }];
+    const { retiredItems } = await (await GET()).json();
+    expect(retiredItems).toEqual([
+      { id: 66, category: "filling", name: "F66", size: "S", subtype: null, costCents: 160, msrpCents: 1000 },
+      { id: 55, category: "filling", name: "F55", size: "S", subtype: null, costCents: null, msrpCents: null },
+    ]);
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildCostOptions, componentsCostCents, costParts } from "../build-costs";
+import { buildCostOptions, componentsCostCents, costParts, withRetiredCosts } from "../build-costs";
 import { derivePackList, pieceCost } from "@/lib/spatial-fillings/core";
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -25,7 +25,7 @@ type Placed = { item_id: number; made_of_item_id: number | null };
 const loose = { item_id: THREE_D, made_of_item_id: null };
 const neck = (made_of_item_id: number | null): Placed => ({ item_id: NECK, made_of_item_id });
 
-function costings(placements: Placed[], allowNeckSupport = true) {
+function costings(placements: Placed[], allowNeckSupport = true, costs: ReadonlyMap<number, number | null> = costByItem) {
   return buildCostOptions({
     baseComponents: [{ itemId: COVER, quantity: 1 }],
     templates: [
@@ -40,7 +40,7 @@ function costings(placements: Placed[], allowNeckSupport = true) {
       },
     ],
     defaultTemplateId: null,
-    costByItem,
+    costByItem: costs,
     neckSupportItemIds: new Set([NECK]),
     earPadMsrpByItem: new Map(),
     allowNeckSupport,
@@ -87,6 +87,20 @@ describe("a Neck support's cost in Costings", () => {
     expect(option.uncostedItemIds).toEqual(uncosted);
     expect(option.neckFillingNotChosen).toBe(notChosen);
     expect(await orderCogs(placements)).toBe(option.buildCents / 100);
+  });
+
+  it.each([
+    { name: "a retired filling inside a neck", placements: [loose, neck(SIX_D)], retired: SIX_D, cents: 2010 },
+    { name: "a retired loose filling", placements: [loose, neck(SIX_D)], retired: THREE_D, cents: 2010 },
+  ])("is what the Order's COGS is: $name", async ({ placements, retired, cents }) => {
+    const active = new Map([...costByItem].filter(([id]) => id !== retired));
+    const option = costings(placements, true, withRetiredCosts(active, [{ id: retired, costCents: costByItem.get(retired)! }]));
+    expect(option).toMatchObject({ buildCents: cents, uncostedItemIds: [] });
+    expect(await orderCogs(placements)).toBe(cents / 100);
+  });
+
+  it("keeps the price being edited for an Item that is active again", () => {
+    expect(withRetiredCosts(new Map([[SIX_D, 200]]), [{ id: SIX_D, costCents: 160 }]).get(SIX_D)).toBe(200);
   });
 
   it("is the neck's own cost plus the filling's: 4 + 1.60 = 5.60", () => {

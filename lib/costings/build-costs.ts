@@ -38,6 +38,23 @@ export type BuildCosts = {
   options: BuildCostOption[];
 };
 
+export type RetiredItem = {
+  id: number;
+  category: string;
+  name: string;
+  size: string | null;
+  subtype: string | null;
+  costCents: number | null;
+  msrpCents: number | null;
+};
+
+export function withRetiredCosts(
+  activeCosts: ReadonlyMap<number, number | null>,
+  retired: ReadonlyArray<Pick<RetiredItem, "id" | "costCents">>,
+): Map<number, number | null> {
+  return new Map([...retired.map((item): [number, number | null] => [item.id, item.costCents]), ...activeCosts]);
+}
+
 export function costParts(
   piece: Omit<CostComponent, "quantity">,
   costByItem: ReadonlyMap<number, number | null>,
