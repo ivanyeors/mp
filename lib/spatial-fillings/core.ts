@@ -73,7 +73,7 @@ export function toStockLines<T extends BuiltLine>(
 
 export function pieceCost(
   line: { item_id: number; made_of_item_id?: number | null },
-  costByItem: ReadonlyMap<number, number>,
+  costByItem: ReadonlyMap<number, number | null>,
 ): number {
   const own = costByItem.get(line.item_id) ?? 0;
   if (line.made_of_item_id == null) return own;

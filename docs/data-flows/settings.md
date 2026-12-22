@@ -86,7 +86,7 @@ flowchart LR
 
 - **Costings first.** `costingGaps` (`lib/ecommerce/inventory-families.ts`): an Item the shop can
   sell (`SHOP_LISTABLE_ITEM_CATEGORIES`: every category but packaging, so fillings and Other too)
-  needs a cost and an MSRP; packaging needs a cost. Until then Inventory shows Add cost, which
+  needs a cost and an MSRP; packaging and a Cervical Neck Support need only a cost. Until then Inventory shows Add cost, which
   opens Costings on those Items.
 - **The push** (`pushFamilyToProducts`, `lib/ecommerce/shop-listings.ts`) reloads the family by
   category and name, and `checkPushPrices` refuses it unless every size being pushed has both
@@ -125,6 +125,9 @@ flowchart TD
 
 - **Items**: upserts `item_prices {cost_price, msrp, compare_at_price}`. A row
   with all three empty is deleted.
+  A neck support has one field, Cover and sewing: its stored MSRP is not shown
+  and a save sends it back unchanged, because a past Result's add-on is priced
+  from it.
 - **Composed sellables**: upserts `product_prices` on `key`. Pillows by size ×
   tier (premium also by fabric family), bolsters by length.
 - **Build cost** is shown, never stored. A card has one cost per Filling
@@ -133,7 +136,10 @@ flowchart TD
   fabric's case, and a Basic build leaves out a template's neck support and
   ear pad. On a Premium build both ship inside the pillow and their cost
   counts. A neck support's price is in the pillow's MSRP; an ear pad adds its
-  own MSRP on top, and the margin counts it.
+  own MSRP on top, and the margin counts it. A neck support costs its cover
+  and sewing plus the filling it is made of (`pieceCost`, the same sum an
+  Order's COGS makes); with none chosen it costs its own cost only and the
+  card says "neck support filling not chosen" (ADR 0075).
   `GET /settings/costings/builds` supplies the pack lists, because the
   placement tables are service-role only. `lib/costings/build-costs.ts` does
   the arithmetic.

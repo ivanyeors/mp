@@ -5,6 +5,7 @@ type Row = Record<string, unknown>;
 const h = vi.hoisted(() => ({
   tables: {} as Record<string, Row[]>,
   ranges: [] as Array<{ table: string; from: number; to: number }>,
+  orders: {} as Record<string, string[]>,
   requireAdmin: vi.fn(),
 }));
 
@@ -14,10 +15,14 @@ vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
     from(table: string) {
       const filters: Array<(row: Row) => boolean> = [];
+      const orderBy: string[] = [];
       let range: [number, number] | null = null;
       const q = {
         select: () => q,
-        order: () => q,
+        order(col: string) {
+          orderBy.push(col);
+          return q;
+        },
         eq(col: string, value: unknown) {
           filters.push((row) => row[col] === value);
           return q;
@@ -32,7 +37,14 @@ vi.mock("@/lib/supabase/server", () => ({
           return q;
         },
         then(resolve: (v: unknown) => void) {
+          h.orders[table] = orderBy;
           let data = (h.tables[table] ?? []).filter((row) => filters.every((f) => f(row)));
+          // Postgres orders ties as it likes, so a later page may see them the other way round.
+          if (range && range[0] > 0) data = [...data].reverse();
+          data = [...data].sort((a, b) => {
+            const col = orderBy.find((c) => a[c] !== b[c]);
+            return col === undefined ? 0 : (a[col] as number | string) < (b[col] as number | string) ? -1 : 1;
+          });
           if (range) data = data.slice(range[0], range[1] + 1);
           resolve({ data, error: null });
         },
@@ -130,5 +142,27 @@ describe("GET /settings/costings/builds", () => {
       { table: "filling_template_placements", from: 0, to: 999 },
       { table: "filling_template_placements", from: 1000, to: 1999 },
     ]);
+  });
+
+  it("reads each of two Neck supports once when the page boundary falls between them", async () => {
+    h.tables.filling_template_placements = [
+      ...Array.from({ length: 999 }, (_, i) => ({
+        template_id: 1, section: "left", sub_section: "back", slot: i + 1, item_id: 67, made_of_item_id: null,
+      })),
+      { template_id: 1, section: "center", sub_section: "back", slot: 1, item_id: 90, made_of_item_id: 66 },
+      { template_id: 1, section: "center", sub_section: "back", slot: 2, item_id: 90, made_of_item_id: 67 },
+    ];
+    const { templates } = await (await GET()).json();
+    expect(templates.find((t: { id: number }) => t.id === 1).pack).toEqual([
+      { itemId: 67, count: 999 },
+      { itemId: 90, madeOfItemId: 66, count: 1 },
+      { itemId: 90, madeOfItemId: 67, count: 1 },
+    ]);
+  });
+
+  it("orders both placement tables by their whole key", async () => {
+    await GET();
+    expect(h.orders.filling_template_placements).toEqual(["template_id", "item_id", "section", "sub_section", "slot"]);
+    expect(h.orders.bolster_template_placements).toEqual(["template_id", "item_id", "slot"]);
   });
 });

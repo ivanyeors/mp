@@ -511,7 +511,7 @@ export default function InventoryPage() {
       needsCosting(draft.category, {
         costCents: draft.costPrice == null ? null : Math.round(draft.costPrice * 100),
         msrpCents: draft.msrp == null ? null : Math.round(draft.msrp * 100),
-      }),
+      }, draft.name),
     );
     const added = created.length === 1 ? "Inventory item added" : `${created.length} inventory items added`;
     if (unpriced.length === 0) {
@@ -1002,7 +1002,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
             const category = group.key.startsWith("category:") ? group.key.slice("category:".length) : null;
             const hasLowStock = category != null && lowStockCategories.has(category);
             const unpricedCount = costing
-              ? group.items.filter((it) => needsCosting(it.category, pricesOf(it.id))).length
+              ? group.items.filter((it) => needsCosting(it.category, pricesOf(it.id), it.name)).length
               : 0;
             return (
               <div
@@ -2271,7 +2271,7 @@ function ComposedSectionHeading({ label, slug, imageUrls, setImageUrls, canEdit 
 }
 
 function CostingLine({ item, prices }: { item: Item; prices: CostingPrices }) {
-  const gaps = costingGaps(item.category, prices);
+  const gaps = costingGaps(item.category, prices, item.name);
   const money = (cents: number) => formatCurrency(cents / 100);
   const known = [
     prices.costCents != null ? `Cost ${money(prices.costCents)}` : null,
@@ -2302,7 +2302,7 @@ function FamilyPipelineActions({ name, variants, prices, canSeeCost, family, to 
   to: (href: string) => string;
 }) {
   if (!prices) return null;
-  const unpriced = canSeeCost ? variants.filter((v) => needsCosting(v.category, prices[v.id] ?? NO_PRICES)) : [];
+  const unpriced = canSeeCost ? variants.filter((v) => needsCosting(v.category, prices[v.id] ?? NO_PRICES, v.name)) : [];
   const iconButton =
     "flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded hover:bg-muted/40 active:bg-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   return (
