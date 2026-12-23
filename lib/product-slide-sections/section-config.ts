@@ -73,7 +73,7 @@ export type FeatureCarouselSectionConfig = BaseSectionConfig & {
 export type FeatureCardGridSectionConfig = BaseSectionConfig & {
   type: "feature_card_grid";
   contentKey: string;
-  cardImages?: ImageMediaConfig[];
+  cardImages?: Array<ImageMediaConfig | undefined>;
 };
 
 export type RatingRowConfig = { starIndex: number; percent: string };
