@@ -10,7 +10,7 @@ type InfiniteImageMarqueeProps = {
   imageClassName?: string;
 };
 
-const DRAWN_WIDTH = "(min-width: 768px) 1150px, 540px";
+const DRAWN_WIDTH = "(min-width: 768px) 1150px, 140vw";
 
 export function InfiniteImageMarquee({
   src,
