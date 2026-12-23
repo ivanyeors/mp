@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getStripe } from "@/lib/stripe/client";
 import { attachHoldPaymentIntent, releaseHold } from "@/lib/authorization-hold";
@@ -7,6 +6,7 @@ import { getSiteOrigin } from "@/lib/site-url";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
 import { deductInventoryForOrder } from "@/lib/ecommerce/inventory-deduction";
+import { timelineNoteId } from "@/lib/ecommerce/timeline-note-id";
 import { createMpConfigFromCustomization } from "@/lib/ecommerce/mp-config-sync";
 import { updateCustomerStats } from "@/lib/ecommerce/customers";
 import { recordLedgerEntry, rollupOrderMoney } from "@/lib/ecommerce/money-ledger";
@@ -179,11 +179,9 @@ async function flagOversoldOnce(admin: SupabaseClient, orderId: string, reason: 
   const { error: flagError } = await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
   if (flagError) console.error(`[stripe/webhook] Could not flag order ${orderId}: ${flagError.message}`);
 
-  const hex = createHash("sha256").update(`oversold:${orderId}`).digest("hex");
-  const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
   const { error: noteError } = await admin.from("order_timeline").upsert(
     {
-      id,
+      id: timelineNoteId(orderId, "oversold"),
       order_id: orderId,
       event_type: "oversold",
       message: `Paid order could not be fulfilled from stock: ${reason}`,

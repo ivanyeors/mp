@@ -4,6 +4,7 @@ import { preferenceRoleOf } from "@/lib/build-assembly";
 import { loadFillingTemplatePack } from "@/lib/filling-templates/pack";
 import { loadNeckSupports, type NeckSupport } from "@/lib/inventory/neck-supports";
 import { madeOf, toStockLines, type StockLine } from "@/lib/spatial-fillings/core";
+import { timelineNoteId } from "@/lib/ecommerce/timeline-note-id";
 import { isResultOrderBuildSnapshot, type ResultOrderBuildSnapshot } from "@/lib/results/order-build-snapshot";
 
 export type InventoryLine = { item_id: number; made_of_item_id?: number | null; quantity: number };
@@ -217,17 +218,25 @@ async function noteNeckSupportsNotChosen(
   const events = [...necks.values()]
     .filter((neck) => notChosen.has(neck.id))
     .map((neck) => ({
+      id: timelineNoteId(orderId, `filling_not_chosen:${neck.id}`),
       order_id: orderId,
       event_type: "filling_not_chosen",
       message: `${["Neck support", neck.size].filter(Boolean).join(" ")}: filling not chosen. No filling was taken from stock.`,
       metadata: { item_id: neck.id },
     }));
   if (events.length === 0) return;
-  const { error } = await admin.from("order_timeline").insert(events);
+  const { error } = await admin
+    .from("order_timeline")
+    .upsert(events, { onConflict: "id", ignoreDuplicates: true });
   if (error) console.error(`[inventory-deduction] Neck support note not written for order ${orderId}: ${error.message}`);
 }
 
 export type DeductOrderStockResult = "deducted" | "already_deducted";
+
+async function savedButAnswerLost(admin: SupabaseClient, orderId: string): Promise<boolean> {
+  const { data } = await admin.from("orders").select("inventory_deducted_at").eq("id", orderId).maybeSingle();
+  return Boolean(data?.inventory_deducted_at);
+}
 
 export async function deductInventoryForOrder(
   orderId: string,
@@ -288,8 +297,8 @@ export async function deductInventoryForOrder(
     p_rows: transactions,
     p_manual: manualStock,
   });
-  if (error) throw new Error(error.message);
-  if (result !== "deducted") return "already_deducted";
+  if (error && !(await savedButAnswerLost(admin, orderId))) throw new Error(error.message);
+  if (!error && result !== "deducted") return "already_deducted";
 
   await noteNeckSupportsNotChosen(admin, orderId, sold, necks);
   return "deducted";

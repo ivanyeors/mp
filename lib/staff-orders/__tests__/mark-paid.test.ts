@@ -523,6 +523,27 @@ describe("when a step after the payment fails", () => {
     expect(timeline(id)).toContain("oversold");
   });
 
+  it("does not flag it when the stock was taken and only the answer was lost", async () => {
+    const real = await vi.importActual<typeof import("@/lib/ecommerce/inventory-deduction")>("@/lib/ecommerce/inventory-deduction");
+    h.deduct.mockImplementationOnce(real.deductInventoryForOrder);
+    const id = await made();
+    order(id).order_items = h.db.order_items.filter((i) => i.order_id === id);
+    const base = staffOrderAdmin(h.db);
+    const losesTheAnswer = {
+      ...base,
+      rpc: async (fn: string, args: Row) => {
+        await base.rpc(fn, args);
+        return { data: null, error: { message: "fetch failed" } };
+      },
+    };
+    const out = await markStaffOrderPaid(losesTheAnswer as never, id, CASH, ACTOR, NOW);
+    expect(out).toMatchObject({ ok: true, warnings: [] });
+    expect(h.db.inventory_transactions.map((t) => [t.item_id, t.quantity_signed])).toEqual([[7, -2]]);
+    expect(order(id).inventory_deducted_at).toBeTruthy();
+    expect(order(id).needs_attention).not.toBe(true);
+    expect(timeline(id)).not.toContain("oversold");
+  });
+
   it("keeps it paid, with no warning, when the invoice PDF cannot be made; the receipt goes without it", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const id = await made();

@@ -29,6 +29,7 @@ const ORDER = "0b0b0b0b-0000-4000-8000-000000000001";
 const OTHER_ORDER = "0b0b0b0b-0000-4000-8000-000000000002";
 const PAD = "0c0c0c0c-0000-4000-8000-000000000001";
 const GIFT_BOX = "0c0c0c0c-0000-4000-8000-000000000002";
+const NECK_VARIANT = "0c0c0c0c-0000-4000-8000-000000000004";
 const POSTCARD = "0c0c0c0c-0000-4000-8000-000000000003";
 
 const reset = { code: "XX000", message: "connection reset" };
@@ -113,15 +114,8 @@ beforeEach(() => {
 });
 
 describe("Stripe webhook: a paid Order's stock leaves once", () => {
-  it.each([
-    ["the ledger write fails", { table: "inventory_transactions", op: "insert" }],
-    ["a Variant's own count fails after the ledger was written", { table: "product_variants", op: "update" }],
-    [
-      "the last Variant's count fails after everything else was written",
-      { table: "product_variants", op: "update", when: (_: unknown, filters: string[]) => filters.includes(`id=eq.${POSTCARD}`) },
-    ],
-  ])("%s: nothing is taken, and Stripe's retry takes each line once", async (_name, fault) => {
-    f.db.faults.push({ ...fault, error: reset });
+  it("the deduction fails (assert-once.sql proves the database undoes a part-written one): Stripe's retry takes each line once", async () => {
+    f.db.faults.push({ table: "product_variants", op: "update", error: reset });
     expect((await deliver()).status).toBe(500);
     nothingTaken();
     expect(h.emails).not.toHaveBeenCalled();
@@ -133,12 +127,45 @@ describe("Stripe webhook: a paid Order's stock leaves once", () => {
     expect(h.emails).toHaveBeenCalled();
   });
 
-  it("the stock was saved but the answer was lost: the retry takes nothing more", async () => {
-    f.db.faults.push({ table: "rpc:lost", op: "deduct_order_stock", error: { code: "", message: "fetch failed" } });
-    expect((await deliver()).status).toBe(500);
-    allTakenOnce();
-    expect((await deliver()).status).toBe(200);
-    allTakenOnce();
+  describe("the stock was saved but the answer was lost", () => {
+    const NECK = 62;
+    const neckNotes = () => f.rows("order_timeline").filter((t) => t.event_type === "filling_not_chosen");
+    const answerLost = () =>
+      f.db.faults.push({ table: "rpc:lost", op: "deduct_order_stock", error: { code: "", message: "fetch failed" } });
+
+    beforeEach(() => {
+      f.rows("items").push({ id: NECK, category: "accessories", name: "Cervical Neck Support", subtype: null, size: "M" });
+      f.rows("product_variants").push({ id: NECK_VARIANT, pillow_product_id: null, item_id: NECK, track_inventory: true, option1: null });
+      f.rows("order_items").push({ id: "l-neck", order_id: ORDER, kind: "goods", variant_id: NECK_VARIANT, quantity: 1 });
+    });
+
+    it("carries on as deducted: no oversold note or flag, and one Neck support note across a retry", async () => {
+      answerLost();
+      expect((await deliver()).status).toBe(200);
+      expect((await deliver()).status).toBe(200);
+      allTakenOnce();
+      expect(oversoldNotes()).toEqual([]);
+      expect(order().needs_attention).toBe(false);
+      expect(neckNotes()).toHaveLength(1);
+    });
+
+    it("writes one Neck support note when another call for the Order runs at the same time", async () => {
+      answerLost();
+      f.db.faults.push({ table: "product_variants", op: "update", error: reset });
+      await Promise.all([deliver(), deliver()]);
+      await deliver();
+      allTakenOnce();
+      expect(neckNotes()).toHaveLength(1);
+    });
+
+    it("fails when the claim cannot be read back either, and the retry takes nothing more", async () => {
+      answerLost();
+      f.db.faults.push({ table: "orders", op: "select", error: reset, when: () => Boolean(order().inventory_deducted_at) });
+      expect((await deliver()).status).toBe(500);
+      allTakenOnce();
+      expect((await deliver()).status).toBe(200);
+      allTakenOnce();
+    });
   });
 
   it("the same event delivered twice at once takes stock once", async () => {
@@ -149,8 +176,8 @@ describe("Stripe webhook: a paid Order's stock leaves once", () => {
 
   it("two event types for one payment, at once and with one failing, take stock once", async () => {
     f.db.faults.push({ table: "product_variants", op: "update", error: reset });
-    const answers = await Promise.all([deliver(), deliver("checkout.session.async_payment_succeeded")]);
-    expect(answers.map((r) => r.status).sort()).toEqual([200, 500]);
+    await Promise.all([deliver(), deliver("checkout.session.async_payment_succeeded")]);
+    expect(oversoldNotes()).toEqual([]);
     await deliver();
     await deliver("checkout.session.async_payment_succeeded");
     allTakenOnce();

@@ -66,7 +66,9 @@ goods, and every other call sees it set and stops.
   `sale` rows, and the Variants that keep their own `stock_quantity`. An error
   anywhere undoes all of it, claim included, so a retry starts from zero. A
   second call for the same Order waits for the first, then takes nothing. If
-  the answer is lost after the stock was saved, the retry finds the claim.
+  the answer is lost after the stock was saved, `deductInventoryForOrder` reads
+  the claim back and carries on as deducted. If that read fails too, it throws,
+  and a retry finds the claim and takes nothing.
   Only this function writes the column (`lib/ledger-writers.check.ts`).
 - **`deductInventoryForOrder`** (`lib/ecommerce/inventory-deduction.ts`) works
   out the lines and calls it. Every path below goes through it, so calling it

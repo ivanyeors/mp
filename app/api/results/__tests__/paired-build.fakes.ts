@@ -422,8 +422,9 @@ export const fakeAdmin = {
     await tick();
     const fi = db.faults.findIndex(
       (x) =>
-        (x.table === "inventory_transactions" && x.op === "insert" && (args.p_rows as Row[]).length > 0) ||
-        (x.table === "product_variants" && x.op === "update" && (args.p_manual as Row[]).length > 0),
+        !x.when &&
+        ((x.table === "inventory_transactions" && x.op === "insert" && (args.p_rows as Row[]).length > 0) ||
+          (x.table === "product_variants" && x.op === "update" && (args.p_manual as Row[]).length > 0)),
     );
     if (fi >= 0) return { data: null, error: db.faults.splice(fi, 1)[0]!.error };
     const answer = fakeDeductOrderStock(db.tables, args);
