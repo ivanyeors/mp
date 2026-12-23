@@ -77,14 +77,13 @@ const nextConfig: NextConfig = {
     ],
   },
   images: {
-    // 192 and 480 fill the gaps in the defaults that the logo (64px) and the
-    // video covers (144px) fall into on a 3x phone.
-    imageSizes: [32, 48, 64, 96, 128, 192, 256, 384, 480],
     // 90 is the logo's; everything else asks for the default.
     qualities: [75, 90],
-    // Media uploads get a new address when replaced and carry their own year-long
-    // lifetime. This is for the files in public/, which keep their name.
-    minimumCacheTTL: 60 * 60 * 24 * 7,
+    // Governs the files in public/ that go through the optimiser. They keep their
+    // name when they change, so a page may show the old one for up to a day, the
+    // same as PUBLIC_FILE_HEADERS. Staff uploads get a new address each time and
+    // carry their own year-long lifetime, which is longer and wins.
+    minimumCacheTTL: 60 * 60 * 24,
     remotePatterns: [
       {
         protocol: "https",

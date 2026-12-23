@@ -1,7 +1,10 @@
 export const LOGO_SRC = "/mpillow-logo-400.webp";
 
-const SKIPS_THE_64_AND_128_FILES_THAT_ROUND_TO_A_SHIFTED_LOGO = "(min-width: 640px) 190px, 65px";
+const TABLET_UP = "(min-width: 640px) 190px";
+const LOW_DENSITY_PHONE = "(max-resolution: 1.9dppx) 129px";
+const PHONE = "72px";
+
 export const LOGO_IMAGE = {
-  sizes: SKIPS_THE_64_AND_128_FILES_THAT_ROUND_TO_A_SHIFTED_LOGO,
+  sizes: [TABLET_UP, LOW_DENSITY_PHONE, PHONE].join(", "),
   quality: 90,
 } as const;

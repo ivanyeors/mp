@@ -10,8 +10,6 @@ type InfiniteImageMarqueeProps = {
   imageClassName?: string;
 };
 
-const DRAWN_WIDTH = "(min-width: 768px) 1150px, 140vw";
-
 export function InfiniteImageMarquee({
   src,
   alt,
@@ -36,7 +34,6 @@ export function InfiniteImageMarquee({
           alt={alt}
           width={1150}
           height={443}
-          sizes={DRAWN_WIDTH}
           draggable={false}
           className={`h-full w-auto max-w-none select-none ${imageClassName ?? ""}`}
         />
@@ -46,7 +43,6 @@ export function InfiniteImageMarquee({
           aria-hidden="true"
           width={1150}
           height={443}
-          sizes={DRAWN_WIDTH}
           draggable={false}
           className={`h-full w-auto max-w-none select-none ${imageClassName ?? ""}`}
         />
