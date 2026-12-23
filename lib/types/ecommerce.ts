@@ -278,10 +278,12 @@ export interface OrderItemCustomizationSnapshot {
   }>;
   build_lines?: Array<{
     item_id: number;
+    made_of_item_id?: number | null;
     quantity: number;
     role: string;
     category?: string;
     name?: string;
+    made_of_name?: string;
   }>;
   pricing?: { subtotal: number; shipping: number; tax: number; total: number };
 }

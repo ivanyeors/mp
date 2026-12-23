@@ -1,7 +1,9 @@
+import { madeOf, pieceCost, type StockLine } from "@/lib/spatial-fillings/core";
 import type { StaffOrderLineDiscount } from "@/lib/staff-orders/shared";
 
 export type BomLineInput = {
   item_id: number;
+  made_of_item_id?: number | null;
   quantity: number;
   category: string;
 };
@@ -22,9 +24,12 @@ export type BuildLineRole = "composed" | "filling" | "preference" | "addon";
 
 export type BuildLine = {
   item_id: number;
+  made_of_item_id?: number | null;
   quantity: number;
   role: BuildLineRole;
   category?: string;
+  name?: string;
+  made_of_name?: string;
   discount?: StaffOrderLineDiscount;
 };
 
@@ -101,6 +106,7 @@ export function assembleBuild(input: AssembleBuildInput): AssembleBuildResult {
   for (const l of input.fillingTemplateLines) {
     lines.push({
       item_id: l.item_id,
+      ...madeOf(l),
       quantity: l.quantity,
       role: "filling",
       category: "filling",
@@ -129,7 +135,7 @@ export function assembleBuild(input: AssembleBuildInput): AssembleBuildResult {
 
   let cogs = 0;
   for (const l of lines) {
-    cogs += l.quantity * (input.costByItem.get(l.item_id) ?? 0);
+    cogs += l.quantity * pieceCost(l, input.costByItem);
   }
 
   return { ok: true, lines, cogs };
@@ -143,7 +149,7 @@ export type StockShortage = {
 };
 
 export function findStockShortages(
-  lines: BuildLine[],
+  lines: ReadonlyArray<StockLine & { role?: BuildLineRole }>,
   onHandByItem: Map<number, number>,
   nameByItem: Map<number, string> = new Map(),
 ): StockShortage[] {

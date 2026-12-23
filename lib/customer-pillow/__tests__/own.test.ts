@@ -267,3 +267,58 @@ describe("a Re-adjustment (ADR 0042 l)", () => {
     expect(read.ok && read.pillows[0]).toMatchObject({ link: { readjusted: false }, placements: [{ item_id: 67 }, { item_id: 68 }] });
   });
 });
+
+describe("the filling of a neck support nobody answered for this customer", () => {
+  const NECK = 90;
+  const necks = (rows: { item_id: number; made_of_item_id?: number | null; suggested_made_of_item_id?: number | null }[]) =>
+    rows.filter((r) => r.item_id === NECK).map((r) => [r.made_of_item_id ?? null, r.suggested_made_of_item_id ?? null]);
+  const link = (filling_placements: unknown = null) =>
+    db.customer_pillows.push({
+      customer_id: CUSTOMER,
+      sleeper_id: null,
+      pillow_size: "L",
+      filling_template_id: 57,
+      filling_placements,
+      linked_by_user_id: null,
+      linked_by_profile_id: null,
+      linked_at: "2026-10-05T02:00:00.000Z",
+    });
+  const staffView = async () => {
+    const read = await loadCustomerPillow(admin(), CUSTOMER, [fitting], "staff");
+    if (!read.ok) throw new Error(read.error);
+    return read.pillows[0];
+  };
+
+  beforeEach(() => {
+    db.items.push({ id: NECK, name: "Cervical Neck Support", subtype: null, size: "M", category: "accessories", cost_price: null });
+    db.items.push({ id: 60, name: "6D+", subtype: null, size: "S", category: "filling", cost_price: null });
+    db.filling_template_placements.push({ ...cell(57, 3, NECK), made_of_item_id: 60 });
+    buyHere("0001", "2026-09-01T02:00:00.000Z", { customization_snapshot: null });
+  });
+
+  it("a linked recipe only suggests it to Staff, and tells the customer nothing", async () => {
+    link();
+    const pillow = await staffView();
+    expect(necks(pillow.placements)).toEqual([[null, 60]]);
+    expect(pillow.items.map((i) => i.id)).toContain(60);
+
+    const own = await loadOwnPillow(admin(), CUSTOMER, [fitting]);
+    expect(necks(own!.placements)).toEqual([[null, null]]);
+    expect(JSON.stringify(own)).not.toContain("suggested");
+    expect(own!.items.map((i) => i.id)).not.toContain(60);
+  });
+
+  it("a fitting's recipe only suggests it too", async () => {
+    db.order_items = [];
+    db.customer_purchase_lines = [];
+    const pillow = await staffView();
+    expect(pillow.source).toBe("fitting");
+    expect(necks(pillow.placements)).toEqual([[null, 60]]);
+  });
+
+  it("a re-adjusted pillow keeps the one Staff chose", async () => {
+    link([{ section: "center", sub_section: "middle", slot: 1, item_id: NECK, made_of_item_id: 67 }]);
+    expect(necks((await staffView()).placements)).toEqual([[67, null]]);
+    expect(necks((await loadOwnPillow(admin(), CUSTOMER, [fitting]))!.placements)).toEqual([[67, null]]);
+  });
+});

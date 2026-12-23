@@ -25,6 +25,7 @@ import {
   type SizeTier,
 } from "@/lib/configurator/staff-assist";
 import {
+  asSuggestions,
   pillowPlacementsToRows,
   rowsToPillowPlacements,
   type PillowPlacement,
@@ -54,7 +55,7 @@ export async function fetchPillowTemplate(
   const res = await fetch(`/api/mp-config/assist?templateId=${templateId}`);
   const data = (await res.json()) as { placements?: PillowPlacementRow[]; error?: string };
   if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : "Load failed");
-  return { id: templateId, placements: rowsToPillowPlacements(data.placements ?? []) };
+  return { id: templateId, placements: asSuggestions(rowsToPillowPlacements(data.placements ?? [])) };
 }
 
 export function StaffAssistPanel({

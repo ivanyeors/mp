@@ -5,6 +5,8 @@ import {
   type ComposedSellableRef,
 } from "@/lib/ecommerce/inventory-deduction";
 import { listedItemIds } from "@/lib/ecommerce/products";
+import { loadNeckSupports } from "@/lib/inventory/neck-supports";
+import { madeOf, toStockLines } from "@/lib/spatial-fillings/core";
 import type { BolsterVariant, ComponentOption, ConfigLine, CustomizationProductType, FillingLine } from "@/lib/types/customization";
 import type { ItemOverlay, OverlayFit } from "@/lib/product-builder/overlays";
 
@@ -303,7 +305,9 @@ async function validateComposedBuild(
   const admin = supabaseAdmin();
 
   const needed = new Map<number, number>();
-  for (const line of await composedBuildLines(admin, sellable, chosen)) {
+  const lines = await composedBuildLines(admin, sellable, chosen);
+  const necks = await loadNeckSupports(admin, lines.map((l) => l.item_id));
+  for (const line of toStockLines(lines, necks)) {
     needed.set(line.item_id, (needed.get(line.item_id) ?? 0) + line.quantity * orderQuantity);
   }
 
@@ -362,7 +366,7 @@ export async function validateFullConfig(
     { pillowProductId },
     [
       ...componentQuantities.map((cl) => ({ item_id: cl.item_id, quantity: cl.quantity, category: cl.category })),
-      ...fillingLines.map((fl) => ({ item_id: fl.item_id, quantity: fl.quantity, category: "filling" })),
+      ...fillingLines.map((fl) => ({ item_id: fl.item_id, ...madeOf(fl), quantity: fl.quantity, category: "filling" })),
     ],
     orderQuantity,
     reserved,

@@ -191,6 +191,7 @@ describe("Duplicates tab", () => {
       "Library",
       "Duplicates, 2 groups",
       "Landing images",
+      "Google profile",
     ]);
 
     chooseTab("Duplicates");

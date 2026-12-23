@@ -20,6 +20,7 @@ import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record"
 import { holdAtAccept, isCompanion, pickPartner } from "@/lib/results/paired-build";
 import { getPublicOrigin } from "@/lib/site-url";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { madeOfLabel } from "@/lib/spatial-fillings/filling-groups";
 
 type Admin = ReturnType<typeof supabaseAdmin>;
 
@@ -287,7 +288,7 @@ export async function POST(
   const label = (itemId: number) => build.nameByItem.get(itemId) ?? `Item #${itemId}`;
   const fillingSummary = build.lines
     .filter((l) => l.role === "filling")
-    .map((l) => `${label(l.item_id)} ×${l.quantity}`);
+    .map((l) => `${madeOfLabel(l, label(l.item_id))} ×${l.quantity}`);
   const preferences = build.lines
     .filter((l) => l.role === "preference")
     .map((l) => `${l.category}: ${label(l.item_id)}`);

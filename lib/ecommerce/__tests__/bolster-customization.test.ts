@@ -15,6 +15,7 @@ import {
   isBolsterVariant,
   buildSaleDeductionTransactions,
 } from "@/lib/ecommerce/inventory-deduction";
+import { toStockLines } from "@/lib/spatial-fillings/core";
 import type { ConfigLine } from "@/lib/types/customization";
 
 const API_CREATED_BOLSTER_CONFIG = {
@@ -436,7 +437,7 @@ describe("bolster checkout → deduction → mp_config pipeline (unit-level)", (
     );
 
     const transactions = buildSaleDeductionTransactions(
-      merged,
+      toStockLines(merged, new Set()),
       orderItem.quantity,
       "order-1",
       orderItem.customization_id

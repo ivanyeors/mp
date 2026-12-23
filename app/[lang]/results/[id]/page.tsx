@@ -538,8 +538,8 @@ function ResultStatusPage() {
               {(build.fillingSummary.length
                 ? build.fillingSummary
                 : [build.fillingTemplateName ?? "—"]
-              ).map((line) => (
-                <li key={line}>{line}</li>
+              ).map((line, i) => (
+                <li key={`${i}-${line}`}>{line}</li>
               ))}
             </ul>
           </div>
@@ -659,8 +659,8 @@ function ResultStatusPage() {
                 {(companion.build.fillingSummary.length
                   ? companion.build.fillingSummary
                   : [companion.build.fillingTemplateName ?? "—"]
-                ).map((line) => (
-                  <li key={line}>{line}</li>
+                ).map((line, i) => (
+                  <li key={`${i}-${line}`}>{line}</li>
                 ))}
               </ul>
             </div>

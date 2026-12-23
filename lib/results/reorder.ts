@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { itemsNotSoldAlone } from "@/lib/ecommerce/sold-on-its-own";
 import { addonLineOf, type AddonLine } from "@/lib/results/addon-discounts";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild } from "@/lib/results/assigned-build";
 
@@ -121,7 +122,15 @@ export async function reorderResult(
     if (key in source) carried[key] = source[key];
   }
   if (Array.isArray(source.addon_lines)) {
-    carried.addon_lines = (source.addon_lines as AddonLine[]).map((l) => addonLineOf(l.item_id, l.quantity));
+    const addonLines = source.addon_lines as AddonLine[];
+    try {
+      const notSoldAlone = await itemsNotSoldAlone(admin, addonLines.map((l) => l.item_id));
+      carried.addon_lines = addonLines
+        .filter((l) => !notSoldAlone.has(l.item_id))
+        .map((l) => addonLineOf(l.item_id, l.quantity));
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : "Add-ons could not be read" };
+    }
   }
 
   const { error: insertErr } = await admin.from("mp_config_responses").insert({

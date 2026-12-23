@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { fillingLabel } from "@/lib/spatial-fillings/filling-groups";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 import { CUSTOMER, EAR_PAD, PILLOW, STUDIO, seedStaffOrderDb, staffOrderAdmin } from "./harness";
 
@@ -115,6 +116,8 @@ vi.mock("@/lib/stripe/client", () => ({
 
 const { quoteStaffOrder } = await import("@/lib/staff-orders/quote");
 const { createStaffOrder } = await import("@/lib/staff-orders/create");
+const { CreateStaffOrderSchema } = await import("@/lib/staff-orders/shared");
+const { loadStaffOrderOptions } = await import("@/lib/staff-orders/options");
 const { loadBuildOptions, savedBuildsShortage } = await import("@/lib/staff-orders/builds");
 const { openStaffOrderCheckout } = await import("@/lib/staff-orders/checkout");
 const { isStaffBuildSnapshot } = await import("@/lib/staff-orders/build-snapshot");
@@ -674,6 +677,98 @@ describe("the order a build becomes", () => {
     );
   });
 
+  describe("a Neck support and the filling it is made of", () => {
+    const NECK = 42;
+    const neckCell = (slot: number, madeOf: number | null) => ({ ...cell("center", "middle", slot, NECK), made_of_item_id: madeOf });
+    beforeEach(() => {
+      h.db.items.push({ id: NECK, category: "accessories", name: "Cervical Neck Support", subtype: null, size: "M", is_active: true });
+      h.db.item_prices.push({ item_id: NECK, cost_price: 10, msrp: 38 });
+      h.db.inventory_balances.push({ item_id: NECK, on_hand: 4 });
+    });
+
+    const CHOOSE = "Mpillow Premium · Size M: Choose which filling the Cervical Neck Support is made of.";
+
+    it("is refused until every one says its filling, whatever the recipe names", async () => {
+      h.db.filling_template_placements.push({ template_id: SIDE_SLEEPER, ...neckCell(2, FILL_M) });
+      for (const placements of [[neckCell(1, null)], [neckCell(1, FILL_S), neckCell(2, null)], [cell("center", "middle", 1, NECK)]]) {
+        expect(await refusal({ builds: [build({ placements })] })).toBe(CHOOSE);
+      }
+      const { pillow } = await made({ placements: [neckCell(1, FILL_S)] });
+      const snapshot = pillow.customization_snapshot as { filling_placements: Row[] };
+      expect(snapshot.filling_placements.map((p) => p.made_of_item_id)).toEqual([FILL_S]);
+    });
+
+    it("is saved on the Order line, in its placements and its filling lines", async () => {
+      const sent = CreateStaffOrderSchema.parse(
+        draft({ builds: [build({ placements: [cell("left", "front", 1, FILL_S), neckCell(1, FILL_M)] })] }),
+      );
+      const { pillow } = await made({ placements: sent.builds[0].placements });
+      const snapshot = pillow.customization_snapshot as { filling_lines: Row[]; filling_placements: Row[] };
+      expect(snapshot.filling_placements.map((p) => [p.item_id, p.made_of_item_id])).toEqual([[FILL_S, null], [NECK, FILL_M]]);
+      expect(snapshot.filling_lines).toEqual([
+        expect.objectContaining({ item_id: NECK, made_of_item_id: FILL_M, quantity: 1 }),
+        expect.objectContaining({ item_id: FILL_S, quantity: 1 }),
+      ]);
+      expect(snapshot.filling_lines[1]).not.toHaveProperty("made_of_item_id");
+    });
+
+    it("keeps the name of the filling at the time of sale", async () => {
+      const { pillow } = await made({ placements: [neckCell(1, FILL_M)] });
+      const lines = (pillow.customization_snapshot as { filling_lines: Row[] }).filling_lines;
+      const filling = h.db.items.find((i) => i.id === FILL_M)!;
+      expect(lines.map((l) => [l.name, l.made_of_name])).toEqual([
+        ["Cervical Neck Support (M)", fillingLabel(filling as never)],
+      ]);
+    });
+
+    it("takes each one's own filling from stock and adds its cost, at the same price", async () => {
+      const sell = async (first: number, second: number, soldBefore = false) => {
+        h.db.inventory_transactions = [];
+        const { pillow, created } = await made({ placements: [neckCell(1, first), neckCell(2, second)] });
+        if (soldBefore) {
+          const snapshot = pillow.customization_snapshot as { filling_placements: Row[]; filling_lines: Row[] };
+          for (const row of [...snapshot.filling_placements, ...snapshot.filling_lines]) delete row.made_of_item_id;
+        }
+        await deductInventoryForOrder(created.orderId, [pillow] as never, admin());
+        return {
+          price: pillow.unit_price,
+          cost: pillow.unit_cost,
+          stock: h.db.inventory_transactions.map((t) => [t.item_id, t.quantity_signed]),
+        };
+      };
+      const chosen = await sell(FILL_S, FILL_M);
+      const other = await sell(FILL_M, FILL_M);
+      const notChosen = await sell(FILL_S, FILL_M, true);
+      expect(chosen.price).toBe(other.price);
+      expect(notChosen.stock).toEqual([[COVER, -1], [CASE, -1]]);
+      expect(chosen.cost).toBe(12 + 8 + 2 * 10 + 3 + 4);
+      expect(chosen.stock).toEqual(expect.arrayContaining([[FILL_S, -1], [FILL_M, -1]]));
+      expect(chosen.stock.map(([id]) => id)).not.toContain(NECK);
+    });
+
+    it("counts its filling with the loose ones, names it when short, and never the Neck support", async () => {
+      const onHand = (id: number, n: number) => {
+        h.db.inventory_balances.find((b) => b.item_id === id)!.on_hand = n;
+      };
+      onHand(NECK, 0);
+      onHand(FILL_S, 3);
+      const loose = [1, 2, 3].map((slot) => cell("left", "front", slot, FILL_S));
+      expect(await refusal({ builds: [build({ placements: [...loose, neckCell(1, FILL_S)] })] })).toBe(
+        "Not enough stock to build Mpillow Premium · Size M: 6D S (need 4, have 3).",
+      );
+      await quoted({ builds: [build({ placements: [...loose, neckCell(1, FILL_M)] })] });
+      const { items } = await made({ placements: [...loose.slice(1), neckCell(1, FILL_S)] });
+      expect(await savedBuildsShortage(admin(), items as never)).toBeNull();
+      onHand(FILL_S, 2);
+      expect(await savedBuildsShortage(admin(), items as never)).toMatch(/6D S \(need 3, have 2\)/);
+    });
+
+    it("refuses one made of a cover or of an unknown Item", async () => {
+      expect(await refusal({ builds: [build({ placements: [neckCell(1, COVER)] })] })).toMatch(/must be made of a filling/);
+      expect(await refusal({ builds: [build({ placements: [neckCell(1, 9999)] })] })).toMatch(/Unknown item_id: 9999/);
+    });
+  });
+
   it("takes out the recipe and the chosen fillings, for a pillow and for a bolster", async () => {
     h.msrp = 190;
     const q = await quoted({
@@ -864,6 +959,16 @@ describe("what the fillings editor is offered", () => {
     expect(await options(BOLSTER)).toMatchObject({ covers: [], cases: [], defaultCaseId: null });
   });
 
+  it("sends a template's Neck support with the filling it is made of, and that filling's Item", async () => {
+    const NECK = 42;
+    h.db.items.push({ id: NECK, category: "accessories", name: "Cervical Neck Support", subtype: null, size: "M", is_active: true });
+    h.db.items.push({ id: 43, category: "filling", name: "7D", subtype: null, size: "L", is_active: false });
+    h.db.filling_template_placements.push({ template_id: SIDE_SLEEPER, ...cell("center", "middle", 2, NECK), made_of_item_id: 43 });
+    const o = await options(PILLOW);
+    expect(o.templates[0].placements).toContainEqual(expect.objectContaining({ item_id: NECK, made_of_item_id: 43 }));
+    expect(o.items.map((i) => i.id)).toEqual(expect.arrayContaining([NECK, 43]));
+  });
+
   it("offers no cover or case when Costings has no price for the build", async () => {
     h.msrp = null;
     expect(await options(PILLOW)).toMatchObject({ covers: [], cases: [], defaultCoverId: null, defaultCaseId: null });
@@ -873,5 +978,42 @@ describe("what the fillings editor is offered", () => {
     expect(await loadBuildOptions(withOr(), EAR_PAD)).toMatchObject({ ok: false, status: 400 });
     h.db.product_variants.find((v) => v.id === PILLOW)!.is_active = false;
     expect(await loadBuildOptions(withOr(), PILLOW)).toMatchObject({ ok: false, status: 404 });
+  });
+});
+
+describe("the Cervical Neck Support on a Staff order", () => {
+  const NECK = 62;
+  const NECK_VARIANT = "00000000-0000-4000-8000-000000000062";
+
+  beforeEach(() => {
+    h.db.items.push({ ...h.db.items.find((i) => i.id === EAR)!, id: NECK, name: "Cervical Neck Support", size: "M" });
+    h.db.item_prices.push({ item_id: NECK, cost_price: 10, msrp: 49 });
+    h.db.inventory_balances.push({ item_id: NECK, on_hand: 5 });
+    h.db.products.push({ ...h.db.products.find((p) => p.id === "p-ear")!, id: "p-neck", slug: "cervical-neck-support" });
+    h.db.product_variants.push({
+      ...h.db.product_variants.find((v) => v.id === EAR_PAD)!,
+      id: NECK_VARIANT,
+      product_id: "p-neck",
+      item_id: NECK,
+    });
+    h.db.variant_stock.push({ variant_id: NECK_VARIANT, stock_available: 5 });
+  });
+
+  it("is not offered on Create order, though its product is active and its Variant is on", async () => {
+    const { products } = await loadStaffOrderOptions(admin(), CUSTOMER);
+    expect(products.map((p) => p.variantId)).toContain(EAR_PAD);
+    expect(products.map((p) => p.variantId)).not.toContain(NECK_VARIANT);
+  });
+
+  it("is refused as a product, and the Ear Comfort Pad is not", async () => {
+    expect(await refusal({ goods: [{ variant_id: NECK_VARIANT, quantity: 1 }] })).toBe(
+      "The Cervical Neck Support is no longer sold on its own. Remove it to continue.",
+    );
+    expect((await quoted({ goods: [{ variant_id: EAR_PAD, quantity: 1 }] })).lines).toHaveLength(1);
+  });
+
+  it("still goes inside a Premium pillow, at the pillow's own price", async () => {
+    const q = await quoted({ builds: [build({ placements: [...TEMPLATE_CELLS, { ...cell("center", "front", 1, NECK), made_of_item_id: FILL_S }] })] });
+    expect(q.lines[0]).toMatchObject({ kind: "goods", variantId: PILLOW, unitPrice: 460, build: { pieces: 4 } });
   });
 });

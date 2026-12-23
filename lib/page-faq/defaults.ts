@@ -26,12 +26,12 @@ export const PAGE_FAQ_DEFAULTS: PageFaqDefaultSet[] = [
           "en-US": {
             question: "What’s the difference between Basic and Premium Mpillow?",
             answer:
-              "Basic is the core custom-fit pillow. Premium adds higher-spec components and accessories (including cervical neck support options). Compare them in the [shop](/shop) or start [customisation](/mp-config).",
+              "Basic is the core custom-fit pillow. Premium adds higher-spec components and optional cervical neck support inside the pillow. Compare them in the [shop](/shop) or start [customisation](/mp-config).",
           },
           "zh-CN": {
             question: "基础版与高级版 Mpillow 有什么区别？",
             answer:
-              "基础版是核心定制枕。高级版配备更高规格部件与配件（含颈椎支撑选项）。可在[商店](/shop)对比，或开始[定制](/mp-config)。",
+              "基础版是核心定制枕。高级版配备更高规格部件，并可在枕内加入颈椎支撑。可在[商店](/shop)对比，或开始[定制](/mp-config)。",
           },
         },
       },
@@ -290,12 +290,12 @@ export const PAGE_FAQ_DEFAULTS: PageFaqDefaultSet[] = [
           "en-US": {
             question: "What does Premium add over Basic?",
             answer:
-              "Premium includes higher-spec components and accessory options such as cervical neck support. Compare on Shop or customise via [mp-config](/mp-config).",
+              "Premium includes higher-spec components and optional cervical neck support inside the pillow. Compare on Shop or customise via [mp-config](/mp-config).",
           },
           "zh-CN": {
             question: "高级版比基础版多了什么？",
             answer:
-              "高级版配备更高规格部件与配件选项（如颈椎支撑）。可在商店对比，或通过 [mp-config](/mp-config) 定制。",
+              "高级版配备更高规格部件，并可在枕内加入颈椎支撑。可在商店对比，或通过 [mp-config](/mp-config) 定制。",
           },
         },
       },
@@ -305,12 +305,12 @@ export const PAGE_FAQ_DEFAULTS: PageFaqDefaultSet[] = [
           "en-US": {
             question: "Does Premium include cervical neck support?",
             answer:
-              "Premium can include cervical neck support as an accessory option. Ask in-store or during customisation if you need targeted neck contouring.",
+              "Yes, a Premium pillow can hold cervical neck support inside it. It is not sold on its own. Ask in-store or during customisation if you need targeted neck contouring.",
           },
           "zh-CN": {
             question: "高级版包含颈椎支撑吗？",
             answer:
-              "高级版可将颈椎支撑作为配件选项。如需针对性颈曲支撑，可到店咨询或在定制时说明。",
+              "可以，高级版可在枕内加入颈椎支撑（不单独出售）。如需针对性颈曲支撑，可到店咨询或在定制时说明。",
           },
         },
       },

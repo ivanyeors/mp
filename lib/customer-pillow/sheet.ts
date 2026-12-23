@@ -3,7 +3,7 @@ import { SUPPORT_WHATSAPP_DISPLAY, SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import { FITTING_MEASUREMENTS, inches, type FittingAnswersView } from "@/lib/fitting-import/view";
 import type { ColorOverrideRow } from "@/lib/spatial-fillings/color-overrides";
 import { flattenToPackList, rowsToPillowPlacements, SECTIONS, type PillowPlacement, type Section } from "@/lib/spatial-fillings/core";
-import { fillingDescriptor, fillingLabel } from "@/lib/spatial-fillings/filling-groups";
+import { fillingDescriptor, pieceLabel } from "@/lib/spatial-fillings/filling-groups";
 import { fillingVisual } from "@/lib/spatial-fillings/visuals";
 import { matchNotices } from "./notices";
 import type { CustomerPillowView, OwnPillowView } from "./view";
@@ -64,17 +64,30 @@ const PRINTABLE = /^[\u0020-\u00ff\u2019]+$/;
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function sectionSteps(placements: PillowPlacement[], section: Section, describe: (itemId: number) => { label: string; color: string }): SheetSection {
+type Describe = (piece: { itemId: number; madeOfItemId?: number }) => { label: string; color: string };
+
+function sectionSteps(placements: PillowPlacement[], section: Section, describe: Describe): SheetSection {
   const steps = sectionInsertOrder(placements, section);
   const stacked = new Set(steps.filter((p) => (p.row ?? 0) > 0).map((p) => p.subSection));
   return {
     section,
     ordered: steps.some((p) => p.insertOrder != null),
     steps: steps.map((p) => ({
-      ...describe(p.itemId),
+      ...describe(p),
       where: capitalise(stacked.has(p.subSection) ? `${p.subSection} · layer ${(p.row ?? 0) + 1}` : p.subSection),
     })),
   };
+}
+
+function sheetFillings(placements: PillowPlacement[], describe: Describe): SheetFilling[] {
+  const byLabel = new Map<string, SheetFilling>();
+  for (const line of flattenToPackList(placements)) {
+    const piece = describe({ itemId: line.item_id, madeOfItemId: line.made_of_item_id ?? undefined });
+    const seen = byLabel.get(piece.label);
+    if (seen) seen.count += line.count;
+    else byLabel.set(piece.label, { ...piece, count: line.count });
+  }
+  return [...byLabel.values()];
 }
 
 function latestFitting(fittings: readonly FittingAnswersView[]): PillowSheet["fitting"] {
@@ -116,10 +129,11 @@ function fileSlug(name: string | null, fileTag: string | undefined): string {
 export function buildPillowSheet({ pillow, customer, fittings, fileTag, origin, now }: PillowSheetInput): PillowSheet {
   const placements = rowsToPillowPlacements(pillow.placements);
   const items = new Map(pillow.items.map((i) => [i.id, i]));
-  const describe = (itemId: number) => {
+  const describe: Describe = ({ itemId, madeOfItemId }) => {
     const item = items.get(itemId);
     if (!item) return { label: `Item #${itemId}`, color: colorFor("", pillow.colorOverrides) };
-    return { label: fillingLabel(item), color: colorFor(fillingDescriptor(item), pillow.colorOverrides) };
+    const madeOf = madeOfItemId === undefined ? null : items.get(madeOfItemId);
+    return { label: pieceLabel(item, madeOf), color: colorFor(fillingDescriptor(item), pillow.colorOverrides) };
   };
   const fullName = [customer.first_name, customer.last_name].map((s) => s?.trim()).filter(Boolean).join(" ");
   // ponytail: the PDF embeds Figtree's Latin subset only, so a name in another script (the account
@@ -136,7 +150,7 @@ export function buildPillowSheet({ pillow, customer, fittings, fileTag, origin, 
     size: pillow.size,
     pieces: placements.length,
     story: story(pillow),
-    fillings: flattenToPackList(placements).map((line) => ({ ...describe(line.item_id), count: line.count })),
+    fillings: sheetFillings(placements, describe),
     sections: SECTIONS.map((section) => sectionSteps(placements, section, describe)),
     fitting: latestFitting(fittings),
     links: {

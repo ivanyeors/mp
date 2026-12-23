@@ -28,8 +28,8 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
-  const { fakeFrom } = await import("../../accept/__tests__/result-db.fake");
-  return { supabaseAdmin: () => ({ from: fakeFrom(h) }) };
+  const { fakeFrom, fakeRpc } = await import("../../accept/__tests__/result-db.fake");
+  return { supabaseAdmin: () => ({ from: fakeFrom(h), rpc: fakeRpc(h) }) };
 });
 vi.mock("@/lib/stripe/client", () => ({
   getStripe: () => ({

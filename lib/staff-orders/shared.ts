@@ -51,6 +51,7 @@ const BuildPlacementSchema = z.object({
   insert_order: z.number().int().min(1).nullable().optional(),
   offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
   offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+  made_of_item_id: z.number().int().positive().nullable().optional(),
 });
 export type StaffOrderBuildPlacement = z.infer<typeof BuildPlacementSchema>;
 

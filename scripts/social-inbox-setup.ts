@@ -11,7 +11,7 @@
  *   # 2. Point the Meta app's Page and Instagram webhooks at the site and
  *   #    subscribe the Page (Meta checks the URL with META_WEBHOOK_VERIFY_TOKEN,
  *   #    so it must match what that site has):
- *   npx tsx --env-file=.env.local scripts/social-inbox-setup.ts --meta-webhook https://custom.mpillow.com/api/webhooks/meta-messages
+ *   npx tsx --env-file=.env.local scripts/social-inbox-setup.ts --meta-webhook https://www.mpillow.com/api/webhooks/meta-messages
  *
  *   # 3. Point TikTok's DIRECT_MESSAGE webhook at the site (the TikTok connect
  *   #    button does this on production; use this to repair or check it):
@@ -55,6 +55,7 @@ async function meta(webhookUrl: string | null): Promise<void> {
   }
   if (setup.problems.length === 0) console.log("• Webhooks and Page subscription: all set.");
   for (const problem of setup.problems) console.log(`✗ ${problem}`);
+  for (const note of setup.notes) console.log(`  ${note}`);
 }
 
 async function tiktok(webhookUrl: string | null): Promise<void> {

@@ -33,7 +33,7 @@ flowchart TD
     btn["POST /api/shop/orders/[id]/deduct-stock<br/>Order page → Deduct stock"] --> dst["deductOrderStock()"]
   end
   subgraph manual["In-store, Admin Panel → Inventory"]
-    cart["sellCart() · sellPart()"]
+    cart["sellCart() · saveStockLines()"]
   end
   dos --> dst
   dws --> dst
@@ -61,10 +61,20 @@ Analytics tracks this site's sales only ([analytics.md](analytics.md)).
 `orders.inventory_deducted_at` is set by whichever call deducts the Order's
 goods, and every other call sees it set and stops.
 
+- **The claim and every stock write are one database transaction**,
+  `deduct_order_stock` (`20261223100000_deduct_order_stock.sql`): the claim, the
+  `sale` rows, and the Variants that keep their own `stock_quantity`. An error
+  anywhere undoes all of it, claim included, so a retry starts from zero. A
+  second call for the same Order waits for the first, then takes nothing. If
+  the answer is lost after the stock was saved, `deductInventoryForOrder` reads
+  the claim back and carries on as deducted. If that read fails too, it throws,
+  and a retry finds the claim and takes nothing.
+  Only this function writes the column (`lib/ledger-writers.check.ts`).
+- **`deductInventoryForOrder`** (`lib/ecommerce/inventory-deduction.ts`) works
+  out the lines and calls it. Every path below goes through it, so calling it
+  again is always safe.
 - **`deductOrderStock(admin, orderId)`** (`lib/ecommerce/order-stock.ts`)
-  claims the Order, then deducts every goods line through
-  `deductInventoryForOrder`. If the deduction throws, it hands the claim back
-  so a retry deducts, and rethrows.
+  reads the Order's lines and calls `deductInventoryForOrder`.
 - An Order that already has `sale` rows tagged with its `order_id` is only
   claimed, never deducted again. Rows written before the claim existed count.
   Migration `20261028033625_stock_deduction_guards.sql` back-filled the claim
@@ -73,7 +83,7 @@ goods, and every other call sees it set and stops.
   every attempt fails, it flags the Order `needs_attention` and writes a
   `stock_not_deducted` timeline event. It never throws, because the sale has
   already happened.
-- The Stripe webhook keeps its own claim on the same column, and calls
+- The Stripe webhook and `markStaffOrderPaid` already hold the lines, and call
   `deductInventoryForOrder` directly.
 - **Deduct stock** on the Order page (`POST /api/shop/orders/[id]/deduct-stock`,
   permission `orders`) runs `deductOrderStock` for a sold Order with no claim.
@@ -114,12 +124,10 @@ goods, and every other call sees it set and stops.
      mismatch both stop here and flag the Order. Nothing is deducted.
    - Otherwise it sets `status 'confirmed'` and `paid_at`, and **then**
      deducts.
-3. **Guard**: it claims the Order by setting `orders.inventory_deducted_at`
-   where it is null, and deducts only when the claim lands. A failed
-   deduction clears the claim so Stripe's retry deducts.
+3. **Guard**: the claim above. A failed deduction leaves stock and the claim
+   as they were, so Stripe's retry deducts everything once.
 4. **`deductInventoryForOrder`** (`lib/ecommerce/inventory-deduction.ts`)
-   writes the `sale` rows for every goods line in one insert, and throws on
-   error. Service lines and Variants with `track_inventory = false` take
+   takes every goods line in one transaction, and throws on error. Service lines and Variants with `track_inventory = false` take
    nothing. Each Variant line resolves through `stockLinesForOrderItem`, which
    restock also uses:
 
@@ -129,7 +137,7 @@ goods, and every other call sees it set and stops.
    | 2 Pillow | `pillow_product_id` | The size × tier's build, under the snapshot's choices when customised |
    | 3 Plain bolster | `option1` is a length | The length's build |
    | 4 Item-linked Variant (accessory, part) | `item_id` | That Item |
-   | 5 Manual Variant | none of the above | **No ledger row.** Lowers `product_variants.stock_quantity`, floored at 0 |
+   | 5 Manual Variant | none of the above | **No ledger row.** Lowers `product_variants.stock_quantity` from what it is at that moment, floored at 0 |
    | 6 Result line | no Variant, a Result build snapshot | The snapshot's `build_lines`, with `result_id` and `role` |
 
    **A Composed sellable's build** (`composedBuildLines`) is the customer's
@@ -141,12 +149,24 @@ goods, and every other call sees it set and stops.
      filling choice, so it always ships its length's default fillings.
    - A chosen Item replaces the recipe line for the same Item.
    - Zero-quantity lines are dropped. The ledger refuses a 0 row.
+   - A Neck support in the Default Filling Template counts as *not chosen*: the
+     template's filling is only a suggestion (ADR 0075).
+
+   **A Neck support is not stock** (ADR 0075). `toStockLines`
+   (`lib/spatial-fillings/core.ts`) turns every case's lines into stock lines:
+   one pouch of the filling it is made of, in place of the Neck support. A Result
+   row then also carries `made_into_item_id`. With no filling chosen it takes
+   nothing, and the Order gets a `filling_not_chosen` timeline event. The
+   shortage checks (assign, Accept, Request payment, Staff orders, the shop's
+   customise and checkout) use the same lines, so the pouch is added to the loose
+   ones of that filling.
 
    A Filling Template's pack (`loadFillingTemplatePack`) is its placements,
    one unit each, or its flat `bom_template_lines` when it has none.
 
    If the deduction throws, the Order is flagged `needs_attention` with an
-   `oversold` timeline event, and the webhook returns 500 so Stripe retries.
+   `oversold` timeline event, written once however many retries fail, and the
+   webhook returns 500 so Stripe retries.
 
 ## Results: hold → assign → accept
 
@@ -566,9 +586,9 @@ Analytics does not count these as a revenue channel.
 
 | Stock out line | Server action | Deducts |
 |---|---|---|
-| Pillow or bolster: Warehouse Template + Filling Template | `sellCart` | The warehouse template's lines plus the Filling Template's pack (placements first) |
-| Part, or the custom pillow/bolster drawers | `sellCart` | Those Items |
-| Part drawer, one Item | `sellPart` | That Item |
+| Pillow or bolster: Warehouse Template + Filling Template | `sellCart` | The warehouse template's lines plus the Filling Template's pack (placements first). For each Neck support Staff pick its filling (`neckFillings`); without one the sale is refused. Summed to one row per Item |
+| Part, or the custom pillow/bolster drawers | `sellCart` | Those Items. A Neck support is refused, and the whole Stock out with it |
+| Part drawer, one or more Items | `saveStockLines` | Those Items. A Neck support is refused, and the whole save with it |
 
 `sellCart` writes the whole Stock out in one insert, so it sells whole or not
 at all. Each row carries `metadata.sale_id` (one id per Stock out, made in the
@@ -597,6 +617,9 @@ Found by reading the code, not by running it.
 - **Result accept checks then inserts.** The shortage check and the ledger
   insert are not atomic. The claim CAS makes the Order exactly-once, but not
   the stock check.
+- **Restock never puts back a Neck support** (ADR 0075). An Order sold before
+  2026-12 took one from its own count; that count is written off, so its restock
+  returns the other Items only.
 - **Restock of a shop line re-resolves its build today.** An Order sold
   before 2026-10-27 that deducted both the default and the chosen cover gets
   only the chosen one back.

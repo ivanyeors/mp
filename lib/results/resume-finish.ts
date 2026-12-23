@@ -3,7 +3,7 @@ import { callerSeesResultContact, requireResultAccess } from "@/lib/results/acce
 import { withoutLinkMarks } from "@/lib/results/owner";
 import { secretMatches } from "@/lib/auth/secret";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
-import type { PillowPlacementRow } from "@/lib/spatial-fillings/core";
+import { placedItemIds, type PillowPlacementRow } from "@/lib/spatial-fillings/core";
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
 import { resultCouponOf, type ResultCoupon } from "@/lib/results/discount";
 import type { AddonLine } from "@/lib/results/addon-discounts";
@@ -48,11 +48,11 @@ export async function loadResumeFinish(
 
   const { data: placements } = await admin
     .from("result_filling_placements")
-    .select("section, sub_section, slot, item_id, row_index, offset_x_mm, offset_y_mm")
+    .select("section, sub_section, slot, item_id, row_index, offset_x_mm, offset_y_mm, made_of_item_id")
     .eq("result_id", id)
     .order("slot");
 
-  const placedIds = [...new Set((placements ?? []).map((p) => p.item_id as number))];
+  const placedIds = placedItemIds(placements ?? []);
   const { data: items } = placedIds.length
     ? await admin
         .from("items")

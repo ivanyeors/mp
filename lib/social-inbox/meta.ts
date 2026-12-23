@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { secretMatches } from "@/lib/auth/secret";
-import { getPublicOrigin } from "@/lib/site-url";
+import { getPublicOrigin, OUR_HOSTS } from "@/lib/site-url";
 import type { SocialPlatform } from "@/lib/social-inbox/platforms";
 import type { InboundAttachment, SocialEvent } from "@/lib/social-inbox/types";
 
@@ -315,6 +315,18 @@ async function metaIdentity(
 
 type AppWebhook = { object: string; callbackUrl: string; active: boolean; fields: string[] };
 
+function olderSiteHost(hook: AppWebhook | undefined, expectedUrl: string | null): string | null {
+  if (!hook || !expectedUrl || hook.callbackUrl === expectedUrl) return null;
+  try {
+    const got = new URL(hook.callbackUrl);
+    const want = new URL(expectedUrl);
+    const sameRoute = got.protocol === "https:" && got.port === "" && got.pathname === want.pathname;
+    return sameRoute && OUR_HOSTS.has(got.hostname) && OUR_HOSTS.has(want.hostname) ? got.hostname : null;
+  } catch {
+    return null;
+  }
+}
+
 function webhookProblem(
   label: string,
   hook: AppWebhook | undefined,
@@ -323,7 +335,9 @@ function webhookProblem(
 ): string | null {
   if (!hook?.callbackUrl) return `Meta doesn't send ${label} messages to the site yet.`;
   if (!hook.active) return `Meta's ${label} webhook is switched off.`;
-  const urlOk = expectedUrl ? hook.callbackUrl === expectedUrl : hook.callbackUrl.endsWith(META_WEBHOOK_PATH);
+  const urlOk = expectedUrl
+    ? hook.callbackUrl === expectedUrl || olderSiteHost(hook, expectedUrl) !== null
+    : hook.callbackUrl.endsWith(META_WEBHOOK_PATH);
   if (!urlOk) return `Meta sends ${label} messages to ${hook.callbackUrl}, not ${expectedUrl ?? `…${META_WEBHOOK_PATH}`}.`;
   const missing = fields.filter((f) => !hook.fields.includes(f));
   if (missing.length > 0) return `Meta's ${label} webhook leaves out ${missing.join(", ")}.`;
@@ -337,6 +351,7 @@ export type MetaSetup =
       page: { id: string; name: string | null };
       instagram: { id: string; username: string | null } | null;
       problems: string[];
+      notes: string[];
     };
 
 export async function checkMetaSetup(
@@ -350,6 +365,7 @@ export async function checkMetaSetup(
   const { app, page, instagram } = found.identity;
 
   const problems: string[] = [];
+  const notes: string[] = [];
   const ids = metaAccountIds();
   if (ids.pageId && ids.pageId !== page.id) {
     problems.push(`META_PAGE_ID is ${ids.pageId}, but the token is for Page ${page.id} — every Facebook message is ignored.`);
@@ -385,11 +401,20 @@ export async function checkMetaSetup(
           }
         : undefined;
     };
-    for (const problem of [
-      webhookProblem("Facebook", byObject("page"), META_PAGE_FIELDS, expectedUrl),
-      webhookProblem("Instagram", byObject("instagram"), META_INSTAGRAM_FIELDS, expectedUrl),
-    ]) {
+    const older = new Map<string, string[]>();
+    for (const [label, hook, fields] of [
+      ["Facebook", byObject("page"), META_PAGE_FIELDS],
+      ["Instagram", byObject("instagram"), META_INSTAGRAM_FIELDS],
+    ] as const) {
+      const problem = webhookProblem(label, hook, fields, expectedUrl);
       if (problem) problems.push(problem);
+      const host = olderSiteHost(hook, expectedUrl);
+      if (host) older.set(host, [...(older.get(host) ?? []), label]);
+    }
+    for (const [host, labels] of older) {
+      notes.push(
+        `Meta sends ${labels.join(" and ")} messages through ${host}, an older address of this site, and they still arrive. Reconnecting the webhooks moves them to ${new URL(expectedUrl ?? "").hostname}.`,
+      );
     }
   }
 
@@ -403,7 +428,7 @@ export async function checkMetaSetup(
     else if (missing.length > 0) problems.push(`The Page doesn't pass ${missing.join(", ")} to the app.`);
   }
 
-  return { ok: true, page, instagram, problems };
+  return { ok: true, page, instagram, problems, notes };
 }
 
 export async function connectMetaWebhooks(

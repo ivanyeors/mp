@@ -72,7 +72,7 @@ missing is listed in red.
 
 Press **Connect webhooks**. It points the app's **Page** webhook (`messages`, `message_echoes`,
 `messaging_postbacks`) and **Instagram** webhook (`messages`, `messaging_postbacks`) at
-`https://custom.mpillow.com/api/webhooks/meta-messages` and subscribes the Page to the app. Meta
+`https://www.mpillow.com/api/webhooks/meta-messages` and subscribes the Page to the app. Meta
 checks the URL with `META_WEBHOOK_VERIFY_TOKEN` before saving it, which is why step 4 must be
 deployed first. Done when **Meta webhooks** shows Connected and no red lines remain. Pressing it
 again is harmless. A preview deployment shows the check but no button, so it can never take the
@@ -86,7 +86,7 @@ From a terminal instead (needs the same `META_WEBHOOK_VERIFY_TOKEN` as productio
 `.env.local`):
 
 ```bash
-npx tsx --env-file=.env.local scripts/social-inbox-setup.ts --meta-webhook https://custom.mpillow.com/api/webhooks/meta-messages
+npx tsx --env-file=.env.local scripts/social-inbox-setup.ts --meta-webhook https://www.mpillow.com/api/webhooks/meta-messages
 ```
 
 If Meta refuses the button (the error is shown), set it by hand: App dashboard → **Webhooks** (or

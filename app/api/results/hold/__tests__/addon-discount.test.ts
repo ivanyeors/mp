@@ -18,7 +18,7 @@ const SPARE = 4;
 const ITEMS = [
   { id: 1, category: "cover", name: "Cover" },
   { id: 2, category: "case", name: "Case" },
-  { id: PAD, category: "accessories", name: "Cervical Neck Support" },
+  { id: PAD, category: "accessories", name: "Ear Comfort Pad" },
   { id: SPARE, category: "pillow_case", name: "Fibrecool" },
 ];
 const PRICES = [
@@ -206,7 +206,7 @@ describe("POST /api/results/hold: a discount on an add-on line", () => {
     h.adminCtx = STAFF;
     const res = await post([{ item_id: PAD, quantity: 1, discount: { kind: "amount", value: 51 } }]);
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain("Cervical Neck Support comes to S$50.00, so S$51.00 can't come off it.");
+    expect((await res.json()).error).toContain("Ear Comfort Pad comes to S$50.00, so S$51.00 can't come off it.");
     expect(h.createHoldCheckout).not.toHaveBeenCalled();
     expect(row().status).toBeNull();
   });

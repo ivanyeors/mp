@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { planCapture } from "@/lib/authorization-hold";
 import { assembleBuild, findStockShortages } from "@/lib/build-assembly";
+import { toStockLines } from "@/lib/spatial-fillings/core";
 
 describe("slice 07 accept path", () => {
   it("accepts without a payment intent — a no-hold Result settles by Balance payment", () => {
@@ -74,7 +75,7 @@ describe("slice 07 accept path", () => {
     expect(assembled.ok).toBe(true);
     if (!assembled.ok) return;
     const shortages = findStockShortages(
-      assembled.lines,
+      toStockLines(assembled.lines, new Set()),
       new Map([
         [1, 1],
         [2, 0],

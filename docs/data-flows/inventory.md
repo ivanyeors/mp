@@ -33,9 +33,9 @@ flowchart LR
 
 - **`inventory_transactions`** (`0001_inventory.sql`) has one row per movement:
   `item_id`, `quantity_signed` (never 0), `reason`, `metadata` jsonb and
-  `created_at`. Nothing updates or deletes rows, and no trigger or SQL function
-  writes them. One partial unique index guards in-store Stock out sales
-  (`20261028033625_stock_deduction_guards.sql`). Every writer is TypeScript using the service-role client
+  `created_at`. Nothing updates or deletes rows, and no trigger writes them. An
+  Order's `sale` rows are written by the SQL function `deduct_order_stock`. One partial unique index guards in-store Stock out sales
+  (`20261028033625_stock_deduction_guards.sql`). Every other writer is TypeScript using the service-role client
   (`supabaseAdmin()`), because RLS gives staff read access only.
 - **On-hand** is the `inventory_balances` view: `sum(quantity_signed)` per
   `item_id`. An Item with no rows has no balance row; callers treat that as 0.
@@ -49,7 +49,7 @@ flowchart LR
   | `receive` | + | Receive stock, initial stock, restock of returned goods |
   | `assemble` | ± | converting a base filling into an altered filling (two rows) |
   | `correction` | | allowed by the check constraint; nothing writes it |
-  | `adjustment` | | allowed by the check constraint; nothing writes it |
+  | `adjustment` | ± | brings on-hand to zero: stock left on a deleted Item that is added again (`addInventoryItem`), and the one-off write-off of the Neck support counts (migration `20261222130000`) |
 
 - **`metadata`** is how writers find their own rows again (idempotency) and
   how analytics attributes a movement:
@@ -57,12 +57,14 @@ flowchart LR
   | keys | writer |
   |---|---|
   | `order_id`, `customization_id`? | Variant lines of an Order (`deductInventoryForOrder`) |
-  | `order_id`, `result_id`, `role` | Result lines of an Order (`role` = composed / filling / preference / addon) |
+  | `order_id`, `result_id`, `role`, `made_into_item_id`? | Result lines of an Order (`role` = composed / filling / preference / addon; `made_into_item_id` = the Neck support this pouch went into) |
   | `order_id`, `order_item_id`, `restock`, `stripe_refund_id`? | `restockOrderItem` |
   | `shopify_queue_id`, `shopify_order_id`, `shopify_line_item_id` (+ `template_*` or `replace_lines`) | the removed Shopify sales commit; old rows only |
   | `sale_id`, `sale_line` (+ `template_*`, `filling_template_*` on a build) | in-store Stock out `sellCart`; unique per sale × line × Item |
   | `converted_from_item_id` / `converted_to_item_id` | altered-filling conversion |
-  | none | manual `sellPart`, plain receive |
+  | `cleared_on_re_add` | stock left on a deleted Item, cleared when it is added again |
+  | `reason` = `neck_supports_not_counted` | the Neck support write-off |
+  | none | `saveStockLines` (part drawer Stock out, plain receive) |
 
 ### What can be built
 
@@ -93,15 +95,40 @@ The links in 2–4 are set by the **Sync from Inventory** projection
 (`lib/ecommerce/inventory-sync.ts`, `lib/ecommerce/from-inventory.ts`).
 Storefront products are a projection of inventory; see `CONTEXT.md`.
 
+## What is not counted: the Neck support
+
+A **Neck support** is made from a filling when a pillow is built, so it has no
+stock of its own (ADR 0075, owner 2026-12-22).
+
+- The Inventory page lists the four sizes with "Made from fillings, not counted"
+  in place of a number. They can be renamed and given an image, and their cost is
+  set in Costings. They have no Stock in, Stock out, Add or Push, and the
+  Accessories total leaves them out. Telegram's `/stock` answers in the same words.
+- The server refuses them in `receiveStock`, `saveStockLines`, `setThreshold`,
+  `sellPart`, the `parts` of `sellCart`, and as opening stock in
+  `addInventoryItem`. A save of several lines that includes one writes nothing.
+- One in a pillow's or bolster's parts list does not limit what the Inventory page
+  or the Telegram bolster count says can be built, and never marks Accessories low.
+  **The views still count it**: `product_buildable` and `bolster_buildable` read
+  every parts line, so one there would limit the shop, the configurator and the
+  Telegram pillow count. So Configure does not offer one for a parts list, and
+  saving a parts list or applying a warehouse template that holds one is refused.
+  A line saved before 2026-12-22 stays until someone removes it.
+- Stock out from a recipe takes the filling instead
+  ([purchases-to-inventory.md](purchases-to-inventory.md)).
+- The ledger rows from before stay, and so does each old on-hand sum until it is
+  written off with one `adjustment` row per size
+  (`20261222130000_neck_support_counts_written_off.sql`, applied by hand on the owner's word). Until then Costings still values them.
+
 ## Stock in
 
 ```mermaid
 flowchart TD
-  recv["Admin Panel → Inventory<br/>Receive stock"] --> rs["receiveStock()"]
+  recv["Admin Panel → Inventory<br/>Receive stock"] --> rs["saveStockLines()"]
   add["Admin Panel → Inventory<br/>Add item with opening stock"] --> aii["addInventoryItem()"]
-  rs --> isi["insertStockIn()"]
-  aii --> isi
+  aii --> isi["insertStockIn()"]
   isi --> sir["stockInRows()"]
+  rs --> sir
   sir -->|"plain Item: +qty receive"| tx[(inventory_transactions)]
   sir -->|"altered filling: +alteration / −base, assemble"| tx
   ret["Admin Panel → Order detail<br/>Restock returned units"] --> rapi["POST /api/shop/orders/[id]/restock"]
@@ -110,9 +137,15 @@ flowchart TD
   roi -->|"returned_quantity += units"| oi[(order_items)]
 ```
 
-- **Receive stock** (`receiveStock` → `insertStockIn` → `stockInRows`, in
+- **Receive stock** (`saveStockLines` → `stockInRows`, in
   `app/[lang]/settings/inventory/actions.ts` and
-  `lib/inventory/alteration-stock.ts`) writes one `+qty` `receive` row.
+  `lib/inventory/alteration-stock.ts`) writes one `+qty` `receive` row per line.
+  The part drawer sends all its Stock in and Stock out lines in one call. Every
+  line is checked against the ledger's current counts before any is written,
+  base fillings count before the conversions that use them, and all rows go in
+  one insert, so a save is written whole or not at all. The page reloads its
+  counts after a refusal too. `receiveStock` and `sellPart` are the same call for
+  one Item; no page calls them.
 - **Altered fillings** are made from a base filling. Receiving one writes two
   `assemble` rows in one insert: `+qty` on the alteration and `−qty` on the base.
   `assertConvertible` refuses when the base has too little on hand. The read
@@ -167,6 +200,7 @@ flowchart LR
   reads the table and nothing calls the action.
 - **Costings KPIs**: on-hand value (at cost, potential MSRP revenue, margin) is
   read as-of-now from `inventory_balances` on the Costings page, not Analytics.
+  Neck supports are left out: they are not separate stock (ADR 0075).
   Analytics → Stock & builds charts the ledger's movement over a period; its
   closing total matches `inventory_balances` ([analytics.md](analytics.md)).
 

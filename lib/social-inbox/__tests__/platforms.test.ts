@@ -204,6 +204,7 @@ describe("Meta setup", () => {
       page: { id: "PAGE1", name: "Mpillow" },
       instagram: { id: "IG1", username: "thempillow" },
       problems: [],
+      notes: [],
     });
     expect(calls.find((c) => c.path === "/me")?.query.get("appsecret_proof")).toBeTruthy();
     expect(calls.find((c) => c.path === "/APP1/subscriptions")?.query.get("access_token")).toBe("APP1|app-secret");
@@ -227,6 +228,47 @@ describe("Meta setup", () => {
       "Meta doesn't send Instagram messages to the site yet.",
       "The Page doesn't pass its messages to the app yet.",
     ]);
+  });
+
+  it("counts an older address of the site as connected, with a note", async () => {
+    env();
+    const setup = await checkMetaSetup("https://www.mpillow.com/api/webhooks/meta-messages", graph());
+    expect(setup).toMatchObject({
+      ok: true,
+      problems: [],
+      notes: [
+        "Meta sends Facebook and Instagram messages through custom.mpillow.com, an older address of this site, and they still arrive. Reconnecting the webhooks moves them to www.mpillow.com.",
+      ],
+    });
+
+    const elsewhere = await checkMetaSetup(
+      "https://www.mpillow.com/api/webhooks/meta-messages",
+      graph({
+        "GET /APP1/subscriptions": {
+          data: [
+            {
+              object: "page",
+              callback_url: "https://custom.mpillow.com/api/webhooks/whatsapp",
+              active: true,
+              fields: [{ name: "messages" }, { name: "message_echoes" }, { name: "messaging_postbacks" }],
+            },
+            {
+              object: "instagram",
+              callback_url: "https://custom.mpillow.com.evil.example/api/webhooks/meta-messages",
+              active: true,
+              fields: [{ name: "messages" }, { name: "messaging_postbacks" }],
+            },
+          ],
+        },
+      }),
+    );
+    expect(elsewhere?.ok && elsewhere).toMatchObject({
+      problems: [
+        "Meta sends Facebook messages to https://custom.mpillow.com/api/webhooks/whatsapp, not https://www.mpillow.com/api/webhooks/meta-messages.",
+        "Meta sends Instagram messages to https://custom.mpillow.com.evil.example/api/webhooks/meta-messages, not https://www.mpillow.com/api/webhooks/meta-messages.",
+      ],
+      notes: [],
+    });
   });
 
   it("explains a token or app secret that doesn't fit", async () => {

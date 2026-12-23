@@ -8,6 +8,7 @@ import { lookupPlacementKinds } from "@/lib/bom-sanitizer";
 import {
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
+  placedItemIds,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
   validateBolsterPlacements,
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest) {
     }
     const table = tpl.kind === "bolster" ? "bolster_template_placements" : "filling_template_placements";
     const cols =
-      tpl.kind === "bolster" ? "slot,item_id" : "section,sub_section,slot,item_id,row_index,insert_order,offset_x_mm,offset_y_mm";
+      tpl.kind === "bolster" ? "slot,item_id" : "section,sub_section,slot,item_id,row_index,insert_order,offset_x_mm,offset_y_mm,made_of_item_id";
     const { data: placements, error: pErr } = await admin
       .from(table)
       .select(cols)
@@ -132,6 +133,7 @@ const PlacementRowSchema = z.object({
   insert_order: z.number().int().min(1).nullable().optional(),
   offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
   offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+  made_of_item_id: z.number().int().positive().nullable().optional(),
 });
 
 const SaveSchema = z
@@ -167,14 +169,11 @@ export async function POST(req: NextRequest) {
   const admin = supabaseAdmin();
   const isBolster = scope.kind === "bolster";
 
-  const cats = await lookupPlacementKinds(
-    admin,
-    rows.map((r) => r.item_id),
-  );
+  const cats = await lookupPlacementKinds(admin, placedItemIds(rows));
   if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 });
   const valid = isBolster
     ? validateBolsterPlacements(rowsToBolsterPlacements(rows), cats.byId)
-    : validatePillowPlacements(rowsToPillowPlacements(rows), cats.byId);
+    : validatePillowPlacements(rowsToPillowPlacements(rows), cats.byId, { requireNeckFilling: true });
   if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
 
   let templateId: number;
@@ -249,6 +248,7 @@ export async function POST(req: NextRequest) {
           insert_order: r.insert_order ?? null,
           offset_x_mm: r.offset_x_mm ?? null,
           offset_y_mm: r.offset_y_mm ?? null,
+          made_of_item_id: r.made_of_item_id ?? null,
         },
   );
   const { error: delErr } = await admin.from(table).delete().eq("template_id", templateId);

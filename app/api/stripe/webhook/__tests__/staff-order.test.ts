@@ -117,7 +117,6 @@ describe("Stripe webhook — a Staff order's Checkout", () => {
     expect(res.status).toBe(200);
     expect(order()).toMatchObject({ status: "confirmed", payment_reference: "pi_staff" });
     expect(order().paid_at).toBeTruthy();
-    expect(order().inventory_deducted_at).toBeTruthy();
     expect(h.deduct).toHaveBeenCalledTimes(1);
     expect(h.emails).toHaveBeenCalledTimes(1);
   });

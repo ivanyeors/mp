@@ -15,6 +15,7 @@ import {
   SUB_SECTIONS,
   fingerprintPlacements,
   pillowPlacementsToRows,
+  placedItemIds,
   rowsToPillowPlacements,
   validatePillowPlacements,
   type PillowPlacementRow,
@@ -41,6 +42,7 @@ const ReadjustSchema = z.object({
         insert_order: z.number().int().min(1).nullable().optional(),
         offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
         offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+        made_of_item_id: z.number().int().positive().nullable().optional(),
       }),
     )
     .max(SECTIONS.length * SUB_SECTIONS.length * MAX_PIECES_PER_CELL),
@@ -96,9 +98,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     sleeperId = own.sleeper.id;
   }
 
-  const kinds = await lookupPlacementKinds(admin, [...new Set(placements.map((p) => p.itemId))]);
+  const kinds = await lookupPlacementKinds(admin, placedItemIds(parsed.data.placements));
   if (!kinds.ok) return NextResponse.json({ error: kinds.error }, { status: 400 });
-  const valid = validatePillowPlacements(placements, kinds.byId);
+  const valid = validatePillowPlacements(placements, kinds.byId, { requireNeckFilling: true });
   if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
 
   let fillingTemplateId: number | null = null;

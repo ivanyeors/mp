@@ -30,7 +30,7 @@ import {
 import { priceCompanionBolster } from "@/lib/results/paired-hold";
 import { quoteResultShipping, resultShippingAmount } from "@/lib/results/shipping";
 import type { ShippingMethod } from "@/lib/types/ecommerce";
-import { addonCategoryAllowed } from "@/lib/results/addons";
+import { addonLineError } from "@/lib/results/addons";
 import { addonLinesToSave } from "@/lib/results/addon-discounts";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import {
@@ -87,6 +87,7 @@ import {
   derivePackList,
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
+  placedItemIds,
   placementKind,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
@@ -127,6 +128,7 @@ const AssistFillingSchema = z.object({
         insert_order: z.number().int().min(1).nullable().optional(),
         offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
         offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+        made_of_item_id: z.number().int().positive().nullable().optional(),
       }),
     )
     .min(1),
@@ -429,7 +431,7 @@ export async function submitResult(
     if (!staff) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const placementItemIds = [...new Set(input.assistFilling.placements.map((p) => p.item_id))];
+    const placementItemIds = placedItemIds(input.assistFilling.placements);
     const { data: fillingItems } = await admin
       .from("items")
       .select("id, category, name")
@@ -463,7 +465,10 @@ export async function submitResult(
       });
     } else {
       const placements = rowsToPillowPlacements(input.assistFilling.placements);
-      const valid = validatePillowPlacements(placements, itemCategories, { tier: input.suggestedTier });
+      const valid = validatePillowPlacements(placements, itemCategories, {
+        tier: input.suggestedTier,
+        requireNeckFilling: true,
+      });
       if (!valid.ok) {
         return NextResponse.json({ error: valid.error }, { status: 400 });
       }
@@ -471,7 +476,7 @@ export async function submitResult(
       if (claimedTemplateId != null) {
         const { data: tplRows } = await admin
           .from("filling_template_placements")
-          .select("section, sub_section, slot, item_id")
+          .select("section, sub_section, slot, item_id, made_of_item_id")
           .eq("template_id", claimedTemplateId);
         templatePlacements = rowsToPillowPlacements((tplRows ?? []) as PillowPlacementRow[]);
       }
@@ -510,7 +515,7 @@ export async function submitResult(
   const prefIds = input.preferenceLines.map((l) => l.item_id);
   const addonIds = input.addonLines.map((l) => l.item_id);
   const placedPack = derivePackList(input.assistFilling?.placements ?? [], []);
-  const allItemIds = [...new Set([...prefIds, ...addonIds, ...placedPack.map((l) => l.item_id)])];
+  const allItemIds = [...new Set([...prefIds, ...addonIds, ...placedItemIds(placedPack)])];
 
   const composedKey: ComposedSellableKey =
     productType === "pillow"
@@ -589,14 +594,8 @@ export async function submitResult(
   const sellerCtx = await getAdminContext();
   const staffSells = sellerCtx !== null && hasPermission(sellerCtx, "results-edit");
   for (const line of input.addonLines) {
-    const item = itemById.get(line.item_id);
-    const cat = String(item?.category ?? "");
-    if (!item || !addonCategoryAllowed(cat, { staff: staffSells })) {
-      return NextResponse.json(
-        { error: `Invalid add-on item ${line.item_id}` },
-        { status: 400 },
-      );
-    }
+    const error = addonLineError(line.item_id, itemById.get(line.item_id), { staff: staffSells });
+    if (error) return NextResponse.json({ error }, { status: 400 });
   }
 
   const msrpByItem = new Map<number, number>();

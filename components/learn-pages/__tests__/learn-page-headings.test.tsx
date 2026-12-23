@@ -45,9 +45,10 @@ describe("sub page sections on their own page", () => {
     expect(html).toMatch(/href="\/en-sg\/mp-basic"/);
   });
 
-  it("Premium's cervical button is a link to the cervical page", () => {
+  it("Premium's cervical button never links to the shop, where the neck support is not sold", () => {
     const html = renderToString(<LearnPageSections page="premium-mpillow" />);
-    expect(html).toMatch(/<a[^>]*href="\/en-sg\/shop\/cervical-neck-support"/);
+    expect(html).not.toContain("/shop/cervical-neck-support");
+    expect(html).toMatch(/<a[^>]*href="\/en-sg\/mpillow-premium"[^>]*>/);
   });
 
   it("fills service fees from the server in the first HTML, not the defaults", () => {
