@@ -146,7 +146,10 @@ flowchart TD
   would; those are never rows to edit and never on-hand value. `lib/costings/build-costs.ts` does
   the arithmetic.
 - **Services**: upserts `service_prices` and writes the re-adjustment policy to
-  `site_settings`. This skips the Variant/Stripe sync.
+  `site_settings`. This skips the Variant/Stripe sync. An unchanged Home visit
+  fee is left out of the write, and a missing `home_visit` row reads as $0, so
+  the page works before that row's migration is applied; setting the fee then is
+  refused whole, saying the database update is missing.
 - **A stale edit writes nothing**: every Item row, Composed sellable row,
   Service and the re-adjustment policy the save sends carries its `base`, the
   stored values the page loaded when editing began. Before any write or sync

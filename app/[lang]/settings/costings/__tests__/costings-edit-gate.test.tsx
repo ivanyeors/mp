@@ -130,6 +130,8 @@ describe("Service fees page", () => {
       "measurement_basic-cost",
       "readjustment-msrp",
       "readjustment-cost",
+      "home_visit-msrp",
+      "home_visit-cost",
       "free-visits",
       "free-window-days",
     ]);
@@ -140,8 +142,33 @@ describe("Service fees page", () => {
   it("gives a member with Edit the fields and Save", async () => {
     signIn("editor");
     await openServiceFees();
-    expect(fields().length).toBe(8);
+    expect(fields().length).toBe(10);
     expect(fields().some((f) => f.disabled)).toBe(false);
     expect(saveButtons()).toHaveLength(1);
+  });
+
+  it("lists the Home visit fee, $0.00 before its row exists, and saves an edit to it alone", async () => {
+    signIn("editor");
+    await openServiceFees();
+    const field = host.querySelector<HTMLInputElement>("#home_visit-msrp")!;
+    expect(field.value).toBe("0.00");
+    expect(host.textContent).toContain("Home visit fee");
+
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => SAVE(new Request(`https://x.test${url}`, init)));
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "25");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => saveButtons()[0].click());
+    await settle();
+    vi.unstubAllGlobals();
+
+    expect(h.db.service_prices.map((r) => [r.key, r.msrp])).toEqual([
+      ["measurement_premium", "30.00"],
+      ["measurement_basic", "20.00"],
+      ["readjustment", "15.00"],
+      ["home_visit", "25.00"],
+    ]);
+    expect(host.querySelector<HTMLInputElement>("#home_visit-msrp")!.value).toBe("25.00");
   });
 });

@@ -411,6 +411,12 @@ async function fetchProductSummaries(adminClient: ReturnType<typeof supabaseAdmi
 type ServicePayload = NonNullable<z.infer<typeof PayloadSchema>["services"]>;
 type PolicyPayload = z.infer<typeof PayloadSchema>["readjustmentPolicy"];
 
+const HOME_VISIT_FEE_NOT_READY =
+  "The Home visit fee can't be saved yet, because the database update for it hasn't been applied. Nothing was saved. Set the Home visit fee back to 0.00 with no cost to save the other changes, and ask your developer to apply the home_visit_service_price migration.";
+
+const isUnknownServiceKey = (error: { code?: string; message: string }) =>
+  error.code === "23514" && error.message.includes("service_prices_key_check");
+
 async function saveServices(
   admin: ReturnType<typeof supabaseAdmin>,
   services: ServicePayload,
@@ -422,9 +428,18 @@ async function saveServices(
   ]);
   const now = new Date().toISOString();
 
-  if (services.length > 0) {
+  const toWrite = services.filter((s) => {
+    const stored = beforeServices?.[s.key];
+    return !(
+      s.key === "home_visit" &&
+      stored &&
+      toCents(stored.msrp) === s.msrpCents &&
+      toCents(stored.costPrice) === s.costCents
+    );
+  });
+  if (toWrite.length > 0) {
     const { error } = await admin.from("service_prices").upsert(
-      services.map((s) => ({
+      toWrite.map((s) => ({
         key: s.key,
         msrp: toDecimalString(s.msrpCents),
         cost_price: toDecimalString(s.costCents),
@@ -433,7 +448,7 @@ async function saveServices(
       })),
       { onConflict: "key" },
     );
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(isUnknownServiceKey(error) ? HOME_VISIT_FEE_NOT_READY : error.message);
   }
 
   if (policy) {

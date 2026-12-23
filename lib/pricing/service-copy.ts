@@ -12,6 +12,7 @@ export type ServiceCopyValues = {
   measurementPremium: string;
   measurementBasic: string;
   readjustmentFee: string;
+  homeVisitFee: string;
   freeWindowDays: string;
 };
 
@@ -24,6 +25,7 @@ export function serviceCopyValues(prices: ServicePrices, policy: ReadjustmentPol
     measurementPremium: copyMoney(prices.measurement_premium.msrp),
     measurementBasic: copyMoney(prices.measurement_basic.msrp),
     readjustmentFee: copyMoney(prices.readjustment.msrp),
+    homeVisitFee: copyMoney(prices.home_visit.msrp),
     freeWindowDays: String(policy.freeWindowDays),
   };
 }
@@ -32,10 +34,11 @@ export const DEFAULT_SERVICE_COPY_VALUES: ServiceCopyValues = {
   measurementPremium: "$50",
   measurementBasic: "$30",
   readjustmentFee: "$30",
+  homeVisitFee: "$0",
   freeWindowDays: String(DEFAULT_READJUSTMENT_POLICY.freeWindowDays),
 };
 
-const PLACEHOLDER = /\{(measurementPremium|measurementBasic|readjustmentFee|freeWindowDays)\}/g;
+const PLACEHOLDER = /\{(measurementPremium|measurementBasic|readjustmentFee|homeVisitFee|freeWindowDays)\}/g;
 
 export function interpolateServiceCopy(text: string, values: ServiceCopyValues): string {
   return text.replace(PLACEHOLDER, (_, key: keyof ServiceCopyValues) => values[key]);

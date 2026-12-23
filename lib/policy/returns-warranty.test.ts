@@ -13,7 +13,7 @@ import {
   SHIPPING_POLICY,
 } from "./returns-warranty";
 
-const VALUES = { measurementPremium: "$55", measurementBasic: "$35", readjustmentFee: "$42", freeWindowDays: "45" };
+const VALUES = { measurementPremium: "$55", measurementBasic: "$35", readjustmentFee: "$42", homeVisitFee: "$25", freeWindowDays: "45" };
 
 describe("the returns and warranty policy data", () => {
   it("says the re-adjustment fee is paid in person wherever it names it, as the page's copy must (ADR 0064)", () => {

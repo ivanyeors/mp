@@ -100,6 +100,7 @@ vi.mock("@/lib/stripe/client", () => ({
 }));
 
 const { quoteStaffOrder } = await import("@/lib/staff-orders/quote");
+const { loadStaffOrderOptions } = await import("@/lib/staff-orders/options");
 const { createStaffOrder } = await import("@/lib/staff-orders/create");
 const { sendPaymentRequest } = await import("@/lib/staff-orders/send");
 const { openStaffOrderCheckout } = await import("@/lib/staff-orders/checkout");
@@ -115,7 +116,7 @@ const studio = { kind: "studio" as const, location_id: STUDIO };
 const draft = (extra: Record<string, unknown> = {}) => ({
   customer_id: CUSTOMER,
   goods: [] as Array<{ variant_id: string; quantity: number }>,
-  services: [] as Array<{ key: "measurement_premium" | "measurement_basic" | "readjustment"; quantity: number }>,
+  services: [] as Array<{ key: "measurement_premium" | "measurement_basic" | "readjustment" | "home_visit"; quantity: number }>,
   delivery: studio as Record<string, unknown>,
   ...extra,
 }) as Parameters<typeof quoteStaffOrder>[1];
@@ -262,6 +263,44 @@ describe("quoteStaffOrder — every amount from the database", () => {
     h.db.product_variants.find((v) => v.id === EAR_PAD)!.price = 0.3;
     const out = await quoteStaffOrder(admin(), draft({ goods: [{ variant_id: EAR_PAD, quantity: 1 }] }));
     expect(!out.ok && out.error).toMatch(/less than SGD 0.50/);
+  });
+});
+
+describe("the Home visit fee on a Staff order", () => {
+  const setFee = (msrp: number) =>
+    h.db.service_prices.push({ key: "home_visit", msrp, cost_price: 8, currency: "SGD" });
+  const offered = async () => (await loadStaffOrderOptions(admin(), CUSTOMER)).services;
+  const visit = { services: [{ key: "home_visit" as const, quantity: 1 }] };
+
+  it("above $0 it is offered, quoted and written as a service line", async () => {
+    setFee(25);
+    expect(await offered()).toContainEqual({ key: "home_visit", label: "Home visit fee", price: 25 });
+
+    const created = await made({ goods: [{ variant_id: EAR_PAD, quantity: 1 }], ...visit });
+    expect(h.db.order_items.filter((i) => i.kind === "service")).toEqual([
+      expect.objectContaining({
+        order_id: created.orderId,
+        service_key: "home_visit",
+        sku: "SERVICE-HOME-VISIT",
+        product_title: "Home visit fee",
+        quantity: 1,
+        unit_price: 25,
+        total_price: 25,
+        unit_cost: 8,
+      }),
+    ]);
+    expect(order(created.orderId)).toMatchObject({ subtotal: 64, total: 64 });
+  });
+
+  it.each([
+    ["stored at $0", () => void setFee(0)],
+    ["without its row", () => {}],
+  ])("%s it is not offered, and a draft that still has it is refused", async (_, seed) => {
+    seed();
+    expect((await offered()).map((s) => s.key)).toEqual(["measurement_premium", "measurement_basic", "readjustment"]);
+    const out = await quoteStaffOrder(admin(), draft({ goods: [{ variant_id: EAR_PAD, quantity: 1 }], ...visit }));
+    expect(out).toMatchObject({ ok: false, status: 400 });
+    expect(!out.ok && out.error).toMatch(/Home visit fee is \$0/);
   });
 });
 

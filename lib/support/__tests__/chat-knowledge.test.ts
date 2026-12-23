@@ -20,6 +20,7 @@ const FEES = {
   measurement_premium: { msrp: 55, currency: "SGD" },
   measurement_basic: { msrp: 35, currency: "SGD" },
   readjustment: { msrp: 42, currency: "SGD" },
+  home_visit: { msrp: 25, currency: "SGD" },
 };
 
 const PRICES = { basic: "$129", premium: "$219", bolster: "$89" } as const;
