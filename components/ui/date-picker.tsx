@@ -9,14 +9,15 @@ import { cn } from "cn"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { Button } from "@/components/ui/button"
 import { Calendar, CalendarDayButton } from "@/components/ui/calendar"
-import { Input } from "@/components/ui/input"
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { TimePicker } from "@/components/ui/time-picker"
 import { isYmd } from "@/lib/format/ymd"
 
 // Every date the platform asks for goes through DatePicker, DateRangePicker or
 // DateTimePicker, never a browser <input type="date|datetime-local|month|week">
 // (lint: mp/no-native-date-input). Values are the strings those inputs gave:
 // "yyyy-MM-dd" for a day, "yyyy-MM-ddTHH:mm" for a day and a time, "" for none.
+// A time of day alone is TimePicker, in time-picker.tsx.
 
 export { isYmd }
 
@@ -207,14 +208,15 @@ function DateTimePicker({
         className="min-w-0 flex-1"
         onChange={(next) => onChange(next ? `${next}T${time.slice(0, 5) || defaultTime}` : "")}
       />
-      <Input
-        type="time"
+      <TimePicker
         value={hasDay ? time.slice(0, 5) : ""}
+        openAt={defaultTime}
+        placeholder="Time"
         disabled={disabled || !hasDay}
         aria-label={`${ariaLabel}, time`}
-        className="w-28 shrink-0 tabular-nums"
-        onChange={(e) => {
-          if (hasDay && e.target.value) onChange(`${day}T${e.target.value.slice(0, 5)}`)
+        className="w-auto min-w-28 shrink-0"
+        onChange={(next) => {
+          if (hasDay) onChange(`${day}T${next}`)
         }}
       />
     </div>
@@ -523,19 +525,13 @@ function DateRangePicker({
                 onPointerDownCapture={() => {
                   keyedDayRef.current = false
                 }}
-                onChangeCapture={() => {
-                  keyedDayRef.current = false
-                }}
               >
                 <Calendar
                   mode="range"
                   captionLayout="dropdown"
                   showOutsideDays={false}
                   fixedWeeks={!isMobile}
-                  className={cn(
-                    "w-full [--cell-size:--spacing(11)] md:w-fit md:[--cell-size:--spacing(8)]",
-                    String.raw`max-md:[&_.rdp-caption\_label]:h-11`,
-                  )}
+                  className="w-full [--cell-size:--spacing(11)] md:w-fit md:[--cell-size:--spacing(8)]"
                   classNames={RANGE_CLASS_NAMES}
                   components={{ DayButton: RangeDayButton }}
                   selected={{

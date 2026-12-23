@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/settings/select-from-drive-dialog", () => ({ SelectFromDriveDialog: () => null }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 
 import { toast } from "sonner";
 import { ImagePicker } from "../image-picker";

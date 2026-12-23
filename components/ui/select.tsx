@@ -18,6 +18,7 @@ import {
   collectSelectItemLabels,
   resolveSelectDisplay,
 } from "@/components/ui/select-labels";
+import { formResetRef } from "@/components/ui/form-reset";
 
 type SelectContextValue = {
   value?: string;
@@ -45,6 +46,11 @@ type SelectProps = {
   onValueChange?: (value: string) => void;
   children: React.ReactNode;
   closeOnSelect?: boolean;
+  /**
+   * Posts the value in a form under this name, as a browser <select name>
+   * does, and goes back to `defaultValue` when that form resets.
+   */
+  name?: string;
 };
 
 function Select({
@@ -53,6 +59,7 @@ function Select({
   onValueChange,
   children,
   closeOnSelect = true,
+  name,
 }: SelectProps) {
   const isMobile = useIsMobile();
   const [open, setOpen] = React.useState(false);
@@ -67,6 +74,11 @@ function Select({
       onValueChange?.(next);
     },
     [onValueChange],
+  );
+
+  const followFormReset = React.useMemo(
+    () => formResetRef(() => setInternalValue(defaultValue)),
+    [defaultValue],
   );
 
   const contextValue = React.useMemo(
@@ -84,6 +96,7 @@ function Select({
 
   return (
     <SelectContext.Provider value={contextValue}>
+      {name ? <input ref={followFormReset} type="hidden" name={name} value={value ?? ""} /> : null}
       {isMobile ? (
         <Sheet open={open} onOpenChange={setOpen}>
           {children}

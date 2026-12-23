@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { parseStatusFilter, humanizeToken, RMA_STATUSES } from "@/lib/rma/admin-view";
 import { InfoTip } from "@/components/ui/info-tip";
 import { MobileList, MobileListRow } from "@/components/settings/mobile-list";
+import { RmaStatusFilter } from "./status-filter";
 
 export const runtime = "nodejs";
 
@@ -71,19 +72,11 @@ export default async function RmaQueuePage({
         <label htmlFor="status" className="text-sm text-muted-foreground">
           Status
         </label>
-        <select
-          id="status"
-          name="status"
-          defaultValue={status ?? ""}
-          className="h-9 max-md:min-h-11 rounded-md border bg-background px-2 text-base active:bg-press md:text-sm"
-        >
-          <option value="">All statuses</option>
-          {RMA_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {humanizeToken(s)}
-            </option>
-          ))}
-        </select>
+        <RmaStatusFilter
+          key={status ?? ""}
+          status={status ?? ""}
+          options={RMA_STATUSES.map((s) => ({ value: s, label: humanizeToken(s) }))}
+        />
         <button
           type="submit"
           className="h-9 max-md:min-h-11 rounded-md border bg-background px-3 text-sm transition-colors hover:bg-accent active:bg-press"

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TimePicker } from "@/components/ui/time-picker";
 import {
   Sheet,
   SheetContent,
@@ -101,33 +102,22 @@ function AvailabilityEditor({
               {open ? (
                 windows.map((w, i) => (
                   <div key={i} className="flex items-center gap-2">
-                    <Input
-                      type="time"
-                      step={900}
+                    <TimePicker
+                      step={15}
                       value={w.start}
                       aria-label={`${WEEKDAY_LABELS[dow]} window ${i + 1} start`}
-                      className="min-w-0 flex-1 tabular-nums"
-                      onChange={(e) =>
-                        setDay(
-                          dow,
-                          windows.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)),
-                        )
-                      }
+                      className="min-w-0 flex-1"
+                      onChange={(start) => setDay(dow, windows.map((x, j) => (j === i ? { ...x, start } : x)))}
                     />
                     <span className="text-xs text-muted-foreground">–</span>
-                    <Input
-                      type="time"
-                      step={900}
+                    <TimePicker
+                      step={15}
+                      openAt="23:59"
                       value={w.end === "24:00" ? "23:59" : w.end}
                       aria-label={`${WEEKDAY_LABELS[dow]} window ${i + 1} end`}
-                      className="min-w-0 flex-1 tabular-nums"
-                      onChange={(e) =>
-                        setDay(
-                          dow,
-                          windows.map((x, j) =>
-                            j === i ? { ...x, end: e.target.value === "23:59" ? "24:00" : e.target.value } : x,
-                          ),
-                        )
+                      className="min-w-0 flex-1"
+                      onChange={(end) =>
+                        setDay(dow, windows.map((x, j) => (j === i ? { ...x, end: end === "23:59" ? "24:00" : end } : x)))
                       }
                     />
                     {readOnly ? null : (

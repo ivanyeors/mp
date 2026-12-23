@@ -3,6 +3,7 @@
 import { MapPin, Truck } from "lucide-react";
 
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Fulfilment, Studio } from "@/lib/configurator/counter-pay";
 import { cn } from "@/lib/utils";
 
@@ -67,18 +68,18 @@ export function FulfilmentChoice({
         ) : (
           <div className="space-y-1">
             <Label htmlFor="fulfilment-studio">Collected at</Label>
-            <select
-              id="fulfilment-studio"
-              value={studioId ?? ""}
-              onChange={(e) => onStudioChange(e.target.value)}
-              className="h-11 w-full rounded-md border bg-background px-3 text-sm"
-            >
-              {studios.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            <Select value={studioId ?? undefined} onValueChange={onStudioChange}>
+              <SelectTrigger id="fulfilment-studio" className="min-h-11 w-full">
+                <SelectValue placeholder="Choose a studio" />
+              </SelectTrigger>
+              <SelectContent sheetTitle="Collected at">
+                {studios.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {studio ? <p className="text-xs text-muted-foreground">{studio.address}</p> : null}
           </div>
         )

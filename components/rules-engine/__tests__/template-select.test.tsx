@@ -41,7 +41,14 @@ afterEach(() => {
 const select = (size: SizeOrLength) => (
   <TemplateSelect flow="premium-mpillow" locale="en-US" size={size} templateId="" disabled={false} onTemplate={() => {}} />
 );
-const optionNames = () => [...host.querySelectorAll("option")].map((o) => o.textContent);
+const optionNames = () => {
+  const menu = host.querySelector<HTMLButtonElement>('button[role="combobox"]')!;
+  act(() => {
+    menu.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, ctrlKey: false }));
+    if (!document.querySelector("[data-value]")) menu.click();
+  });
+  return [...document.querySelectorAll("[data-value]")].map((o) => o.textContent);
+};
 const heldFor = (size: string) => held.find((h) => h.url.includes(`key=${size}&`))!;
 
 describe("TemplateSelect: size M then L, answered out of order", () => {

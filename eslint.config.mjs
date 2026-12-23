@@ -113,6 +113,7 @@ const eslintConfig = defineConfig([
       "mp/no-comment": "error",
       "mp/telegram-link": "error",
       "mp/no-native-date-input": "error",
+      "mp/no-native-select": "error",
       "mp/brand-name": "error",
       ...banModules(SHOPIFY, SCRIPTS),
     },
@@ -121,6 +122,8 @@ const eslintConfig = defineConfig([
   { files: ["hooks/**"], rules: { "mp/no-effect": "off" } },
   // Vendored primitives.
   { files: ["components/ui/**"], rules: { "mp/no-effect": "off", "mp/no-comment": "off" } },
+  // A test that mocks our Select stands a browser <select> in for it.
+  { files: ["**/__tests__/**", "**/*.test.{ts,tsx}"], rules: { "mp/no-native-select": "off" } },
   // Rewritten whole by scripts/gen-silhouette-master.mjs, header included.
   { files: ["lib/spatial-fillings/silhouette-master.ts"], rules: { "mp/no-comment": "off" } },
   // The customisation pages, where a panel scrolls inside a fixed-height

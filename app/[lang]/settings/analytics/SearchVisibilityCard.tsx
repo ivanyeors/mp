@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowDownRight, ArrowUpRight, Minus, Trash2 } from "luci
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -534,18 +535,18 @@ export function AnnotationsPanel({
           }}
         >
           <DatePicker value={date} max={today} onChange={setDate} aria-label="Date" />
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            aria-label="Category"
-            className="h-9 rounded-md border border-input bg-transparent px-2 text-sm active:bg-press max-md:h-11"
-          >
-            {ANNOTATION_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {ANNOTATION_CATEGORY_LABELS[c]}
-              </option>
-            ))}
-          </select>
+          <Select value={category} onValueChange={setCategory}>
+            <SelectTrigger aria-label="Category" className="w-full min-w-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent sheetTitle="Category">
+              {ANNOTATION_CATEGORIES.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {ANNOTATION_CATEGORY_LABELS[c]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Input value={label} maxLength={120} placeholder="What happened, e.g. Honeycombers listicle live" onChange={(e) => setLabel(e.target.value)} aria-label="Label" />
           <Input type="url" value={url} placeholder="Link (optional)" onChange={(e) => setUrl(e.target.value)} aria-label="Link" />
           <Button type="submit" disabled={pending || !label.trim()}>

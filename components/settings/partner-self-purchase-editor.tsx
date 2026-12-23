@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { upsertSelfPurchaseRate } from "@/app/[lang]/settings/partner-commissions/self-purchase-actions";
 import { InfoTip } from "@/components/ui/info-tip";
+import { PartnerField, RateKindField } from "./partner-self-purchase-fields";
 
 type Row = {
   id: string;
@@ -79,27 +80,9 @@ export async function PartnerSelfPurchaseEditor({ canEdit }: { canEdit: boolean 
       >
         <h3 className="sm:col-span-2 text-sm font-medium">Set a partner&apos;s self-purchase rate</h3>
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted-foreground">Partner</span>
-          <select name="partner_id" required defaultValue="" className="h-9 max-md:min-h-11 rounded-md border bg-background px-2 text-base active:bg-press md:text-sm">
-            <option value="" disabled>
-              — Select partner —
-            </option>
-            {partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <PartnerField partners={partners.map((p) => ({ id: p.id, name: p.name }))} />
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted-foreground">Kind</span>
-          <select name="kind" defaultValue="percent" className="h-9 max-md:min-h-11 rounded-md border bg-background px-2 text-base active:bg-press md:text-sm">
-            <option value="percent">Percent off MSRP</option>
-            <option value="flat">Flat $ off per unit</option>
-          </select>
-        </label>
+        <RateKindField />
 
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-muted-foreground">Amount (% or $)</span>
