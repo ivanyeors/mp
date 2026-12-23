@@ -5,6 +5,7 @@ import { DocArticle } from "@/components/settings/doc-article";
 import { PAID_COLLECT_LATER, PAID_HAND_OVER, PAID_SHIPPED } from "@/lib/configurator/counter-pay";
 import { PAY_LINK_LIFETIME_DAYS } from "@/lib/staff-orders/shared";
 import { OUTSIDE_STRIPE_METHOD_LABELS } from "@/lib/ecommerce/outside-stripe";
+import { DRAFT_MAX_AGE_MS } from "@/lib/editor-drafts";
 import { ADMIN_GUIDES } from "../guides";
 import { staffOrdersGuideSections } from "../staff-orders";
 
@@ -15,9 +16,17 @@ describe("Staff orders guide", () => {
     .map((b) => ("text" in b ? b.text : "items" in b ? b.items.map((i) => (typeof i === "string" ? i : i.label)).join(" ") : "rows" in b ? b.rows.flat().join(" ") : ""))
     .join(" ");
 
-  it("runs what → make → fillings → send → paid → pay → after → counter → in-store, and is listed", () => {
-    expect(sections.map((s) => s.id)).toEqual(["what", "make", "fillings", "send", "paid", "pay", "after", "counter", "in-store"]);
+  it("runs what → make → address → draft → fillings → send → paid → pay → after → counter → in-store, and is listed", () => {
+    expect(sections.map((s) => s.id)).toEqual(["what", "make", "address", "draft", "fillings", "send", "paid", "pay", "after", "counter", "in-store"]);
     expect(ADMIN_GUIDES.map((g) => g.slug)).toContain("staff-orders");
+  });
+
+  it("says where a draft is kept, and that a typed address is saved to the Customer with the order", () => {
+    expect(words).toContain("A draft is kept on the device and browser you made it on");
+    expect(words).toContain(`for ${DRAFT_MAX_AGE_MS / 86_400_000} days`);
+    expect(words).toContain("Nothing is created, charged, emailed or taken from stock for a draft");
+    expect(words).toContain("it is saved when the order is created");
+    expect(words).toContain("needs the Customers: make changes permission");
   });
 
   it("reads the link's lifetime from the code, and says Staff never set a price", () => {

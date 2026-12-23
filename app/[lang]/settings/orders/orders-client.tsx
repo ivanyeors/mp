@@ -361,6 +361,7 @@ export default function SettingsOrdersPage({
                         <DraftNotice
                             key={customer.id}
                             kind="waiting"
+                            wording="draft"
                             what={`order for ${customer.name}`}
                             savedAt={savedAt}
                             onRestore={() => setNewOrder(customer)}
