@@ -36,7 +36,7 @@ export function LearnMoreSlideIn({ page, className }: { page: LearnMorePage; cla
   const preload = React.useCallback(() => {
     LOAD[page]().catch(() => undefined);
   }, [page]);
-  useNearScreen(linkRef, preload);
+  useNearScreen(linkRef, preload, "25% 0px");
 
   const show = () => {
     LOAD[page]().then(
