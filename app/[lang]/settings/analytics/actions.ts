@@ -191,12 +191,12 @@ export async function getInventoryMovementWaterfall(input: {
   const txRows = await selectAll(() =>
     admin
       .from("inventory_transactions")
-      .select("id,item_id,quantity_signed,created_at")
+      .select("id,item_id,quantity_signed,reason,created_at")
       .lt("created_at", range.toExclusive.toISOString())
       .order("id"),
   );
 
-  type TxRow = { item_id: number | string; quantity_signed: number | string; created_at: string };
+  type TxRow = { item_id: number | string; quantity_signed: number | string; reason: string; created_at: string };
   const txs = txRows as TxRow[];
 
   const itemIds = Array.from(
@@ -253,6 +253,11 @@ export async function getInventoryMovementWaterfall(input: {
   const endBalByItemId = new Map<number, number>();
   const inByGroup = new Map<string, number>();
   const outByGroup = new Map<string, number>();
+  const convertedByGroup = new Map<string, number>();
+  const countMove = (key: string, delta: number) => {
+    const side = delta > 0 ? inByGroup : outByGroup;
+    side.set(key, (side.get(key) ?? 0) + Math.abs(delta));
+  };
 
   const includeItemInScope = (it: ItemRow): boolean => {
     const category = String(it.category ?? "other");
@@ -288,9 +293,11 @@ export async function getInventoryMovementWaterfall(input: {
     if (!includeItemInScope(it)) continue;
     const grouping = groupKeyForItem(it);
     if (!grouping) continue;
-    if (delta > 0) inByGroup.set(grouping.key, (inByGroup.get(grouping.key) ?? 0) + delta);
-    else outByGroup.set(grouping.key, (outByGroup.get(grouping.key) ?? 0) + Math.abs(delta));
+    if (tx.reason === "assemble") {
+      convertedByGroup.set(grouping.key, (convertedByGroup.get(grouping.key) ?? 0) + delta);
+    } else countMove(grouping.key, delta);
   }
+  for (const [key, net] of convertedByGroup) countMove(key, net);
 
   const groups = new Map<string, { key: string; label: string; startQty: number; endQty: number; stockIn: number; stockOut: number }>();
   for (const [id, it] of itemById.entries()) {

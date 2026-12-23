@@ -128,6 +128,16 @@ describe("Stock out from a recipe holding 1 altered filling and 2 of its base", 
     expect(saleLineItemClashes(ledger())).toEqual([]);
   });
 
+  it("adds a Neck support made of the altered filling to the recipe's own use of it", async () => {
+    f.db.tables.filling_template_placements = [
+      { template_id: 7, item_id: HOME, made_of_item_id: null },
+      { template_id: 7, item_id: NECK, made_of_item_id: BASE },
+    ];
+    await sellCart({ saleId: SALE, builds: [{ ...build(1), neckFillings: [{ itemId: NECK, madeOfItemId: HOME }] }] });
+    expect(moves()).toEqual([[BOX, -1, "sale"], [HOME, -2, "sale"], [HOME, 2, "assemble"], [BASE, -2, "assemble"]]);
+    expect([left(HOME), left(BASE), left(NECK)]).toEqual([0, 3, 0]);
+  });
+
   it("sent twice, still clashes on its sale rows, so the database refuses the second insert", async () => {
     await sellCart({ saleId: SALE, parts: [{ itemId: HOME, quantity: 1 }] });
     await sellCart({ saleId: SALE, parts: [{ itemId: HOME, quantity: 1 }] });

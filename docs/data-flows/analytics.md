@@ -110,7 +110,10 @@ no fillings (ADR 0003), so the fillings were left out.
   the 17,203 that `inventory_balances` held.
 - **Inventory movement** (Stock & builds tab) sums the whole stock ledger to
   each boundary. Balances are signed, as Inventory shows them, so the closing
-  total for a period that ends today matches the Inventory page.
+  total for a period that ends today matches the Inventory page. A conversion
+  (`assemble`) is netted per group before it counts as in or out. Turning a base
+  filling into an altered one moves nothing in or out of Fillings, and shows on
+  both sides only when the grouping keeps the two apart.
 - **Stock value today** (at cost and at MSRP) is an as-of-now figure on
   Costings, not Analytics (ADR 0006).
 

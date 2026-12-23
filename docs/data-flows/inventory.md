@@ -168,7 +168,10 @@ flowchart TD
     over the whole save, after the save's own Stock in. The `sale` rows stay on
     the altered Items and the conversions go in the same insert, so two altered
     fillings share one base correctly. Nothing is refused: a base that is short
-    goes below zero, as any Item can.
+    goes below zero, as any Item can. The read and the insert are not one
+    transaction, and they do not take the lock `deduct_order_stock` takes. An
+    Order and a Stock out at the same moment can both count the last ready-made
+    pouch, which leaves the altered count at −1 and the base one too high.
   - **The Inventory row** shows the altered filling's own count and "Made from
     {base} when used ({n} on hand)". A Stock out past its own count says, before
     saving, how many come from the base and what the base will have left
@@ -224,12 +227,13 @@ flowchart LR
 - **Low stock**: the Inventory page's badge comes from
   `collectLowStockCategories` (`lib/inventory/part-category-low-stock.ts`). A
   part category is marked low when it limits builds to 30% or less of what the
-  other parts allow. What a parts list can build counts the base of an altered
-  filling (`buildableFrom` in `lib/inventory/made-when-used.ts`), here, in the
-  page's build counts and in Telegram's bolster count, so one at zero marks
-  nothing low until its base runs low too. The views `product_buildable` and
-  `bolster_buildable` still read its own count alone. `item_thresholds` and `setThreshold` exist, but nothing
-  reads the table and nothing calls the action.
+  other parts allow. **Fillings have no low-stock mark today**, altered or
+  plain, because parts lists hold no fillings: Configure strips them on save.
+  If a parts list ever held an altered filling, the mark, the page's build
+  counts and Telegram's bolster count would count its base (`buildableFrom` in
+  `lib/inventory/made-when-used.ts`). The views `product_buildable` and
+  `bolster_buildable` would not. `item_thresholds` and `setThreshold` exist, but
+  nothing reads the table and nothing calls the action.
 - **Costings KPIs**: on-hand value (at cost, potential MSRP revenue, margin) is
   read as-of-now from `inventory_balances` on the Costings page, not Analytics.
   Neck supports are left out: they are not separate stock (ADR 0075).

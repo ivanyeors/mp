@@ -392,7 +392,7 @@ describe("Inventory altered filling made when used", () => {
     expect(buttonIn(dialog(), "Save")!.disabled).toBe(false);
   });
 
-  it("marks Fillings low only when the base is out", async () => {
+  it("would mark Fillings low only when the base is out, if a parts list held an altered filling (Configure saves none)", async () => {
     await reloadWithBase(5);
     expect(tile("Fillings")!.textContent).not.toContain("Low stock");
     await reloadWithBase(0);
