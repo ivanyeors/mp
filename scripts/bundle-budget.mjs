@@ -13,6 +13,11 @@
  *     `rootMainFiles` and `polyfillFiles` of the sibling
  *     `.next/server/app/<route>/page/build-manifest.json`.
  *
+ *   - A `next/dynamic` part that is server-rendered is needed by the first HTML
+ *     but sits only in `react-loadable-manifest.json`. It counts on every route
+ *     whose own JS declares it, or on the routes in RENDERED_ONLY_WHERE.
+ *     Parts with `ssr: false` load later and do not count.
+ *
  * First-load JS = gzip size of that union. That is what a visitor downloads
  * before the route is interactive, which is the number worth defending.
  *
@@ -20,6 +25,7 @@
  *   node scripts/bundle-budget.mjs            # print table, enforce budgets
  *   node scripts/bundle-budget.mjs --update   # re-baseline budgets to today
  *   node scripts/bundle-budget.mjs --json     # machine-readable output
+ *   node scripts/bundle-budget.mjs --json --files  # ...naming each route's chunks
  *
  * Budgets live in scripts/bundle-budget.json as { "<route pattern>": maxGzipKB }.
  * A pattern is either an exact route or a `/**` suffix glob; `"**"` is the
@@ -44,6 +50,7 @@ const ROUND_TO = 5;
 const args = new Set(process.argv.slice(2));
 const UPDATE = args.has("--update");
 const AS_JSON = args.has("--json");
+const WITH_FILES = args.has("--files");
 
 // ---------------------------------------------------------------- measurement
 
@@ -82,6 +89,49 @@ function readEntryJSFiles(source) {
   return manifest?.entryJSFiles ?? null;
 }
 
+const onAdminPanel = (route) => /^\/\[lang\]\/settings(?!\/login)(\/|$)/.test(route);
+
+const RENDERED_ONLY_WHERE = { AdminDock: onAdminPanel };
+
+function objectAt(source, start) {
+  let depth = 0;
+  for (let i = start; i < source.length; i++) {
+    if (source[i] === "{") depth += 1;
+    else if (source[i] === "}" && --depth === 0) return source.slice(start, i + 1);
+  }
+  return source.slice(start);
+}
+
+const serverRenderedCache = new Map();
+
+function serverRenderedParts(file) {
+  const cached = serverRenderedCache.get(file);
+  if (cached) return cached;
+  const abs = path.join(NEXT_DIR, file);
+  const source = file.endsWith(".js") && fs.existsSync(abs) ? fs.readFileSync(abs, "utf8") : "";
+  const parts = [];
+  for (const match of source.matchAll(/\{loadableGenerated:\{modules:\[([\d,]+)\]\}/g)) {
+    if (/ssr:(!1|false)/.test(objectAt(source, match.index))) continue;
+    const loader = source.slice(Math.max(0, match.index - 200), match.index);
+    const name = [...loader.matchAll(/=>\s*\w+\.(\w+)\)/g)].at(-1)?.[1] ?? null;
+    parts.push({ name, ids: match[1].split(",") });
+  }
+  serverRenderedCache.set(file, parts);
+  return parts;
+}
+
+function addServerRenderedChunks(route, files, manifestPath) {
+  const loadables = path.join(path.dirname(manifestPath), "page", "react-loadable-manifest.json");
+  if (!fs.existsSync(loadables)) return;
+  const chunksOf = JSON.parse(fs.readFileSync(loadables, "utf8"));
+  for (const file of [...files]) {
+    for (const { name, ids } of serverRenderedParts(file)) {
+      if (name && RENDERED_ONLY_WHERE[name]?.(route) === false) continue;
+      for (const id of ids) for (const chunk of chunksOf[id]?.files ?? []) files.add(chunk);
+    }
+  }
+}
+
 function collectRoutes() {
   if (!fs.existsSync(APP_DIR)) {
     console.error(
@@ -106,6 +156,8 @@ function collectRoutes() {
       for (const f of list) files.add(f);
     }
 
+    addServerRenderedChunks(route, files, manifestPath);
+
     // Shared runtime + polyfills: paid on first load of every route.
     const buildManifest = path.join(
       path.dirname(manifestPath),
@@ -127,7 +179,7 @@ function collectRoutes() {
       gzip += s.gzip;
     }
 
-    rows.push({ route, chunks: js.length, rawKB: raw / 1024, gzipKB: gzip / 1024 });
+    rows.push({ route, chunks: js.length, rawKB: raw / 1024, gzipKB: gzip / 1024, files: js });
   }
 
   rows.sort((a, b) => b.gzipKB - a.gzipKB || a.route.localeCompare(b.route));
@@ -263,8 +315,9 @@ const budgets = readBudgets();
 if (AS_JSON) {
   console.log(
     JSON.stringify(
-      rows.map((r) => ({
+      rows.map(({ files, ...r }) => ({
         ...r,
+        ...(WITH_FILES ? { files } : {}),
         rawKB: Number(r.rawKB.toFixed(1)),
         gzipKB: Number(r.gzipKB.toFixed(1)),
         budgetKB: budgets ? (budgetFor(budgets, r.route)?.limit ?? null) : null,

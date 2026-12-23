@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { PersistentLoad } from "@/lib/persistent-load";
 import { warmUp } from "@/lib/warm-up";
 
-export function useLazyPart<T>(load: () => Promise<T>, neededNow: boolean): T | null {
+export function useLazyPart<T>(load: PersistentLoad<T>, neededNow: boolean, askAgainWhen?: unknown): T | null {
   const [part, setPart] = useState<{ value: T } | null>(null);
   useEffect(() => {
     if (part) return;
@@ -12,11 +13,11 @@ export function useLazyPart<T>(load: () => Promise<T>, neededNow: boolean): T | 
       load().then((value) => {
         if (live) setPart({ value });
       });
-    if (neededNow) void loadPart().catch(() => undefined);
+    if (neededNow) void loadPart();
     else warmUp(loadPart);
     return () => {
       live = false;
     };
-  }, [load, neededNow, part]);
+  }, [load, neededNow, askAgainWhen, part]);
   return part ? part.value : null;
 }

@@ -1,3 +1,4 @@
+import { persistently } from "@/lib/persistent-load";
 import type { createSupabaseBrowserClient } from "./browser";
 
 type BrowserClient = ReturnType<typeof createSupabaseBrowserClient>;
@@ -50,19 +51,17 @@ function listen() {
   };
 }
 
-const loadBrowserClient = () => import("@/lib/supabase/browser").then((m) => m.createSupabaseBrowserClient());
+const loadBrowser = persistently(() => import("@/lib/supabase/browser"));
 
-if (hasSessionCookie()) void import("@/lib/supabase/browser").catch(() => undefined);
+if (hasSessionCookie()) void loadBrowser();
 
 export function watchSession(start: (client: BrowserClient) => (() => void) | void): () => void {
   let cancelled = false;
   let cleanup: (() => void) | void;
   const run = () => {
-    loadBrowserClient()
-      .then((client) => {
-        if (!cancelled) cleanup = start(client);
-      })
-      .catch(() => undefined);
+    void loadBrowser().then((m) => {
+      if (!cancelled) cleanup = start(m.createSupabaseBrowserClient());
+    });
   };
   if (clientMade || hasSessionCookie()) run();
   else {

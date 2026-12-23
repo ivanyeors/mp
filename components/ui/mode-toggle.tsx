@@ -5,9 +5,10 @@ import dynamic from "next/dynamic"
 import { Moon, Sun } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { persistently } from "@/lib/persistent-load"
 import { warmUp } from "@/lib/warm-up"
 
-const loadMenu = () => import("@/components/ui/mode-toggle-menu")
+const loadMenu = persistently(() => import("@/components/ui/mode-toggle-menu"))
 const ModeToggleMenu = dynamic(() => loadMenu().then((m) => m.ModeToggleMenu), { ssr: false })
 
 /**
@@ -28,8 +29,9 @@ export function ModeToggle() {
   React.useEffect(() => warmUp(loadMenu), [])
 
   const toggle = () => {
+    void loadMenu()
     setMounted(true)
-    setOpen((wasOpen) => !wasOpen)
+    setOpen((wasOpen) => !wasOpen || !loadMenu.loaded)
   }
 
   return (
@@ -60,6 +62,7 @@ export function ModeToggle() {
           event.preventDefault()
           openedByKeyRef.current = !open
           if (event.key !== "ArrowDown") return toggle()
+          void loadMenu()
           setMounted(true)
           setOpen(true)
         }}

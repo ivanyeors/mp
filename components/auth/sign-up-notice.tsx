@@ -2,7 +2,10 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { persistently } from "@/lib/persistent-load";
 import { SIGN_UP_NOTICE_COOKIE, SIGN_UP_NOTICES, type SignUpNotice } from "@/lib/auth/sign-in-intent";
+
+const loadToast = persistently(() => import("./sign-up-notice-toast"));
 
 function noticeWaiting(): boolean {
   return document.cookie.includes(`${SIGN_UP_NOTICE_COOKIE}=`);
@@ -21,13 +24,10 @@ export function SignUpNoticeToast() {
 
   useEffect(() => {
     if (!noticeWaiting()) return;
-    void import("./sign-up-notice-toast").then(
-      (m) => {
-        const notice = takeNotice();
-        if (notice) m.showSignUpNotice(notice);
-      },
-      () => undefined,
-    );
+    void loadToast().then((m) => {
+      const notice = takeNotice();
+      if (notice) m.showSignUpNotice(notice);
+    });
   }, [pathname]);
 
   return null;

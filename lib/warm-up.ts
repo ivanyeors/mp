@@ -1,6 +1,7 @@
 type Load = () => Promise<unknown>;
 
 const AFTER_LOAD_MS = 2000;
+const LONGEST_TURN_MS = 5000;
 const FIRST_TOUCH = ["pointerdown", "pointermove", "touchstart", "keydown", "scroll"] as const;
 
 const queue: Load[] = [];
@@ -23,7 +24,15 @@ function runNext() {
   }
   state = "running";
   whenIdle(() => {
-    load().then(runNext, runNext);
+    let movedOn = false;
+    const moveOn = () => {
+      if (movedOn) return;
+      movedOn = true;
+      window.clearTimeout(stuck);
+      runNext();
+    };
+    const stuck = window.setTimeout(moveOn, LONGEST_TURN_MS);
+    load().then(moveOn, moveOn);
   });
 }
 

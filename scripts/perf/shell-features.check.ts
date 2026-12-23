@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -54,6 +55,134 @@ async function open(browser: Browser, route: string, options: OpenOptions = {}):
   if (!route.includes("/settings") && !before) await interactive(page);
   return { ctx, page, errors };
 }
+
+class Skipped extends Error {}
+
+function needsBaseline(): string {
+  if (!BASELINE) throw new Skipped("set SHELL_CHECK_BASELINE_URL");
+  return BASELINE;
+}
+
+const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1]!;
+
+const chunkName = (url: string) => new URL(url, APP).pathname.split("/").at(-1)!;
+
+async function chunksInHtml(route: string, cookies: { name: string; value: string }[] = []) {
+  const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
+  const html = await (await fetch(APP + route, { headers: { cookie } })).text();
+  return new Set([...html.matchAll(/static\/chunks\/([^"'\\?]+\.(?:js|css))/g)].map((match) => match[1]!));
+}
+
+async function chunkWith(marker: string, chunks: Iterable<string>) {
+  for (const name of [...chunks].filter((chunk) => chunk.endsWith(".js"))) {
+    const source = await (await fetch(`${APP}/_next/static/chunks/${name}`)).text();
+    if (source.includes(marker)) return name;
+  }
+  throw new Error(`no chunk in the HTML contains "${marker}"`);
+}
+
+type Network = { down: boolean; failed: Set<string> };
+
+async function failLazyChunks(page: Page, neededByHtml: Set<string>, down: boolean): Promise<Network> {
+  const network: Network = { down, failed: new Set() };
+  await page.route("**/_next/static/chunks/**", (route) => {
+    const name = chunkName(route.request().url());
+    if (!network.down || neededByHtml.has(name)) return route.continue();
+    network.failed.add(name);
+    return route.abort("connectionfailed");
+  });
+  return network;
+}
+
+async function noErrorScreen(page: Page) {
+  assert.equal(await page.getByText("Something went wrong").count(), 0, "no error screen");
+  assert.ok((await page.locator(DOCK).count()) === 1 && (await page.locator("main, h1").count()) > 0, "the page is still there");
+}
+
+async function stillUp(page: Page, network: Network) {
+  const deadline = Date.now() + 10_000;
+  while (network.failed.size === 0 && Date.now() < deadline) await page.waitForTimeout(100);
+  await page.waitForTimeout(2500);
+  assert.ok(network.failed.size > 0, "a download failed");
+  await noErrorScreen(page);
+}
+
+type FailingPart = {
+  route: string;
+  signedIn?: boolean;
+  downOnceQuiet?: boolean;
+  cookie?: { name: string; value: string };
+  ask: (page: Page) => Promise<unknown>;
+  worked: (page: Page) => import("playwright").Locator;
+};
+
+const wake = (page: Page) => page.evaluate(() => void window.dispatchEvent(new Event("online")));
+
+const LAZY_PARTS: Record<string, FailingPart> = {
+  "dock menu": {
+    route: "/en-sg/faq",
+    ask: (page) => dockButton(page, "Menu").click(),
+    worked: (page) => page.getByRole("menu", { name: "Menu links" }),
+  },
+  "customise menu": {
+    route: "/en-sg/faq",
+    ask: (page) => dockButton(page, "Customise").click(),
+    worked: (page) => page.getByRole("menuitem", { name: "Customise Mpillow Premium" }),
+  },
+  ...Object.fromEntries(
+    ["Basic Mpillow", "Premium Mpillow", "Mbolster"].map((name): [string, FailingPart] => [
+      `${name} slide-in`,
+      {
+        route: "/en-sg/faq",
+        downOnceQuiet: true,
+        ask: async (page) => {
+          await dockButton(page, "Menu").click();
+          await page.getByRole("menuitem", { name, exact: true }).click();
+          await page.getByRole("menu", { name: "Menu links" }).waitFor({ state: "hidden" });
+        },
+        worked: (page) => page.getByRole("dialog"),
+      },
+    ]),
+  ),
+  "neck support slide-in": {
+    route: "/en-sg",
+    downOnceQuiet: true,
+    ask: (page) => page.locator("main a[href$='/mpillow-premium']:not([aria-haspopup])").filter({ hasText: /learn/i }).first().click(),
+    worked: (page) => page.getByRole("dialog"),
+  },
+  "booking dialog": {
+    route: "/en-sg/faq",
+    ask: (page) => dockButton(page, "Schedule").click(),
+    worked: (page) => page.getByRole("dialog").filter({ hasText: /appointment/i }).first(),
+  },
+  "theme menu": {
+    route: "/en-sg/faq",
+    ask: (page) => page.getByRole("button", { name: "Toggle theme" }).click(),
+    worked: (page) => page.getByRole("menuitem", { name: "Dark" }),
+  },
+  "cart popover": {
+    route: "/en-sg/shop",
+    ask: (page) => page.getByRole("button", { name: /^Quick add/ }).first().click(),
+    worked: (page) => page.getByRole("dialog", { name: /cart/i }),
+  },
+  "toasts and the sign-up notice": {
+    route: "/en-sg/faq",
+    cookie: { name: "mp_sign_up", value: "subscribed" },
+    ask: wake,
+    worked: (page) => page.locator("[data-sonner-toast]").filter({ hasText: "You're on our email list" }),
+  },
+  "support chat": {
+    route: "/en-sg/faq",
+    ask: (page) => page.getByRole("button", { name: "Chat with us" }).click(),
+    worked: (page) => page.locator("textarea[placeholder^='Type your question']"),
+  },
+  "signed-in state": {
+    route: "/en-sg/faq",
+    signedIn: true,
+    ask: wake,
+    worked: (page) => page.locator(HEADER).getByRole("link", { name: "Account" }),
+  },
+};
 
 const shot = async (page: Page, name: string) => {
   if (!SHOTS) return;
@@ -164,13 +293,21 @@ const shapeOf = (sent: Ingest[]) =>
     events: rest.events.map(({ type, path: at, sectionId }) => ({ type, path: at, sectionId })),
   }));
 
+const analyticsScripts = (browser: Browser, route: string, signedIn: boolean) =>
+  visitWith(open(browser, route, { signedIn }), async ({ page }) => {
+    await page.waitForTimeout(2000);
+    return page.evaluate(() =>
+      [...document.scripts].map((s) => s.src).filter((src) => /googletagmanager|_vercel\/speed-insights/.test(src)),
+    );
+  });
+
 const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
   "server HTML of the header, footer, dock and chat button matches the baseline": async (browser) => {
-    if (!BASELINE) return "skipped: set SHELL_CHECK_BASELINE_URL";
+    const baseline = needsBaseline();
     const routes = ["/en-sg", "/zh-sg", "/en-sg/faq", "/en-sg/shop", "/en-sg/mp-config", "/en-sg/account/login", "/en-sg/settings"];
     let compared = 0;
     for (const route of routes) {
-      const [was, is] = await Promise.all([serverShell(browser, BASELINE, route), serverShell(browser, APP, route)]);
+      const [was, is] = await Promise.all([serverShell(browser, baseline, route), serverShell(browser, APP, route)]);
       assert.deepEqual(is, was, `the shell's elements on ${route}`);
       assert.ok(was[2]!.length > 0, `${route} has a dock in its HTML`);
       compared += was.flat().length;
@@ -179,6 +316,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
   },
 
   "nothing in the shell pops in or shifts": async (browser) => {
+    const baseline = needsBaseline();
     const seen: string[] = [];
     for (const [size, context] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
       for (const route of ["/en-sg/faq", "/en-sg/shop"]) {
@@ -191,11 +329,9 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
             });
           });
         const is = await watch(APP);
-        if (BASELINE) {
-          const was = await watch(BASELINE);
-          assert.deepEqual(is.states, was.states, `the shell's successive looks on ${route} (${size})`);
-          assert.ok(is.cls <= was.cls + 0.001, `layout shift ${is.cls} was ${was.cls} on ${route} (${size})`);
-        }
+        const was = await watch(baseline);
+        assert.deepEqual(is.states, was.states, `the shell's successive looks on ${route} (${size})`);
+        assert.ok(is.cls <= was.cls + 0.001, `layout shift ${is.cls} was ${was.cls} on ${route} (${size})`);
         seen.push(`${size} ${route}: ${is.states.length} look(s), shift ${is.cls}`);
       }
     }
@@ -246,6 +382,27 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
           return { from: seen[0]!, peak: Math.max(...seen), end: seen.at(-1)! };
         });
       });
+    await visitWith(open(browser, "/en-sg/shop"), async ({ page }) => {
+      const add = page.getByRole("button", { name: /^Quick add/ }).first();
+      await add.click();
+      const cart = page.getByRole("dialog", { name: /cart/i });
+      await cart.waitFor();
+      await cart.getByRole("button", { name: "Increase quantity" }).click();
+      await page.waitForTimeout(1500);
+      await page.evaluate(async () => {
+        const press = (label: string) =>
+          document.querySelector<HTMLElement>(`[role=dialog] [aria-label="${label}"]`)!.click();
+        press("Decrease quantity");
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        press("Increase quantity");
+      });
+      await page.waitForTimeout(2000);
+      const badge = await page.evaluate(() => {
+        const el = document.querySelector("header button[aria-label^='Shopping cart'] span");
+        return el ? { text: el.textContent, scale: new DOMMatrixReadOnly(getComputedStyle(el).transform).a } : null;
+      });
+      assert.deepEqual(badge, { text: "2", scale: 1 }, "2, 1, 2 in quick succession leaves the badge showing 2");
+    });
     const is = await bounce(APP);
     assert.ok(is.from < 0.6 && is.peak > 1.05 && is.end === 1, JSON.stringify(is));
     if (BASELINE) assert.ok(Math.abs((await bounce(BASELINE)).peak - is.peak) < 0.05);
@@ -449,30 +606,62 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     visitWith(open(browser, "/en-sg/shop"), async ({ page }) => {
       const selector = page.locator(`${HEADER} [aria-label=Currency]`);
       const before = await selector.innerText();
+      const price = page.locator("main a[href*='/shop/']").filter({ hasText: /\d+\.\d\d/ }).first();
+      const priceBefore = await price.innerText();
       await selector.click();
       const other = page.getByRole("menuitem").or(page.getByRole("menuitemradio")).filter({ hasText: "USD" }).first();
       await other.waitFor();
       await shot(page, "currency-menu");
       await other.click();
       await page.waitForFunction((was) => document.querySelector("[aria-label=Currency]")?.textContent !== was, before);
+      assert.notEqual(await price.innerText(), priceBefore, "the prices change with it");
       await page.reload({ waitUntil: "load" });
       await page.waitForFunction(() => /USD|US\$/.test(document.querySelector("[aria-label=Currency]")?.textContent ?? ""));
     }),
 
-  "signed in: Account button, dock role and footer as early as before": async (browser) => {
+  "signed in: Account button, dock role and no sign-up form": async (browser) =>
+    visitWith(open(browser, "/en-sg/faq", { signedIn: true }), async ({ page }) => {
+      await page.locator(HEADER).getByRole("link", { name: "Account" }).waitFor();
+      assert.equal(await page.getByText("Get our emails").count(), 0, "a signed-in visitor is not asked to sign up");
+      await dockButton(page, "Menu").click();
+      await page.getByRole("menuitem", { name: "Admin Panel" }).waitFor();
+      await shot(page, "signed-in");
+    }),
+
+  "signed in: the Account button is no later than the baseline (median of 9, within 10% + 50 ms)": async (browser) => {
+    const baseline = needsBaseline();
     const timed = (app: string) =>
-      visitWith(open(browser, "/en-sg/faq", { signedIn: true, app }), async ({ page }) => {
-        await page.locator(HEADER).getByRole("link", { name: "Account" }).waitFor();
-        const at = await page.evaluate(() => Math.round(performance.now()));
-        assert.equal(await page.getByText("Get our emails").count(), 0, "a signed-in visitor is not asked to sign up");
-        await dockButton(page, "Menu").click();
-        await page.getByRole("menuitem", { name: "Admin" }).or(page.getByRole("menuitem", { name: "Admin Panel" })).first().waitFor();
-        await shot(page, app === APP ? "signed-in" : "signed-in-baseline");
-        return at;
-      });
-    const is = await timed(APP);
-    const was = BASELINE ? await timed(BASELINE) : null;
-    return `Account button after ${is} ms${was === null ? "" : `, baseline ${was} ms`}`;
+      visitWith(
+        open(browser, "/en-sg/faq", {
+          signedIn: true,
+          app,
+          before: (page) =>
+            page.addInitScript(() => {
+              const look = () => {
+                if (document.querySelector("header a[aria-label=Account]")) performance.mark("account-button");
+                else requestAnimationFrame(look);
+              };
+              look();
+            }),
+        }),
+        async ({ page }) => {
+          await page.waitForFunction(() => performance.getEntriesByName("account-button").length > 0);
+          return page.evaluate(() => performance.getEntriesByName("account-button")[0]!.startTime);
+        },
+      );
+    const is: number[] = [];
+    const was: number[] = [];
+    await timed(APP);
+    await timed(baseline);
+    for (let i = 0; i < 9; i++) {
+      if (i % 2) is.push(await timed(APP));
+      was.push(await timed(baseline));
+      if (!(i % 2)) is.push(await timed(APP));
+    }
+    const limit = median(was) * 1.1 + 50;
+    const note = `${Math.round(median(is))} ms, baseline ${Math.round(median(was))} ms, limit ${Math.round(limit)} ms`;
+    assert.ok(median(is) <= limit, note);
+    return note;
   },
 
   "signing in in another tab reaches an open page": async (browser) => {
@@ -576,21 +765,17 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
       assert.equal(await scale(), "1.00");
     }),
 
-  "analytics scripts load for visitors and never on Staff pages": async (browser) => {
-    const scripts = (page: Page) =>
-      page.evaluate(() => [...document.scripts].map((s) => s.src).filter((src) => /googletagmanager|_vercel\/speed-insights/.test(src)));
-    const visitor = await visitWith(open(browser, "/en-sg/faq"), async ({ page }) => {
-      await page.waitForTimeout(2000);
-      return scripts(page);
-    });
-    assert.ok(visitor.some((src) => src.includes("/_vercel/speed-insights/")), "Speed Insights is on the page");
-    if (GA_ID) assert.ok(visitor.some((src) => src.includes(`gtag/js?id=${GA_ID}`)), "Google Analytics is on the page");
-    const staff = await visitWith(open(browser, "/en-sg/settings", { signedIn: true }), async ({ page }) => {
-      await page.waitForTimeout(2000);
-      return scripts(page);
-    });
+  "Speed Insights loads for visitors": async (browser) => {
+    const srcs = await analyticsScripts(browser, "/en-sg/faq", false);
+    assert.ok(srcs.some((src) => src.includes("/_vercel/speed-insights/")));
+  },
+
+  "Google Analytics loads for visitors and never on Staff pages": async (browser) => {
+    if (!GA_ID) throw new Skipped("set SHELL_CHECK_GA_ID to the id the build was made with");
+    const visitor = await analyticsScripts(browser, "/en-sg/faq", false);
+    assert.ok(visitor.some((src) => src.includes(`gtag/js?id=${GA_ID}`)));
+    const staff = await analyticsScripts(browser, "/en-sg/settings", true);
     assert.deepEqual(staff.filter((src) => src.includes("googletagmanager")), []);
-    return GA_ID ? "with Google Analytics" : "Speed Insights only: set SHELL_CHECK_GA_ID for a build that has one";
   },
 
   "Admin Panel dock: tools, tooltips and magnifying": async (browser) =>
@@ -607,24 +792,185 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
       await shot(page, "admin-dock");
       return `${await items.count()} items`;
     }),
+
+  "footer sign-up: a failed download says so, and the next press sends the link": async (browser) => {
+    const needed = await chunksInHtml("/en-sg/faq");
+    let network!: Network;
+    await visitWith(
+      open(browser, "/en-sg/faq", {
+        before: async (page) => {
+          network = await failLazyChunks(page, needed, true);
+        },
+      }),
+      async ({ page }) => {
+        await interactive(page);
+        const footer = page.locator("footer");
+        await footer.getByRole("textbox", { name: "Get our emails" }).fill("visitor@example.com");
+        await footer.getByRole("button", { name: "Sign up" }).click();
+        await footer.getByRole("alert").waitFor();
+        await stillUp(page, network);
+        network.down = false;
+        const otp = page.waitForRequest((request) => request.url().includes("/auth/v1/otp"));
+        await footer.getByRole("button", { name: "Sign up" }).click();
+        await otp;
+      },
+    );
+  },
+
+  "Admin Panel dock: a failed download leaves the server's dock, which wakes up later": async (browser) => {
+    const all = await chunksInHtml("/en-sg/settings", await sessionCookies(APP));
+    const dockChunk = await chunkWith("Open Admin Panel menu", all);
+    const needed = new Set([...all].filter((name) => name !== dockChunk));
+    let network!: Network;
+    await visitWith(
+      open(browser, "/en-sg/settings", {
+        signedIn: true,
+        before: async (page) => {
+          network = await failLazyChunks(page, needed, true);
+        },
+      }),
+      async ({ page }) => {
+        const home = page.locator(DOCK).getByRole("toolbar").getByRole("link").first();
+        await stillUp(page, network);
+        await page.mouse.wheel(0, 200);
+        await page.mouse.wheel(0, -200);
+        await page.waitForTimeout(500);
+        assert.ok(await home.isVisible(), "the dock's links are still there");
+        const width = () => home.evaluate((el) => el.getBoundingClientRect().width);
+        const resting = await width();
+        network.down = false;
+        await wake(page);
+        await page.waitForFunction((dock) => {
+          const link = document.querySelector(`${dock} [role=toolbar] a`);
+          return link !== null && Object.keys(link).some((key) => key.startsWith("__reactProps"));
+        }, DOCK);
+        await page.mouse.move(5, 5);
+        await home.hover();
+        await page.waitForTimeout(700);
+        assert.ok((await width()) > resting + 5, "it magnifies once its code has arrived");
+        await noErrorScreen(page);
+      },
+    );
+  },
+
+  "no lazy chunk can take the page down by itself": async (browser) => {
+    const notes: string[] = [];
+    for (const route of ["/en-sg", "/en-sg/faq", "/en-sg/shop", "/en-sg/settings"]) {
+      const cookies = route.endsWith("/settings") ? await sessionCookies(APP) : [];
+      const needed = await chunksInHtml(route, cookies);
+      const visit = async (prepare: (page: Page) => Promise<unknown>, look: (page: Page) => Promise<unknown>) => {
+        const ctx = await browser.newContext(DESKTOP);
+        try {
+          await ctx.addCookies(cookies);
+          const page = await ctx.newPage();
+          await prepare(page);
+          await page.goto(APP + route, { waitUntil: "load" });
+          await page.waitForTimeout(5000);
+          await look(page);
+        } finally {
+          await ctx.close();
+        }
+      };
+      const lazy = new Set<string>();
+      await visit(
+        async (page) =>
+          page.on("request", (request) => {
+            if (!request.url().includes("/_next/static/chunks/")) return;
+            const name = chunkName(request.url());
+            if (!needed.has(name)) lazy.add(name);
+          }),
+        noErrorScreen,
+      );
+      assert.ok(lazy.size > 0, `${route} loads some parts later`);
+      const waiting = [...lazy];
+      const sweep = async () => {
+        for (let name = waiting.pop(); name; name = waiting.pop()) {
+          await visit(
+            (page) => page.route(`**/${name}*`, (r) => r.abort("connectionfailed")),
+            (page) => noErrorScreen(page).catch((error: Error) => assert.fail(`${route} without ${name}: ${error.message}`)),
+          );
+        }
+      };
+      await Promise.all([sweep(), sweep(), sweep(), sweep()]);
+      notes.push(`${route} ${lazy.size}`);
+    }
+    return `chunks failed one at a time: ${notes.join(", ")}`;
+  },
+
+  "the bundle budget counts every script the first HTML loads": async () => {
+    const report = spawnSync("node", ["scripts/bundle-budget.mjs", "--json", "--files"], { encoding: "utf8", maxBuffer: 1 << 26 });
+    if (!report.stdout) throw new Skipped("needs the build being served in .next");
+    const rows = JSON.parse(report.stdout) as { route: string; files: string[] }[];
+    const cookies = await sessionCookies(APP);
+    const routes = ["", "/faq", "/shop", "/mp-config", "/country", "/settings", "/settings/orders", "/settings/login"];
+    const missed: string[] = [];
+    for (const route of routes) {
+      const row = rows.find((r) => r.route === `/[lang]${route}`) ?? rows.find((r) => r.route === `/[lang]${route}/(index)`);
+      assert.ok(row, `the budget knows ${route || "/"}`);
+      const counted = new Set(row.files.map((file) => file.split("/").at(-1)!));
+      const loaded = await chunksInHtml(`/en-sg${route}`, route.startsWith("/settings") && route !== "/settings/login" ? cookies : []);
+      assert.ok(loaded.size > 5, `${route || "/"} has scripts`);
+      for (const name of loaded) if (name.endsWith(".js") && !counted.has(name)) missed.push(`${route || "/"} ${name}`);
+    }
+    assert.deepEqual(missed, []);
+    return `${routes.length} routes`;
+  },
 };
+
+for (const [name, part] of Object.entries(LAZY_PARTS)) {
+  checks[`failed download, ${name}: the page stays up and the next attempt works`] = async (browser) => {
+    const needed = await chunksInHtml(part.route);
+    const ctx = await browser.newContext(DESKTOP);
+    try {
+      if (part.signedIn) await ctx.addCookies(await sessionCookies(APP));
+      if (part.cookie) await ctx.addCookies([{ ...part.cookie, url: APP }]);
+      const page = await ctx.newPage();
+      const network = await failLazyChunks(page, needed, !part.downOnceQuiet);
+      await page.goto(APP + part.route, { waitUntil: "load" });
+      await interactive(page);
+      if (part.downOnceQuiet) {
+        await page.waitForTimeout(5000);
+        network.down = true;
+      }
+      await part.ask(page);
+      await stillUp(page, network);
+      assert.equal(await part.worked(page).count(), 0, "it cannot work without its code");
+      network.down = false;
+      await part.ask(page);
+      await part.worked(page).first().waitFor({ timeout: 10_000 });
+      await page.waitForTimeout(700);
+      assert.ok(await part.worked(page).first().isVisible(), "and it stays");
+      await noErrorScreen(page);
+      return `${network.failed.size} chunk(s) failed`;
+    } finally {
+      await ctx.close();
+    }
+  };
+}
 
 async function main() {
   const browser = await chromium.launch();
-  let failed = 0;
+  const tally = { passed: 0, failed: 0, skipped: 0 };
   for (const [name, run] of Object.entries(checks)) {
     if (ONLY.length && !ONLY.some((part) => name.includes(part))) continue;
     const started = Date.now();
     try {
       const note = await run(browser);
+      tally.passed += 1;
       console.log(`ok    ${name}${note ? ` (${note})` : ""} ${Date.now() - started} ms`);
     } catch (error) {
-      failed += 1;
+      if (error instanceof Skipped) {
+        tally.skipped += 1;
+        console.log(`skip  ${name} (${error.message})`);
+        continue;
+      }
+      tally.failed += 1;
       console.error(`FAIL  ${name}\n${String((error as Error).message).slice(0, 1200)}`);
     }
   }
   await browser.close();
-  process.exit(failed ? 1 : 0);
+  console.log(`\n${tally.passed} passed, ${tally.failed} failed, ${tally.skipped} skipped`);
+  process.exit(tally.failed ? 1 : 0);
 }
 
 void main();

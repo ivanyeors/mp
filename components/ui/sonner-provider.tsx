@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { persistently } from "@/lib/persistent-load";
 import { whenIdle } from "@/lib/warm-up";
 
-const SonnerToaster = dynamic(() => import("./sonner-toaster").then((m) => m.SonnerToaster), { ssr: false });
+const SonnerToaster = dynamic(persistently(() => import("./sonner-toaster").then((m) => m.SonnerToaster)), { ssr: false });
 
 /**
  * Mounts the toast region as soon as the page is interactive. A toast fired

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,4 +65,47 @@ it("says so when a build has no route it can read", () => {
   const result = run(buildOf(() => "globalThis.__RSC_MANIFEST = {};", { "**": 100 }));
   expect(result.status).toBe(2);
   expect(result.stderr).toContain("Found no client reference manifests");
+});
+
+function buildWithDynamicParts(route: string) {
+  const root = buildOf(PLAIN, { "**": 100 });
+  const chunks = path.join(root, ".next/static/chunks");
+  const declared = [
+    '(0,k.default)((0,p.persistently)(()=>a.A(1).then(a=>a.AdminDock)),{loadableGenerated:{modules:[11]}})',
+    '(0,k.default)(()=>a.A(2).then(a=>a.Picker),{loadableGenerated:{modules:[22]},loading:()=>{return null}})',
+    '(0,k.default)(()=>a.A(3).then(a=>a.Later),{loadableGenerated:{modules:[33]},ssr:!1})',
+  ].join(";");
+  writeFileSync(path.join(chunks, "shell.js"), declared);
+  for (const name of ["dock", "picker", "later"]) writeFileSync(path.join(chunks, `${name}.js`), chunk(5));
+  const from = path.join(root, ".next/server/app/[lang]/faq");
+  writeFileSync(
+    path.join(from, "page/react-loadable-manifest.json"),
+    JSON.stringify(
+      Object.fromEntries(
+        [["11", "dock"], ["22", "picker"], ["33", "later"]].map(([id, name]) => [id, { id, files: [`static/chunks/${name}.js`] }]),
+      ),
+    ),
+  );
+  const to = path.join(root, ".next/server/app", route);
+  if (to !== from) {
+    mkdirSync(path.dirname(to), { recursive: true });
+    renameSync(from, to);
+  }
+  return root;
+}
+
+describe("parts loaded with next/dynamic", () => {
+  const counted = (route: string) => {
+    const [row] = JSON.parse(run(buildWithDynamicParts(route), "--json", "--files").stdout);
+    return (row.files as string[]).map((file) => path.basename(file, ".js")).filter((name) => ["dock", "picker", "later"].includes(name)).sort();
+  };
+
+  it.each([
+    ["[lang]/settings", ["dock", "picker"]],
+    ["[lang]/settings/orders", ["dock", "picker"]],
+    ["[lang]/settings/login", ["picker"]],
+    ["[lang]/faq", ["picker"]],
+  ])("on %s counts the ones its server HTML holds: %j", (route, names) => {
+    expect(counted(route)).toEqual(names);
+  });
 });

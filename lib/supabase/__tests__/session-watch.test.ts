@@ -73,4 +73,18 @@ describe("watchSession", () => {
     await settle();
     expect(late).not.toHaveBeenCalled();
   });
+
+  it("finds the session after the client failed to download, without a reload", async () => {
+    document.cookie = "sb-project-auth-token=x; Path=/";
+    vi.doMock("@/lib/supabase/browser", () => {
+      throw new Error("ChunkLoadError");
+    });
+    const start = vi.fn();
+    (await load()).watchSession(start);
+    await settle();
+    expect(start).not.toHaveBeenCalled();
+    vi.doMock("@/lib/supabase/browser", () => ({ createSupabaseBrowserClient: made }));
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(start).toHaveBeenCalledWith(client));
+  });
 });

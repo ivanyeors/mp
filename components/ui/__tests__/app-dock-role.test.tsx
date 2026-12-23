@@ -9,6 +9,7 @@ const auth = vi.hoisted(() => ({
   listeners: new Set<(event: string) => void>(),
 }));
 
+vi.mock("@/lib/persistent-load", () => import("./persistent-load-stub"));
 vi.mock("next/navigation", () => ({ usePathname: () => "/en-sg/shop" }));
 vi.mock("@/lib/supabase/browser", () => ({
   createSupabaseBrowserClient: () => ({

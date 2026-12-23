@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { MessageCircleMore } from "lucide-react";
+import { persistently } from "@/lib/persistent-load";
 import { useWarmUp } from "@/hooks/use-warm-up";
 import { useScreenBottomPin } from "@/hooks/use-screen-bottom-pin";
 import { stripLocale } from "@/lib/i18n/routing";
@@ -35,6 +36,7 @@ export function enableSupportChat() {
 export function openSupportChat() {
   if (state) return state.setView("open");
   openOnLoad = true;
+  loadEngineSoon();
   enableSupportChat();
 }
 
@@ -55,9 +57,9 @@ export function useSupportChatState(): SupportChatState | null {
   return useSyncExternalStore(subscribe, () => state, () => null);
 }
 
-const loadEngine = () => import("./support-chat-engine");
+const loadEngine = persistently(() => import("./support-chat-engine"));
 const SupportChatEngine = dynamic(loadEngine, { ssr: false });
-const loadEngineSoon = () => void loadEngine().catch(() => undefined);
+const loadEngineSoon = () => void loadEngine();
 
 export function SupportChatRoot() {
   const on = useSyncExternalStore(subscribe, () => enabled, () => false);

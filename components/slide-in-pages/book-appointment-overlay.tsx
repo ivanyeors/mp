@@ -7,9 +7,10 @@ import { usePathname } from "next/navigation";
 import { OPEN_BOOK_APPOINTMENT_EVENT } from "@/lib/book-appointment";
 import { stripLocale } from "@/lib/i18n/routing";
 import { isPageBuilderPreviewRoute } from "@/lib/routing/preview-route";
+import { persistently } from "@/lib/persistent-load";
 import { useWarmUp } from "@/hooks/use-warm-up";
 
-const loadDialog = () => import("./book-appointment-dialog");
+const loadDialog = persistently(() => import("./book-appointment-dialog"));
 const BookAppointmentDialog = dynamic(() => loadDialog().then((m) => m.BookAppointmentDialog), { ssr: false });
 
 export function BookAppointmentOverlay() {
@@ -20,6 +21,7 @@ export function BookAppointmentOverlay() {
   useWarmUp(loadDialog);
   React.useEffect(() => {
     const onOpen = () => {
+      void loadDialog();
       setOpened(true);
       setOpen(true);
     };

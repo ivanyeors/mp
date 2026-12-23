@@ -34,6 +34,11 @@ function startWithThisFrame(animation: Animation) {
   if (document.timeline) animation.startTime = document.timeline.currentTime;
 }
 
+export function currentScale(el: HTMLElement): number {
+  if (typeof DOMMatrixReadOnly === "undefined") return 1;
+  return new DOMMatrixReadOnly(getComputedStyle(el).transform).a;
+}
+
 export function springScale(el: HTMLElement, from: number, to: number, spring: Spring): Animation | null {
   if (typeof el.animate !== "function") return null;
   const values = springValues(from, to, spring);
@@ -56,7 +61,7 @@ export function attachPress(el: HTMLElement): () => void {
     const to = pressed ? 0.95 : hovered ? 1.02 : 1;
     if (to === target) return;
     const from =
-      running?.playState === "running" ? new DOMMatrixReadOnly(getComputedStyle(el).transform).a : target;
+      running?.playState === "running" ? currentScale(el) : target;
     target = to;
     const previous = running;
     const next = springScale(el, from, to, PRESS_SPRING);

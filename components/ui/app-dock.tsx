@@ -23,51 +23,33 @@ import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routi
 import { isNearDocumentBottom } from "@/components/ui/app-dock-visibility";
 import { watchSession } from "@/lib/supabase/session-watch";
 import { hostCervicalNeckSupportSheet } from "@/lib/slide-in-pages/cervical-sheet";
+import { persistently } from "@/lib/persistent-load";
 import { warmUp } from "@/lib/warm-up";
 
 // The dock is on every page, so whatever is behind a tap loads apart from it:
 // the menu once the page has gone quiet, the learn-more sheets once the menu
 // that opens them is open. The Admin Panel's dock is server-rendered there.
-const loadMenuSheets = () =>
-  Promise.all([
-    import("@/components/slide-in-pages/basic-mpillow-learn-more-slide-in"),
-    import("@/components/slide-in-pages/premium-learn-more-dialog"),
-    import("@/components/slide-in-pages/mbolster-learn-more-slide-in"),
-  ]);
+const loadBasicSheet = persistently(() =>
+  import("@/components/slide-in-pages/basic-mpillow-learn-more-slide-in").then((m) => m.BasicMpillowLearnMoreSheet),
+);
+const loadPremiumSheet = persistently(() =>
+  import("@/components/slide-in-pages/premium-learn-more-dialog").then((m) => m.PremiumLearnMoreSheet),
+);
+const loadMbolsterSheet = persistently(() =>
+  import("@/components/slide-in-pages/mbolster-learn-more-slide-in").then((m) => m.MbolsterLearnMoreSheet),
+);
+const loadCervicalSheet = persistently(() =>
+  import("@/components/slide-in-pages/cervical-neck-support").then((m) => m.CervicalNeckSupportSheet),
+);
+const loadBubbleMenu = persistently(() => import("@/components/ui/bubble-menu").then((m) => m.BubbleMenu));
 
-const AdminDock = dynamic(() => import("@/components/ui/app-dock-admin").then((m) => m.AdminDock));
-const BubbleMenu = dynamic(
-  () => import("@/components/ui/bubble-menu").then((m) => m.BubbleMenu),
-  { ssr: false },
-);
-const BasicMpillowLearnMoreSheet = dynamic(
-  () =>
-    import("@/components/slide-in-pages/basic-mpillow-learn-more-slide-in").then(
-      (m) => m.BasicMpillowLearnMoreSheet,
-    ),
-  { ssr: false },
-);
-const PremiumLearnMoreSheet = dynamic(
-  () =>
-    import("@/components/slide-in-pages/premium-learn-more-dialog").then(
-      (m) => m.PremiumLearnMoreSheet,
-    ),
-  { ssr: false },
-);
-const MbolsterLearnMoreSheet = dynamic(
-  () =>
-    import("@/components/slide-in-pages/mbolster-learn-more-slide-in").then(
-      (m) => m.MbolsterLearnMoreSheet,
-    ),
-  { ssr: false },
-);
-const CervicalNeckSupportSheet = dynamic(
-  () =>
-    import("@/components/slide-in-pages/cervical-neck-support").then(
-      (m) => m.CervicalNeckSupportSheet,
-    ),
-  { ssr: false },
-);
+const AdminDock = dynamic(persistently(() => import("@/components/ui/app-dock-admin").then((m) => m.AdminDock)));
+const ServerDockUntilLoaded = React.memo(AdminDock);
+const BubbleMenu = dynamic(loadBubbleMenu, { ssr: false });
+const BasicMpillowLearnMoreSheet = dynamic(loadBasicSheet, { ssr: false });
+const PremiumLearnMoreSheet = dynamic(loadPremiumSheet, { ssr: false });
+const MbolsterLearnMoreSheet = dynamic(loadMbolsterSheet, { ssr: false });
+const CervicalNeckSupportSheet = dynamic(loadCervicalSheet, { ssr: false });
 
 const customiseChoices = [
   { label: "Basic", ariaLabel: "Customise Mpillow Basic", href: "/mp-basic" },
@@ -106,7 +88,8 @@ export function AppDock() {
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [menuKind, setMenuKind] = React.useState<DockMenuKind>("main");
   const toggleMenu = (kind: DockMenuKind) => {
-    if (menuOpen && menuKind === kind) return setMenuOpen(false);
+    void loadBubbleMenu();
+    if (menuOpen && menuKind === kind && loadBubbleMenu.loaded) return setMenuOpen(false);
     setMenuKind(kind);
     setMenuOpen(true);
   };
@@ -123,7 +106,10 @@ export function AppDock() {
   const premiumMounted = useOpenedOnce(premiumOpen);
   const mbolsterMounted = useOpenedOnce(mbolsterOpen);
   const [cervicalMounted, setCervicalMounted] = React.useState(false);
-  React.useEffect(() => hostCervicalNeckSupportSheet(() => setCervicalMounted(true)), []);
+  React.useEffect(() => hostCervicalNeckSupportSheet(() => {
+    void loadCervicalSheet();
+    setCervicalMounted(true);
+  }), []);
 
   // Dock persists across navigation (root layout). Close any learn-more sheet on
   // route change so booking (pill overlay → /appointments) can't leave a drawer
@@ -238,10 +224,10 @@ export function AppDock() {
   }, [adminDock]);
 
   React.useEffect(() => {
-    if (!adminDock) warmUp(() => import("@/components/ui/bubble-menu"));
+    if (!adminDock) warmUp(loadBubbleMenu);
   }, [adminDock]);
   React.useEffect(() => {
-    if (mainMenuOpen) void loadMenuSheets().catch(() => undefined);
+    if (mainMenuOpen) void Promise.all([loadBasicSheet(), loadPremiumSheet(), loadMbolsterSheet()]);
   }, [mainMenuOpen]);
   // Staff are one tap from the Admin Panel: have its dock ready for the switch.
   React.useEffect(() => {
@@ -260,14 +246,17 @@ export function AppDock() {
   const openBasic = React.useCallback(() => {
     setMenuOpen(false);
     window.requestAnimationFrame(() => setBasicOpen(true));
+    void loadBasicSheet();
   }, []);
   const openPremium = React.useCallback(() => {
     setMenuOpen(false);
     window.requestAnimationFrame(() => setPremiumOpen(true));
+    void loadPremiumSheet();
   }, []);
   const openMbolster = React.useCallback(() => {
     setMenuOpen(false);
     window.requestAnimationFrame(() => setMbolsterOpen(true));
+    void loadMbolsterSheet();
   }, []);
 
   const authPill = landingAuthPill(role);
@@ -315,7 +304,7 @@ export function AppDock() {
         }}
       >
         {adminDock ? (
-          <AdminDock basePathname={basePathname} homeHref={to("/")} />
+          <ServerDockUntilLoaded basePathname={basePathname} homeHref={to("/")} />
         ) : (
           <div role="toolbar" aria-label="Application dock" className="mx-2 flex items-center pb-3">
             {marketing ? null : (

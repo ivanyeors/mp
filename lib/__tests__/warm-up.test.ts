@@ -48,4 +48,14 @@ describe("warmUp", () => {
     await vi.advanceTimersByTimeAsync(1200);
     expect(only).toHaveBeenCalledOnce();
   });
+
+  it("does not let one download that hangs hold up the rest", async () => {
+    const { warmUp } = await import("../warm-up");
+    const next = load();
+    warmUp(() => new Promise(() => undefined));
+    warmUp(next);
+    window.dispatchEvent(new Event("pointerdown"));
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(next).toHaveBeenCalledOnce();
+  });
 });

@@ -14,6 +14,7 @@ const nav = vi.hoisted(() => ({ pathname: "/en-sg/shop" }));
 /** Each render of a learn-more sheet: the page it rendered on and whether it was open. */
 const sheetRenders = vi.hoisted(() => [] as { pathname: string; name: string; open: boolean }[]);
 
+vi.mock("@/lib/persistent-load", () => import("./persistent-load-stub"));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 vi.mock("@/lib/supabase/browser", () => ({
   createSupabaseBrowserClient: () => ({

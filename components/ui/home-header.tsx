@@ -3,6 +3,7 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
+import { persistently } from "@/lib/persistent-load";
 import { LOGO_SRC } from "@/lib/brand-logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -20,11 +21,11 @@ import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
 // there, enough to blow the settings budget. Split them out: both only ever
 // render on a storefront route, and the cart is client-only anyway.
 const CartButton = dynamic(
-  () => import("@/components/shop/cart-button").then((m) => m.CartButton),
+  persistently(() => import("@/components/shop/cart-button").then((m) => m.CartButton)),
   { ssr: false },
 );
 const CurrencySelector = dynamic(
-  () => import("@/components/shop/currency-selector").then((m) => m.CurrencySelector),
+  persistently(() => import("@/components/shop/currency-selector").then((m) => m.CurrencySelector)),
   { ssr: false },
 );
 
