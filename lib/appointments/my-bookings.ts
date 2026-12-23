@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { listGuestBookings, type GuestBooking } from "@/lib/appointments/calendar";
 import { changeWindowOpen, isCustomisationEvent, type BookingOwner } from "@/lib/appointments/reschedule";
 import { feeDueAtVisit } from "@/lib/readjustment/eligibility";
+import { HOME_VISIT_PLACE_LABEL, type VisitKind } from "@/lib/appointments/home-visit";
 import type { AppointmentSettings } from "@/lib/appointments/settings";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -16,6 +17,7 @@ export type MyBooking = {
   locationId: string | null;
   locationName: string | null;
   partySize: number;
+  visit: VisitKind;
   changeable: boolean;
   feeDueAtVisit: number | null;
   orderItemId: string | null;
@@ -66,6 +68,7 @@ export function mergeMyBookings(input: {
       locationId,
       locationName: nameOf(locationId, r.location_name),
       partySize: 1,
+      visit: "studio",
       changeable: changeWindowOpen(startsAt, now),
       feeDueAtVisit: feeDueAtVisit(r) ? Number(r.fee_amount) : null,
       orderItemId: r.order_item_id ? String(r.order_item_id) : null,
@@ -83,8 +86,9 @@ export function mergeMyBookings(input: {
       startsAt: ev.startsAt,
       endsAt: ev.endsAt,
       locationId: ev.locationId,
-      locationName: nameOf(ev.locationId, ev.location),
+      locationName: ev.visit === "home" ? HOME_VISIT_PLACE_LABEL : nameOf(ev.locationId, ev.location),
       partySize: ev.partySize,
+      visit: ev.visit,
       changeable: changeWindowOpen(ev.startsAt, now),
       feeDueAtVisit: null,
       orderItemId: null,

@@ -232,7 +232,7 @@ export async function GET(req: Request) {
           phone,
           guestName: row.guest_name || ev.guestName,
           startsAt: ev.startsAt,
-          venue: venueForEvent(ev.location, settings.venue),
+          venue: venueForEvent(ev.location, settings.venue, ev.visit),
           from: row.status,
         },
         now,

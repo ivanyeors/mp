@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { appointmentIcsHref } from "@/lib/appointments/ics";
 import { GET } from "../route";
 
 function call(qs: string): Response {
@@ -29,5 +30,36 @@ describe("GET /api/appointments/ics", () => {
 
   it("accepts Z-suffixed datetimes (the format slots.ts emits)", () => {
     expect(call("start=2026-07-27T06:30:00.000Z&end=2026-07-27T07:30:00.000Z").status).toBe(200);
+  });
+});
+
+describe("GET /api/appointments/ics — home visit", () => {
+  const visit = {
+    summary: "Mpillow Customisation",
+    startIso: "2027-01-06T06:00:00.000Z",
+    endIso: "2027-01-06T07:30:00.000Z",
+    description: "Customisation · 1 person",
+    uid: "ev-1",
+  };
+
+  it("asks for a home visit's file with no place in the link, and prints Your home", async () => {
+    const href = appointmentIcsHref({ ...visit, place: { visit: "home" } });
+    const params = new URL(href, "http://localhost").searchParams;
+    expect(params.get("visit")).toBe("home");
+    expect(params.has("location")).toBe(false);
+    expect(await call(params.toString()).text()).toContain("LOCATION:Your home\r\n");
+  });
+
+  it("never prints a place sent beside visit=home", async () => {
+    const body = await call(
+      "start=2027-01-06T06:00:00Z&end=2027-01-06T07:30:00Z&visit=home&location=Blk+123+Example+Street+4",
+    ).text();
+    expect(body).toContain("LOCATION:Your home");
+    expect(body).not.toContain("Example Street");
+  });
+
+  it("still names the studio for a studio visit", async () => {
+    const href = appointmentIcsHref({ ...visit, place: { visit: "studio", location: "Mpillow Studio, 1 Road" } });
+    expect(await call(href.split("?")[1]!).text()).toContain("LOCATION:Mpillow Studio\\, 1 Road");
   });
 });

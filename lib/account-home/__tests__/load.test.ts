@@ -69,6 +69,7 @@ const booking = (kind: MyBooking["kind"], startsAt: string, detail: string | nul
   locationId: null,
   locationName: null,
   partySize: 1,
+  visit: "studio",
   changeable: true,
   feeDueAtVisit: null,
   orderItemId: detail ? `i-${detail}` : null,

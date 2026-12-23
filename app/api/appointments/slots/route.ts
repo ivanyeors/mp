@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { loadOccupancy } from "@/lib/appointments/book-slot";
+import type { VisitKind } from "@/lib/appointments/home-visit";
 import { findOwnedBooking } from "@/lib/appointments/reschedule";
 import {
   APPOINTMENT_SETTING_KEYS,
@@ -10,6 +11,7 @@ import {
   MAX_PARTY_SIZE,
   addSgtDays,
   daysThroughNextMonth,
+  listHomeVisitDaySlots,
   listDaySlots,
   monthOpenDays,
   sgtLocalToUtcMs,
@@ -33,11 +35,11 @@ async function occupancyFrom(from: SgtDay, days: number, settings: AppointmentSe
   return loadOccupancy(fromIso, toIso, settings, { excludeEventId: ask.excludeEventId });
 }
 
-async function suggestions(settings: AppointmentSettings, ask: SlotAsk) {
+async function suggestions(settings: AppointmentSettings, ask: SlotAsk, visit: VisitKind) {
   const now = new Date();
   const p = sgtParts(now.getTime());
   const occ = await occupancyFrom({ y: p.y, m: p.m, d: p.d }, daysThroughNextMonth(now), settings, ask);
-  return suggestNextDays(occ, settings, { party: ask.party }, now);
+  return suggestNextDays(occ, settings, { party: ask.party, visit }, now);
 }
 
 async function ownBookingAsk(eventId: string, settings: AppointmentSettings): Promise<SlotAsk | null> {
@@ -63,6 +65,10 @@ export async function GET(req: Request) {
   if (!/^\d+$/.test(partyParam) || party < 1 || party > MAX_PARTY_SIZE) {
     return NextResponse.json({ error: `party must be 1 to ${MAX_PARTY_SIZE}` }, { status: 400 });
   }
+  const visit = searchParams.get("visit") ?? "studio";
+  if (visit !== "studio" && visit !== "home") {
+    return NextResponse.json({ error: "visit must be studio or home" }, { status: 400 });
+  }
 
   const admin = supabaseAdmin();
   const { data, error } = await admin
@@ -75,6 +81,10 @@ export async function GET(req: Request) {
   for (const row of data ?? []) stored[row.key] = row.value;
   const settings = parseAppointmentSettings(stored);
 
+  if (visit === "home" && !settings.homeVisitsEnabled) {
+    return NextResponse.json(mm ? { ok: true, days: [] } : { ok: true, slots: [], suggestions: [] });
+  }
+
   try {
     const exclude = searchParams.get("exclude");
     const ask = exclude ? await ownBookingAsk(exclude, settings) : { party };
@@ -84,15 +94,15 @@ export async function GET(req: Request) {
       const m = { y: Number(mm[1]), m: Number(mm[2]) };
       const daysInMonth = new Date(Date.UTC(m.y, m.m, 0)).getUTCDate();
       const occ = await occupancyFrom({ ...m, d: 1 }, daysInMonth, settings, ask);
-      return NextResponse.json({ ok: true, days: monthOpenDays(occ, settings, m, new Date(), ask.party) });
+      return NextResponse.json({ ok: true, days: monthOpenDays(occ, settings, m, new Date(), ask.party, visit) });
     }
     const day = { y: Number(dm![1]), m: Number(dm![2]), d: Number(dm![3]) };
     const occ = await occupancyFrom(day, 1, settings, ask);
-    const slots = listDaySlots(occ, settings, day, new Date(), ask.party);
+    const slots = (visit === "home" ? listHomeVisitDaySlots : listDaySlots)(occ, settings, day, new Date(), ask.party);
     return NextResponse.json({
       ok: true,
       slots,
-      suggestions: slots.length ? [] : await suggestions(settings, ask).catch(() => []),
+      suggestions: slots.length ? [] : await suggestions(settings, ask, visit).catch(() => []),
     });
   } catch (e) {
     return NextResponse.json(
