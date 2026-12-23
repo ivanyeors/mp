@@ -247,7 +247,7 @@ An accessory (or optional extra) line at item **MSRP**, chosen during customisat
 _Avoid_: promising a picked Add-on will ship; gating an Add-on on an answer in the hold route (the advisor’s review is the gate, the preview only declutters)
 
 **Service**:
-A priced act of labour Mpillow performs that consumes no inventory. Exactly three: Measurement (Premium), Measurement (Basic) and Re-adjustment, keyed `measurement_premium` / `measurement_basic` / `readjustment`. Priced in **Costings** (`service_prices`) and never an **Item**. The Re-adjustment fee is paid in person at the visit, taken by **Staff** with a **Staff order** (ADR 0064); a fourth is a migration plus a rule in code, never a row an operator invents (ADR 0024).
+A priced act of labour Mpillow performs that consumes no inventory. Exactly four: Measurement (Premium), Measurement (Basic), Re-adjustment and the Home visit fee, keyed `measurement_premium` / `measurement_basic` / `readjustment` / `home_visit`. Priced in **Costings** (`service_prices`) and never an **Item**. The Re-adjustment fee is paid in person at the visit, taken by **Staff** with a **Staff order** (ADR 0064); the Home visit fee is paid the same way, at a **Home visit**; at $0 there is no fee, and it is never offered, quoted or charged (ADR 0077). A fifth is a migration plus a rule in code, never a row an operator invents (ADR 0024).
 _Avoid_: an **Item** with a "service" category; an **Add-on**; "product"
 
 **Service fee**:

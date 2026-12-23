@@ -19,6 +19,7 @@ import {
 import { getLocation } from "@/lib/locations";
 import { recordBoxConsentByEmail } from "@/lib/marketing-consent/consent";
 import { clientIp, tooManyRequests } from "@/lib/rate-limit";
+import { loadHomeVisitFee } from "@/lib/pricing/service-prices";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -128,10 +129,13 @@ export async function POST(req: Request) {
   );
   if (limited) return limited;
 
-  const place = parsed.visit === "home" ? { homeAddress: parsed.home_address } : await studioPlace(parsed.location_id);
+  const admin = supabaseAdmin();
+  const place =
+    parsed.visit === "home"
+      ? { homeAddress: parsed.home_address, homeVisitFee: await loadHomeVisitFee(admin) }
+      : await studioPlace(parsed.location_id);
   if (place instanceof Response) return place;
 
-  const admin = supabaseAdmin();
   const { data, error } = await admin
     .from("site_settings")
     .select("key, value")

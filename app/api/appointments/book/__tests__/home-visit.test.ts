@@ -6,6 +6,7 @@ type Row = Record<string, unknown>;
 
 const h = vi.hoisted(() => ({
   stored: {} as Record<string, string>,
+  fee: null as number | null,
   items: [] as Record<string, unknown>[],
   inserted: [] as Record<string, unknown>[],
   getLocation: vi.fn(async () => ({ id: "loc-1", name: "Studio", address: "1 Road", bookable: true })),
@@ -16,6 +17,7 @@ const chain = () => {
   const c: Row = {};
   for (const k of ["select", "eq", "gt", "lt", "neq"]) c[k] = () => c;
   c.in = async () => ({ data: Object.entries(h.stored).map(([key, value]) => ({ key, value })), error: null });
+  c.maybeSingle = async () => ({ data: h.fee === null ? null : { msrp: h.fee }, error: null });
   c.then = (resolve: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve);
   return c;
 };
@@ -68,6 +70,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(sgtLocalToUtcMs(2027, 1, 1, 9, 0)));
   resetRateLimits();
   h.stored = { appointments_home_visits_enabled: "true" };
+  h.fee = null;
   h.items = [];
   h.inserted = [];
   h.getLocation.mockClear();
@@ -118,6 +121,22 @@ describe("POST /api/appointments/book — visit: home", () => {
       ]),
     );
     expect(event!.description).not.toContain("Home visit fee");
+  });
+
+  it("quotes the Home visit fee from Costings on the event, and says it is paid in person", async () => {
+    h.fee = 40;
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(String(h.inserted[0]!.description).split("\n")).toContain(
+      "Home visit fee: $40, paid in person at the visit",
+    );
+    expect(JSON.stringify(await res.json())).not.toContain("40");
+  });
+
+  it("says nothing about a fee when the fee is $0", async () => {
+    h.fee = 0;
+    await post();
+    expect(h.inserted[0]!.description).not.toContain("fee");
   });
 
   it("leaves out the unit and access notes lines when there are none", async () => {
