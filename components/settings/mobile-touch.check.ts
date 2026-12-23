@@ -41,7 +41,7 @@ const productBody = read("components/markdown-editor/markdown-editor-impl.tsx");
 assert.match(productBody, /const TOOL =\s*"[^"]*max-md:h-11 max-md:min-w-11"/);
 assert.match(productBody, /max-md:h-11 max-md:px-3/);
 assert.match(read("app/[lang]/settings/products/[id]/product-editor-client.tsx"), /from "@\/components\/markdown-editor\/markdown-editor"/);
-const css = read("app/globals.css");
+const css = read("app/[lang]/settings/admin.css");
 assert.match(css, /\.w-md-editor \.w-md-editor-toolbar li > button:active \{\s*background-color: var\(--press\);/);
 assert.match(css, /@media \(max-width: 767px\) \{\s*\.w-md-editor \.w-md-editor-toolbar \{[\s\S]{0,200}width: 44px;\s*height: 44px;/);
 

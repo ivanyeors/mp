@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import "./globals.css";
+import "./site.css";
 import { figtree } from "./fonts";
 import { ThemeProvider } from "@/components/theme-provider";
 import { CartProvider } from "@/lib/shop/cart-context";

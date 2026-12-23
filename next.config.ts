@@ -27,6 +27,23 @@ const SECURITY_HEADERS = [
   },
 ];
 
+/**
+ * Files under public/ keep their name when they change, so they may be reused for
+ * a day and then checked again, never `immutable`. The folders and the file types
+ * are named one by one: a rule for every `*.png` would also mark the screenshots
+ * an API route serves to signed-in staff as public. `sw.js` is left out, so an
+ * installed app always checks for a new one.
+ */
+const PUBLIC_FILE_HEADERS = [
+  "/:file([^/]+\\.(?:avif|gif|ico|jpg|png|svg|webp))",
+  "/audio/:path+",
+  "/fonts/:path+",
+  "/images/:path+",
+].map((source) => ({
+  source,
+  headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+}));
+
 const CHAT_HARNESS_ROUTES = [
   "/api/support/chat",
   "/api/support/chat/[id]/messages",
@@ -44,7 +61,7 @@ const nextConfig: NextConfig = {
     ...Object.fromEntries(INVOICE_ROUTE_GLOBS.map((route) => [route, INVOICE_ASSET_FILES.map((file) => `./${file}`)])),
   },
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }, ...PUBLIC_FILE_HEADERS];
   },
   experimental: {
     optimizePackageImports: [
@@ -60,6 +77,14 @@ const nextConfig: NextConfig = {
     ],
   },
   images: {
+    // 192 and 480 fill the gaps in the defaults that the logo (64px) and the
+    // video covers (144px) fall into on a 3x phone.
+    imageSizes: [32, 48, 64, 96, 128, 192, 256, 384, 480],
+    // 90 is the logo's; everything else asks for the default.
+    qualities: [75, 90],
+    // Media uploads get a new address when replaced and carry their own year-long
+    // lifetime. This is for the files in public/, which keep their name.
+    minimumCacheTTL: 60 * 60 * 24 * 7,
     remotePatterns: [
       {
         protocol: "https",
