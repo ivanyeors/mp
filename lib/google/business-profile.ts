@@ -100,13 +100,13 @@ function errorMessage(status: number, body: string): string {
   return body.slice(0, 300) || `HTTP ${status}`;
 }
 
-export function createBusinessProfileClient(deps: {
-  getAccessToken: () => Promise<string>;
-  fetchImpl?: typeof fetch;
-}): BusinessProfileClient {
+export type V4Init = { method?: string; body?: unknown; timeoutMs?: number };
+export type V4Call = <T>(path: string, init?: V4Init) => Promise<T>;
+
+export function createV4Caller(deps: { getAccessToken: () => Promise<string>; fetchImpl?: typeof fetch }): V4Call {
   const fetchImpl = deps.fetchImpl ?? fetch;
 
-  async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  return async function call<T>(path: string, init?: V4Init): Promise<T> {
     const token = await deps.getAccessToken();
     const res = await fetchImpl(`${V4}/${path}`, {
       method: init?.method ?? "GET",
@@ -116,14 +116,21 @@ export function createBusinessProfileClient(deps: {
       },
       body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
       cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(init?.timeoutMs ?? 15_000),
     });
     const text = await res.text();
     if (!res.ok) {
       throw new BusinessProfileError(res.status, `Google Business Profile ${res.status}: ${errorMessage(res.status, text)}`);
     }
     return (text ? JSON.parse(text) : {}) as T;
-  }
+  };
+}
+
+export function createBusinessProfileClient(deps: {
+  getAccessToken: () => Promise<string>;
+  fetchImpl?: typeof fetch;
+}): BusinessProfileClient {
+  const call = createV4Caller(deps);
 
   return {
     async listReviews(location, opts) {
@@ -160,14 +167,16 @@ export function createBusinessProfileClient(deps: {
   };
 }
 
-export function businessProfileClientFromConfig(config: BusinessProfileConfig): BusinessProfileClient {
+export function accessTokenFromConfig(config: BusinessProfileConfig): () => Promise<string> {
   const oauth = new OAuth2Client(config.clientId, config.clientSecret);
   oauth.setCredentials({ refresh_token: config.refreshToken });
-  return createBusinessProfileClient({
-    async getAccessToken() {
-      const { token } = await oauth.getAccessToken();
-      if (!token) throw new BusinessProfileError(401, "Google Business Profile: refresh token returned no access token");
-      return token;
-    },
-  });
+  return async () => {
+    const { token } = await oauth.getAccessToken();
+    if (!token) throw new BusinessProfileError(401, "Google Business Profile: refresh token returned no access token");
+    return token;
+  };
+}
+
+export function businessProfileClientFromConfig(config: BusinessProfileConfig): BusinessProfileClient {
+  return createBusinessProfileClient({ getAccessToken: accessTokenFromConfig(config) });
 }

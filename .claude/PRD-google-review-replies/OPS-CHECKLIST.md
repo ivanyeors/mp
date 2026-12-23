@@ -155,6 +155,19 @@ npx tsx --env-file=.env.local scripts/telegram-review-preview.ts             # s
 npx tsx --env-file=.env.local scripts/telegram-review-preview.ts --dry-run   # print, send nothing
 ```
 
+## 10. Photos on the profile
+
+The same `GOOGLE_BUSINESS_*` connection (steps 1–4) lets Staff holding `media-edit` send library
+images to the profile: Settings → Media → **Google profile** → **Add photos**. Nothing else to set.
+
+- Google fetches the image's email rendition (JPEG or PNG, 1,200px wide at most) from the public
+  `media` bucket and keeps its own copy.
+- Google checks each new photo before it shows, usually within a day or two. Google's Business
+  Profile manager shows each one as Pending, Not approved or Live.
+- Google's limits: JPG or PNG, 10 KB–5 MB, at least 250px on the short side.
+- The tab says "isn't connected yet" while any `GOOGLE_BUSINESS_*` setting is missing, and shows
+  Google's own reason when a read or an upload is refused.
+
 ## Troubleshooting
 
 - **Tapping a button says "not set up"** — the message shows the person's Telegram ID; add them in
@@ -162,6 +175,8 @@ npx tsx --env-file=.env.local scripts/telegram-review-preview.ts --dry-run   # p
 - **Card says "Google posting isn't connected yet"** — `GOOGLE_BUSINESS_*` env is missing.
 - **"Google did not take the reply"** — the reason from Google is on the card; edit by replying to
   the card, then Post again.
+- **Media → Google profile says "Google refused on quota"** — step 1 or 2: the approval covers one
+  Cloud project, and "Google My Business API" must be enabled in that same project.
 - **No cards for Google reviews** — open the Telegram tab's **Google Maps reviews** card first. Or
   run the manual sync above and read its JSON: `skipped: "not_configured"` means env; a 403/429
   means API approval or quota. Until approval, the Places run's JSON says `skipped: "not_due"`
