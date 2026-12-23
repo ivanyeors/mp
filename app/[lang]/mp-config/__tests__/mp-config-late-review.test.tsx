@@ -35,7 +35,6 @@ window.scrollTo = () => undefined;
 const COULD_NOT_LOAD = "Couldn't load the next step. Check your connection, then try again.";
 const STILL_LOADING = 60_000;
 
-/** The review step's code, as the network would give it: on its way, cut off, or here. */
 let net: "held" | "down" | "up" = "held";
 let waiting: (() => void)[] = [];
 const letThrough = () =>
