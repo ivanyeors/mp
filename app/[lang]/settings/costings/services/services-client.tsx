@@ -22,7 +22,7 @@ import {
   READJUSTMENT_POLICY_LIMITS,
   SERVICE_KEYS,
   SERVICE_LABELS,
-  isValidReadjustmentFeeCents,
+  isValidServiceFeeCents,
   type ReadjustmentPolicy,
   type ServiceKey,
   type ServicePrices,
@@ -106,7 +106,7 @@ export default function ServiceFeesClient({
     for (const key of SERVICE_KEYS) {
       const msrp = toCents(draft.services[key].msrp);
       if (msrp == null) out[`${key}.msrp`] = "Enter a price, e.g. 50.00";
-      else if (key === "readjustment" && !isValidReadjustmentFeeCents(msrp)) {
+      else if (!isValidServiceFeeCents(key, msrp)) {
         out[`${key}.msrp`] = "Enter $0, or $0.50 or more. Card payments can't be smaller.";
       }
       const cost = draft.services[key].cost.trim();

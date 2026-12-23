@@ -16,6 +16,9 @@ booked by a signed-in **Customer** against one purchase and charged unless it is
   `costings` permission. A service is never an **Item**, never a build line, never stock-checked.
   `lib/pricing/service-prices.ts` is the only reader. `msrp` is NOT NULL — a missing service price
   is a broken deploy, not a free service.
+  _Amended by ADR 0077:_ a fourth key, `home_visit`, is the Home visit fee. It is the one key
+  whose missing row reads as $0 (the code ships before its migration is applied by hand), and $0
+  means there is no fee.
 - **The measurement fee is derived from who measured.** It applies when the **Result**'s
   `measured_by_type = 'staff'`, at the rate for its **Tier**; **Mbolster** carries none. It is
   computed on every repricing by `lib/pricing/service-lines.ts` and enters every total through

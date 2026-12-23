@@ -9,7 +9,7 @@ import {
   READJUSTMENT_POLICY_LIMITS,
   SERVICE_KEYS,
   SERVICE_LABELS,
-  isValidReadjustmentFeeCents,
+  isValidServiceFeeCents,
   loadReadjustmentPolicy,
   loadServicePrices,
 } from "@/lib/pricing/service-prices";
@@ -110,7 +110,7 @@ const PayloadSchema = z.object({
     )
     .superRefine((rows, ctx) => {
       rows.forEach((r, i) => {
-        if (r.key === "readjustment" && !isValidReadjustmentFeeCents(r.msrpCents)) {
+        if (!isValidServiceFeeCents(r.key, r.msrpCents)) {
           ctx.addIssue({
             code: "custom",
             path: [i, "msrpCents"],

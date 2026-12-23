@@ -104,6 +104,12 @@ export function isValidReadjustmentFeeCents(cents: number): boolean {
   return cents === 0 || cents >= READJUSTMENT_MIN_FEE_CENTS;
 }
 
+const FEES_COLLECTED_BY_STAFF_ORDER: ReadonlySet<ServiceKey> = new Set(["readjustment", "home_visit"]);
+
+export function isValidServiceFeeCents(key: ServiceKey, cents: number): boolean {
+  return !FEES_COLLECTED_BY_STAFF_ORDER.has(key) || isValidReadjustmentFeeCents(cents);
+}
+
 function parseCount(raw: string | undefined, fallback: number, max: number): number {
   if (raw == null || raw.trim() === "") return fallback;
   const n = Number(raw);

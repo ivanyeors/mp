@@ -121,6 +121,23 @@ describe("Costings → Service fees save", () => {
     expect(res.status).toBe(200);
   });
 
+  it.each(["readjustment", "home_visit"] as const)(
+    "refuses a %s fee between $0.01 and $0.49, which a Staff order could not collect",
+    async (key) => {
+      const res = await post({ rows: [], services: [{ key, msrpCents: 30, costCents: null, base: BASE[key] }] });
+      expect(res.status).toBe(400);
+      expect(h.upserts).toEqual([]);
+    },
+  );
+
+  it("lets a measurement fee be any amount", async () => {
+    const res = await post({
+      rows: [],
+      services: [{ key: "measurement_basic", msrpCents: 30, costCents: null, base: BASE.measurement_basic }],
+    });
+    expect(res.status).toBe(200);
+  });
+
   it("writes the complimentary rule to site_settings and expires the cache", async () => {
     const res = await post({ rows: [], readjustmentPolicy: { freeVisits: 2, freeWindowDays: 90, base: POLICY_BASE } });
     expect(res.status).toBe(200);
