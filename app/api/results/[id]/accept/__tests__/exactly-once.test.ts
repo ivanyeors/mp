@@ -136,7 +136,7 @@ beforeEach(() => {
       { item_id: 2, quantity: 2, role: "filling" },
     ],
     cogs: 30,
-    pricing: { goods: 100, services: 0, subtotal: 100, discount: 0, shipping: 10, tax: 0, total: 110 },
+    pricing: { goods: 100, services: 0, subtotal: 100, lineDiscounts: 0, discount: 0, shipping: 10, tax: 0, total: 110 },
     serviceLines: [],
     basePrice: 90,
     shortages: [],
@@ -152,7 +152,7 @@ describe("POST /api/results/[id]/accept — exactly once", () => {
       ok: true,
       lines: [{ item_id: 1, quantity: 1, role: "composed" }],
       cogs: 30,
-      pricing: { goods: 100, services: 0, subtotal: 100, discount: 10, shipping: 10, tax: 0, total: 100 },
+      pricing: { goods: 100, services: 0, subtotal: 100, lineDiscounts: 0, discount: 10, shipping: 10, tax: 0, total: 100 },
       serviceLines: [],
       basePrice: 90,
       shortages: [],
@@ -171,6 +171,24 @@ describe("POST /api/results/[id]/accept — exactly once", () => {
     });
     expect(h.incrementCouponUsage).toHaveBeenCalledTimes(1);
     expect(h.incrementCouponUsage).toHaveBeenCalledWith("coupon-10");
+  });
+
+  it("MONEY: Staff's add-on discounts come off the Order, and the hold captures the discounted total", async () => {
+    h.loadAssignedBuild.mockResolvedValue({
+      ok: true,
+      lines: [{ item_id: 1, quantity: 1, role: "composed" }],
+      cogs: 30,
+      pricing: { goods: 100, services: 0, subtotal: 100, lineDiscounts: 25, discount: 0, shipping: 10, tax: 0, total: 85 },
+      serviceLines: [],
+      basePrice: 90,
+      shortages: [],
+      nameByItem: new Map(),
+      fillingPlacements: [],
+    });
+    await accept();
+    expect(h.db.orders[0]).toMatchObject({ subtotal: 100, discount_amount: 25, shipping_amount: 10, total: 85, coupon_code: null });
+    expect(h.db.order_items[0]).toMatchObject({ total_price: 100, discount_amount: 25 });
+    expect(h.captureHold).toHaveBeenCalledExactlyOnceWith(expect.anything(), 85);
   });
 
   it("writes no coupon and counts nothing for a Result without a code", async () => {
@@ -274,7 +292,7 @@ describe("POST /api/results/[id]/accept — Service fee lines (ADR 0024)", () =>
         { item_id: 2, quantity: 2, role: "filling" },
       ],
       cogs: 30,
-      pricing: { goods: 100, services: 50, subtotal: 150, discount: 0, shipping: 10, tax: 0, total: 160 },
+      pricing: { goods: 100, services: 50, subtotal: 150, lineDiscounts: 0, discount: 0, shipping: 10, tax: 0, total: 160 },
       serviceLines: [
         { key: "measurement_premium", label: "Measurement service (Premium)", msrp: 50, costPrice: null },
       ],
@@ -315,7 +333,7 @@ describe("POST /api/results/[id]/accept — Service fee lines (ADR 0024)", () =>
       ok: true,
       lines: [{ item_id: 1, quantity: 1, role: "composed" }],
       cogs: 30,
-      pricing: { goods: 100, services: 50, subtotal: 150, discount: 0, shipping: 10, tax: 0, total: 160 },
+      pricing: { goods: 100, services: 50, subtotal: 150, lineDiscounts: 0, discount: 0, shipping: 10, tax: 0, total: 160 },
       serviceLines: [
         { key: "measurement_premium", label: "Measurement service (Premium)", msrp: 50, costPrice: 8 },
       ],
@@ -336,7 +354,7 @@ describe("POST /api/results/[id]/accept — Service fee lines (ADR 0024)", () =>
       ok: true,
       lines: [{ item_id: 1, quantity: 1, role: "composed" }],
       cogs: 30,
-      pricing: { goods: 100, services: 50, subtotal: 150, discount: 0, shipping: 10, tax: 0, total: 160 },
+      pricing: { goods: 100, services: 50, subtotal: 150, lineDiscounts: 0, discount: 0, shipping: 10, tax: 0, total: 160 },
       serviceLines: [
         { key: "measurement_premium", label: "Measurement service (Premium)", msrp: 50, costPrice: 8 },
       ],
@@ -380,7 +398,7 @@ describe("POST /api/results/[id]/accept — Paired build (ADR 0026)", () => {
     ok: true,
     lines: [{ item_id: 9, quantity: 1, role: "composed" }],
     cogs: 12,
-    pricing: { goods: 60, services: 0, subtotal: 60, discount: 0, shipping: 0, tax: 0, total: 60 },
+    pricing: { goods: 60, services: 0, subtotal: 60, lineDiscounts: 0, discount: 0, shipping: 0, tax: 0, total: 60 },
     serviceLines: [],
     basePrice: 50,
     shortages: [],
@@ -402,7 +420,7 @@ describe("POST /api/results/[id]/accept — Paired build (ADR 0026)", () => {
               { item_id: 2, quantity: 2, role: "filling" },
             ],
             cogs: 30,
-            pricing: { goods: 100, services: 0, subtotal: 100, discount: 0, shipping: 10, tax: 0, total: 110 },
+            pricing: { goods: 100, services: 0, subtotal: 100, lineDiscounts: 0, discount: 0, shipping: 10, tax: 0, total: 110 },
             serviceLines: [],
             basePrice: 90,
             shortages: [],

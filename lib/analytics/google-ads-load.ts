@@ -11,7 +11,7 @@ import {
 } from "@/lib/analytics/google-ads-report";
 import { loadFirstVisits } from "@/lib/analytics/journey/first-touch";
 import { loadSoldOrdersById } from "@/lib/analytics/sales-report";
-import { sgDate, type SgMonthRange } from "@/lib/analytics/sg-calendar";
+import { sgDate, type SgDayRange } from "@/lib/analytics/sg-calendar";
 import { selectAll, selectAllIn } from "@/lib/supabase/select-all";
 
 type SpendRow = Omit<AdsSpendInput, "cost" | "clicks"> & { cost: unknown; clicks: unknown; fetched_at: string };
@@ -27,12 +27,11 @@ export type GoogleAdsLoad =
 
 export async function loadGoogleAdsReport(
   admin: SupabaseClient,
-  range: SgMonthRange,
+  range: SgDayRange,
   attribution: AdsAttribution,
   now: Date = new Date(),
 ): Promise<GoogleAdsLoad> {
-  const from = sgDate(range.from);
-  const to = sgDate(new Date(range.toExclusive.getTime() - 1));
+  const { fromDay: from, toDay: to } = range;
 
   // ponytail: reads every Google spend row for campaign names and last sync; fine for years of daily rows per campaign.
   // Upgrade: a view of distinct campaign ids and max(fetched_at) once this reads slowly.

@@ -110,11 +110,13 @@ import {
   BuyFlowSummary,
   BuyFlowSummaryRow,
 } from "@/components/configurator/buy-flow";
+import { setAddonDiscount, type AddonDiscounts } from "@/lib/results/addon-discounts";
 import {
   addonLinesOf,
   addonNameWithQuantity,
   addonQuantityOf,
-  addonsTotal,
+  addonTotals,
+  chosenAddonLabels,
   keepOfferedAddons,
   type BolsterLength,
 } from "@/lib/results/addons";
@@ -422,6 +424,7 @@ export function MbolsterConfigClient({
   const [selectedCase, setSelectedCase] = React.useState<number | null>(null);
   const [selectedAddons, setSelectedAddons] = React.useState<Set<number>>(new Set());
   const [addonQuantities, setAddonQuantities] = React.useState<Record<number, number>>({});
+  const [addonDiscounts, setAddonDiscounts] = React.useState<AddonDiscounts>({});
   const [addons, setAddons] = React.useState<AddonOption[]>([]);
 
   const setAddonQuantity = React.useCallback((itemId: number, quantity: number) => {
@@ -432,7 +435,10 @@ export function MbolsterConfigClient({
       return next;
     });
     setAddonQuantities((prev) => ({ ...prev, [itemId]: Math.max(1, quantity) }));
-  }, []);
+    if (quantity <= 0 || !selectedAddons.has(itemId)) {
+      setAddonDiscounts((prev) => setAddonDiscount(prev, itemId, undefined));
+    }
+  }, [selectedAddons]);
   const [holdEmail, setHoldEmail] = React.useState("");
   const [holdPhone, setHoldPhone] = React.useState("");
   const [discoverySource, setDiscoverySource] = React.useState("");
@@ -637,9 +643,13 @@ export function MbolsterConfigClient({
     !partnerAssisted && revealNow && previewMixMode(recommendedTemplate?.placements) === "xray";
   const xrayVisible = staffAssist || guestXray;
 
-  const addonTotal = React.useMemo(
-    () => addonsTotal(addons, selectedAddons, addonQuantities),
-    [addons, selectedAddons, addonQuantities],
+  const {
+    gross: addonTotal,
+    off: lineDiscounts,
+    tooMuch: addonTooMuch,
+  } = React.useMemo(
+    () => addonTotals(addons, selectedAddons, addonQuantities, staffAssist ? addonDiscounts : {}),
+    [addons, selectedAddons, addonQuantities, addonDiscounts, staffAssist],
   );
 
   const serviceLines = React.useMemo<ServiceLine[] | null>(() => {
@@ -674,6 +684,7 @@ export function MbolsterConfigClient({
       if (handoff.bolster?.caseId != null) setSelectedCase(handoff.bolster.caseId);
       if (handoff.bolster?.addonIds) setSelectedAddons(new Set(handoff.bolster.addonIds));
       if (handoff.bolster?.addonQuantities) setAddonQuantities(handoff.bolster.addonQuantities);
+      if (handoff.bolster?.addonDiscounts) setAddonDiscounts(handoff.bolster.addonDiscounts);
       return;
     }
     const holdCancelled = isHoldCancelledQuery(window.location.search);
@@ -735,6 +746,7 @@ export function MbolsterConfigClient({
         setSelectedCase(sel.selectedCase);
         setSelectedAddons(new Set(sel.selectedAddons));
         setAddonQuantities(sel.addonQuantities ?? {});
+        setAddonDiscounts(sel.addonDiscounts ?? {});
         setSelectedShippingId(sel.selectedShippingId);
         if (sel.holdEmail) setHoldEmail(sel.holdEmail);
         if (sel.holdPhone) setHoldPhone(sel.holdPhone);
@@ -787,6 +799,7 @@ export function MbolsterConfigClient({
       caseId: selectedCase,
       addonIds: [...selectedAddons],
       addonQuantities,
+      ...(staffAssist ? { addonDiscounts } : {}),
       ...(assist ? { assist } : {}),
     };
   }, [
@@ -801,6 +814,7 @@ export function MbolsterConfigClient({
     selectedCase,
     selectedAddons,
     addonQuantities,
+    addonDiscounts,
   ]);
 
   React.useEffect(() => {
@@ -827,6 +841,7 @@ export function MbolsterConfigClient({
           selectedCase,
           selectedAddons: [...selectedAddons],
           addonQuantities,
+          addonDiscounts,
           selectedShippingId,
           holdEmail,
           holdPhone,
@@ -846,6 +861,7 @@ export function MbolsterConfigClient({
     selectedCase,
     selectedAddons,
     addonQuantities,
+    addonDiscounts,
     selectedShippingId,
     holdEmail,
     holdPhone,
@@ -1046,6 +1062,7 @@ export function MbolsterConfigClient({
     setSelectedCase(null);
     setSelectedAddons(new Set());
     setAddonQuantities({});
+    setAddonDiscounts({});
     setAddons([]);
     setHoldEmail("");
     setHoldPhone("");
@@ -1133,7 +1150,7 @@ export function MbolsterConfigClient({
 
   const applyLength = async (next: BolsterLength) => {
     if (!heightNum) return;
-    const picked = { caseId: selectedCase, addonIds: [...selectedAddons], addonQuantities };
+    const picked = { caseId: selectedCase, addonIds: [...selectedAddons], addonQuantities, addonDiscounts };
     const fromCases = shopRecommendation?.components.cases ?? [];
     const fromAddons = addons;
     const request = ++latestRecommendationRequest.current;
@@ -1157,6 +1174,7 @@ export function MbolsterConfigClient({
       setSelectedCase(carried.caseId ?? soleCaseId(data.components.cases));
       setSelectedAddons(new Set(carried.addonIds));
       setAddonQuantities(carried.addonQuantities);
+      setAddonDiscounts(carried.addonDiscounts);
       setAddons(toAddons);
       if (carried.clearedNames.length > 0) {
         toast.message(`Not offered for ${lengthLabel(next)}`, {
@@ -1306,9 +1324,13 @@ export function MbolsterConfigClient({
       }
       if (staffAssist && !confirmSaveWithBolsterFit(assistBolsterFit, "Hold")) return;
       const caseName = shopRecommendation?.components.cases.find((c) => c.item_id === selectedCase)?.name;
-      const addonNames = addons
-        .filter((a) => selectedAddons.has(a.item_id))
-        .map((a) => addonNameWithQuantity(a.name, addonQuantityOf(addonQuantities, a.item_id)));
+      const addonNames = chosenAddonLabels(
+        addons,
+        selectedAddons,
+        addonQuantities,
+        staffAssist ? addonDiscounts : {},
+        (n) => `${shopCurrency} ${n.toFixed(2)}`,
+      );
       choice = {
         bolster: {
           responseId: paired.companionId,
@@ -1318,7 +1340,7 @@ export function MbolsterConfigClient({
             sleep_position: state.sleepPosition ?? paired.sleepPosition,
           },
           preferenceLines: [{ item_id: selectedCase!, quantity: 1, category: "case" }],
-          addonLines: addonLinesOf(selectedAddons, addonQuantities),
+          addonLines: addonLinesOf(selectedAddons, addonQuantities, staffAssist ? addonDiscounts : {}),
           ...(shopRecommendation?.recommendation_record
             ? { recommendationRecord: shopRecommendation.recommendation_record as Record<string, unknown> }
             : {}),
@@ -1338,7 +1360,10 @@ export function MbolsterConfigClient({
             ...(addonNames.length ? [`Add-ons, subject to advisor review: ${addonNames.join(", ")}`] : []),
           ],
           ballpark:
-            serviceLines && basePriceKnown ? shopBasePrice + addonTotal + sumServiceLines(serviceLines) : null,
+            serviceLines && basePriceKnown
+              ? shopBasePrice + addonTotal - lineDiscounts + sumServiceLines(serviceLines)
+              : null,
+          lineDiscounts,
           currency: shopCurrency,
         },
       };
@@ -1412,7 +1437,7 @@ export function MbolsterConfigClient({
       preferenceLines: [
         { item_id: selectedCase!, quantity: 1, category: "case" },
       ],
-      addonLines: addonLinesOf(selectedAddons, addonQuantities),
+      addonLines: addonLinesOf(selectedAddons, addonQuantities, staffAssist ? addonDiscounts : {}),
       ...(staffAssist && assistPlacements.length > 0
         ? {
             assistFilling: {
@@ -1497,6 +1522,7 @@ export function MbolsterConfigClient({
     selectedShippingId,
     selectedAddons,
     addonQuantities,
+    addonDiscounts,
     heightNum,
     state.sleepPosition,
     holdFields,
@@ -1564,7 +1590,8 @@ export function MbolsterConfigClient({
         ? "Pay"
         : holdCtaLabel(preOrder);
     const waitingCopy = preOrder ? preOrderWaitingCopy(locale) : null;
-    const goodsSubtotal = shopBasePrice + addonTotal;
+    const goodsSubtotal = shopBasePrice + addonTotal - lineDiscounts;
+    const allLineDiscounts = lineDiscounts + (paired?.pillow.lineDiscounts ?? 0);
     const bolsterBallpark = serviceLines && basePriceKnown ? goodsSubtotal + sumServiceLines(serviceLines) : null;
     const codeContext: CheckoutCodeContext | null =
       paired || !shopRecommendation || !suggestedLength
@@ -1918,7 +1945,7 @@ export function MbolsterConfigClient({
                     onQtyChange={() => {}}
                     currency={shopCurrency}
                     basePrice={shopBasePrice}
-                    addonPrice={addonTotal}
+                    addonPrice={addonTotal - lineDiscounts}
                     onBack={goBack}
                     onContinue={() => void handleAuthorizeHold()}
                     preferencesOnly
@@ -1938,6 +1965,12 @@ export function MbolsterConfigClient({
                     selectedIds={selectedAddons}
                     quantities={addonQuantities}
                     onQuantity={setAddonQuantity}
+                    discounts={staffAssist ? addonDiscounts : undefined}
+                    onDiscount={
+                      staffAssist
+                        ? (itemId, discount) => setAddonDiscounts((prev) => setAddonDiscount(prev, itemId, discount))
+                        : undefined
+                    }
                   />
                   {!staffAssist && addons.some((a) => selectedAddons.has(a.item_id)) ? (
                     <AddonReviewNotice chargedAfterReview />
@@ -2069,8 +2102,11 @@ export function MbolsterConfigClient({
                     {paired ? (
                       <BuyFlowSummaryRow
                         label="Mbolster (ships with it)"
-                        value={bolsterBallpark != null ? money(bolsterBallpark) : "Not available"}
+                        value={bolsterBallpark != null ? money(bolsterBallpark + lineDiscounts) : "Not available"}
                       />
+                    ) : null}
+                    {allLineDiscounts > 0 ? (
+                      <BuyFlowSummaryRow label="Line discounts" value={`− ${money(allLineDiscounts)}`} />
                     ) : null}
                     {!paired && codeStatus.state === "discount" && (codeDiscount > 0 || codeFreeShipping) && bolsterBallpark != null ? (
                       <BuyFlowSummaryRow
@@ -2154,7 +2190,7 @@ export function MbolsterConfigClient({
                     className="flex-[2]"
                     size="lg"
                     onClick={() => handlePairedChoice(true)}
-                    disabled={shopLoading || !shopRecommendation}
+                    disabled={shopLoading || !shopRecommendation || addonTooMuch != null}
                   >
                     Add Mbolster
                     <ArrowRight className="size-4" />
@@ -2190,7 +2226,7 @@ export function MbolsterConfigClient({
                     size="lg"
                     className="flex-1"
                     onClick={() => void handleAuthorizeHold("in_store")}
-                    disabled={holdSubmitting || shopLoading || !shopRecommendation || flowRouteBlocksHold || counterPay != null}
+                    disabled={holdSubmitting || shopLoading || !shopRecommendation || flowRouteBlocksHold || addonTooMuch != null || counterPay != null}
                     data-pay-in-store
                   >
                     {holdSubmitting && counterMethod === "in_store" ? "Making the order…" : "Pay in-store"}
@@ -2205,6 +2241,7 @@ export function MbolsterConfigClient({
                     shopLoading ||
                     !shopRecommendation ||
                     flowRouteBlocksHold ||
+                    addonTooMuch != null ||
                     counterPay != null
                   }
                 >

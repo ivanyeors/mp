@@ -8,13 +8,13 @@ import {
   parseAdsAttribution,
   type GoogleAdsResponse,
 } from "@/lib/analytics/google-ads-report";
-import { sgMonthRange } from "@/lib/analytics/sg-calendar";
+import { sgDayRange } from "@/lib/analytics/sg-calendar";
 import { getGa4Config } from "@/lib/google/analytics-data";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export async function getGoogleAdsReport(input: { from: string; to: string; attribution: string }): Promise<GoogleAdsResponse> {
   const ctx = await assertAdmin("analytics");
-  const range = sgMonthRange(input.from, input.to);
+  const range = sgDayRange(input.from, input.to);
   if (!getGa4Config()) return { ok: true, state: "not_configured" };
   const loaded = await loadGoogleAdsReport(supabaseAdmin(), range, parseAdsAttribution(input.attribution));
   if (loaded.kind === "mixed_currency") {

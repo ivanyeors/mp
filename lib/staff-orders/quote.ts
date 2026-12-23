@@ -17,7 +17,9 @@ import { BUILT_TO_ORDER, quoteBuilds, type BuildInput, type QuotedBuild } from "
 import {
   MIN_CHARGE,
   isFreeTotal,
+  LINE_TWICE_WITH_A_DISCOUNT,
   lineDiscountOff,
+  lineDiscountTooMuch,
   lineDiscounts,
   lineNet,
   lineTotal,
@@ -73,15 +75,13 @@ export type QuoteOutcome =
 
 const refuse = (status: number, error: string): QuoteOutcome => ({ ok: false, status, error });
 
-const sgd = (n: number) => `S$${n.toFixed(2)}`;
-const TWICE_WITH_A_DISCOUNT = "A line with a discount is in this order twice. Keep it on one line and try again.";
 
 function applyLineDiscount(line: StaffOrderLine, asked: LineDiscount | undefined): string | null {
   if (!asked) return null;
   const gross = lineTotal(line);
   const off = lineDiscountOff(gross, asked);
   const name = line.kind === "goods" ? [line.title, line.variantTitle].filter(Boolean).join(" · ") : line.title;
-  if (off === null) return `${name} comes to ${sgd(gross)}, so ${sgd(asked.value)} can't come off it. Take less off, or use 100% to make it free.`;
+  if (off === null) return lineDiscountTooMuch(name, gross, asked);
   if (off > 0) line.discount = { ...asked, amount: off };
   return null;
 }
@@ -123,7 +123,7 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
   if (!customer) return refuse(404, "Customer not found");
 
   const goods = mergeUndiscounted(draft.goods, "variant_id");
-  if (!goods) return refuse(400, TWICE_WITH_A_DISCOUNT);
+  if (!goods) return refuse(400, LINE_TWICE_WITH_A_DISCOUNT);
   const draftBuilds = draft.builds ?? [];
   const variantIds = [...new Set([...goods, ...draftBuilds].map((g) => g.variant_id))];
   const variants = new Map<string, VariantRow>();
@@ -225,7 +225,7 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
   }
 
   const services = mergeUndiscounted(draft.services, "key");
-  if (!services) return refuse(400, TWICE_WITH_A_DISCOUNT);
+  if (!services) return refuse(400, LINE_TWICE_WITH_A_DISCOUNT);
   let servicePrices: ServicePrices | null = null;
   if (services.length > 0) {
     servicePrices = await loadServicePrices(admin);

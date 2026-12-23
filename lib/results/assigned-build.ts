@@ -1,5 +1,7 @@
 import { assembleBuild, findStockShortages, type BuildLine } from "@/lib/build-assembly";
 import { priceResult, type PriceResultOutput } from "@/lib/result-pricing";
+import { priceAddonLine } from "@/lib/pricing/addon-lines";
+import type { AddonLine } from "@/lib/results/addon-discounts";
 import { placedChargeLines, priceComposedBuild, resolvePreferences } from "@/lib/pricing/composed-price";
 import {
   loadResultServiceLines,
@@ -26,7 +28,6 @@ import { neckNames, neckSupportsIn, shortageNames } from "@/lib/spatial-fillings
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type PrefLine = { item_id: number; quantity: number; category: string };
-type AddonLine = { item_id: number; quantity: number };
 
 export type AssignedBuildRow = {
   id: string;
@@ -209,7 +210,10 @@ export async function loadAssignedBuild(
     composedBomLines: composedBomRaw,
     fillingTemplateLines,
     preferenceLines,
-    addonLines,
+    addonLines: addonLines.map((l) => ({
+      ...l,
+      discount: priceAddonLine({ ...l, msrp: msrpByItem.get(l.item_id) ?? null }).applied,
+    })),
     costByItem,
   });
   if (!assembled.ok) return assembled;
@@ -238,6 +242,7 @@ export async function loadAssignedBuild(
       ...addonLines.map((l) => ({
         msrp: msrpByItem.get(l.item_id) ?? null,
         quantity: l.quantity,
+        discount: l.discount,
       })),
       ...placedChargeLines(fillPack, itemById, msrpByItem),
     ],
@@ -255,10 +260,10 @@ export async function loadAssignedBuild(
     return { ok: false, error: e instanceof Error ? e.message : "Service fees could not be priced" };
   }
   const services = sumServiceLines(serviceLines);
-  const coupon = resultCouponPricing(row.coupon_terms, goods.subtotal);
+  const coupon = resultCouponPricing(row.coupon_terms, goods.net);
 
   const { shippingAmount, taxAmount } = await resultShippingAndTax(admin, row, {
-    goods: goods.subtotal,
+    goods: goods.net,
     services,
     discount: coupon.discount,
     freeShipping: coupon.freeShipping,
@@ -266,6 +271,7 @@ export async function loadAssignedBuild(
 
   const pricing = priceResult({
     goods: goods.subtotal,
+    lineDiscounts: goods.lineDiscounts,
     services,
     shipping: shippingAmount,
     tax: taxAmount,

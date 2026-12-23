@@ -159,7 +159,7 @@ export async function loadMpConfigResponseDetail(
 
   const [paired, addons] = await Promise.all([
     loadPairedSummary(admin, responseRow),
-    loadAddonRows(admin, responseRow.addon_lines),
+    loadAddonRows(admin, responseRow.addon_lines, responseRow.currency),
   ]);
   const paired_result_id = paired?.id ?? null;
 
@@ -297,7 +297,7 @@ export async function loadMpConfigResponseDetail(
 
 type Admin = ReturnType<typeof supabaseAdmin>;
 
-async function loadAddonRows(admin: Admin, stored: unknown): Promise<AddonDisplayRow[]> {
+async function loadAddonRows(admin: Admin, stored: unknown, currency: string | null | undefined): Promise<AddonDisplayRow[]> {
   const ids = addonDisplayRows(stored, []).map((r) => r.item_id);
   if (!ids.length) return [];
   const { data, error } = await admin.from("items").select("id, name, item_prices(msrp)").in("id", ids);
@@ -309,6 +309,7 @@ async function loadAddonRows(admin: Admin, stored: unknown): Promise<AddonDispla
       name: i.name as string | null,
       msrp: (Array.isArray(i.item_prices) ? i.item_prices[0] : i.item_prices)?.msrp ?? null,
     })),
+    currency ?? undefined,
   );
 }
 

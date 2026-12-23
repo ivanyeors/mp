@@ -7,6 +7,7 @@ import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { quoteResultShipping, resultParcelTypes } from "@/lib/results/shipping";
 import { addonLineError, addonLinesAtCustomerFinish } from "@/lib/results/addons";
+import { addonLinesToSave, type AddonLine } from "@/lib/results/addon-discounts";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import { ShippingAddressInputSchema, resolveShippingAddress } from "@/lib/shipping/self-collect";
 import {
@@ -68,7 +69,7 @@ export async function POST(
     }
   }
 
-  const storedAddonLines = (row.addon_lines ?? []) as Array<{ item_id: number; quantity: number }>;
+  const storedAddonLines = (row.addon_lines ?? []) as AddonLine[];
   const itemIds = [
     ...new Set([
       ...input.preferenceLines.map((l) => l.item_id),
@@ -76,8 +77,9 @@ export async function POST(
       ...storedAddonLines.map((l) => l.item_id),
     ]),
   ];
-  const [{ data: items }, { data: shippingRow }] = await Promise.all([
+  const [{ data: items }, { data: prices, error: pricesErr }, { data: shippingRow }] = await Promise.all([
     admin.from("items").select("id, category, name").in("id", itemIds),
+    admin.from("item_prices").select("item_id, msrp").in("item_id", itemIds),
     admin
       .from("shipping_methods")
       .select("*")
@@ -85,6 +87,7 @@ export async function POST(
       .eq("is_active", true)
       .maybeSingle(),
   ]);
+  if (pricesErr) return NextResponse.json({ error: pricesErr.message }, { status: 500 });
   if (!shippingRow) {
     return NextResponse.json({ error: "Invalid shipping method" }, { status: 400 });
   }
@@ -106,6 +109,15 @@ export async function POST(
     if (error) return NextResponse.json({ error }, { status: 400 });
   }
 
+  const kept = addonLinesToSave({
+    sent: input.addonLines,
+    stored: storedAddonLines,
+    staff: false,
+    msrpByItem: new Map((prices ?? []).flatMap((p) => (p.msrp == null ? [] : [[p.item_id as number, Number(p.msrp)]]))),
+    nameByItem: new Map(),
+  });
+  if (!kept.ok) return NextResponse.json({ error: kept.error }, { status: 400 });
+
   const quoted = await quoteResultShipping(admin, {
     method: shippingRow as ShippingMethod,
     parcelTypes: resultParcelTypes(row),
@@ -119,7 +131,7 @@ export async function POST(
       quantity: l.quantity,
       category: l.category,
     })),
-    addon_lines: addonLinesAtCustomerFinish(storedAddonLines, input.addonLines, categoryById),
+    addon_lines: addonLinesAtCustomerFinish(storedAddonLines, kept.lines, categoryById),
     shipping_method: shippingRow.slug as string,
     shipping_address: shippingAddress.address,
     shipping_rate: quoted.rate,

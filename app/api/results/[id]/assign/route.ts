@@ -30,6 +30,8 @@ import {
   type BolsterPlacementRow,
   type PillowPlacementRow,
 } from "@/lib/spatial-fillings";
+import type { AddonLine } from "@/lib/results/addon-discounts";
+import { priceAddonLine, withDiscountLabel } from "@/lib/pricing/addon-lines";
 import { priceResult } from "@/lib/result-pricing";
 import { placedChargeLines, priceComposedBuild, resolvePreferences } from "@/lib/pricing/composed-price";
 import { loadResultServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
@@ -79,7 +81,6 @@ const AssignSchema = z.object({
 });
 
 type PrefLine = { item_id: number; quantity: number; category: string };
-type AddonLine = { item_id: number; quantity: number };
 
 function itemLabel(name: string, subtype: string | null | undefined): string {
   return subtype ? `${name} (${subtype})` : name;
@@ -341,7 +342,7 @@ export async function POST(
     composedBomLines: composedBomRaw,
     fillingTemplateLines,
     preferenceLines,
-    addonLines,
+    addonLines: addonLines.map((l) => ({ item_id: l.item_id, quantity: l.quantity })),
     costByItem,
   });
   if (!assembled.ok) {
@@ -385,6 +386,7 @@ export async function POST(
       ...addonLines.map((l) => ({
         msrp: msrpByItem.get(l.item_id) ?? null,
         quantity: l.quantity,
+        discount: l.discount,
       })),
       ...placedChargeLines(fillPack, itemById, msrpByItem),
     ],
@@ -412,10 +414,10 @@ export async function POST(
     );
   }
   const services = sumServiceLines(serviceLines);
-  const coupon = resultCouponPricing(row.coupon_terms, goods.subtotal);
+  const coupon = resultCouponPricing(row.coupon_terms, goods.net);
 
   const { shippingAmount, taxAmount } = await resultShippingAndTax(admin, row, {
-    goods: goods.subtotal,
+    goods: goods.net,
     services,
     discount: coupon.discount,
     freeShipping: coupon.freeShipping,
@@ -423,6 +425,7 @@ export async function POST(
 
   const priced = priceResult({
     goods: goods.subtotal,
+    lineDiscounts: goods.lineDiscounts,
     services,
     shipping: shippingAmount,
     tax: taxAmount,
@@ -431,6 +434,7 @@ export async function POST(
   const finalAmount = priced.total;
   const pricingBreakdown: ResultPricing = {
     subtotal: priced.subtotal,
+    lineDiscounts: priced.lineDiscounts,
     discount: discountRowOf(row.coupon_code as string | null, row.coupon_terms, priced.discount),
     services: serviceLines.map((l) => ({ label: l.label, amount: l.msrp })),
     shipping: priced.shipping,
@@ -522,8 +526,12 @@ export async function POST(
     (l) =>
       `${l.category}: ${nameByItem.get(l.item_id) ?? `Item #${l.item_id}`}`,
   );
-  const addonLabels = addonLines.map(
-    (l) => `${nameByItem.get(l.item_id) ?? `Item #${l.item_id}`} ×${l.quantity}`,
+  const addonLabels = addonLines.map((l) =>
+    withDiscountLabel(
+      `${nameByItem.get(l.item_id) ?? `Item #${l.item_id}`} ×${l.quantity}`,
+      priceAddonLine({ ...l, msrp: msrpByItem.get(l.item_id) ?? null }).applied,
+      (n) => `${pricingBreakdown.currency} ${n.toFixed(2)}`,
+    ),
   );
 
   let emailResultId = id;

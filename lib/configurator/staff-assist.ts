@@ -1,3 +1,5 @@
+import type { AddonDiscounts } from "@/lib/results/addon-discounts";
+import type { LineDiscount } from "@/lib/staff-orders/shared";
 import {
   MAX_LAYERS_PER_CELL,
   MAX_PIECES_PER_CELL,
@@ -107,6 +109,7 @@ export type LengthCarryInput = {
   caseId: number | null;
   addonIds: readonly number[];
   addonQuantities: Readonly<Record<number, number>>;
+  addonDiscounts?: AddonDiscounts;
   fromCases: readonly NamedOption[];
   toCases: readonly NamedOption[];
   fromAddons: readonly NamedOption[];
@@ -117,6 +120,7 @@ export type LengthCarryResult = {
   caseId: number | null;
   addonIds: number[];
   addonQuantities: Record<number, number>;
+  addonDiscounts: Record<number, LineDiscount>;
   clearedNames: string[];
 };
 
@@ -135,13 +139,16 @@ export function carrySelectionsToLength(input: LengthCarryInput): LengthCarryRes
   const caseId = input.caseId == null ? null : carry(input.caseId, input.fromCases, input.toCases);
   const addonIds: number[] = [];
   const addonQuantities: Record<number, number> = {};
+  const addonDiscounts: Record<number, LineDiscount> = {};
   for (const id of input.addonIds) {
     const next = carry(id, input.fromAddons, input.toAddons);
     if (next == null || addonIds.includes(next)) continue;
     addonIds.push(next);
     if (input.addonQuantities[id] != null) addonQuantities[next] = input.addonQuantities[id]!;
+    const discount = input.addonDiscounts?.[id];
+    if (discount) addonDiscounts[next] = discount;
   }
-  return { caseId, addonIds, addonQuantities, clearedNames };
+  return { caseId, addonIds, addonQuantities, addonDiscounts, clearedNames };
 }
 
 export type TemplateSuggestion = { size: string; templateId: number };

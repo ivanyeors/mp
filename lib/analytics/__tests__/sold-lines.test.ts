@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { SgBucket } from "../sg-calendar";
 import { allocateOrderRevenue, buildSalesReport, latestChargeAt, type SoldOrder } from "../sold-lines";
 
-const months = ["2026-05", "2026-06"];
+const buckets: SgBucket[] = [
+  { unit: "month", from: "2026-05-01", to: "2026-05-31" },
+  { unit: "month", from: "2026-06-01", to: "2026-06-30" },
+];
 
 const pillowM = {
   group: "pillow" as const,
@@ -82,7 +86,7 @@ describe("buildSalesReport", () => {
       ],
     },
   ];
-  const report = buildSalesReport({ orders, months });
+  const report = buildSalesReport({ orders, buckets });
 
   it("never counts an uncosted line as costing $0", () => {
     const s = report.summary;
@@ -129,7 +133,7 @@ describe("buildSalesReport", () => {
   it("files a sale by its Singapore date: 1am on 1 June SGT is June", () => {
     const r = buildSalesReport({
       orders: [{ soldAt: "2026-05-31T17:00:00Z", productRevenue: 100, lines: [neckSupport] }],
-      months,
+      buckets,
     });
     expect(r.timeline.parts[0].data.map((p) => p.revenue)).toEqual([0, 100]);
   });

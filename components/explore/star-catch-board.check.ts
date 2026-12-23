@@ -9,6 +9,7 @@ import { dismissNotice, open, play, result, runLive, shot, startRound, toCard, w
 const APP = new URL(process.env.EXPLORE_URL ?? "http://localhost:3100/en-sg/explore");
 const DB = process.env.PREVIEW_SUPABASE_URL ?? `http://127.0.0.1:${process.env.PREVIEW_SUPABASE_PORT ?? "54329"}`;
 const ORDINAL = /would be (\d+)(st|nd|rd|th) this week/;
+const C3 = '[data-star-catch="result"] [data-total][data-from="claim"]';
 
 export const letters = (count: number) => Array.from({ length: count }, () => String.fromCharCode(97 + randomInt(0, 26))).join("");
 
@@ -111,11 +112,7 @@ async function guestToBoard(browser: Browser) {
   await page.click('[data-star-catch="result"] button:has-text("Verify code")');
   await page.waitForURL((u) => u.searchParams.get("stars") === "1", { timeout: 60_000 });
   const entries = await page.evaluate(() => history.length);
-  await page.waitForFunction(
-    (text) => document.querySelector('[data-star-catch="result"] [data-part=eyebrow]')?.textContent === text,
-    "Your stardust is on the leaderboard",
-    { timeout: 60_000 },
-  );
+  await page.waitForSelector(C3, { timeout: 60_000 });
   await page.waitForLoadState("networkidle");
   const settled = await page.evaluate(() => ({ href: location.href, entries: history.length }));
   await page.waitForTimeout(2000);
@@ -126,8 +123,7 @@ async function guestToBoard(browser: Browser) {
     assert.equal(new URL(at.href).searchParams.has("stars"), false, `the stars parameter is gone from the address bar after the claim, and stays gone (${at.href})`);
     assert.equal(at.entries, entries, `stripping the parameter added no history entry (${entries} on the return, ${at.entries} after)`);
   }
-  assert.equal(await page.textContent("[data-part=eyebrow]"), "Your stardust is on the leaderboard", "C3 is still open 2 s after the network settled");
-  assert.equal(await page.textContent("[data-part=eyebrow]"), "Your stardust is on the leaderboard", "C3 after the claim");
+  assert.ok(await page.$(C3), "C3 is still open 2 s after the network settled");
   const placedTotal = Number(await page.getAttribute('[data-star-catch="result"] [data-total]', "data-total"));
   assert.equal(placedTotal, total, "C3 shows the guest round's total");
   await page.click('[data-star-catch="result"] [data-action="board"]');

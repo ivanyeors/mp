@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { BadgePercent, Check, Copy, Loader2, Minus, MoreVertical, Plus, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Check, Copy, Loader2, Minus, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { QrSvg } from "@/components/ui/qr-svg";
@@ -33,7 +32,8 @@ import type {
 } from "@/lib/staff-orders/options";
 import { buildPartsLabel } from "@/lib/staff-orders/build-snapshot";
 import { buildLineUnitPrice, quoteOfThisBuild } from "./build-line-price";
-import { LineDiscountEditor } from "./line-discount-editor";
+import { LineDiscountEditor } from "@/components/line-discount/line-discount-editor";
+import { DiscountedLinePrice, LineDiscountMenu, LineDiscountNote } from "@/components/line-discount/line-discount-menu";
 import { OrderBuildDialog, type OrderBuild } from "./order-build-dialog";
 import {
     addressWasChosen,
@@ -55,8 +55,6 @@ import {
     MAX_SERVICE_QUANTITY,
     NOTE_MAX,
     isFreeTotal,
-    lineDiscountLabel,
-    lineDiscountOff,
     round2,
     type LineDiscount,
     type StaffOrderDraft,
@@ -139,7 +137,6 @@ export function CreateOrderDialog({
     const [lines, setLines] = useState<Line[]>(start.lines);
     const [buildTarget, setBuildTarget] = useState<BuildTarget | null>(null);
     const [discounting, setDiscounting] = useState<string | null>(null);
-    const editorOpening = useRef(false);
     const buildSeq = useRef(nextBuildKey(start.lines));
     const [search, setSearch] = useState("");
     const [deliveryKind, setDeliveryKind] = useState<"studio" | "ship">(start.deliveryKind);
@@ -680,8 +677,6 @@ export function CreateOrderDialog({
                                                         : undefined;
                                                 const key = lineKey(line);
                                                 const gross = round2(unit * line.quantity);
-                                                const off = line.discount ? lineDiscountOff(gross, line.discount) : 0;
-                                                const net = off === null ? gross : round2(gross - off);
                                                 return (
                                                     <li key={key} className="px-3 py-2">
                                                         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -690,20 +685,7 @@ export function CreateOrderDialog({
                                                                 <p className="text-xs text-muted-foreground">
                                                                     {line.kind === "service" ? "Service · " : ""}
                                                                     {money(unit)} each
-                                                                    {line.discount ? (
-                                                                        off === null ? (
-                                                                            <span className="text-destructive">
-                                                                                {" "}
-                                                                                · {lineDiscountLabel(line.discount, money)} is more
-                                                                                than this line
-                                                                            </span>
-                                                                        ) : (
-                                                                            <span className="font-medium text-green-700 dark:text-green-400">
-                                                                                {" "}
-                                                                                · {lineDiscountLabel(line.discount, money)}
-                                                                            </span>
-                                                                        )
-                                                                    ) : null}
+                                                                    <LineDiscountNote gross={gross} discount={line.discount} money={money} />
                                                                 </p>
                                                                 {line.kind === "build" ? (
                                                                     <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
@@ -760,18 +742,7 @@ export function CreateOrderDialog({
                                                                 </Button>
                                                             </div>
                                                             <span className="w-24 text-right tabular-nums">
-                                                                {line.discount && off !== null ? (
-                                                                    <>
-                                                                        <s className="block text-xs text-muted-foreground">
-                                                                            {money(gross)}
-                                                                        </s>
-                                                                        <span className="block text-base font-semibold">
-                                                                            {net <= 0 ? "Free" : money(net)}
-                                                                        </span>
-                                                                    </>
-                                                                ) : (
-                                                                    <span className="text-base font-semibold">{money(gross)}</span>
-                                                                )}
+                                                                <DiscountedLinePrice gross={gross} discount={line.discount} money={money} />
                                                             </span>
                                                             <Button
                                                                 type="button"
@@ -783,55 +754,18 @@ export function CreateOrderDialog({
                                                             >
                                                                 <Trash2 className="h-4 w-4" />
                                                             </Button>
-                                                            <DropdownMenu>
-                                                                <DropdownMenuTrigger asChild>
-                                                                    <Button
-                                                                        id={lineMenuId(key)}
-                                                                        type="button"
-                                                                        size="icon"
-                                                                        variant="ghost"
-                                                                        className="-ml-2 h-8 w-8"
-                                                                        aria-label={`More for ${name}`}
-                                                                    >
-                                                                        <MoreVertical className="h-4 w-4" />
-                                                                    </Button>
-                                                                </DropdownMenuTrigger>
-                                                                <DropdownMenuContent
-                                                                    align="end"
-                                                                    className="w-48"
-                                                                    onCloseAutoFocus={(e) => {
-                                                                        if (!editorOpening.current) return;
-                                                                        editorOpening.current = false;
-                                                                        e.preventDefault();
-                                                                        const field = document.getElementById(lineDiscountInputId(key));
-                                                                        if (field instanceof HTMLInputElement) {
-                                                                            field.focus();
-                                                                            field.select();
-                                                                        }
-                                                                    }}
-                                                                >
-                                                                    <DropdownMenuItem
-                                                                        onSelect={() => {
-                                                                            editorOpening.current = true;
-                                                                            setDiscounting(key);
-                                                                        }}
-                                                                    >
-                                                                        <BadgePercent className="h-4 w-4" />
-                                                                        {line.discount ? "Change discount…" : "Add discount…"}
-                                                                    </DropdownMenuItem>
-                                                                    {line.discount ? (
-                                                                        <DropdownMenuItem
-                                                                            onSelect={() => {
-                                                                                setLineDiscount(key, undefined);
-                                                                                if (discounting === key) setDiscounting(null);
-                                                                            }}
-                                                                        >
-                                                                            <X className="h-4 w-4" />
-                                                                            Remove discount
-                                                                        </DropdownMenuItem>
-                                                                    ) : null}
-                                                                </DropdownMenuContent>
-                                                            </DropdownMenu>
+                                                            <LineDiscountMenu
+                                                                menuId={lineMenuId(key)}
+                                                                inputId={lineDiscountInputId(key)}
+                                                                name={name}
+                                                                discounted={Boolean(line.discount)}
+                                                                className="-ml-2"
+                                                                onEdit={() => setDiscounting(key)}
+                                                                onRemove={() => {
+                                                                    setLineDiscount(key, undefined);
+                                                                    if (discounting === key) setDiscounting(null);
+                                                                }}
+                                                            />
                                                         </div>
                                                         {discounting === key ? (
                                                             <LineDiscountEditor

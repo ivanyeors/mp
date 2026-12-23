@@ -1,4 +1,5 @@
 import { madeOf, pieceCost, type StockLine } from "@/lib/spatial-fillings/core";
+import type { StaffOrderLineDiscount } from "@/lib/staff-orders/shared";
 
 export type BomLineInput = {
   item_id: number;
@@ -16,6 +17,7 @@ export type PreferenceLine = {
 export type AddonLine = {
   item_id: number;
   quantity: number;
+  discount?: StaffOrderLineDiscount | null;
 };
 
 export type BuildLineRole = "composed" | "filling" | "preference" | "addon";
@@ -28,6 +30,7 @@ export type BuildLine = {
   category?: string;
   name?: string;
   made_of_name?: string;
+  discount?: StaffOrderLineDiscount;
 };
 
 const PREFERENCE_CATEGORIES = new Set(["cover", "case"]);
@@ -122,7 +125,12 @@ export function assembleBuild(input: AssembleBuildInput): AssembleBuildResult {
   }
 
   for (const l of input.addonLines) {
-    lines.push({ item_id: l.item_id, quantity: l.quantity, role: "addon" });
+    lines.push({
+      item_id: l.item_id,
+      quantity: l.quantity,
+      role: "addon",
+      ...(l.discount ? { discount: l.discount } : {}),
+    });
   }
 
   let cogs = 0;

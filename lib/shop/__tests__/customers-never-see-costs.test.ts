@@ -119,7 +119,7 @@ const RESULT_ORDER = {
         product_type: "pillow",
         build_lines: [{ item_id: 9, quantity: 2, role: "filling", name: "Latex shred", unit_cost: 4 }],
         cogs: 120,
-        pricing: { goods: 349, services: 40, subtotal: 389, discount: 0, shipping: 0, tax: 0, total: 389 },
+        pricing: { goods: 349, services: 40, subtotal: 389, lineDiscounts: 0, discount: 0, shipping: 0, tax: 0, total: 389 },
         service_lines: [{ key: "measurement_premium", label: "Measurement service (Premium)", msrp: 40, costPrice: 15 }],
       },
     },
@@ -156,7 +156,7 @@ describe("customers never see our costs (owner, 2026-11-22)", () => {
       fillingTemplateName: "Medium firm",
       buildLines: [{ item_id: 9, quantity: 2, role: "filling", category: "filling" }],
       nameByItem: new Map([[9, "Latex shred"]]),
-      pricing: { goods: 349, services: 40, subtotal: 389, discount: 0, shipping: 0, tax: 0, total: 389 },
+      pricing: { goods: 349, services: 40, subtotal: 389, lineDiscounts: 0, discount: 0, shipping: 0, tax: 0, total: 389 },
       serviceLines: [{ key: "measurement_premium", label: "Measurement service (Premium)", msrp: 40, costPrice: 15 }],
     });
     expect(costKeysIn(snapshot)).toEqual([]);

@@ -3,6 +3,8 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { placedItemIds, type PillowPlacementRow } from "@/lib/spatial-fillings/core";
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
+import { addonDiscountsOf, type AddonLine } from "@/lib/results/addon-discounts";
+import type { LineDiscount } from "@/lib/staff-orders/shared";
 import { resultCouponOf, type ResultCoupon } from "@/lib/results/discount";
 
 const EDITABLE_STATUSES = ["held", "assigned"] as const;
@@ -48,6 +50,7 @@ export type StaffEditResult = {
   preferences: StaffEditPreference[];
   addonItemIds: number[];
   addonQuantities: Record<number, number>;
+  addonDiscounts: Record<number, LineDiscount>;
   shippingMethodSlug: string | null;
   shippingAddress: Record<string, unknown> | null;
   placements: PillowPlacementRow[];
@@ -60,7 +63,6 @@ export type StaffEditResult = {
 };
 
 type PrefLine = { item_id: number; quantity: number; category: string };
-type AddonLine = { item_id: number; quantity: number };
 
 export async function loadStaffEditResult(
   id: string | undefined,
@@ -116,6 +118,7 @@ export async function loadStaffEditResult(
       .map((l) => ({ item_id: l.item_id, category: l.category as "cover" | "case" })),
     addonItemIds: addonLines.map((l) => l.item_id),
     addonQuantities: Object.fromEntries(addonLines.map((l) => [l.item_id, l.quantity])),
+    addonDiscounts: addonDiscountsOf(addonLines),
     shippingMethodSlug: row.shipping_method ?? null,
     shippingAddress: (row.shipping_address ?? null) as Record<string, unknown> | null,
     placements: (placements ?? []) as PillowPlacementRow[],

@@ -213,6 +213,26 @@ export function lineDiscountLabel(discount: LineDiscount, money: (n: number) => 
   return discount.value >= 100 ? "Free" : `${Number(discount.value.toFixed(2))}% off`;
 }
 
+const sgd = (n: number) => `S$${n.toFixed(2)}`;
+
+export const LINE_TWICE_WITH_A_DISCOUNT =
+  "A line with a discount is in this order twice. Keep it on one line and try again.";
+
+export function discountsNote(lines: ReadonlyArray<{ name: string; discount: StaffOrderLineDiscount }>): {
+  text: string;
+  metadata: Array<{ line: string; kind: string; value: number; amount: number }>;
+} | null {
+  if (lines.length === 0) return null;
+  return {
+    text: lines.map((l) => `${l.name}: ${lineDiscountLabel(l.discount, sgd)} (−${sgd(l.discount.amount)})`).join("; "),
+    metadata: lines.map((l) => ({ line: l.name, kind: l.discount.kind, value: l.discount.value, amount: l.discount.amount })),
+  };
+}
+
+export function lineDiscountTooMuch(name: string, gross: number, asked: LineDiscount): string {
+  return `${name} comes to ${sgd(gross)}, so ${sgd(asked.value)} can't come off it. Take less off, or use 100% to make it free.`;
+}
+
 export type StaffOrderBuildSummary = {
   productType: "pillow" | "bolster";
   filling: string;

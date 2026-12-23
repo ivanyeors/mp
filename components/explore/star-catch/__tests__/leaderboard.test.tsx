@@ -9,9 +9,8 @@ import { placed } from "@/lib/star-catch/__tests__/store-rig";
 import { replay, type Result } from "@/lib/star-catch/round";
 import { RULES } from "@/lib/star-catch/rules";
 import type { ExploreSceneOptions } from "../../explore-scene";
-import { COPY, ordinal, stop } from "../copy";
+import { COPY, ordinal } from "../copy";
 import { shownAs } from "../name-step";
-import { rainbowLine, rankLine } from "../result-dialog";
 
 const actions = vi.hoisted(() => ({
   startStarCatch: vi.fn(),
@@ -226,36 +225,6 @@ describe("copy helpers", () => {
     for (const [v, want] of cases) expect(ordinal(v)).toBe(want);
   });
 
-  it("the rainbow line in the singular and the plural, and the sweep", () => {
-    const one = result({ rainbowLoss: 2200 });
-    one.escaped = { ...one.escaped, rainbow: 1 };
-    one.sweep = 0;
-    expect(rainbowLine(placed(one))).toBe("1 rainbow star got away, and about 2,200 stardust with it.");
-    const two = result({ rainbowLoss: 1240, sweep: 0 });
-    two.escaped = { ...two.escaped, rainbow: 2 };
-    expect(rainbowLine(placed(two))).toBe("2 rainbow stars got away, and about 1,240 stardust with them.");
-    expect(rainbowLine(placed(result({ sweep: 1000 })))).toBe("All 4 rainbow stars caught.");
-    const none = result({ rainbowLoss: 0, sweep: 0 });
-    none.escaped = { ...none.escaped, rainbow: 0 };
-    expect(rainbowLine(placed(none))).toBeNull();
-  });
-
-  it("the rank and rival line for 1st, 2nd, 3rd, the top 20 and beyond, for this round and an older best", () => {
-    const line = (rank: number, best: number, above: { name: string; score: number } | null, score = best) => {
-      const l = rankLine(placed(result({ score }), { week: { rank, best, above } }));
-      return l ? `${l.place}${l.rival ? ` ${l.rival.lead} ${l.rival.name}${stop(l.rival.name)}` : ""}` : null;
-    };
-    expect(line(1, 9420, null)).toBe("You lead the leaderboard this week.");
-    expect(line(2, 8810, { name: "Mei T.", score: 9420 })).toBe("2nd this week. One name above you. 611 more stardust passes Mei T.");
-    expect(line(3, 7160, { name: "Arjun K.", score: 8810 })).toBe("3rd this week. Two names above you. 1,651 more stardust passes Arjun K.");
-    expect(line(12, 3840, { name: "Mei T.", score: 3999 })).toBe("12th this week, in the top 20. 160 more stardust passes Mei T.");
-    expect(line(21, 2000, { name: "Sam O.", score: 2000 })).toBe("21st this week. 1 more stardust passes Sam O.");
-    expect(line(112, 1370, { name: "Sam O.", score: 1529 }, 900)).toBe("112th this week. 160 more than your best passes Sam O.");
-    expect(line(5, 3000, { name: "Jo", score: 3100 })).toBe("5th this week, in the top 20. 101 more stardust passes Jo.");
-    expect(rankLine(placed(result(), { onBoard: false }))).toBeNull();
-    expect(rankLine(placed(result(), { week: null }))).toBeNull();
-  });
-
   it("the name step's preview is the first name to 16 and the last initial", () => {
     expect(shownAs("Ivan", "yeo")).toBe("Ivan Y.");
     expect(shownAs("  Ivan  ", "")).toBe("Ivan");
@@ -265,51 +234,34 @@ describe("copy helpers", () => {
 });
 
 describe("the result after a round", () => {
-  it("C1: the rank and rival line, Shown as, Play again and Leaderboard; no sign-in", async () => {
+  it("C1: only the total, Play again and Leaderboard; no breakdown, best, rank or name line, and no sign-in", async () => {
     await playRound(done({ week: { rank: 12, best: 3960, above: { name: "Mei T.", score: 4119 } }, best: { before: 4150, isNew: false } }));
     expect(stage()).toBe("result");
-    expect(text()).toContain("Round over");
-    expect(text()).toContain("190 short of your best of 4,150.");
-    expect($("[data-part=rank]")?.textContent).toBe("12th this week, in the top 20. 160 more stardust passes Mei T.");
-    expect($("[data-part=rank] bdi")?.textContent).toBe("Mei T.");
-    expect($("[data-part=shown]")?.textContent).toBe("Shown as Ivan Y.");
-    expect($("[data-part=shown] bdi")?.textContent).toBe("Ivan Y.");
+    expect($("[data-slot=dialog-title]")?.getAttribute("data-total")).toBe("3960");
+    expect($("[data-slot=dialog-title] .sr-only")?.textContent).toBe("3,960 stardust");
+    expect([...dialog()!.querySelectorAll("button")].map((b) => b.textContent?.trim()).filter((t) => t && t !== "Close")).toEqual(["Leaderboard", "Play again"]);
+    expect(dialog()!.querySelectorAll("ul, li, [data-part]")).toHaveLength(0);
+    expect(text()).not.toMatch(/Round over|your best|this week|Shown as|in a row|stars|points/i);
+  });
+
+  it.each([
+    ["a first round", () => done({ best: { before: null, isNew: true } })],
+    ["a new best", () => done({ best: { before: 3000, isNew: true } })],
+    ["a zero round", () => ({ state: "done" as const, ...placed(result({ score: 0, catchScore: 0 }), { best: { before: 2000, isNew: false } }) })],
+  ])("C1: %s says nothing more than the total", async (_name, reply) => {
+    await playRound(reply());
+    expect(stage()).toBe("result");
+    expect(text()).not.toMatch(/first round|personal best|quick tonight/i);
+    expect(dialog()!.querySelectorAll("[data-part]")).toHaveLength(0);
+  });
+
+  it("Staff and partners: the total and the two buttons, no not-a-Customer line, no name step, no sign-in", async () => {
+    await playRound(done({ guest: true, notCustomer: true, onBoard: false, week: null, shownAs: null, wouldRank: null }));
+    expect(text()).not.toContain("Staff and partner accounts");
+    expect(dialog()!.querySelectorAll("[data-part]")).toHaveLength(0);
+    expect($("[data-action=add-name]")).toBeNull();
     expect(button("Play again")).toBeTruthy();
     expect(button("Leaderboard")).toBeTruthy();
-    expect($("[data-part=guest]")).toBeNull();
-    expect(text()).not.toMatch(/points/i);
-  });
-
-  it("C1: the first round, a new best and a zero round", async () => {
-    await playRound(done({ best: { before: null, isNew: true } }));
-    expect(text()).toContain("Your first round. This is the one to beat.");
-  });
-
-  it("C1: a new personal best", async () => {
-    await playRound(done({ best: { before: 3000, isNew: true } }));
-    expect(text()).toContain("A new personal best!");
-  });
-
-  it("C1: a zero round", async () => {
-    await playRound({ state: "done", ...placed(result({ score: 0, catchScore: 0 }), { best: { before: 2000, isNew: false } }) });
-    expect(text()).toContain("The stars were quick tonight. Tap one as it falls and it is yours.");
-  });
-
-  it("C1: a long or right-to-left name sits in a bdi that truncates, never cut", async () => {
-    const name = "عبد الرحمن ع.";
-    await playRound(done({ shownAs: name, week: { rank: 2, best: 3960, above: { name: "Bartholomew-Alex S.", score: 5000 } } }));
-    const shown = $("[data-part=shown]")!;
-    expect(shown.querySelector("bdi")?.textContent).toBe(name);
-    expect(shown.className).toContain("truncate");
-    expect($("[data-part=rank] bdi")?.textContent).toBe("Bartholomew-Alex S.");
-  });
-
-  it("Staff and partners: the not-a-Customer line, no rank, no name step, no sign-in", async () => {
-    await playRound(done({ guest: true, notCustomer: true, onBoard: false, week: null, shownAs: null, wouldRank: null }));
-    expect($("[data-part=not-customer]")?.textContent).toBe("Staff and partner accounts are not on the leaderboard.");
-    expect($("[data-part=guest]")).toBeNull();
-    expect($("[data-part=rank]")).toBeNull();
-    expect($("[data-action=add-name]")).toBeNull();
   });
 
   it("C2: a guest is asked to sign in, with the would-be place, the form and its notes; Play again and Leaderboard stay", async () => {
@@ -359,8 +311,9 @@ describe("the return after sign-in", () => {
     expect(stage()).toBe("result");
     expect(window.location.search).toBe("?hour=22");
     expect(window.history.state).toBeNull();
-    expect($("[data-part=eyebrow]")?.textContent).toBe("Your stardust is on the leaderboard");
-    expect($("[data-part=rank]")?.textContent).toBe("4th this week, in the top 20. 3,041 more stardust passes Hana L.");
+    expect($("[data-slot=dialog-title]")?.getAttribute("data-from")).toBe("claim");
+    expect($("[data-slot=dialog-title]")?.getAttribute("data-total")).toBe("3960");
+    expect(dialog()!.querySelectorAll("[data-part]")).toHaveLength(0);
     expect(events("star_catch_placed")).toEqual([{ name: "star_catch_placed", params: { via: "sign_in" } }]);
     await click(button("Leaderboard"));
     await wait(10);
@@ -368,10 +321,10 @@ describe("the return after sign-in", () => {
     expect(events("star_catch_placed")).toHaveLength(1);
   });
 
-  it("C3 with a better round already on the account says so", async () => {
+  it("C3 with a better round already on the account shows only the claimed round's total", async () => {
     await returnSignedIn(claimed({ best: { before: 5000, isNew: false } }));
-    expect(text()).toContain("Your account already has a better round: 5,000 stardust.");
-    expect(text()).not.toContain("short of your best");
+    expect(stage()).toBe("result");
+    expect(text()).not.toMatch(/better round|short of your best/);
   });
 
   it("nothing to move: the leaderboard", async () => {
@@ -622,7 +575,7 @@ describe("the name step", () => {
     expect(button("Not now")).toBeTruthy();
   });
 
-  it("Save: the result with Shown as and the place; star_catch_placed via name, once", async () => {
+  it("Save: back to the result, which adds no name or place line; star_catch_placed via name, once", async () => {
     actions.saveStarCatchName.mockResolvedValue({ state: "saved", shownAs: "Ivan Y.", week: { rank: 3, best: 3960, above: { name: "Arjun K.", score: 8810 } }, onBoard: true });
     await nameStep();
     const [first, last] = inputs();
@@ -633,8 +586,8 @@ describe("the name step", () => {
     expect(actions.saveStarCatchName).toHaveBeenCalledWith({ first: "Ivan", last: "Yeo" });
     expect(stage()).toBe("result");
     expect(document.activeElement).toBe($("[data-slot=dialog-title]"));
-    expect($("[data-part=shown]")?.textContent).toBe("Shown as Ivan Y.");
-    expect($("[data-part=rank]")?.textContent).toBe("3rd this week. Two names above you. 4,851 more stardust passes Arjun K.");
+    expect(dialog()!.querySelectorAll("[data-part]")).toHaveLength(0);
+    expect($("[data-action=add-name]")).toBeNull();
     expect(events("star_catch_placed")).toEqual([{ name: "star_catch_placed", params: { via: "name" } }]);
   });
 
@@ -673,8 +626,6 @@ describe("the name step", () => {
     await nameStep();
     await click(button("Not now"));
     expect(stage()).toBe("result");
-    expect($("[data-part=rank]")).toBeNull();
-    expect($("[data-part=shown]")).toBeNull();
     const link = $("[data-action=add-name]")!;
     expect(link.textContent).toBe("Add your name to join the leaderboard");
     expect(events("star_catch_placed")).toEqual([]);

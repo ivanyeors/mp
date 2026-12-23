@@ -3,7 +3,7 @@ import { StrictMode, act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { byLabel, click, settle, typeField, until } from "@/components/block-editor/__tests__/dom";
+import { byLabel, choose, click, settle, typeField, until } from "@/components/block-editor/__tests__/dom";
 import type { DraftAnswers } from "@/lib/configurator/continue-draft";
 import { holdCancelDraftKey } from "@/lib/configurator/hold-cancel-restore";
 
@@ -110,12 +110,14 @@ const MEASURED = { ...ANSWERS, shoulderLength: "40", neckToBack: "10", headToBac
 type Held = { url: string; answer: (body: unknown) => Promise<void> };
 let held: Held[] = [];
 let holdShipping = false;
+let addonsOffered: unknown[] = [];
 let recommendationRecord: Record<string, unknown> | null = null;
 const answered = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
 
 beforeEach(() => {
   held = [];
   holdShipping = false;
+  addonsOffered = [];
   recommendationRecord = null;
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -133,7 +135,7 @@ beforeEach(() => {
       }
       if (url === "/api/shop/shipping/countries") return answered({ countries: ["SG", "MY"] });
       if (url === "/api/account/addresses") return answered({ signedIn: false, addresses: [] });
-      if (url.startsWith("/api/results/addons")) return answered({ addons: [] });
+      if (url.startsWith("/api/results/addons")) return answered({ addons: addonsOffered });
       if (url === "/api/shop/customize") return answered({ ...RECOMMENDATION, recommendation_record: recommendationRecord });
       if (url === "/api/mp-config/assist?templateId=21") {
         return answered({ placements: [{ section: "left", sub_section: "front", slot: 0, item_id: 901 }] });
@@ -672,6 +674,128 @@ describe("MpConfigClient review step: Staff pay at the counter, guests and partn
       const sent = posted("/api/staff-orders/from-result");
       expect(sent).toHaveLength(1);
       expect(sent[0].pay).toBe(first === "Pay" ? "link" : "in_store");
+    });
+  });
+
+  describe("a discount on an add-on line", () => {
+    const staff = { staffAssist: true, canViewResults: true, canTakePayment: true, studios: [STUDIO] };
+    const SPARE = "Spare satin";
+    const spareRow = () => host.querySelector<HTMLElement>('[data-addon-row="41"]')!;
+    const lineDiscounts = () => {
+      const label = [...host.querySelectorAll("span")].find((s) => s.textContent === "Line discounts");
+      return label?.nextElementSibling?.textContent ?? null;
+    };
+    const more = () => click(byLabel(`One more ${SPARE}`)!);
+    const give = async (kind: "Dollars off" | "Percent off", value: string) => {
+      await choose(byLabel(`More for ${SPARE}`)!, /discount…/);
+      await click(byLabel(kind)!);
+      await typeField(host.querySelector<HTMLInputElement>("#addon-discount-41")!, value);
+      await click(byLabel("Apply")!);
+    };
+    beforeEach(() => {
+      addonsOffered = [{ item_id: 41, name: SPARE, msrp: 50, currency: "SGD", group: "Spare covers" }];
+    });
+
+    it("Staff: comes off the total, shows as Line discounts, and is sent on the line", async () => {
+      await toReview(staff);
+      const before = totalShown();
+      await more();
+      await more();
+      await give("Dollars off", "15");
+      expect(totalShown()).toBe(before + 85);
+      expect(lineDiscounts()).toBe("− SGD 15.00");
+      await until(() => host.querySelector('[data-assist-template="21"]'));
+      await press("Pay in-store");
+      expect(posted("/api/staff-orders/from-result")[0].addonLines).toEqual([
+        { item_id: 41, quantity: 2, discount: { kind: "amount", value: 15 } },
+      ]);
+    });
+
+    it("Staff: an amount more than its line cannot be paid until it is changed", async () => {
+      await toReview(staff);
+      await more();
+      await more();
+      await give("Dollars off", "60");
+      await click(byLabel(`One fewer ${SPARE}`)!);
+      expect((byLabel("Pay") as HTMLButtonElement).disabled).toBe(true);
+      expect((byLabel("Pay in-store") as HTMLButtonElement).disabled).toBe(true);
+      await give("Percent off", "100");
+      expect((byLabel("Pay") as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("Staff: an item taken off and added again is back at list price", async () => {
+      await toReview(staff);
+      await more();
+      await give("Percent off", "100");
+      expect(spareRow().textContent).toContain("Free");
+      await click(byLabel(`One fewer ${SPARE}`)!);
+      await more();
+      expect(spareRow().querySelector("s")).toBeNull();
+      expect(lineDiscounts()).toBeNull();
+    });
+
+    it("Staff: is still there after a reload", async () => {
+      await toReview(staff);
+      await more();
+      await give("Percent off", "20");
+      const total = totalShown();
+      act(() => root?.unmount());
+      host.remove();
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} {...staff} />);
+      await until(() => host.querySelector('[data-addon-row="41"] s'));
+      expect(spareRow().textContent).toContain("SGD 40.00");
+      expect(totalShown()).toBe(total);
+    });
+
+    it("Staff: a Result opened to edit shows the discount it holds and saves it back", async () => {
+      await mount(
+        <MpConfigClient
+          info={INFO}
+          discoverySourceOptions={[]}
+          {...staff}
+          staffEdit={{
+            id: KEPT_RESULT,
+            status: "assigned",
+            size: "M",
+            tier: "premium",
+            measurements: MEASURED,
+            email: "mei@example.com",
+            phone: "+6591234567",
+            discoverySource: "",
+            discoverySourceOther: "",
+            preferences: [{ item_id: 3, category: "cover" }, { item_id: 4, category: "case" }],
+            addonItemIds: [41],
+            addonQuantities: { 41: 2 },
+            addonDiscounts: { 41: { kind: "amount", value: 15 } },
+            shippingMethodSlug: null,
+            shippingAddress: null,
+            placements: [],
+            fillingTemplateId: null,
+            items: [],
+            currency: "SGD",
+            authorizedAmount: null,
+            finalAmount: null,
+            coupon: null,
+          }}
+        />,
+      );
+      await until(() => host.querySelector('[data-addon-row="41"] s'));
+      expect(spareRow().textContent).toContain("SGD 85.00");
+      expect(lineDiscounts()).toBe("− SGD 15.00");
+      await press("Save configuration");
+      expect(posted(`/api/results/${KEPT_RESULT}/reconfigure`)[0].addonLines).toEqual([
+        { item_id: 41, quantity: 2, discount: { kind: "amount", value: 15 } },
+      ]);
+    });
+
+    it("a customer has no menu, and one left on the device is neither shown nor sent", async () => {
+      restoreToPreview("SG", { ...filled, selectedAddons: [41], addonDiscounts: { 41: { kind: "percent", value: 100 } } });
+      await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} />);
+      await until(() => byLabel(`One fewer ${SPARE}`));
+      expect(byLabel(`More for ${SPARE}`)).toBeNull();
+      expect(lineDiscounts()).toBeNull();
+      await press("Pre-order");
+      expect(posted("/api/results/hold")[0].addonLines).toEqual([{ item_id: 41, quantity: 1 }]);
     });
   });
 

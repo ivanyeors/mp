@@ -231,6 +231,7 @@ import {
 import { resultCouponPricing } from "@/lib/results/discount";
 
 const NO_ORDER_CODE_CONTEXT: CheckoutCodeContext = { flow: "none" };
+import { DiscountedLinePrice } from "@/components/line-discount/line-discount-menu";
 import {
   AddonOptionList,
   AddonReviewNotice,
@@ -301,12 +302,20 @@ import { resumeStepFor, stripContinueDraftQuery } from "@/lib/configurator/conti
 import {
   addonLinesOf,
   addonNameWithQuantity,
-  keptStaffSparesTotal,
-  addonQuantityOf,
+  addonTotals,
   addonsForAnswers,
-  addonsTotal,
+  chosenAddonLabels,
   keepOfferedAddons,
 } from "@/lib/results/addons";
+import {
+  addonDiscountsOf,
+  addonLinesToSave,
+  cappedAddon,
+  setAddonDiscount,
+  type AddonDiscounts,
+  type AddonLine,
+} from "@/lib/results/addon-discounts";
+import { priceAddonLine, priceAddonLines, withDiscountLabel } from "@/lib/pricing/addon-lines";
 import type { StaffEditResult } from "@/lib/results/staff-edit";
 import { trackGaEventThen } from "@/lib/analytics/ga-events";
 
@@ -329,6 +338,18 @@ const MEASURE_ENGINE_KEY: Record<MeasureKey, string> = {
   headToBack: "head_to_back_cm",
   neckLength: "neck_length_cm",
 };
+
+function keptDiscounts(
+  given: ReadonlyArray<AddonLine>,
+  lines: ReadonlyArray<AddonLine>,
+  addons: ReadonlyArray<AddonOption>,
+): AddonDiscounts {
+  if (given.length === 0) return {};
+  const msrpByItem = new Map(addons.map((a) => [a.item_id, a.msrp]));
+  const kept = addonLinesToSave({ sent: lines, stored: given, staff: false, msrpByItem, nameByItem: new Map() });
+  if (!kept.ok) return {};
+  return addonDiscountsOf(kept.lines.map((l) => cappedAddon({ ...l, msrp: msrpByItem.get(l.item_id) ?? null })));
+}
 
 function pickDefaultComponent(
   options: { item_id: number; base_quantity: number; stock_available: number }[],
@@ -642,6 +663,7 @@ export function MpConfigClient({
   const [addonQuantities, setAddonQuantities] = useState<Record<number, number>>(
     () => staffEdit?.addonQuantities ?? {},
   );
+  const [addonDiscounts, setAddonDiscounts] = useState<AddonDiscounts>(() => staffEdit?.addonDiscounts ?? {});
   const [addons, setAddons] = useState<AddonOption[]>([]);
 
   const setAddonQuantity = useCallback((itemId: number, quantity: number) => {
@@ -652,7 +674,10 @@ export function MpConfigClient({
       return next;
     });
     setAddonQuantities((prev) => ({ ...prev, [itemId]: Math.max(1, quantity) }));
-  }, []);
+    if (quantity <= 0 || !selectedAddons.has(itemId)) {
+      setAddonDiscounts((prev) => setAddonDiscount(prev, itemId, undefined));
+    }
+  }, [selectedAddons]);
   const [showCoverOnPillow, setShowCoverOnPillow] = useState(false);
 
   const [assistPlacements, setAssistPlacements] = useState<PillowPlacement[]>(() =>
@@ -1377,6 +1402,7 @@ export function MpConfigClient({
       setSelectedCase(draft.selections.selectedCase);
       setSelectedAddons(new Set(draft.selections.selectedAddons));
       setAddonQuantities(draft.selections.addonQuantities ?? {});
+      setAddonDiscounts(draft.selections.addonDiscounts ?? {});
       setSelectedShippingId(draft.selections.selectedShippingId);
       if (draft.selections.holdEmail) setHoldEmail(draft.selections.holdEmail);
       if (draft.selections.holdPhone) setHoldPhone(draft.selections.holdPhone);
@@ -1454,6 +1480,7 @@ export function MpConfigClient({
         selectedCase,
         selectedAddons: [...selectedAddons],
         addonQuantities,
+        addonDiscounts,
         selectedShippingId,
         holdEmail,
         holdPhone,
@@ -1474,6 +1501,7 @@ export function MpConfigClient({
     selectedCase,
     selectedAddons,
     addonQuantities,
+    addonDiscounts,
     selectedShippingId,
     holdEmail,
     holdPhone,
@@ -1539,6 +1567,7 @@ export function MpConfigClient({
     setSelectedCover(null);
     setSelectedCase(null);
     setSelectedAddons(new Set());
+    setAddonDiscounts({});
     setAssistPlacements([]);
     setAssistLoadedTemplate(null);
     try {
@@ -2433,7 +2462,7 @@ export function MpConfigClient({
             { item_id: selectedCover, quantity: 1, category: "cover" },
             { item_id: selectedCase, quantity: 1, category: "case" },
           ],
-          addonLines: addonLinesOf(selectedAddons, addonQuantities),
+          addonLines: addonLinesOf(selectedAddons, addonQuantities, addonDiscounts),
           placements: pillowPlacementsToRows(assistPlacements),
           fillingTemplateId: sessionFillingTemplateId,
           ...shipping,
@@ -2528,7 +2557,7 @@ export function MpConfigClient({
           { item_id: selectedCover!, quantity: 1, category: "cover" },
           { item_id: selectedCase!, quantity: 1, category: "case" },
         ],
-        addonLines: addonLinesOf(selectedAddons, addonQuantities),
+        addonLines: addonLinesOf(selectedAddons, addonQuantities, staffAssist ? addonDiscounts : {}),
         ...(staffAssist && assistPlacements.length > 0
           ? {
               assistFilling: {
@@ -2637,6 +2666,7 @@ export function MpConfigClient({
     selectedShippingId,
     selectedAddons,
     addonQuantities,
+    addonDiscounts,
     responseId,
     measurementData,
     upsertToDb,
@@ -2884,9 +2914,14 @@ export function MpConfigClient({
     const guestXray = !partnerAssisted && revealNow && previewMixMode(guestPlacements) === "xray";
     const xrayVisible = staffAssist || guestXray;
     const currency = shopRecommendation?.variant?.currency ?? "SGD";
-    const keptAddons = resumeFinish?.keptAddons ?? [];
-    const addonTotal =
-      addonsTotal(addons, selectedAddons, addonQuantities) + keptStaffSparesTotal(keptAddons);
+    const keptAddons = (resumeFinish?.keptAddons ?? []).map(cappedAddon);
+    const shownDiscounts = staffAssist
+      ? addonDiscounts
+      : keptDiscounts(resumeFinish?.givenDiscounts ?? [], addonLinesOf(selectedAddons, addonQuantities), addons);
+    const chosenTotals = addonTotals(addons, selectedAddons, addonQuantities, shownDiscounts);
+    const keptTotals = priceAddonLines(keptAddons);
+    const addonTotal = chosenTotals.gross + keptTotals.gross;
+    const lineDiscounts = chosenTotals.off + keptTotals.off;
     const pricingInputs = shopRecommendation?.pricing ?? null;
     const [placed, placedItems] = staffAssist
       ? [assistPlacements, assistItems]
@@ -2938,24 +2973,25 @@ export function MpConfigClient({
     const serviceTotal = sumServiceLines(serviceLines);
     const quoteBlocked = (pricingInputs != null && quote?.ok !== true) || servicesBlocked;
     const basePrice = quote?.ok ? quote.subtotal : (shopRecommendation?.variant?.price ?? 0);
+    const netGoods = basePrice + addonTotal - lineDiscounts;
     const codeContext: CheckoutCodeContext | null =
       quoteBlocked || !shopRecommendation || !size
         ? null
         : {
             flow: "customisation",
             build: { product_type: "pillow", size: String(size), tier: soldTier },
-            goods: basePrice + addonTotal,
+            goods: netGoods,
           };
     const storedCoupon = resumeFinish?.coupon ?? staffEdit?.coupon ?? null;
     const storedCouponPricing = storedCoupon
-      ? resultCouponPricing(storedCoupon.terms, basePrice + addonTotal)
+      ? resultCouponPricing(storedCoupon.terms, netGoods)
       : null;
     const codeDiscount = storedCouponPricing?.discount ?? checkoutCodeDiscount(codeStatus);
     const codeFreeShipping = storedCouponPricing?.freeShipping ?? checkoutCodeFreeShipping(codeStatus);
     const discountCode = storedCoupon?.code ?? checkoutCodeDiscountLabel(codeStatus);
     const shippedAmount = quoteBlocked
       ? null
-      : holdShippingAmount(selectedShippingOption, basePrice + addonTotal, codeFreeShipping);
+      : holdShippingAmount(selectedShippingOption, netGoods, codeFreeShipping);
     const shippingAmount = paysAtCounter && !quoteBlocked
       ? counterShippingAmount(fulfilment, shippedAmount)
       : shippedAmount;
@@ -2968,7 +3004,7 @@ export function MpConfigClient({
     ) : (
       <HoldShippingTotalRow
         option={selectedShippingOption}
-        goodsSubtotal={basePrice + addonTotal}
+        goodsSubtotal={netGoods}
         freeShipping={codeFreeShipping}
       />
     );
@@ -3003,12 +3039,13 @@ export function MpConfigClient({
     const customizing = phase == null || phase === "customize";
     const askingDetails = phase == null || phase === "details";
     const pillowTotal =
-      quoteBlocked || !shopRecommendation ? null : basePrice + addonTotal + serviceTotal;
+      quoteBlocked || !shopRecommendation ? null : netGoods + serviceTotal;
     const pairedPillow: PairedHandoff["pillow"] = {
       label: `Mpillow ${size ?? ""} · ${tier ?? ""}`.trim(),
       ballpark: pillowTotal,
       currency,
       goods: pillowTotal == null ? null : basePrice + addonTotal,
+      lineDiscounts,
       services: serviceLines.map((l) => ({ label: l.label, amount: l.msrp })),
     };
     const pairedBolster = pairedChoice?.bolster ? pairedChoice.summary : null;
@@ -3016,6 +3053,14 @@ export function MpConfigClient({
       pillowTotal == null || (pairedBolster && pairedBolster.ballpark == null)
         ? null
         : pillowTotal - codeDiscount + (pairedBolster?.ballpark ?? 0) + (shippingAmount ?? 0);
+    const allLineDiscounts = lineDiscounts + (phase === "details" || phase === "review" ? (pairedBolster?.lineDiscounts ?? 0) : 0);
+    const lineDiscountsRow =
+      allLineDiscounts > 0 && pillowTotal != null ? (
+        <div className="mb-1 flex justify-between gap-4 text-sm">
+          <span className="min-w-0 text-muted-foreground">Line discounts</span>
+          <span className="shrink-0 whitespace-nowrap tabular-nums">− {money(allLineDiscounts)}</span>
+        </div>
+      ) : null;
     const discountRow =
       discountCode && (codeDiscount > 0 || codeFreeShipping) && pillowTotal != null ? (
         <div className="mb-1 flex justify-between gap-4 text-sm text-emerald-700 dark:text-emerald-400">
@@ -3084,10 +3129,8 @@ export function MpConfigClient({
       options.find((o) => o.item_id === id)?.name ?? null;
     const coverName = optionName(selectedCover, shopRecommendation?.components.covers ?? []);
     const caseName = optionName(selectedCase, shopRecommendation?.components.cases ?? []);
-    const addonNames = addons
-        .filter((a) => selectedAddons.has(a.item_id))
-        .map((a) => addonNameWithQuantity(a.name, addonQuantityOf(addonQuantities, a.item_id)))
-        .concat(keptAddons.map((k) => addonNameWithQuantity(k.name, k.quantity)));
+    const addonNames = chosenAddonLabels(addons, selectedAddons, addonQuantities, shownDiscounts, money)
+        .concat(keptAddons.map((k) => withDiscountLabel(addonNameWithQuantity(k.name, k.quantity), priceAddonLine(k).applied, money)));
     const shippingMethod = selectedShippingOption?.method;
     const collect = shippingMethod?.collect_location ?? null;
     const editDetails = { label: "Edit", onClick: () => setPairedPhase("details") };
@@ -3228,6 +3271,7 @@ export function MpConfigClient({
       shopLoading ||
       !shopRecommendation ||
       quoteBlocked ||
+      chosenTotals.tooMuch != null ||
       (!staffEditing && flowRouteBlocksHold) ||
       (phase === "review" && shippingStatus === "quoting");
     const waitingCopy = preOrder ? preOrderWaitingCopy(locale) : null;
@@ -3581,7 +3625,7 @@ export function MpConfigClient({
                       onQtyChange={() => {}}
                       currency={currency}
                       basePrice={basePrice}
-                      addonPrice={addonTotal}
+                      addonPrice={addonTotal - lineDiscounts}
                       onBack={backFromPreview}
                       onContinue={onPreviewContinue}
                       preferencesOnly
@@ -3613,8 +3657,12 @@ export function MpConfigClient({
                       {keptAddons.map((k) => (
                         <li key={k.item_id} className="flex justify-between gap-3">
                           <span>{addonNameWithQuantity(k.name, k.quantity)}</span>
-                          <span className="tabular-nums">
-                            {currency} {(k.msrp * k.quantity).toFixed(2)}
+                          <span className="shrink-0 text-right tabular-nums">
+                            {k.discount ? (
+                              <DiscountedLinePrice gross={k.msrp * k.quantity} discount={k.discount} money={money} />
+                            ) : (
+                              money(k.msrp * k.quantity)
+                            )}
                           </span>
                         </li>
                       ))}
@@ -3632,6 +3680,12 @@ export function MpConfigClient({
                       selectedIds={selectedAddons}
                       quantities={addonQuantities}
                       onQuantity={setAddonQuantity}
+                      discounts={shownDiscounts}
+                      onDiscount={
+                        staffAssist
+                          ? (itemId, discount) => setAddonDiscounts((prev) => setAddonDiscount(prev, itemId, discount))
+                          : undefined
+                      }
                     />
                     {!staffAssist && addons.some((a) => selectedAddons.has(a.item_id)) ? (
                       <AddonReviewNotice chargedAfterReview={!resumeFinish} />
@@ -3684,7 +3738,7 @@ export function MpConfigClient({
                 <HoldShippingFields
                   options={shippingOptions}
                   loading={shippingLoading}
-                  goodsSubtotal={quoteBlocked ? null : basePrice + addonTotal}
+                  goodsSubtotal={quoteBlocked ? null : netGoods}
                   selectedId={selectedShippingId}
                   onSelect={setSelectedShippingId}
                   address={holdAddress}
@@ -3811,11 +3865,12 @@ export function MpConfigClient({
                         <span className="min-w-0 text-muted-foreground">{pairedBolster.label}</span>
                         <span className="shrink-0 whitespace-nowrap tabular-nums">
                           {pairedBolster.ballpark != null
-                            ? `${pairedBolster.currency} ${pairedBolster.ballpark.toFixed(2)}`
+                            ? `${pairedBolster.currency} ${(pairedBolster.ballpark + (pairedBolster.lineDiscounts ?? 0)).toFixed(2)}`
                             : "Not available"}
                         </span>
                       </div>
                     ) : null}
+                    {lineDiscountsRow}
                     {discountRow}
                     {pillowTotal != null && shippingTotalRow}
                     <div className="mb-3 flex justify-between text-sm">
@@ -3840,6 +3895,7 @@ export function MpConfigClient({
                           <span className="shrink-0 whitespace-nowrap tabular-nums">{`${currency} ${l.msrp.toFixed(2)}`}</span>
                         </div>
                       ))}
+                    {lineDiscountsRow}
                     {phase !== "customize" && discountRow}
                     {!quoteBlocked && phase !== "customize" && shippingTotalRow}
                     <div className="mb-3 flex justify-between text-sm">
@@ -3851,7 +3907,7 @@ export function MpConfigClient({
                       <span className="font-medium tabular-nums">
                         {quoteBlocked
                           ? "Not available"
-                          : `${currency} ${(basePrice + addonTotal + serviceTotal + (phase === "customize" ? 0 : (shippingAmount ?? 0) - codeDiscount)).toFixed(2)}`}
+                          : `${currency} ${(netGoods + serviceTotal + (phase === "customize" ? 0 : (shippingAmount ?? 0) - codeDiscount)).toFixed(2)}`}
                       </span>
                     </div>
                   </>

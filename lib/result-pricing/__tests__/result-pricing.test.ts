@@ -12,7 +12,7 @@ describe("priceResult", () => {
 
   it("defaults services, shipping and tax to zero", () => {
     const priced = priceResult({ goods: 100 });
-    expect(priced).toEqual({ goods: 100, services: 0, subtotal: 100, discount: 0, shipping: 0, tax: 0, total: 100 });
+    expect(priced).toEqual({ goods: 100, services: 0, subtotal: 100, lineDiscounts: 0, discount: 0, shipping: 0, tax: 0, total: 100 });
   });
 
   it("keeps Service fees beside goods, not inside them (ADR 0024)", () => {

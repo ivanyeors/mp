@@ -57,6 +57,20 @@ describe("renderResultAssignedEmail", () => {
     );
   });
 
+  it("shows Staff's add-on discounts, and leaves the row out when there are none", () => {
+    const sample = sampleResultAssignedBalance();
+    const pricing = { ...sample.pricing!, lineDiscounts: 12.5, total: sample.pricing!.total - 12.5 };
+    const mail = renderResultAssignedEmail({ ...sample, pricing });
+    for (const body of [mail.html, mail.text]) {
+      expect(body).toContain("Add-on discounts");
+      expect(body).toMatch(/12\.50/);
+    }
+    expect(balance.html).not.toContain("Add-on discounts");
+    const finish = sampleResultAssignedFinish();
+    const from = renderResultAssignedEmail({ ...finish, pricing: { ...finish.pricing!, subtotal: 400, lineDiscounts: 50 } });
+    expect(from.text).toMatch(/From: .*350\.00/);
+  });
+
   it("asks an assisted customer to choose their finish, not to pay a total", () => {
     const finish = renderResultAssignedEmail(sampleResultAssignedFinish());
     expect(finish.subject).toBe("Your build is ready — choose your finish");

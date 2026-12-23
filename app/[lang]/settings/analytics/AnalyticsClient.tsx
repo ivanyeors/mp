@@ -5,16 +5,16 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { RefreshCw } from "lucide-react";
-import { endOfMonth, startOfMonth, subMonths } from "date-fns";
 import { Button } from "@/components/ui/button";
-import { DateRangePicker, formatYmd, parseYmd, type DateRange } from "@/components/ui/date-picker";
+import { DateRangePicker, parseYmd, type DateRange } from "@/components/ui/date-picker";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { partCategoryLabel } from "@/lib/analytics/sold-lines";
-import { sgMonthRangeIso } from "@/lib/analytics/sg-calendar";
+import { sgDate, sgDayRangeIso } from "@/lib/analytics/sg-calendar";
 import { GOOGLE_ADS_GUIDE_PATH } from "@/lib/admin-docs/google-ads";
+import { monthStart, rangePresets } from "@/lib/format/range-presets";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import {
@@ -44,7 +44,7 @@ const MpConfigMetricsStackedBarVisx = dynamic(() => import("./MpConfigMetricsSta
 type Period = { from: string; to: string; dateRange: { from: Date; to: Date } };
 
 function periodOf(range: DateRange): Period {
-  const iso = sgMonthRangeIso(range.from.slice(0, 7), range.to.slice(0, 7));
+  const iso = sgDayRangeIso(range.from, range.to);
   return { ...iso, dateRange: { from: parseYmd(range.from), to: parseYmd(range.to) } };
 }
 
@@ -88,7 +88,8 @@ function StockTab({ period, costingsHref }: { period: Period; costingsHref: stri
             <CardTitle>Inventory movement</CardTitle>
             <InfoTip label="About Inventory movement">
               Opening stock, what came in and went out by category, and closing stock, from the stock ledger of the items
-              in Inventory. Deleted items are left out, so the closing figure for this month matches the Inventory page.
+              in Inventory. Deleted items are left out, so the closing figure for a period that
+              ends today matches the Inventory page.
               Click a category to drill into size, then type.
             </InfoTip>
           </div>
@@ -241,8 +242,8 @@ export default function AnalyticsClient({
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const [tab, setTab] = useState<AnalyticsTab>(initialTab);
   const [range, setRange] = useState<DateRange>(() => ({
-    from: formatYmd(startOfMonth(subMonths(new Date(), 5))),
-    to: formatYmd(endOfMonth(new Date())),
+    from: monthStart(sgDate(new Date()), 5),
+    to: sgDate(new Date()),
   }));
   const period = useMemo(() => periodOf(range), [range]);
 
@@ -262,10 +263,16 @@ export default function AnalyticsClient({
           <InfoTip label="About Analytics">
             Seven views, each for one question. The period applies to every tab except Search visibility, which keeps
             its own range, Retention, which keeps to today and to first-purchase months, and Star catch, which keeps to
-            its own week and all time. Months are Singapore calendar months.
+            its own week and all time. Days are Singapore calendar days, and the first and last day both count in full.
           </InfoTip>
         </div>
-        <DateRangePicker unit="month" value={range} onChange={setRange} aria-label="Period" />
+        <DateRangePicker
+          value={range}
+          onChange={setRange}
+          max={sgDate(new Date())}
+          presets={rangePresets(sgDate(new Date()))}
+          aria-label="Period"
+        />
       </div>
 
       <Tabs value={tab} onValueChange={selectTab}>

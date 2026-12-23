@@ -12,6 +12,7 @@ import { getDefaultFromAddress } from "@/lib/email/transport";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { preferenceRoleOf } from "@/lib/build-assembly";
 import { ASSIGNED_BUILD_COLUMNS, loadAssignedBuild, type AssignedBuildOk } from "@/lib/results/assigned-build";
+import { withDiscountLabel } from "@/lib/pricing/addon-lines";
 import { discountRowOf } from "@/lib/results/discount";
 import { assignKeepsDropped, awaitsPaymentRequest } from "@/lib/results/dropped-assignment";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
@@ -293,7 +294,9 @@ export async function POST(
     .map((l) => `${l.category}: ${label(l.item_id)}`);
   const addons = build.lines
     .filter((l) => l.role === "addon")
-    .map((l) => `${label(l.item_id)} ×${l.quantity}`);
+    .map((l) =>
+      withDiscountLabel(`${label(l.item_id)} ×${l.quantity}`, l.discount, (n) => `${row.currency ?? "SGD"} ${n.toFixed(2)}`),
+    );
 
   const linkId = fromDropped || paired ? (row.paired_build_id ?? id) : id;
   const link = statusUrl(origin, linkId, row.access_token);
@@ -311,6 +314,7 @@ export async function POST(
     addons,
     pricing: {
       subtotal: build.pricing.subtotal,
+      lineDiscounts: build.pricing.lineDiscounts,
       discount: discountRowOf(row.coupon_code, row.coupon_terms, build.pricing.discount),
       services: build.serviceLines.map((l) => ({ label: l.label, amount: l.msrp })),
       shipping: build.pricing.shipping,

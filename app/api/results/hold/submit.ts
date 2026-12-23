@@ -31,6 +31,7 @@ import { priceCompanionBolster } from "@/lib/results/paired-hold";
 import { quoteResultShipping, resultShippingAmount } from "@/lib/results/shipping";
 import type { ShippingMethod } from "@/lib/types/ecommerce";
 import { addonLineError } from "@/lib/results/addons";
+import { addonLinesToSave } from "@/lib/results/addon-discounts";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import {
   ShippingAddressInputSchema,
@@ -315,7 +316,7 @@ export async function submitResult(
     ? await admin
         .from("mp_config_responses")
         .select(
-          "source, attribution_source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id, authorized_amount, filling_template_id, product_type, suggested_size, suggested_tier, suggested_length, assigned_size, assigned_tier, assigned_length, final_amount, updated_at",
+          "source, attribution_source, status, access_token, customer_id, customer_email, order_id, payment_intent_id, measured_by_type, measured_by_staff_id, paired_build_id, authorized_amount, filling_template_id, product_type, suggested_size, suggested_tier, suggested_length, assigned_size, assigned_tier, assigned_length, final_amount, updated_at, addon_lines",
         )
         .eq("id", input.responseId)
         .maybeSingle()
@@ -380,11 +381,12 @@ export async function submitResult(
     assigned_length: string | null;
     final_amount: number | string | null;
     updated_at: string | null;
+    addon_lines: unknown;
   } | null = null;
   if (paired) {
     const { data, error } = await admin
       .from("mp_config_responses")
-      .select("status, paired_build_id, payment_intent_id, filling_fingerprint, filling_template_id, suggested_length, assigned_length, final_amount, updated_at")
+      .select("status, paired_build_id, payment_intent_id, filling_fingerprint, filling_template_id, suggested_length, assigned_length, final_amount, updated_at, addon_lines")
       .eq("id", paired.responseId)
       .maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -600,6 +602,15 @@ export async function submitResult(
   for (const p of prices ?? []) {
     if (p.msrp != null) msrpByItem.set(p.item_id, Number(p.msrp));
   }
+  const addonsToSave = addonLinesToSave({
+    sent: input.addonLines,
+    stored: assisted?.addon_lines,
+    staff: staffSells,
+    msrpByItem,
+    nameByItem: new Map((items ?? []).map((i) => [i.id as number, String(i.name)])),
+  });
+  if (!addonsToSave.ok) return NextResponse.json({ error: addonsToSave.error }, { status: 400 });
+  const addonLines = addonsToSave.lines;
 
   const familyByItem = new Map<number, string | null>(
     (items ?? []).map((i) => [
@@ -616,9 +627,10 @@ export async function submitResult(
     chosenCover,
     chosenCase,
     addonLines: [
-      ...input.addonLines.map((l) => ({
+      ...addonLines.map((l) => ({
         msrp: msrpByItem.get(l.item_id) ?? null,
         quantity: l.quantity,
+        discount: l.discount,
       })),
       ...placedChargeLines(placedPack, itemById, msrpByItem),
     ],
@@ -678,10 +690,10 @@ export async function submitResult(
 
   let coupon: { id: string | null; code: string; terms: ResultCouponTerms } | null = null;
   if (typedCode?.kind === "coupon") {
-    const check = await checkCoupon(typedCode.coupon, goods.subtotal, undefined, undefined, {
+    const check = await checkCoupon(typedCode.coupon, goods.net, undefined, undefined, {
       customerEmail: input.email,
       account: await couponAccount(typedCode.coupon),
-      lineItems: await resultCouponLineItems(admin, composedKey, goods.subtotal, typedCode.coupon.applies_to),
+      lineItems: await resultCouponLineItems(admin, composedKey, goods.net, typedCode.coupon.applies_to),
       excludeResultIds: [input.responseId, paired?.responseId].filter((id): id is string => Boolean(id)),
     });
     if (!check.valid) {
@@ -708,7 +720,7 @@ export async function submitResult(
       };
     }
   }
-  const couponPricing = resultCouponPricing(coupon?.terms ?? null, goods.subtotal);
+  const couponPricing = resultCouponPricing(coupon?.terms ?? null, goods.net);
 
   let measuredBy: { type: "by_user" | "staff"; staffId: string | null };
   if (assisted) {
@@ -741,16 +753,17 @@ export async function submitResult(
   const shippingMethod = shippingRow as ShippingMethod | null;
   const shippingAmount =
     shippingMethod && !couponPricing.freeShipping
-      ? resultShippingAmount(shippingMethod, shippingRate, goods.subtotal)
+      ? resultShippingAmount(shippingMethod, shippingRate, goods.net)
       : 0;
   const taxRule = await resolveTaxRuleForRegion(shippingCountry);
   const tax = computeTax(
-    { subtotal: goods.subtotal + services, shippingAmount, discountAmount: couponPricing.discount },
+    { subtotal: goods.net + services, shippingAmount, discountAmount: couponPricing.discount },
     taxRule,
   );
 
   const priced = priceResult({
     goods: goods.subtotal,
+    lineDiscounts: goods.lineDiscounts,
     services,
     shipping: shippingAmount,
     tax: tax.taxAmount,
@@ -763,6 +776,7 @@ export async function submitResult(
         length: paired.suggestedLength,
         preferenceLines: paired.preferenceLines,
         addonLines: paired.addonLines,
+        storedAddonLines: companionPrior?.addon_lines,
         measuredByType: measuredBy.type,
         country: shippingCountry,
         staff: staffSells,
@@ -811,6 +825,9 @@ export async function submitResult(
     await getSiteSettings([...SLA_SETTING_KEYS]),
   );
   const takeCard = mode === "hold" && !input.deferred && authHoldEnabled;
+  if (takeCard && holdTotal < MIN_CHARGE) {
+    return NextResponse.json({ error: `The total is below the S$${MIN_CHARGE.toFixed(2)} Stripe can take.` }, { status: 409 });
+  }
   const handover = input.handover === true;
   if (handover && !takeCard) {
     return NextResponse.json(
@@ -850,10 +867,6 @@ export async function submitResult(
     item_id: l.item_id,
     quantity: l.quantity,
     category: l.category,
-  }));
-  const addonLines = input.addonLines.map((l) => ({
-    item_id: l.item_id,
-    quantity: l.quantity,
   }));
 
   const is_pre_order = preOrderFlagForResult(
@@ -1075,7 +1088,7 @@ export async function submitResult(
         quantity: l.quantity,
         category: l.category,
       })),
-      addon_lines: paired.addonLines.map((l) => ({ item_id: l.item_id, quantity: l.quantity })),
+      addon_lines: companion.addonLines,
       shipping_rate: null,
       coupon_id: null,
       coupon_code: null,

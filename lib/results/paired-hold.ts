@@ -12,10 +12,11 @@ import {
   itemMatchesPreferenceRole,
 } from "@/lib/shop/customization-inventory";
 import { addonLineError } from "@/lib/results/addons";
+import { addonLinesToSave, type AddonLine } from "@/lib/results/addon-discounts";
 import { loadComposedSellable, type BolsterLength } from "@/lib/results/composed-sellable";
 
 export type CompanionQuote =
-  | { ok: true; total: number; currency: string; serviceLines: ServiceLine[] }
+  | { ok: true; total: number; currency: string; serviceLines: ServiceLine[]; addonLines: AddonLine[] }
   | { ok: false; status: 400 | 409; error: string; pricingUnavailable?: boolean };
 
 export async function priceCompanionBolster(
@@ -23,7 +24,8 @@ export async function priceCompanionBolster(
   opts: {
     length: BolsterLength;
     preferenceLines: Array<{ item_id: number; quantity: number; category: "cover" | "case" }>;
-    addonLines: ReadonlyArray<{ item_id: number; quantity: number }>;
+    addonLines: ReadonlyArray<AddonLine>;
+    storedAddonLines?: unknown;
     measuredByType: "by_user" | "staff";
     country: string;
     staff: boolean;
@@ -69,6 +71,14 @@ export async function priceCompanionBolster(
   for (const p of prices ?? []) {
     if (p.msrp != null) msrpByItem.set(p.item_id, Number(p.msrp));
   }
+  const addons = addonLinesToSave({
+    sent: opts.addonLines,
+    stored: opts.storedAddonLines,
+    staff: opts.staff,
+    msrpByItem,
+    nameByItem: new Map((items ?? []).map((i) => [i.id as number, String(i.name)])),
+  });
+  if (!addons.ok) return { ok: false, status: 400, error: addons.error };
   const familyByItem = new Map<number, string | null>(
     (items ?? []).map((i) => [
       i.id as number,
@@ -83,9 +93,10 @@ export async function priceCompanionBolster(
     caseOptions: composed.sellable.caseOptions,
     chosenCover,
     chosenCase,
-    addonLines: opts.addonLines.map((l) => ({
+    addonLines: addons.lines.map((l) => ({
       msrp: msrpByItem.get(l.item_id) ?? null,
       quantity: l.quantity,
+      discount: l.discount,
     })),
   });
   if (!goods.ok) {
@@ -108,13 +119,20 @@ export async function priceCompanionBolster(
   const services = sumServiceLines(serviceLines);
 
   const taxRule = await resolveTaxRuleForRegion(opts.country);
-  const tax = computeTax({ subtotal: goods.subtotal + services, shippingAmount: 0, discountAmount: 0 }, taxRule);
-  const priced = priceResult({ goods: goods.subtotal, services, shipping: 0, tax: tax.taxAmount });
+  const tax = computeTax({ subtotal: goods.net + services, shippingAmount: 0, discountAmount: 0 }, taxRule);
+  const priced = priceResult({
+    goods: goods.subtotal,
+    lineDiscounts: goods.lineDiscounts,
+    services,
+    shipping: 0,
+    tax: tax.taxAmount,
+  });
 
   return {
     ok: true,
     total: round2(priced.total),
     currency: composed.sellable.currency,
     serviceLines,
+    addonLines: addons.lines,
   };
 }

@@ -6,6 +6,7 @@ import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { placedItemIds, type PillowPlacementRow } from "@/lib/spatial-fillings/core";
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
 import { resultCouponOf, type ResultCoupon } from "@/lib/results/discount";
+import type { AddonLine } from "@/lib/results/addon-discounts";
 import { staffSparesKeptAtFinish, type KeptStaffSpare } from "@/lib/results/addons";
 
 export type ResumeFinish = {
@@ -22,6 +23,7 @@ export type ResumeFinish = {
   items: FillingItem[];
   coupon: ResultCoupon | null;
   keptAddons: KeptStaffSpare[];
+  givenDiscounts: AddonLine[];
 };
 
 export async function loadResumeFinish(
@@ -58,7 +60,7 @@ export async function loadResumeFinish(
         .in("id", placedIds)
     : { data: [] };
 
-  const storedAddonLines = (row.addon_lines ?? []) as Array<{ item_id: number; quantity: number }>;
+  const storedAddonLines = (row.addon_lines ?? []) as AddonLine[];
   const { data: addonItems } = storedAddonLines.length
     ? await admin
         .from("items")
@@ -93,5 +95,6 @@ export async function loadResumeFinish(
     })),
     coupon: resultCouponOf(row.coupon_code, row.coupon_terms),
     keptAddons,
+    givenDiscounts: storedAddonLines.filter((l) => l.discount),
   };
 }

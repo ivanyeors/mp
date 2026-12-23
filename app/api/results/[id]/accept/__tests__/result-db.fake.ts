@@ -102,6 +102,7 @@ export function fakeFrom(h: ResultDbState) {
       select: (cols = "") => ((columns = cols), b),
       order: () => b,
       range: () => b,
+      limit: () => b,
       not: (c: string) => (filters.push((r) => r[c] != null), b),
       update: (p: Row) => ((op = "update"), (patch = p), b),
       insert: (p: Row | Row[]) => ((op = "insert"), (patch = p), b),

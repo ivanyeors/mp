@@ -10,7 +10,7 @@ import { normaliseResultEmail } from "@/lib/results/owner";
 import { isCompanion } from "@/lib/results/paired-build";
 import { hasEnded } from "@/lib/results/queue-pairs";
 import { collectionAddress, isSelfCollectAddress, type CollectLocation } from "@/lib/shipping/self-collect";
-import { MIN_CHARGE, PAYABLE_STATUSES, payLinkExpiry } from "@/lib/staff-orders/shared";
+import { MIN_CHARGE, discountsNote, PAYABLE_STATUSES, payLinkExpiry } from "@/lib/staff-orders/shared";
 import { insertResultOrderItems, type ResultOrderMember } from "@/lib/staff-orders/result-lines";
 
 export type FromResultActor = { userId: string; email: string };
@@ -141,7 +141,7 @@ export function resultOrderTotals(members: ReadonlyArray<{ build: Pick<AssignedB
     subtotal: sum((p) => p.subtotal),
     shipping: sum((p) => p.shipping),
     tax: sum((p) => p.tax),
-    discount: sum((p) => p.discount),
+    discount: sum((p) => p.lineDiscounts + p.discount),
     total: sum((p) => p.total),
   };
 }
@@ -482,12 +482,25 @@ export async function createOrderFromResult(
     return refuse(409, "Its order was closed while it was being made. Press Pay again.");
   }
 
+  const discounts = discountsNote(
+    members.flatMap((m) =>
+      m.build.lines.flatMap((l) =>
+        l.discount ? [{ name: m.build.nameByItem.get(l.item_id) ?? `Item #${l.item_id}`, discount: l.discount }] : [],
+      ),
+    ),
+  );
   const said = ORDER_CREATED[opts.from ?? "review_step"];
   await admin.from("order_timeline").insert({
     order_id: orderId,
     event_type: "order_created",
-    message: `Order made by ${actor.email} ${mateRow ? said.pair : said.single}`,
-    metadata: { source: said.source, result_id: anchorRow.id, ...(mateRow ? { paired_result_id: mateRow.id } : {}), created_by: actor.email },
+    message: `Order made by ${actor.email} ${mateRow ? said.pair : said.single}${discounts ? ` Line discounts: ${discounts.text}.` : ""}`,
+    metadata: {
+      source: said.source,
+      result_id: anchorRow.id,
+      ...(mateRow ? { paired_result_id: mateRow.id } : {}),
+      created_by: actor.email,
+      ...(discounts ? { line_discounts: discounts.metadata } : {}),
+    },
   });
 
   return {

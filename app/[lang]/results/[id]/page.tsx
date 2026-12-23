@@ -48,6 +48,7 @@ type BuildSummary = {
   addons: string[];
   pricing: {
     subtotal: number;
+    lineDiscounts?: number;
     services?: Array<{ label: string; amount: number }>;
     discount?: { code: string; amount: number };
     shipping: number;
@@ -578,6 +579,14 @@ function ResultStatusPage() {
                   {currency} {build.pricing.subtotal.toFixed(2)}
                 </span>
               </div>
+              {(build.pricing.lineDiscounts ?? 0) > 0 && (
+                <div className="flex justify-between gap-4 text-emerald-700 dark:text-emerald-400">
+                  <span className="min-w-0">Add-on discounts</span>
+                  <span className="shrink-0 whitespace-nowrap tabular-nums">
+                    −{currency} {build.pricing.lineDiscounts!.toFixed(2)}
+                  </span>
+                </div>
+              )}
               {build.pricing.discount && (
                 <div className="flex justify-between gap-4 text-emerald-700 dark:text-emerald-400">
                   <span className="min-w-0">Discount ({build.pricing.discount.code})</span>

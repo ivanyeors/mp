@@ -1,3 +1,4 @@
+import { priceAddonLines, type AddonCharge } from "@/lib/pricing/addon-lines";
 import { isEarPadItem } from "@/lib/spatial-fillings/filling-groups";
 
 export type PriceFamily = string;
@@ -18,7 +19,7 @@ export type ComposedPriceInput = {
   caseOptions: PricedComponent[];
   chosenCover: PricedComponent | null;
   chosenCase: PricedComponent | null;
-  addonLines: Array<{ msrp: number | null; quantity: number }>;
+  addonLines: AddonCharge[];
 };
 
 export type ComposedPriceBreakdown = {
@@ -28,6 +29,8 @@ export type ComposedPriceBreakdown = {
   caseDelta: number;
   addons: number;
   subtotal: number;
+  lineDiscounts: number;
+  net: number;
 };
 
 export type ComposedPriceResult =
@@ -124,7 +127,8 @@ export function priceComposedBuild(input: ComposedPriceInput): ComposedPriceResu
     cover == null || input.defaultCover?.msrp == null
       ? 0
       : ((cover.msrp ?? 0) - input.defaultCover.msrp) * coverQuantity;
-  const addons = input.addonLines.reduce((s, l) => s + (l.msrp ?? 0) * l.quantity, 0);
+  const { gross: addons, off: lineDiscounts } = priceAddonLines(input.addonLines);
+  const subtotal = base + coverDelta + caseDelta + addons;
 
   return {
     ok: true,
@@ -133,7 +137,9 @@ export function priceComposedBuild(input: ComposedPriceInput): ComposedPriceResu
     coverDelta,
     caseDelta,
     addons,
-    subtotal: base + coverDelta + caseDelta + addons,
+    subtotal,
+    lineDiscounts,
+    net: subtotal - lineDiscounts,
   };
 }
 

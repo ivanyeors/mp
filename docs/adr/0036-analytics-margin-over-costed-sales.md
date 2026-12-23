@@ -39,7 +39,8 @@ customer paid.
 - **A sale is costed from the stock it took**: the Items `stockLinesForOrderItem` deducts,
   fillings included. Shop checkout, staff-made Orders and re-adjustment Service lines now freeze
   their cost the way Result accept already did.
-- **Analytics months are Singapore months**, and every Analytics read pages.
+- **Analytics days are Singapore days**, and every Analytics read pages. (Whole Singapore months
+  until 2026-12-22, when the period became any first and last day.)
 - **The page is split by the reader's question**: Sales & margin, Stock & builds, Customers,
   Traffic & search. On-hand stock value stays on Costings (ADR 0006).
 
