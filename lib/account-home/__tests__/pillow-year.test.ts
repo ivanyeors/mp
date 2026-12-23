@@ -12,7 +12,7 @@ import {
   type YearRow,
 } from "../pillow-year";
 import { YEAR_FILTERS } from "../showing";
-import { AMOUNTS, HISTORY, sampleData, sampleInput, sampleRead, TODAY } from "./pillow-year-sample";
+import { AMOUNTS, HISTORY, NEXT_VISIT, sampleData, sampleInput, sampleRead, TODAY } from "./pillow-year-sample";
 
 const rowsOf = (year: PillowYear): YearRow[] => [...year.past, ...year.today, ...year.upcoming, ...year.later];
 const everyRow = (year: PillowYear): YearRow[] => [...year.earlier, ...rowsOf(year)];
@@ -277,5 +277,14 @@ describe("a read that failed", () => {
     expect(buildPillowYear(sampleInput()).todayKnown).toBe(true);
     expect(buildPillowYear(sampleInput(sampleRead({ nights: null }))).todayKnown).toBe(false);
     expect(buildPillowYear(sampleInput(sampleRead({ reviews: null }))).todayKnown).toBe(false);
+  });
+});
+
+describe("a home visit in the pillow year", () => {
+  it("is labelled Home visit where a studio's name goes", () => {
+    const next = { ...NEXT_VISIT, kind: "customisation" as const, title: "Customisation", detail: null, visit: "home" as const, locationName: "Home visit" };
+    const visits = { ...sampleData().visits!, next, upcoming: [next] };
+    const row = rowsOf(buildPillowYear(sampleInput(sampleRead(), sampleData({ visits })))).find((r) => r.title === "Customisation visit");
+    expect(row?.meta).toMatch(/, Home visit$/);
   });
 });

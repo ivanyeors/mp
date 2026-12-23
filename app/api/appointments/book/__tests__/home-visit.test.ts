@@ -145,11 +145,12 @@ describe("POST /api/appointments/book — visit: home", () => {
     expect(h.inserted[0]!.description).not.toMatch(/Unit:|Access notes:/);
   });
 
-  it("names the customer's home in a morning reminder sent at once", async () => {
+  it("says only \"your home\" in a morning reminder sent at once, so Meta never gets the address", async () => {
     h.stored.appointments_home_visit_lead_days = "0";
     vi.setSystemTime(new Date(at(9, 30)));
     expect((await post()).status).toBe(200);
-    expect(h.morningOf).toHaveBeenCalledWith(expect.objectContaining({ venue: `your home, ${ADDRESS}` }));
+    expect(h.morningOf).toHaveBeenCalledWith(expect.objectContaining({ venue: "your home" }));
+    expect(JSON.stringify(h.morningOf.mock.calls)).not.toContain("Example Street");
   });
 
   it("refuses with a code while home visits are off", async () => {

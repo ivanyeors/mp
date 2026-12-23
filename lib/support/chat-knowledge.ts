@@ -57,6 +57,7 @@ export type ChatKnowledgeDeps = {
   readPriceLabel: (product: PriceProduct) => Promise<string>;
   readLocations: () => Promise<{ name: string; address: string }[]>;
   readAvailability: () => Promise<WeeklyAvailability>;
+  readHomeVisits: () => Promise<{ enabled: boolean; leadDays: number }>;
 };
 
 const DEFAULT_DEPS: ChatKnowledgeDeps = {
@@ -67,6 +68,10 @@ const DEFAULT_DEPS: ChatKnowledgeDeps = {
   readPriceLabel: (product) => (product === "bolster" ? getBolsterFromPriceLabel() : getPillowXsFromPriceLabel(product)),
   readLocations: readBookingLocations,
   readAvailability: async () => (await getAppointmentSettings()).availability,
+  readHomeVisits: async () => {
+    const { homeVisitsEnabled, homeVisitLeadDays } = await getAppointmentSettings();
+    return { enabled: homeVisitsEnabled, leadDays: homeVisitLeadDays };
+  },
 };
 
 type SitePath = (typeof SITE_PAGES)[number];
@@ -160,6 +165,25 @@ function writers(deps: ChatKnowledgeDeps): Writers {
   const serviceCopyValues = () =>
     (copy ??= Promise.all([deps.readServiceFees(), deps.readReadjustmentPolicy()]).then(([f, p]) => serviceCopy(f, p)));
 
+  const homeVisitLines = async (): Promise<string[]> => {
+    const visits = await deps.readHomeVisits().catch(() => null);
+    if (!visits?.enabled) return [];
+    const fee = await serviceCopyValues().then((v) => v.homeVisitFee).catch(() => null);
+    const notice =
+      visits.leadDays > 0 ? ` Book at least ${visits.leadDays} ${visits.leadDays === 1 ? "day" : "days"} ahead.` : "";
+    const feeLine =
+      fee === null
+        ? "Any home visit fee is paid in person at the visit; the team can confirm the amount."
+        : fee === copyMoney(0)
+          ? "No call-out fee."
+          : `Home visit fee: ${fee} per visit, paid in person at the visit, never online.`;
+    return [
+      `- Home visit: we come to the customer's home in Singapore for a customisation fitting (not a re-adjustment). ${link("Book a home visit", "/appointments", "?type=customisation&visit=home")}.${notice}`,
+      `- ${feeLine} The measurement fee applies as in the studio.`,
+      "- A booked home visit can move to another date or time, but not to another place: to switch to a studio visit, the customer cancels it and books again.",
+    ];
+  };
+
   return {
     about: async () => [`${MPILLOW_ABOUT}.`, ...MPILLOW_FACTS.map((f) => `- ${f}`)].join("\n"),
     faq: async () => {
@@ -195,9 +219,10 @@ function writers(deps: ChatKnowledgeDeps): Writers {
     locations: async () => {
       const places = (await deps.readLocations())
         .map((l) => ({ name: plain(l.name), address: plain(l.address) }))
-        .filter((l) => l.name);
-      if (places.length === 0) return null;
-      return places.map((l) => `- ${l.name}${l.address ? `: ${l.address}` : ""}`).join("\n");
+        .filter((l) => l.name)
+        .map((l) => `- ${l.name}${l.address ? `: ${l.address}` : ""}`);
+      const lines = [...places, ...(await homeVisitLines())];
+      return lines.length ? lines.join("\n") : null;
     },
     "team-hours": async () => {
       const lines = weeklyHoursLines(await deps.readAvailability());

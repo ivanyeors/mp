@@ -10,6 +10,12 @@ export const HOME_VISIT_PLACE_LABEL = "Home visit";
 
 export const HOME_VISIT_CALENDAR_PLACE = "Your home";
 
+export const HOME_VISIT_VENUE = "your home";
+
+export function reminderTypeLabel(label: string, visit: VisitKind): string {
+  return visit === "home" ? "home customisation" : label;
+}
+
 export function isHomeVisit(privateProps: Record<string, string> | null | undefined): boolean {
   return privateProps?.[HOME_VISIT_PROP] === HOME_VISIT_VALUE;
 }
@@ -57,11 +63,6 @@ const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 export function formatHomeAddress(address: HomeAddress): string {
   return [address.street, address.unit ?? "", `Singapore ${address.postalCode}`].map(oneLine).filter(Boolean).join(", ");
-}
-
-export function homeVisitVenue(address: string | null | undefined): string {
-  const at = oneLine(address ?? "");
-  return at ? `your home, ${at}` : "your home";
 }
 
 export function homeVisitNotes(address: HomeAddress, fee?: number): string[] {

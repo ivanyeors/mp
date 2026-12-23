@@ -1,13 +1,26 @@
 import { createEvent, listOccupancy } from "@/lib/appointments/calendar";
 import { syncGuestContact, type ContactSyncResult } from "@/lib/appointments/contacts";
 import { formatDateSgt, formatTimeSgt } from "@/lib/appointments/format";
-import { formatHomeAddress, homeVisitNotes, homeVisitVenue, type HomeAddress } from "@/lib/appointments/home-visit";
+import {
+  HOME_VISIT_VENUE,
+  formatHomeAddress,
+  homeVisitNotes,
+  reminderTypeLabel,
+  type HomeAddress,
+} from "@/lib/appointments/home-visit";
 import { isPhoneAllowed } from "@/lib/appointments/phone";
 import { upsertPendingReminder } from "@/lib/appointments/reminders-db";
 import { sendDayBeforeReminder, sendMorningOfReminder } from "@/lib/appointments/remind";
 import type { AppointmentSettings } from "@/lib/appointments/settings";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
-import { homeVisitFits, homeVisitWithTravel, partyFits, partySpanMs, type Occupancy } from "@/lib/appointments/slots";
+import {
+  homeVisitFits,
+  homeVisitWithTravel,
+  partyFits,
+  partySpanMs,
+  type BookedHomeVisit,
+  type Occupancy,
+} from "@/lib/appointments/slots";
 import { missedReminder } from "@/lib/appointments/state";
 import { resolveAppointmentType } from "@/lib/appointments/type";
 import { sendTemplateMessage } from "@/lib/appointments/whatsapp";
@@ -65,10 +78,10 @@ export async function hasRoomForHomeVisit(
   startIso: string,
   party: number,
   settings: AppointmentSettings,
-  opts: OccupancyOptions = {},
+  { moving, ...opts }: OccupancyOptions & { moving?: BookedHomeVisit } = {},
 ): Promise<boolean> {
   const startMs = Date.parse(startIso);
-  const trip = homeVisitWithTravel(startMs, party, settings);
+  const trip = homeVisitWithTravel(startMs, party, settings, moving);
   const slotMs = Math.max(1, settings.durationMinutes) * 60_000;
   const occ = await loadOccupancy(
     new Date(trip.startMs - slotMs).toISOString(),
@@ -76,7 +89,7 @@ export async function hasRoomForHomeVisit(
     settings,
     opts,
   );
-  return homeVisitFits(occ, settings, startMs, party);
+  return homeVisitFits(occ, settings, startMs, party, moving);
 }
 
 export async function isSlotFree(
@@ -122,7 +135,7 @@ export async function bookCalendarSlot(input: BookSlotInput): Promise<BookSlotRe
     ? {
         summarySuffix: " (Home visit)",
         address: formatHomeAddress(input.homeAddress),
-        venue: homeVisitVenue(formatHomeAddress(input.homeAddress)),
+        venue: HOME_VISIT_VENUE,
         notes: homeVisitNotes(input.homeAddress, input.homeVisitFee),
       }
     : { summarySuffix: "", address: input.location.address, venue: input.location.address, notes: [] };
@@ -166,7 +179,7 @@ export async function bookCalendarSlot(input: BookSlotInput): Promise<BookSlotRe
     try {
       if (missed === "day_before") {
         const { label } = resolveAppointmentType(summary, input.settings);
-        await sendDayBeforeReminder({ ...target, typeLabel: label });
+        await sendDayBeforeReminder({ ...target, typeLabel: reminderTypeLabel(label, input.homeAddress ? "home" : "studio") });
       } else {
         await sendMorningOfReminder({
           ...target,

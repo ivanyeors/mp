@@ -203,6 +203,16 @@ describe("AccountHome", () => {
   });
 });
 
+describe("Next visit: a home visit", () => {
+  it("is labelled Home visit where a studio's name goes", () => {
+    const next = booking("customisation", { visit: "home", locationName: "Home visit" });
+    const html = renderToStaticMarkup(
+      <NextVisitTile visits={{ next, upcoming: [next], readjustments: [], visitPoints: 50 }} links={{ bookings: "/b", book: "/a" }} />,
+    );
+    expect(text(html)).toMatch(/Customisation.*2:30.*· Home visit/i);
+  });
+});
+
 describe("Next visit: points for attending", () => {
   const tile = (kind: MyBooking["kind"], visitPoints: number) =>
     text(renderToStaticMarkup(<NextVisitTile visits={{ next: booking(kind), upcoming: [booking(kind)], readjustments: [], visitPoints }} links={{ bookings: "/b", book: "/a" }} />));

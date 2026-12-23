@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 const RescheduleSchema = z.object({
   event_id: z.string().min(1).max(1024),
   start_iso: z.string().min(1).max(64),
-  location_id: z.string().min(1).max(64),
+  location_id: z.string().min(1).max(64).optional(),
 });
 
 const REFUSED: Record<RescheduleRefusal, { status: number; error: string }> = {
@@ -23,6 +23,11 @@ const REFUSED: Record<RescheduleRefusal, { status: number; error: string }> = {
   },
   not_bookable: { status: 400, error: "That time isn't a bookable slot. Please pick another." },
   location: { status: 409, error: "That location isn't taking bookings right now. Please pick another." },
+  location_required: { status: 400, error: "Invalid request" },
+  home_visit_place: {
+    status: 409,
+    error: "A home visit stays at your home. To switch to a studio visit, cancel this one and book again, or message us.",
+  },
   taken: { status: 409, error: "That time was just taken. Please pick another." },
 };
 

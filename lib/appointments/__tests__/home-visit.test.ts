@@ -22,9 +22,15 @@ const { mergeMyBookings } = await import("@/lib/appointments/my-bookings");
 const { DEFAULT_APPOINTMENT_SETTINGS, appointmentSettingsToStored, parseAppointmentSettings } = await import(
   "@/lib/appointments/settings"
 );
-const { isOfferableHomeVisitSlot, listDaySlots, listHomeVisitDaySlots, monthOpenDays, sgtLocalToUtcMs } = await import(
-  "@/lib/appointments/slots"
-);
+const {
+  bookedHomeVisit,
+  isOfferableHomeVisitSlot,
+  listDaySlots,
+  listHomeVisitDaySlots,
+  monthOpenDays,
+  sgtLocalToUtcMs,
+  suggestNextDays,
+} = await import("@/lib/appointments/slots");
 const { matchAppointmentType } = await import("@/lib/appointments/type");
 
 const S = { ...DEFAULT_APPOINTMENT_SETTINGS, homeVisitsEnabled: true };
@@ -252,6 +258,95 @@ describe("a home visit's seats in the studio", () => {
   });
 });
 
+describe("seats away with two home visits on one day", () => {
+  const morning = homeEvent("a", at(10), at(12));
+  const afternoon = homeEvent("b", at(13), at(14, 30));
+
+  it("takes a visit's seats once from a studio slot that two touching trips share", () => {
+    const occ = occupancyFromEvents([morning, afternoon], S);
+    expect(starts(listDaySlots(occ, S, WED, NOW, 1))).toContain(12);
+    expect(starts(listDaySlots(occ, S, WED, NOW, 2))).not.toContain(12);
+  });
+
+  it("counts both when Staff put two at the same moment", () => {
+    const occ = occupancyFromEvents([morning, homeEvent("b", at(11), at(12, 30))], S);
+    expect(starts(listDaySlots(occ, S, WED, NOW, 1))).not.toContain(11);
+  });
+
+  it("answers the same whichever of a studio booking and a home visit is booked first", () => {
+    const checked: boolean[] = [];
+    for (const party of [1, 2, 3]) {
+      for (let studioAt = 10; studioAt <= 17; studioAt++) {
+        for (let homeAt = 13; homeAt <= 17; homeAt++) {
+          const span = party > 2 ? 2 : 1;
+          const studio = event("s", at(studioAt), at(studioAt + span), {
+            extendedProperties: { private: { mpPartySize: String(party) } },
+          });
+          const visit = homeEvent("b", at(homeAt), at(homeAt, 90));
+          const studioLast = starts(listDaySlots(occupancyFromEvents([morning, visit], S), S, WED, NOW, party)).includes(studioAt);
+          const studioFirst = starts(listDaySlots(occupancyFromEvents([morning], S), S, WED, NOW, party)).includes(studioAt);
+          const homeLast = starts(listHomeVisitDaySlots(occupancyFromEvents([morning, studio], S), S, WED, NOW)).includes(homeAt);
+          if (!studioFirst) continue;
+          expect([party, studioAt, homeAt, homeLast]).toEqual([party, studioAt, homeAt, studioLast]);
+          checked.push(homeLast);
+        }
+      }
+    }
+    expect(new Set(checked)).toEqual(new Set([true, false]));
+  });
+});
+
+describe("home visit seats set above the people per time slot", () => {
+  const tooMany = { ...S, homeVisitSeats: 4, slotCapacity: 2 };
+
+  it("still offers home visits, each taking the whole slot", () => {
+    expect(starts(listHomeVisitDaySlots([], tooMany, WED, NOW))).toEqual([10, 11, 12, 13, 14, 15, 16, 17]);
+    const visit = occupancyFromEvents([homeEvent("h", at(11), at(12, 30))], tooMany);
+    expect(starts(listDaySlots(visit, tooMany, WED, NOW))).toEqual([13, 14, 15, 16, 17, 18]);
+  });
+
+  it("still refuses one beside a studio booking", () => {
+    const one = occupancyFromEvents([event("s", at(14), at(15))], tooMany);
+    expect(starts(listHomeVisitDaySlots(one, tooMany, WED, NOW))).not.toContain(14);
+  });
+});
+
+describe("the travel out on the day itself", () => {
+  const sameDay = { ...S, homeVisitLeadDays: 0 };
+  const from = (hour: number, minute: number) => starts(listHomeVisitDaySlots([], sameDay, WED, new Date(at(hour, minute))));
+
+  it("offers a time only while the team can still leave for it", () => {
+    expect(from(14, 29)).toEqual([15, 16, 17]);
+    expect(from(14, 30)).toEqual([16, 17]);
+    expect(from(14, 45)).toEqual([16, 17]);
+  });
+});
+
+describe("moving a home visit that is already booked", () => {
+  const off = { ...S, homeVisitsEnabled: false };
+  const moving = bookedHomeVisit({ startsAt: iso(10), endsAt: iso(13) });
+
+  it("lists times while the service is off, where a new booking gets none", () => {
+    expect(listHomeVisitDaySlots([], off, WED, NOW, 1)).toEqual([]);
+    expect(starts(listHomeVisitDaySlots([], off, WED, NOW, 1, moving))).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    expect(monthOpenDays([], off, { y: 2027, m: 1 }, NOW, 1, "home", moving)[0]?.date).toBe("2027-01-03");
+    expect(suggestNextDays([], off, { visit: "home", moving }, NOW)[0]?.date).toBe("2027-01-03");
+  });
+
+  it("keeps the visit's own length, even one Staff made longer than its party needs", () => {
+    const [first] = listHomeVisitDaySlots([], S, WED, NOW, 1, moving);
+    expect(first).toMatchObject({ startIso: iso(10), endIso: iso(13) });
+    expect(isOfferableHomeVisitSlot(iso(10), iso(13), off, NOW, 1, moving)).toBe(true);
+    expect(isOfferableHomeVisitSlot(iso(10), iso(11, 30), off, NOW, 1, moving)).toBe(false);
+    const block3pm = occupancyFromEvents([block(at(15), at(16))], S);
+    expect(starts(listHomeVisitDaySlots(block3pm, S, WED, NOW, 1, moving))).toEqual([10, 11]);
+  });
+
+  it("keeps the notice days", () => {
+    expect(listHomeVisitDaySlots([], off, WED, new Date(at(0) - 86_400_000), 1, moving)).toEqual([]);
+  });
+});
+
 describe("a home visit's calendar event", () => {
   const visit = homeEvent("h", at(11), at(12, 30));
 
@@ -276,8 +371,8 @@ describe("a home visit's calendar event", () => {
     expect(mapGCalItemToGuestEvent({ ...noted, description: "Name: Ada" }, S)).toBeNull();
   });
 
-  it("is named by the reminder as the customer's home, never the showroom", () => {
-    expect(venueForEvent(ADDRESS, "Showroom", "home")).toBe(`your home, ${ADDRESS}`);
+  it("is named by the reminder as your home, never the address or the showroom", () => {
+    expect(venueForEvent(ADDRESS, "Showroom", "home")).toBe("your home");
     expect(venueForEvent(null, "Showroom", "home")).toBe("your home");
     expect(venueForEvent(null, "Showroom", "studio")).toBe("Showroom");
   });

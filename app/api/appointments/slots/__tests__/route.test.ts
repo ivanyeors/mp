@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
   seats: [] as (Interval & { party: number })[],
   homeVisits: [] as Interval[],
   stored: [] as { key: string; value: string }[],
-  owned: null as { event: { id: string; partySize: number } } | null,
+  owned: null as { event: { id: string; partySize: number; visit?: string; startsAt?: string; endsAt?: string } } | null,
   user: null as { email: string } | null,
 }));
 
@@ -153,6 +153,10 @@ describe("GET /api/appointments/slots — visit=home", () => {
   const ON = [{ key: "appointments_home_visits_enabled", value: "true" }];
   const minutes = (s: { startIso: string; endIso: string }) => (Date.parse(s.endIso) - Date.parse(s.startIso)) / 60_000;
 
+  const ownVisit = {
+    event: { id: "ev-1", partySize: 3, visit: "home", startsAt: "2026-11-28T02:00:00Z", endsAt: "2026-11-28T04:30:00Z" },
+  };
+
   it("lists home visit times by party, and none without visit=home changes", async () => {
     h.stored = ON;
     const home = await (await get("date=2026-11-27&visit=home&party=2")).json();
@@ -180,12 +184,33 @@ describe("GET /api/appointments/slots — visit=home", () => {
   it("for a change, uses the owned visit's party and leaves the visit itself out", async () => {
     h.stored = ON;
     h.user = { email: "ada@example.com" };
-    h.owned = { event: { id: "ev-1", partySize: 3 } };
+    h.owned = ownVisit;
     const body = await (await get("date=2026-11-27&visit=home&exclude=ev-1")).json();
     expect(minutes(body.slots[0])).toBe(150);
     expect(h.freeBusy).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), expect.any(Object), {
       excludeEventId: "ev-1",
     });
+  });
+
+  it("still lists times to move the customer's own home visit while the service is off", async () => {
+    h.user = { email: "ada@example.com" };
+    h.owned = ownVisit;
+    h.freeBusy.mockResolvedValue([]);
+    const day = await (await get("date=2026-11-27&visit=home&party=1&exclude=ev-1")).json();
+    expect(day.slots.map(minutes)).toEqual(Array(7).fill(150));
+    const month = await (await get("month=2026-11&visit=home&exclude=ev-1")).json();
+    expect(month.days[0].date).toBe("2026-11-26");
+    const tooSoon = await (await get("date=2026-11-25&visit=home&exclude=ev-1")).json();
+    expect(tooSoon.slots).toEqual([]);
+    expect(tooSoon.suggestions[0].date).toBe("2026-11-26");
+  });
+
+  it("while the service is off, gives nothing for a visit that is not the caller's, or not a home visit", async () => {
+    expect((await get("date=2026-11-27&visit=home&exclude=ev-1")).status).toBe(404);
+    h.user = { email: "ada@example.com" };
+    expect((await get("date=2026-11-27&visit=home&exclude=ev-1")).status).toBe(404);
+    h.owned = { event: { ...ownVisit.event, visit: "studio" } };
+    expect((await get("date=2026-11-27&visit=home&exclude=ev-1")).status).toBe(400);
   });
 
   it("refuses a visit it does not know", async () => {

@@ -48,6 +48,25 @@ describe("POST /api/appointments/reschedule", () => {
     expect(await res.json()).toMatchObject({ ok: true, location_name: "Mpillow Studio" });
   });
 
+  it("passes a home visit's change on with no Location, and answers with Home visit", async () => {
+    h.reschedule.mockResolvedValue({ ok: true, startsAt: body.start_iso, endsAt: body.end_iso, locationName: "Home visit", partySize: 2 });
+    const res = await post({ event_id: "ev-1", start_iso: body.start_iso });
+    expect(h.reschedule.mock.calls[0][0]).toEqual({ eventId: "ev-1", startIso: body.start_iso, locationId: undefined });
+    expect(await res.json()).toMatchObject({ ok: true, location_name: "Home visit", party_size: 2 });
+  });
+
+  it.each([
+    ["not_bookable", 400],
+    ["taken", 409],
+    ["home_visit_place", 409],
+    ["location_required", 400],
+  ])("refuses %s with %i", async (reason, status) => {
+    h.reschedule.mockResolvedValue({ ok: false, reason });
+    const res = await post(body);
+    expect(res.status).toBe(status);
+    expect((await res.json()).code).toBe(reason);
+  });
+
   it("explains a refusal", async () => {
     h.reschedule.mockResolvedValue({ ok: false, reason: "closed" });
     const res = await post(body);

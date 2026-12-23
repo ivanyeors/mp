@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BetaTool, BetaToolResultBlockParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { z } from "zod";
+import { HOME_VISIT_PLACE_LABEL, type VisitKind } from "@/lib/appointments/home-visit";
 import { findCustomerByEmail } from "@/lib/ecommerce/customers";
 import { readPointsBalance, readPointsSettings } from "@/lib/points/server";
 import { pointsLive } from "@/lib/points/settings";
@@ -215,7 +216,7 @@ export async function readMyPoints(db: SupabaseClient, customerId: string): Prom
 }
 
 export type BookingsReader = (owner: { customerId: string; email: string }) => Promise<{
-  bookings: { title: string; startsAt: string; locationName: string | null }[];
+  bookings: { title: string; startsAt: string; locationName: string | null; visit?: VisitKind }[];
   calendarUnavailable: boolean;
 }>;
 
@@ -249,7 +250,11 @@ export async function readMyAppointments(
     const listed = await Promise.race([(opts.bookings ?? liveBookings)({ customerId, email }), timeout]);
     if (!listed) return UNAVAILABLE;
     return {
-      appointments: listed.bookings.map((b) => ({ kind: b.title, startsAt: b.startsAt, locationName: b.locationName })),
+      appointments: listed.bookings.map((b) =>
+        b.visit === "home"
+          ? { kind: `${b.title} (home visit)`, startsAt: b.startsAt, locationName: HOME_VISIT_PLACE_LABEL }
+          : { kind: b.title, startsAt: b.startsAt, locationName: b.locationName },
+      ),
       calendarUnavailable: listed.calendarUnavailable,
     };
   } catch (e) {

@@ -1,5 +1,5 @@
 import { getGoogleAccessToken } from "./google-auth";
-import { HOME_VISIT_PLACE_LABEL, homeVisitVenue, isHomeVisit, visitKindOf, type VisitKind } from "./home-visit";
+import { HOME_VISIT_PLACE_LABEL, HOME_VISIT_VENUE, isHomeVisit, visitKindOf, type VisitKind } from "./home-visit";
 import { normalizePhone } from "./phone";
 import { matchAppointmentType, resolveAppointmentType } from "./type";
 import type { AppointmentSettings, AppointmentType } from "./settings";
@@ -750,6 +750,6 @@ export function venueForEvent(
   settingsVenue: string,
   visit: VisitKind,
 ): string {
-  if (visit === "home") return homeVisitVenue(location);
+  if (visit === "home") return HOME_VISIT_VENUE;
   return location?.trim() || settingsVenue;
 }
