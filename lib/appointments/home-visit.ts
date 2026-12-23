@@ -46,6 +46,11 @@ export function homeVisitSpanMinutes(
   return settings.homeVisitMinutes + (Math.max(1, party) - 1) * settings.homeVisitExtraPersonMinutes;
 }
 
+export type HomeVisitBooking = Pick<
+  AppointmentSettings,
+  "homeVisitMinutes" | "homeVisitExtraPersonMinutes" | "homeVisitExcludedSectors"
+> & { leadDays: number; feeLabel: string | null };
+
 export type HomeAddress = {
   postalCode: string;
   street: string;

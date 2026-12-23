@@ -14,8 +14,15 @@ import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n/use-i18n";
 import { monthKey, useOpenBookingDays } from "@/hooks/use-open-booking-days";
 import { type ApptType } from "@/lib/appointments/appt-type";
+import {
+  HOME_VISIT_PLACE_LABEL,
+  formatHomeAddress,
+  homeVisitSpanMinutes,
+  type HomeVisitBooking,
+  type VisitKind,
+} from "@/lib/appointments/home-visit";
 import { appointmentIcsHref } from "@/lib/appointments/ics";
-import { MAX_PARTY_SIZE } from "@/lib/appointments/slots";
+import { MAX_PARTY_SIZE, addSgtDays } from "@/lib/appointments/slots";
 import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import { LANGUAGE_PREFERENCES, type LanguagePreference } from "@/lib/appointments/language";
 import { isFreeVisit } from "@/lib/readjustment/eligibility";
@@ -27,6 +34,15 @@ import {
   type ReadjustmentPurchaseOption,
   type UnlistedWhere,
 } from "@/components/slide-in-pages/readjustment-purchase-picker";
+import {
+  EMPTY_HOME_ADDRESS,
+  HomeAddressFields,
+  HomeVisitConfirmed,
+  HomeVisitSummary,
+  VisitChoice,
+  homeAddressBody,
+  homeAddressReady,
+} from "@/components/slide-in-pages/home-visit-fields";
 import { cn } from "@/lib/utils";
 import { trackGaEvent } from "@/lib/analytics/ga-events";
 
@@ -34,6 +50,7 @@ export type BookingLocation = { id: string; name: string; type: string; address:
 type Location = BookingLocation;
 type Slot = { id: string; startIso: string; endIso: string };
 type DaySuggestion = { date: string; count: number };
+type ConfirmedPlace = { visit: "studio"; location: Location } | { visit: "home"; address: string };
 
 function sgtToday(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -42,6 +59,12 @@ function sgtToday(): string {
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+}
+
+function sgtDayFromToday(days: number): string {
+  const [y, m, d] = sgtToday().split("-").map(Number);
+  const day = addSgtDays(y, m, d, days);
+  return [String(day.y), String(day.m).padStart(2, "0"), String(day.d).padStart(2, "0")].join("-");
 }
 
 function parseYmdLocal(ymd: string): Date {
@@ -78,14 +101,23 @@ function slotRangeLabel(slot: Slot): string {
 
 const PARTY_SIZES = Array.from({ length: MAX_PARTY_SIZE }, (_, i) => i + 1);
 
-function icsHref(loc: Location, slot: Slot, summary: string, description: string, eventId: string | null): string {
+function icsHref(
+  place: ConfirmedPlace,
+  slot: Slot,
+  summary: string,
+  description: string,
+  eventId: string | null,
+): string {
   return appointmentIcsHref({
     summary: `Mpillow ${summary}`,
     startIso: slot.startIso,
     endIso: slot.endIso,
     description,
     uid: eventId ?? `${slot.id}@mpillow`,
-    place: { visit: "studio", location: [loc.name, loc.address].filter(Boolean).join(", ") },
+    place:
+      place.visit === "home"
+        ? { visit: "home" }
+        : { visit: "studio", location: [place.location.name, place.location.address].filter(Boolean).join(", ") },
   });
 }
 
@@ -102,12 +134,22 @@ export function BookingFlow({
   locations,
   slotCapacity = 2,
   slotMinutes = 60,
+  studioNote = null,
+  homeNote = null,
+  homeVisits = null,
+  initialVisit = "studio",
+  bookingsHref = null,
 }: {
   type: ApptType;
   readjustment?: ReadjustmentBooking;
   locations: Location[];
   slotCapacity?: number;
   slotMinutes?: number;
+  studioNote?: string | null;
+  homeNote?: string | null;
+  homeVisits?: HomeVisitBooking | null;
+  initialVisit?: VisitKind;
+  bookingsHref?: string | null;
 }) {
   const { m, locale } = useI18n();
   const router = useRouter();
@@ -144,13 +186,20 @@ export function BookingFlow({
     : null;
   const purchaseReady = !readjustment || (selection === UNLISTED ? unlistedWhere !== "" : !!selectedPurchase);
 
+  const homeOffer = type === "customisation" ? homeVisits : null;
+  const [visitChoice, setVisitChoice] = React.useState<VisitKind>(initialVisit);
+  const home = visitChoice === "home" ? homeOffer : null;
+  const visit: VisitKind = home ? "home" : "studio";
+  const [address, setAddress] = React.useState(EMPTY_HOME_ADDRESS);
+  const firstDay = sgtDayFromToday(home?.leadDays ?? 0);
+
   const [party, setParty] = React.useState(1);
   const slotsNeeded = Math.ceil(party / Math.max(1, slotCapacity));
   const [locationId, setLocationId] = React.useState<string>("");
   const [date, setDate] = React.useState<string>("");
   const [dateOpen, setDateOpen] = React.useState(false);
-  const [shownMonth, setShownMonth] = React.useState(() => parseYmdLocal(sgtToday()));
-  const openDays = useOpenBookingDays(party);
+  const [shownMonth, setShownMonth] = React.useState(() => parseYmdLocal(firstDay));
+  const openDays = useOpenBookingDays(party, visit);
   const [slots, setSlots] = React.useState<Slot[]>([]);
   const [suggestions, setSuggestions] = React.useState<DaySuggestion[]>([]);
   const [refreshKey, setRefreshKey] = React.useState(0);
@@ -163,7 +212,7 @@ export function BookingFlow({
   const [marketingEmail, setMarketingEmail] = React.useState(true);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [confirmed, setConfirmed] = React.useState<Location | null>(null);
+  const [confirmed, setConfirmed] = React.useState<ConfirmedPlace | null>(null);
   const [confirmedFee, setConfirmedFee] = React.useState(0);
   const [confirmedEventId, setConfirmedEventId] = React.useState<string | null>(null);
 
@@ -171,7 +220,7 @@ export function BookingFlow({
     if (!date) return;
     let alive = true;
     setSlotsLoading(true);
-    fetch(`/api/appointments/slots?date=${date}&party=${party}`)
+    fetch(`/api/appointments/slots?date=${date}&party=${party}${visit === "home" ? "&visit=home" : ""}`)
       .then((r) => r.json())
       .then((d) => {
         if (!alive) return;
@@ -193,12 +242,12 @@ export function BookingFlow({
     return () => {
       alive = false;
     };
-  }, [date, refreshKey, party]);
+  }, [date, refreshKey, party, visit]);
 
   const location = locations.find((l) => l.id === locationId) ?? null;
   const emailValid = /^\S+@\S+\.\S+$/.test(email.trim());
   const canSubmit =
-    !!locationId &&
+    (home ? homeAddressReady(address, home) : !!locationId) &&
     !!slot &&
     !slotsLoading &&
     name.trim().length > 0 &&
@@ -207,16 +256,28 @@ export function BookingFlow({
     purchaseReady &&
     !submitting;
 
+  function chooseVisit(next: VisitKind) {
+    const nextFirstDay = sgtDayFromToday(next === "home" ? (homeOffer?.leadDays ?? 0) : 0);
+    const nextFirst = parseYmdLocal(nextFirstDay);
+    const nextMonth = monthKey(shownMonth) < monthKey(nextFirst) ? nextFirst : shownMonth;
+    setVisitChoice(next);
+    setSlot(null);
+    setError(null);
+    setShownMonth(nextMonth);
+    if (date && date < nextFirstDay) setDate("");
+    void openDays.load(nextMonth, party, next);
+  }
+
   async function openDatePicker(open: boolean) {
     setDateOpen(open);
     if (!open) return;
     const shown = date ? parseYmdLocal(date) : shownMonth;
     setShownMonth(shown);
     const days = await openDays.load(shown);
-    const today = parseYmdLocal(sgtToday());
-    if (date || days?.size !== 0 || monthKey(shown) !== monthKey(today)) return;
+    const first = parseYmdLocal(firstDay);
+    if (date || days?.size !== 0 || monthKey(shown) !== monthKey(first)) return;
     // ponytail: skips ahead one month at most; loop up to the booking limit if whole months fill up.
-    const next = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+    const next = new Date(first.getFullYear(), first.getMonth() + 1, 1);
     setShownMonth((current) => (monthKey(current) === monthKey(shown) ? next : current));
     void openDays.load(next);
   }
@@ -245,7 +306,7 @@ export function BookingFlow({
     if (res.ok) {
       setConfirmedEventId(body?.eventId ?? null);
       setConfirmedFee(typeof body?.feeAmount === "number" ? body.feeAmount : 0);
-      setConfirmed(location);
+      setConfirmed({ visit: "studio", location });
       trackGaEvent({
         name: "book_appointment",
         params: { location_id: String(locationId), location_name: location.name, appointment_type: type },
@@ -268,9 +329,30 @@ export function BookingFlow({
     setError(body?.error ?? t.errorGeneric);
   }
 
+  function refusal(status: number, body: { code?: string; error?: string } | null): string {
+    if (status === 409 && !body?.code) return t.errorSlotTaken;
+    switch (body?.code) {
+      case "home_visits_disabled":
+        return t.homeVisit.errorDisabled;
+      case "postal_invalid":
+        return t.homeVisit.postalInvalid;
+      case "postal_outside":
+        return t.homeVisit.postalOutside;
+      case "location_closed":
+        return t.errorLocationClosed;
+      default:
+        return body?.error ?? t.errorGeneric;
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!canSubmit || !slot || !location) return;
+    const place: ConfirmedPlace | null = home
+      ? { visit: "home", address: formatHomeAddress(homeAddressBody(address)) }
+      : location
+        ? { visit: "studio", location }
+        : null;
+    if (!canSubmit || !slot || !place) return;
     setSubmitting(true);
     setError(null);
     if (readjustment) {
@@ -288,7 +370,7 @@ export function BookingFlow({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          location_id: locationId,
+          ...(home ? { visit: "home", home_address: homeAddressBody(address) } : { location_id: locationId }),
           start_iso: slot.startIso,
           party_size: party,
           guest_name: name.trim(),
@@ -302,21 +384,24 @@ export function BookingFlow({
       if (res.ok) {
         const body = await res.json().catch(() => null);
         setConfirmedEventId(body?.eventId ?? null);
-        setConfirmed(location);
+        setConfirmed(place);
         trackGaEvent({
           name: "book_appointment",
-          params: { location_id: String(locationId), location_name: location?.name, appointment_type: type },
+          params: {
+            ...(place.visit === "home"
+              ? { location_id: "home", location_name: HOME_VISIT_PLACE_LABEL }
+              : { location_id: String(place.location.id), location_name: place.location.name }),
+            appointment_type: type,
+          },
         });
         return;
       }
-      if (res.status === 409) {
-        setError(t.errorSlotTaken);
+      const body = await res.json().catch(() => null);
+      setError(refusal(res.status, body));
+      if (res.status === 409 && !body?.code) {
         setSlot(null);
         setRefreshKey((k) => k + 1);
         openDays.forget();
-      } else {
-        const body = await res.json().catch(() => null);
-        setError(body?.error ?? t.errorGeneric);
       }
     } catch {
       setError(t.errorGeneric);
@@ -325,8 +410,49 @@ export function BookingFlow({
     }
   }
 
-  if (confirmed) {
+  function bookAnother() {
+    setConfirmed(null);
+    setConfirmedEventId(null);
+    setSlot(null);
+    setSlots([]);
+    setSuggestions([]);
+    setDate("");
+    setParty(1);
+    openDays.forget();
+    setName(readjustment?.prefill.name ?? "");
+    setPhone(readjustment?.prefill.phone ?? "");
+    setEmail(readjustment?.prefill.email ?? "");
+    setLanguage("none");
+    setError(null);
+    setAddress(EMPTY_HOME_ADDRESS);
+  }
+
+  const peopleNote = type === "customisation" ? `${typeLabel} · ${peopleLabel(party)}` : typeLabel;
+  const visitWhen = slot && date ? `${dateLabel(date)}, ${slotRangeLabel(slot)}` : null;
+  const withStudioNote = (body: React.ReactElement) => (
+    <>
+      {studioNote && !home ? (
+        <p className="mb-5 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">{studioNote}</p>
+      ) : null}
+      {body}
+    </>
+  );
+
+  if (confirmed?.visit === "home" && slot && visitWhen) {
     return (
+      <HomeVisitConfirmed
+        when={visitWhen}
+        address={confirmed.address}
+        people={peopleLabel(party)}
+        calendarHref={icsHref(confirmed, slot, typeLabel, peopleNote, confirmedEventId)}
+        bookingsHref={bookingsHref}
+        onAgain={bookAnother}
+      />
+    );
+  }
+
+  if (confirmed?.visit === "studio") {
+    return withStudioNote(
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
         <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Check className="size-6" />
@@ -334,7 +460,7 @@ export function BookingFlow({
         <p className="text-lg font-medium">{t.confirmedTitle}</p>
         <p className="text-sm text-muted-foreground">
           {slot ? (type === "customisation" ? slotRangeLabel(slot) : slotLabel(slot.startIso)) : ""} {t.confirmedAt}{" "}
-          {confirmed.name}
+          {confirmed.location.name}
         </p>
         {type === "customisation" ? <p className="text-sm font-medium">{peopleLabel(party)}</p> : null}
         {readjustment ? (
@@ -342,52 +468,61 @@ export function BookingFlow({
             {confirmedFee > 0 ? rt.confirmedFeeDue.replace("{fee}", formatSgd(confirmedFee)) : rt.confirmedFree}
           </p>
         ) : null}
-        {confirmed.address ? (
+        {confirmed.location.address ? (
           <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
             <MapPin className="size-4 shrink-0" />
-            {confirmed.address}
+            {confirmed.location.address}
           </p>
         ) : null}
         {slot ? (
           <a
-            href={icsHref(
-              confirmed,
-              slot,
-              typeLabel,
-              type === "customisation" ? `${typeLabel} · ${peopleLabel(party)}` : typeLabel,
-              confirmedEventId,
-            )}
+            href={icsHref(confirmed, slot, typeLabel, peopleNote, confirmedEventId)}
             download="appointment.ics"
             className={cn(buttonVariants({ variant: "default" }), "mt-2")}
           >
             {t.saveToCalendar}
           </a>
         ) : null}
-        <Button
-          variant="outline"
-          onClick={() => {
-            setConfirmed(null);
-            setConfirmedEventId(null);
-            setSlot(null);
-            setSlots([]);
-            setSuggestions([]);
-            setDate("");
-            setParty(1);
-            openDays.forget();
-            setName(readjustment?.prefill.name ?? "");
-            setPhone(readjustment?.prefill.phone ?? "");
-            setEmail(readjustment?.prefill.email ?? "");
-            setLanguage("none");
-            setError(null);
-          }}
-        >
+        <Button variant="outline" onClick={bookAnother}>
           {t.bookAnother}
         </Button>
-      </div>
+      </div>,
     );
   }
 
-  return (
+  const homeSpan = home ? spanLabel(homeVisitSpanMinutes(party, home)) : "";
+  const showRange = !!home || slotsNeeded > 1;
+
+  const locationField = (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor="booking-location">{t.locationLabel}</Label>
+      <Select
+        value={locationId}
+        onValueChange={(id) => {
+          setLocationId(id);
+          void openDays.load(shownMonth);
+        }}
+      >
+        <SelectTrigger id="booking-location" className="w-full">
+          <SelectValue placeholder={t.locationPlaceholder} />
+        </SelectTrigger>
+        <SelectContent>
+          {locations.map((l) => (
+            <SelectItem key={l.id} value={l.id}>
+              <span className="flex flex-col">
+                <span>{l.name}</span>
+                {l.address ? (
+                  <span className="text-xs text-muted-foreground">{l.address}</span>
+                ) : null}
+              </span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
+  return withStudioNote(
     <form onSubmit={submit} className="flex flex-1 flex-col gap-5">
       {readjustment ? (
         <ReadjustmentPurchasePicker
@@ -404,11 +539,25 @@ export function BookingFlow({
         />
       ) : null}
 
+      {homeOffer ? (
+        <VisitChoice visit={visit} visitMinutes={homeOffer.homeVisitMinutes} onChange={chooseVisit} />
+      ) : null}
+      {home ? (
+        <HomeAddressFields
+          address={address}
+          booking={home}
+          onChange={setAddress}
+          onStudio={() => chooseVisit("studio")}
+        />
+      ) : homeOffer ? (
+        locationField
+      ) : null}
+
       {type === "customisation" ? (
         <fieldset className="flex flex-col gap-2" aria-describedby="booking-party-hint">
-          <legend className="mb-2 text-sm leading-none font-medium">{t.partyLabel}</legend>
+          <legend className="mb-2 text-sm leading-none font-medium">{home ? t.homeVisit.partyLabel : t.partyLabel}</legend>
           <p id="booking-party-hint" className="text-sm text-muted-foreground">
-            {t.partyHint}
+            {home ? t.homeVisit.partyHint : t.partyHint}
           </p>
           <div className="grid grid-cols-4 gap-2">
             {PARTY_SIZES.map((n) => (
@@ -420,6 +569,7 @@ export function BookingFlow({
                   checked={party === n}
                   onChange={() => {
                     setParty(n);
+                    if (home) setSlot(null);
                     void openDays.load(shownMonth, n);
                   }}
                   aria-label={peopleLabel(n)}
@@ -439,7 +589,11 @@ export function BookingFlow({
               </label>
             ))}
           </div>
-          {slotsNeeded > 1 ? (
+          {home ? (
+            <p className="text-sm text-muted-foreground">
+              {t.homeVisit.partySpan.replace("{party}", peopleLabel(party)).replace("{span}", homeSpan)}
+            </p>
+          ) : slotsNeeded > 1 ? (
             <p className="text-sm text-muted-foreground">
               {t.partySpanNote
                 .replace("{capacity}", peopleLabel(slotCapacity))
@@ -456,32 +610,7 @@ export function BookingFlow({
         </fieldset>
       ) : null}
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="booking-location">{t.locationLabel}</Label>
-        <Select
-          value={locationId}
-          onValueChange={(id) => {
-            setLocationId(id);
-            void openDays.load(shownMonth);
-          }}
-        >
-          <SelectTrigger id="booking-location" className="w-full">
-            <SelectValue placeholder={t.locationPlaceholder} />
-          </SelectTrigger>
-          <SelectContent>
-            {locations.map((l) => (
-              <SelectItem key={l.id} value={l.id}>
-                <span className="flex flex-col">
-                  <span>{l.name}</span>
-                  {l.address ? (
-                    <span className="text-xs text-muted-foreground">{l.address}</span>
-                  ) : null}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {homeOffer ? null : locationField}
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="booking-date">{t.dateLabel}</Label>
@@ -490,7 +619,7 @@ export function BookingFlow({
           value={date}
           onChange={setDate}
           placeholder={t.datePlaceholder}
-          min={sgtToday()}
+          min={firstDay}
           disabledDays={openDays.noOpenTime}
           month={shownMonth}
           onMonthChange={(m) => {
@@ -500,6 +629,13 @@ export function BookingFlow({
           open={dateOpen}
           onOpenChange={(open) => void openDatePicker(open)}
         />
+        {home && home.leadDays > 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {home.leadDays === 1
+              ? t.homeVisit.leadNoteOne
+              : t.homeVisit.leadNote.replace("{n}", String(home.leadDays))}
+          </p>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-2" aria-live="polite">
@@ -534,7 +670,7 @@ export function BookingFlow({
             ) : null}
           </div>
         ) : (
-          <div className={cn("grid gap-2", slotsNeeded > 1 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3 sm:grid-cols-4")}>
+          <div className={cn("grid gap-2", showRange ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3 sm:grid-cols-4")}>
             {slots.map((s) => (
               <Button
                 key={s.id}
@@ -543,7 +679,7 @@ export function BookingFlow({
                 className={cn("h-9 max-md:min-h-11", slot?.id === s.id && "ring-2 ring-ring")}
                 onClick={() => setSlot(s)}
               >
-                {slotsNeeded > 1 ? slotRangeLabel(s) : slotLabel(s.startIso)}
+                {showRange ? slotRangeLabel(s) : slotLabel(s.startIso)}
               </Button>
             ))}
           </div>
@@ -642,14 +778,24 @@ export function BookingFlow({
         <p className="text-xs text-muted-foreground">{rt.feeInPersonNote.replace("{fee}", formatSgd(quote.fee))}</p>
       ) : null}
 
+      {home ? (
+        <HomeVisitSummary
+          when={visitWhen}
+          span={homeSpan}
+          address={homeAddressReady(address, home) ? formatHomeAddress(homeAddressBody(address)) : null}
+          feeLabel={home.feeLabel}
+          note={homeNote}
+        />
+      ) : null}
+
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {readjustment && !purchaseReady ? (
         <p className="text-sm text-muted-foreground">{rt.pickFirst}</p>
       ) : null}
 
       <Button type="submit" disabled={!canSubmit} className="mt-1 h-12 text-base">
-        {submitting ? t.submitting : t.submit}
+        {submitting ? t.submitting : home ? t.homeVisit.submit : t.submit}
       </Button>
-    </form>
+    </form>,
   );
 }
