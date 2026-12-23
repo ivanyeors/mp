@@ -50,7 +50,7 @@ async function check(name, run) {
     console.log(`ok    ${name}: ${said}`);
   } catch (e) {
     failed += 1;
-    console.log(`FAIL  ${name}: ${String(e.message).split("\n")[0]}`);
+    console.log(`FAIL  ${name}: ${String(e.message).split("\n")[0]} ${/waiting for .*/.exec(String(e.message))?.[0] ?? ""}`.trimEnd());
   }
 }
 const must = (truth, what) => {
@@ -184,6 +184,157 @@ await check("paired build, out to the Mbolster and back to the review", async ()
   clean(page);
   await page.context().close();
   return `after a reload on ${afterReload}; back on details; ${order}`;
+});
+
+/** The scripts a visit downloads only on its way to the review step. */
+async function lateScripts(path) {
+  const page = await visitor();
+  const asked = new Set();
+  page.on("request", (r) => r.url().includes("/_next/static/chunks/") && r.url().endsWith(".js") && asked.add(r.url()));
+  await open(page, path);
+  const first = new Set(asked);
+  await walk(page);
+  await page.waitForTimeout(1500);
+  await page.context().close();
+  return new Set([...asked].filter((url) => !first.has(url)));
+}
+
+async function cutOff(page, late) {
+  const network = { down: true, refused: 0 };
+  await page.route("**/_next/static/chunks/**", (route) => {
+    if (!network.down || !late.has(route.request().url())) return route.continue();
+    network.refused += 1;
+    return route.abort();
+  });
+  return network;
+}
+
+/** Fills the review step and presses Pay; answers the hold itself, so no Order is made. */
+async function pay(page) {
+  const holds = [];
+  await page.route("**/api/results/hold", (route) => {
+    holds.push(route.request().postDataJSON());
+    return route.fulfill({ status: 503, json: { error: "Stopped by the lab" } });
+  });
+  for (const name of ["Satin White", "Natural White Linen", "Camel"]) {
+    const choice = page.getByRole("button", { name }).filter({ visible: true }).first();
+    if (await choice.count()) await choice.click();
+  }
+  await page.locator("#hold-email").fill("lab-visitor@example.com");
+  await page.locator("#hold-phone").fill("87805311");
+  await page.locator("#hold-discovery").click();
+  await page.getByText("Google", { exact: true }).filter({ visible: true }).last().click();
+  await page.locator("#hold-recipient").fill("Lab Visitor");
+  await page.locator("#hold-line1").fill("1 Example Street");
+  await page.locator("#hold-postal").fill("018956");
+  if (await page.locator("#hold-city").count()) await page.locator("#hold-city").fill("Singapore");
+  await page.waitForTimeout(2500);
+  await page.getByRole("button", { name: /^(Pay|Pre-order)$/ }).filter({ visible: true }).last().click({ timeout: 15000 });
+  await page.waitForTimeout(2500);
+  must(holds.length === 1, `the hold was not asked for: ${JSON.stringify(await page.locator("[data-sonner-toast], .text-destructive").allInnerTexts())}`);
+  return holds[0];
+}
+
+for (const [path, key, marker] of [
+  ["/en-sg/mp-config", "mp_config_response_id", "mp_hold_cancel_mp-full_v1"],
+  ["/en-sg/mp-basic", "mp_basic_response_id", "mp_hold_cancel_mp-basic_v1"],
+  ["/en-sg/mbolster-config", "mbolster_config_session_id", "mp_hold_cancel_mbolster_v1"],
+]) {
+  await check(`${path} opened again while its review scripts cannot download`, async () => {
+    const late = await lateScripts(path);
+    const page = await visitor();
+    await open(page, path);
+    await walk(page);
+    await page.waitForTimeout(2500);
+    const before = await page.evaluate((k) => localStorage.getItem(k), key);
+    must(await page.evaluate((k) => localStorage.getItem(k), marker), "no choices were kept on the device");
+    const saves = [];
+    page.on("request", (r) => r.method() === "POST" && r.url().endsWith("/api/mp-config/responses") && saves.push(r.postDataJSON()));
+    const network = await cutOff(page, late);
+    await page.context().newCDPSession(page).then(async (cdp) => {
+      await cdp.send("Network.enable");
+      await cdp.send("Network.clearBrowserCache");
+    });
+    await page.goto(origin + path, { waitUntil: "load" });
+    await page.waitForTimeout(5000);
+    const at = await stepOf(page);
+    network.down = false;
+    must(network.refused > 0, "nothing was cut off");
+    must(at === "welcome", `on ${at}`);
+    await walk(page);
+    await page.waitForTimeout(2500);
+    const after = await page.evaluate((k) => localStorage.getItem(k), key);
+    must(!(await shows(page, "Still checking this device")), "the session check never settled");
+    if (!path.includes("mbolster")) {
+      must(saves.some((s) => s.id === after && s.draftEmail), "the name and email step did not save");
+      must(saves.some((s) => s.id === after && !s.draftEmail && !s.isFinal), "no autosave");
+    }
+    await pay(page);
+    clean(page);
+    await page.context().close();
+    return `${after === before ? "the same" : "a new"} Result, saved, and the hold is asked for`;
+  });
+}
+
+await check("/en-sg/mbolster-config on a line that is down: every Continue says so, one Back goes back", async () => {
+  const late = await lateScripts("/en-sg/mbolster-config");
+  const page = await visitor();
+  const network = await cutOff(page, late);
+  await open(page, "/en-sg/mbolster-config");
+  await walk(page, { until: "recommendation" });
+  const press = (name) => page.getByRole("button", { name }).filter({ visible: true }).last().click();
+  const notices = () => page.evaluate(() => window.__told.length);
+  await page.evaluate(() => {
+    window.__told = [];
+    new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) for (const node of addedNodes) {
+        if (node.nodeType === 1 && node.matches("[data-sonner-toaster], [data-sonner-toast]")) {
+          const toasts = node.matches("[data-sonner-toast]") ? [node] : node.querySelectorAll("[data-sonner-toast]");
+          for (const toast of toasts) window.__told.push(toast.textContent);
+        }
+      }
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+  for (const count of [1, 2, 3]) {
+    await press("Continue");
+    await page.waitForFunction((n) => window.__told.length >= n, count, { timeout: 8000 });
+    must((await notices()) === count, `${await notices()} notices after ${count} presses`);
+    must((await stepOf(page)) === "recommendation", `on ${await stepOf(page)}`);
+  }
+  await press("Back");
+  await page.waitForTimeout(800);
+  must((await stepOf(page)) === "sleep-position", `one Back: on ${await stepOf(page)}`);
+  network.down = false;
+  await walk(page);
+  clean(page);
+  await page.context().close();
+  return "3 presses, 3 notices, one Back, then the review step";
+});
+
+await check("/en-sg/mbolster-config Back while the review scripts are still on their way", async () => {
+  const late = await lateScripts("/en-sg/mbolster-config");
+  const page = await visitor();
+  let letThrough;
+  const through = new Promise((resolve) => (letThrough = resolve));
+  await page.route("**/_next/static/chunks/**", async (route) => {
+    if (late.has(route.request().url())) await through;
+    await route.continue();
+  });
+  await open(page, "/en-sg/mbolster-config");
+  await walk(page, { until: "recommendation" });
+  await page.getByRole("button", { name: "Continue" }).filter({ visible: true }).last().click();
+  await page.waitForTimeout(500);
+  must((await stepOf(page)) === "recommendation", `on ${await stepOf(page)}`);
+  await page.getByRole("button", { name: "Back" }).filter({ visible: true }).last().click();
+  await page.waitForTimeout(800);
+  must((await stepOf(page)) === "sleep-position", `one Back: on ${await stepOf(page)}`);
+  letThrough();
+  await page.waitForTimeout(1500);
+  must((await stepOf(page)) === "sleep-position", "it jumped forward when they arrived");
+  await walk(page);
+  clean(page);
+  await page.context().close();
+  return "one Back goes back, and the scripts arriving move nothing";
 });
 
 await check("/en-sg/mbolster-config review step after its scripts fail to download", async () => {

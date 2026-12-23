@@ -15,12 +15,12 @@ const idle = () =>
     else setTimeout(resolve, 0);
   });
 
-async function withRetries<T>(load: () => Promise<T>): Promise<T> {
+async function withRetries<T>(load: () => Promise<T>, tries: number): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await load();
     } catch (error) {
-      if (attempt >= TRIES) throw error;
+      if (attempt >= tries) throw error;
       await new Promise((resolve) => setTimeout(resolve, PAUSE_MS * attempt));
     }
   }
@@ -30,12 +30,14 @@ export function lateParts<Parts extends object>(load: () => Promise<Parts>, onFa
   let loaded: Parts | null = null;
   let loading: Promise<Parts> | null = null;
   let warming = false;
+  let failedBefore = false;
+  let toldOf: Promise<Parts> | null = null;
   const listeners = new Set<() => void>();
 
   const isLoaded = () => loaded !== null;
 
   const preload = (): Promise<Parts> => {
-    loading ??= withRetries(load).then(
+    loading ??= withRetries(load, failedBefore ? 1 : TRIES).then(
       (parts) => {
         loaded = parts;
         listeners.forEach((tell) => tell());
@@ -43,10 +45,18 @@ export function lateParts<Parts extends object>(load: () => Promise<Parts>, onFa
       },
       (error) => {
         loading = null;
+        failedBefore = true;
         throw error;
       },
     );
     return loading;
+  };
+
+  const loadOrTell = () => {
+    const attempt = preload();
+    if (attempt === toldOf) return;
+    toldOf = attempt;
+    attempt.catch(() => onFailure?.());
   };
 
   const subscribe = (tell: () => void) => {
@@ -55,13 +65,14 @@ export function lateParts<Parts extends object>(load: () => Promise<Parts>, onFa
   };
 
   const subscribeAndLoad = (tell: () => void) => {
-    preload().catch(() => onFailure?.());
+    loadOrTell();
     return subscribe(tell);
   };
 
   return {
     preload,
     isLoaded,
+    loadOrTell,
     warm() {
       if (warming || loading) return;
       warming = true;
@@ -73,9 +84,10 @@ export function lateParts<Parts extends object>(load: () => Promise<Parts>, onFa
           warming = false;
         });
     },
-    whenLoaded(then: () => void) {
-      if (isLoaded()) then();
-      else preload().then(then, () => onFailure?.());
+    whenLoaded(then: () => void, otherwise?: () => void) {
+      if (isLoaded()) return then();
+      if (!otherwise) loadOrTell();
+      void preload().then(then, otherwise ?? (() => undefined));
     },
     useShownStep<Step extends string>(asked: Step, needsParts: (step: Step) => boolean): Step {
       const needed = needsParts(asked);

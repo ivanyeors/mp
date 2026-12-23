@@ -505,7 +505,7 @@ export function MbolsterConfigClient({
         sessionCheckedRef.current = true;
         setSessionCheck(check);
       };
-      if (hasHoldCancelDraft("mbolster")) previewParts.whenLoaded(settle);
+      if (check.kept && hasHoldCancelDraft("mbolster")) previewParts.whenLoaded(settle, () => startFresh(check.id));
       else settle();
     };
     const startFresh = (previous: string | null) => {
@@ -693,7 +693,7 @@ export function MbolsterConfigClient({
     if (!holdCancelled && !sessionCheck) return;
     restoreDecidedRef.current = true;
     const check = sessionCheck ?? { id: null, kept: false };
-    const draft = readHoldCancelDraft(window.localStorage, "mbolster");
+    const draft = holdCancelled || check.kept ? readHoldCancelDraft(window.localStorage, "mbolster") : null;
     let savedStep: Step | null = null;
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem("mbolster_config_v3");
@@ -1034,20 +1034,15 @@ export function MbolsterConfigClient({
   }, [state.step]);
 
   const goNext = () => {
-    previewParts.warm();
-    setState((s) => {
-      const idx = STEP_ORDER.indexOf(s.step);
-      const next = idx < STEP_ORDER.length - 1 ? STEP_ORDER[idx + 1] : s.step;
-      return { ...s, step: next };
-    });
+    const next = STEP_ORDER[stepIndex(state.step) + 1] ?? state.step;
+    if (stepNeedsPreviewParts(next)) previewParts.loadOrTell();
+    else previewParts.warm();
+    setState((s) => ({ ...s, step: next }));
   };
 
   const goBack = () => {
-    setState((s) => {
-      const idx = STEP_ORDER.indexOf(s.step);
-      const prev = idx > 0 ? STEP_ORDER[idx - 1] : s.step;
-      return { ...s, step: prev };
-    });
+    const prev = STEP_ORDER[stepIndex(state.step) - 1] ?? state.step;
+    setState((s) => ({ ...s, step: prev }));
   };
 
   const reset = () => {

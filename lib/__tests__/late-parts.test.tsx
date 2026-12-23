@@ -96,6 +96,48 @@ describe("lateParts", () => {
     expect(host.textContent).toBe("Review for Ann");
   });
 
+  it("settles work that waited for the parts when they cannot load, once, and in place of the notice", async () => {
+    vi.useFakeTimers();
+    const onFailure = vi.fn();
+    const parts = lateParts(async (): Promise<typeof partsModule> => {
+      throw new Error("the network is down");
+    }, onFailure);
+    const work = vi.fn();
+    const otherwise = vi.fn();
+    parts.whenLoaded(work, otherwise);
+    await vi.runAllTimersAsync();
+    expect(otherwise).toHaveBeenCalledTimes(1);
+    expect(work).not.toHaveBeenCalled();
+    expect(onFailure).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("tells of each failed attempt once, and after a first failure answers the next press at once", async () => {
+    vi.useFakeTimers();
+    let up = false;
+    const load = vi.fn(async () => {
+      if (!up) throw new Error("the network is down");
+      return partsModule;
+    });
+    const onFailure = vi.fn();
+    const parts = lateParts(load, onFailure);
+    parts.loadOrTell();
+    parts.loadOrTell();
+    await vi.runAllTimersAsync();
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    parts.loadOrTell();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledTimes(4);
+    expect(onFailure).toHaveBeenCalledTimes(2);
+    up = true;
+    parts.loadOrTell();
+    await vi.runAllTimersAsync();
+    expect(parts.isLoaded()).toBe(true);
+    expect(onFailure).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
   it("starts warming only once the step that was clicked has settled, and once", async () => {
     vi.useFakeTimers();
     const load = vi.fn(async () => partsModule);

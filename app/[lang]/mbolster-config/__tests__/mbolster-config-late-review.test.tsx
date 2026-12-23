@@ -1,0 +1,265 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { Suspense, act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { byLabel, click, settle, typeField, until } from "@/components/block-editor/__tests__/dom";
+import { holdCancelDraftKey } from "@/lib/configurator/hold-cancel-restore";
+import { PAIRED_HANDOFF_KEY } from "@/lib/configurator/paired-mbolster";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/en-sg/mbolster-config",
+  useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
+}));
+vi.mock("next/image", () => ({ default: ({ alt }: { alt: string }) => <span data-image={alt} /> }));
+vi.mock("next/dynamic", () => ({ default: () => () => null }));
+vi.mock("@/components/spatial/xray-bolster", () => ({ XrayBolster: () => null }));
+vi.mock("@/components/spatial/xray-section-dock", () => ({ XraySectionDock: () => null }));
+vi.mock("@/components/configurator/config-image-upload", () => ({ ConfigImageUpload: () => null }));
+
+const told = vi.hoisted(() => ({ error: [] as string[], message: [] as string[] }));
+vi.mock("sonner", () => ({
+  toast: Object.assign(() => undefined, {
+    error: (text: string) => told.error.push(text),
+    message: (text: string) => told.message.push(text),
+    success: () => undefined,
+  }),
+}));
+
+const COULD_NOT_LOAD = "Couldn't load the next step. Check your connection, then try again.";
+const STILL_LOADING = 60_000;
+
+/** The review step's code, as the network would give it: on its way, cut off, or here. */
+let net: "held" | "down" | "up" = "held";
+let waiting: (() => void)[] = [];
+const letThrough = () =>
+  act(async () => {
+    net = "up";
+    waiting.splice(0).forEach((go) => go());
+  });
+
+let MbolsterConfigClient: typeof import("../mbolster-config-client").MbolsterConfigClient;
+let root: Root | null = null;
+let host: HTMLElement;
+let saved: { id: string; draftEmail?: string }[] = [];
+let storedResult: () => unknown = () => ({ ok: true, status: 200, json: async () => ({}) });
+const answered = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+
+const freshPage = async () => {
+  vi.resetModules();
+  vi.doMock("../preview-parts", async () => {
+    if (net === "held") await new Promise<void>((go) => waiting.push(go));
+    if (net === "down") throw new Error("the network is down");
+    return vi.importActual("../preview-parts");
+  });
+  ({ MbolsterConfigClient } = await import("../mbolster-config-client"));
+};
+const show = async (node: ReactNode) => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<Suspense fallback={<p>Not yet</p>}>{node}</Suspense>));
+  await settle();
+};
+const step = () => host.querySelector("[data-step]")?.getAttribute("data-step");
+const reaches = (name: string) => until(() => step() === name || null, 400);
+
+beforeEach(() => {
+  net = "held";
+  waiting = [];
+  saved = [];
+  told.error.length = 0;
+  told.message.length = 0;
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  window.history.replaceState({}, "", "/en-sg/mbolster-config");
+  storedResult = () => answered({ response: { id: KEPT, is_final: false } });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith(`/api/mp-config/responses/${KEPT}`)) return storedResult();
+      if (url === "/api/mp-config/responses" && init?.method === "POST") {
+        saved.push(JSON.parse(String(init.body)));
+        return answered({ id: saved.at(-1)!.id });
+      }
+      if (url.startsWith("/api/shop/shipping?")) return answered({ rows: [] });
+      if (url === "/api/shop/shipping/countries") return answered({ countries: ["SG"] });
+      if (url === "/api/account/addresses") return answered({ signedIn: false, addresses: [] });
+      if (url.startsWith("/api/results/addons")) return answered({ addons: [] });
+      if (url === "/api/shop/customize") return answered(RECOMMENDATION);
+      return answered({});
+    }),
+  );
+});
+afterEach(async () => {
+  act(() => root?.unmount());
+  root = null;
+  host?.remove();
+  await settle();
+  vi.unstubAllGlobals();
+});
+
+const KEPT = "0aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const SELECTIONS = {
+  selectedCover: null,
+  selectedCase: null,
+  selectedAddons: [],
+  selectedShippingId: "",
+  holdEmail: "ada@example.com",
+  holdPhone: "",
+  discoverySource: "",
+  discoverySourceOther: "",
+  notes: "",
+  holdAddress: { recipient: "", line1: "", line2: "", city: "", postal_code: "", country: "SG" },
+};
+const RECOMMENDATION = {
+  ok: true,
+  product_type: "bolster",
+  bolster_variant: "medium",
+  recommended_bolster_variant: "medium",
+  default_template_id: null,
+  recommendation: { recommended_size: "medium", recommended_kind: "bolster", filling_lines: [], summary: "", explanation: "" },
+  pillow_product: { id: 1, size: "medium", kind: "bolster" },
+  variant: { id: "v1", product_id: "p1", price: 80, currency: "SGD" },
+  components: { covers: [], cases: [], protectors: [], packaging: [] },
+  templates: [],
+  available_fillings: [],
+  recommendation_record: { flow: "mbolster", size: "medium", templateId: null, flowRoute: null },
+};
+const SESSION_KEY = "mbolster_config_session_id";
+const leftOnReview = () => {
+  window.localStorage.setItem(SESSION_KEY, KEPT);
+  window.localStorage.setItem(
+    holdCancelDraftKey("mbolster"),
+    JSON.stringify({
+      v: 1,
+      surface: "mbolster",
+      step: "preview",
+      responseId: KEPT,
+      heightUnit: "cm",
+      heightCm: "170",
+      sleepPosition: "side",
+      selections: SELECTIONS,
+    }),
+  );
+};
+const page = (props: Partial<Parameters<typeof MbolsterConfigClient>[0]> = {}) => (
+  <MbolsterConfigClient info={{ h1: "Customise", lede: "", faqTitle: null, faqItems: [] }} discoverySourceOptions={[]} {...props} />
+);
+const toRecommendation = async () => {
+  await click(byLabel("Get Started")!);
+  await reaches("height");
+  typeField(host.querySelector<HTMLInputElement>('input[placeholder^="e.g."]')!, "67");
+  await click(byLabel("Continue")!);
+  await reaches("sleep-position");
+  await click([...host.querySelectorAll("button")].find((b) => /Side sleeper/i.test(b.textContent ?? ""))!);
+  await click([...host.querySelectorAll("button")].find((b) => /^(Continue|Get Recommendation)/.test(b.textContent ?? ""))!);
+  await reaches("recommendation");
+};
+
+describe("the bolster configurator before its review step's code has arrived", () => {
+  it("comes back from a cancelled payment onto the review step, with the notice", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    window.history.replaceState({}, "", "/en-sg/mbolster-config?hold_cancelled=1");
+    await freshPage();
+    await show(page({ returning: true }));
+    expect(host.textContent).toContain("Not yet");
+    await letThrough();
+    await reaches("preview");
+    expect(told.message).toEqual(["Payment cancelled"]);
+    expect(window.localStorage.getItem(SESSION_KEY)).toBe(KEPT);
+  });
+
+  it("opens the Mbolster of a pair with its height", { timeout: STILL_LOADING }, async () => {
+    window.history.replaceState({}, "", "/en-sg/mbolster-config?paired=1");
+    window.sessionStorage.setItem(
+      PAIRED_HANDOFF_KEY,
+      JSON.stringify({
+        v: 2,
+        anchorId: "anchor-1",
+        companionId: "companion-1",
+        sleepPosition: "side",
+        reason: "",
+        configPath: "/mp-config",
+        pillow: { label: "Mpillow", ballpark: 200, currency: "SGD" },
+        bolster: { heightUnit: "cm", heightCm: "170" },
+      }),
+    );
+    await freshPage();
+    await show(page({ returning: true }));
+    await letThrough();
+    await reaches("height");
+    expect(host.querySelector<HTMLInputElement>('input[placeholder^="e.g."]')!.value).toBe("170");
+  });
+
+  it("holds a fast visitor on the recommendation, and one press of Back goes back", { timeout: STILL_LOADING }, async () => {
+    await freshPage();
+    await show(page());
+    await toRecommendation();
+    await click(byLabel("Continue")!);
+    expect(step()).toBe("recommendation");
+    await click(byLabel("Back")!);
+    await reaches("sleep-position");
+    await click([...host.querySelectorAll("button")].find((b) => /^(Continue|Get Recommendation)/.test(b.textContent ?? ""))!);
+    await reaches("recommendation");
+    await click(byLabel("Continue")!);
+    await letThrough();
+    await reaches("preview");
+    expect(told.error).toEqual([]);
+  });
+
+  it("says so on every press that cannot go on, still goes back in one press, and goes on once it can", { timeout: STILL_LOADING }, async () => {
+    net = "down";
+    await freshPage();
+    await show(page());
+    await toRecommendation();
+    for (const press of [1, 2, 3]) {
+      await click(byLabel("Continue")!);
+      await until(() => told.error.length >= press || null, 200);
+      await settle(100);
+      expect(told.error).toEqual(Array(press).fill(COULD_NOT_LOAD));
+      expect(step()).toBe("recommendation");
+    }
+    await click(byLabel("Back")!);
+    await reaches("sleep-position");
+    await click([...host.querySelectorAll("button")].find((b) => /^(Continue|Get Recommendation)/.test(b.textContent ?? ""))!);
+    await reaches("recommendation");
+    net = "up";
+    await click(byLabel("Continue")!);
+    await reaches("preview");
+    expect(told.error).toHaveLength(3);
+  });
+
+  it("restores the review step on a device that left it there", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    await freshPage();
+    await show(page());
+    await settle(50);
+    expect(waiting).toHaveLength(1);
+    expect(step()).toBe("welcome");
+    await letThrough();
+    await reaches("preview");
+    expect(window.localStorage.getItem(SESSION_KEY)).toBe(KEPT);
+  });
+
+  it("starts a new Result that keeps its answers when that code cannot be downloaded", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    net = "down";
+    await freshPage();
+    await show(page());
+    await until(() => (window.localStorage.getItem(SESSION_KEY) !== KEPT ? true : null), 400);
+    expect(told.error).toEqual([]);
+    net = "up";
+    await toRecommendation();
+    expect(JSON.parse(window.localStorage.getItem("mbolster_config_v4")!)).toMatchObject({ step: "recommendation", sleepPosition: "side" });
+    await click(byLabel("Continue")!);
+    await reaches("preview");
+  });
+
+  it("is told by its page to wait for that code on both returns", () => {
+    const source = readFileSync("app/[lang]/mbolster-config/page.tsx", "utf8");
+    expect(source).toContain('returning={holdCancelled === "1" || paired === "1"}');
+  });
+});

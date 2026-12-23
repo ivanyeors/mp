@@ -46,6 +46,8 @@ export function hasHoldCancelDraft(surface: HoldCancelSurface): boolean {
   }
 }
 
+if (hasHoldCancelDraft("mbolster")) previewParts.preload().catch(() => undefined);
+
 export function readHoldCancelDraft(storage: Storage, surface: HoldCancelSurface): HoldCancelDraft | null {
   return hasHoldCancelDraft(surface) ? readStoredDraft(storage, surface) : null;
 }

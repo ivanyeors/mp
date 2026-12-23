@@ -30,6 +30,7 @@ const TSX = path.join(ROOT, "node_modules/.bin/tsx");
 // you mean. explore-resize drives Chromium against the preview app
 // (`.claude/skills/preview/preview start`), or EXPLORE_URL, and so does
 // section-tree-fit, which also resets the preview's sample data.
+// configurator-returns needs a production build at CONFIGURATOR_URL.
 const LIVE = new Set([
   "app/[lang]/mp-config/configurator-page-faq.check.ts",
   "app/[lang]/shop/[slug]/pdp-page-faq.check.ts",
@@ -63,7 +64,12 @@ const LIVE = new Set([
   "lib/rules-engine/api-roundtrip.check.ts",
   "lib/seo/answer-lede-coverage.check.ts",
   "lib/seo/page-faq-staging-signoff.check.ts",
+  "scripts/perf/configurator-returns.check.ts",
 ]);
+
+const TIME_LIMIT_MS = 120_000;
+// Walks three configurators to their review step many times over, twice.
+const LONGER_LIMIT_MS = { "scripts/perf/configurator-returns.check.ts": 1_800_000 };
 
 // These need a Postgres with every migration applied, named by
 // CRM_CHECK_DATABASE_URL. The sql job in CI (and
@@ -123,10 +129,11 @@ function runOne(file) {
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
-    const timer = setTimeout(() => child.kill("SIGKILL"), 120_000);
+    const limit = LONGER_LIMIT_MS[file] ?? TIME_LIMIT_MS;
+    const timer = setTimeout(() => child.kill("SIGKILL"), limit);
     child.on("close", (code, signal) => {
       clearTimeout(timer);
-      resolve({ file, ok: code === 0, out: signal ? `${out}\n(killed after 120s)` : out });
+      resolve({ file, ok: code === 0, out: signal ? `${out}\n(killed after ${limit / 1000}s)` : out });
     });
   });
 }

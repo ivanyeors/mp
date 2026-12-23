@@ -50,6 +50,8 @@ export function hasHoldCancelDraft(surface: HoldCancelSurface): boolean {
   }
 }
 
+if (["mp-full" as const, "mp-basic" as const].some(hasHoldCancelDraft)) previewParts.preload().catch(() => undefined);
+
 export function readHoldCancelDraft(storage: Storage, surface: HoldCancelSurface): HoldCancelDraft | null {
   return hasHoldCancelDraft(surface) ? readStoredDraft(storage, surface) : null;
 }

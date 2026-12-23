@@ -954,8 +954,9 @@ export function MpConfigClient({
   };
 
   const goToNextStep = () => {
-    previewParts.warm();
     const currentIndex = stepOrder.indexOf(currentStep);
+    if (stepNeedsPreviewParts(stepOrder[currentIndex + 1])) previewParts.loadOrTell();
+    else previewParts.warm();
     if (currentIndex < stepOrder.length - 1) {
       clearTransitionTimers();
       setGridSpeed("fast");
@@ -1315,8 +1316,18 @@ export function MpConfigClient({
         sessionCheckedRef.current = true;
         setSessionCheck(check);
       };
-      if (hasHoldCancelDraft(holdSurface)) previewParts.whenLoaded(settle);
+      if (check.kept && hasHoldCancelDraft(holdSurface)) previewParts.whenLoaded(settle, startOver);
       else settle();
+    };
+    const startOver = () => {
+      const newId = newResponseId();
+      window.localStorage.setItem(sessionStorageKey, newId);
+      writeToken(tokenStorageKey, null);
+      setResponseId(newId);
+      lastSavedRef.current = "";
+      heldUnpaidRef.current = false;
+      setSaveStatus("idle");
+      resolved({ id: newId, kept: false });
     };
     const stored = window.localStorage.getItem(sessionStorageKey);
     if (!stored) {
@@ -1331,21 +1342,12 @@ export function MpConfigClient({
     setResponseId(id);
 
     (async () => {
-      const rotate = () => {
-        const newId = newResponseId();
-        window.localStorage.setItem(sessionStorageKey, newId);
-        writeToken(tokenStorageKey, null);
-        setResponseId(newId);
-        lastSavedRef.current = "";
-        setSaveStatus("idle");
-        resolved({ id: newId, kept: false });
-      };
       const check = await checkStoredResult(storedResultCheckUrl(id, readToken(tokenStorageKey)));
       if (check.kind === "missing") return resolved({ id, kept: true });
       if (check.kind === "unreachable" && isHoldCancelledQuery(window.location.search)) {
         return resolved({ id, kept: true });
       }
-      if (check.kind !== "found" || !configuratorKeepsResult(check.response)) return rotate();
+      if (check.kind !== "found" || !configuratorKeepsResult(check.response)) return startOver();
       const waiting = check.response.awaiting_payment === true;
       heldUnpaidRef.current = check.response.awaiting_card === true || waiting;
       if (waiting && typeof check.response.waiting_order_id === "string") {
@@ -1361,7 +1363,7 @@ export function MpConfigClient({
     const holdCancelled = isHoldCancelledQuery(window.location.search);
     if (!holdCancelled && !sessionCheck) return;
     restoreDecidedRef.current = true;
-    const draft = readHoldCancelDraft(window.localStorage, holdSurface);
+    const draft = holdCancelled || sessionCheck?.kept ? readHoldCancelDraft(window.localStorage, holdSurface) : null;
     if (
       !shouldRestorePreview({
         holdCancelled,
@@ -2280,7 +2282,7 @@ export function MpConfigClient({
   ]);
 
   const finishPostUpsell = useCallback(async () => {
-    previewParts.warm();
+    previewParts.loadOrTell();
     const rec = await fetchShopRecommendation({ preserveSelections: false });
     if (rec?.recommendation_record && entryJourneyRef.current) {
       const stamped = stampAcceptedTargetRecord(
