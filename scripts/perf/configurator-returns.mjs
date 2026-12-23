@@ -247,6 +247,11 @@ await check("/en-sg/mp-maker from the first question into the cart", async () =>
   const press = (name) => page.getByRole("button", { name }).filter({ visible: true }).first().click({ timeout: 15000 });
   const photograph = async (name) => {
     if (!process.env.SHOTS) return;
+    await page.evaluate(() => {
+      scrollTo(0, 0);
+      document.activeElement?.blur();
+    });
+    await page.mouse.move(0, 0);
     await page.waitForTimeout(1200);
     await page.screenshot({ path: `${process.env.SHOTS}/${profile}-${name}.png`, animations: "disabled" });
   };
