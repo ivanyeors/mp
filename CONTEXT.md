@@ -1191,6 +1191,10 @@ The public URL for an image **Media Asset** served on the site (app storage). St
 The copy of an image **Media Asset** that an email shows (`media_asset_renditions`, the media bucket's `email/`): a JPEG, or a PNG when the image has transparency, at most 1,200px wide, because classic Outlook shows no WebP **Hosted URL**. Made once per Asset, the first time it is placed in an **Email block**, and reused by every campaign and send; a sent email points at it for good, so its file stays when the Asset is deleted. An image with transparency sits on the email's light plate, so it reads in dark mode (PRD-campaign-email-editor slice 05).
 _Avoid_: putting the **Hosted URL** in an email; "thumbnail" (it is full size for the email column)
 
+**Google profile photo**:
+A photo the business has put on its profile on Google Maps and Search, sent by **Staff** holding `media-edit` from Media → Google profile (owner, 2026-12-23). **Staff** pick image **Media Assets** and say what they show (General, Product, Interior, Exterior, At work, Team, Cover or Logo; a Cover or a Logo replaces the one the profile has, so it goes up one at a time). Google fetches the Asset's **Email rendition**, because it takes JPEG and PNG and never the WebP **Hosted URL**, and keeps its own copy. Nothing is stored here: the tab reads the list from Google each time, and removing a photo there leaves the Asset in the library. Google checks a new photo before showing it, usually within a day or two. It uses the same Business Profile connection as posting a reply to a **Google review** (`GOOGLE_BUSINESS_*`), and says so when that is missing.
+_Avoid_: counting it as a use of the Asset (deleting the Asset leaves Google's copy); the photos customers add to the profile (not listed, and not ours to remove)
+
 **Drive provenance**:
 The original Google Drive file id/URL kept on an Asset after a one-time import — for Open in Drive and manual re-import only. No ongoing sync with Drive.
 

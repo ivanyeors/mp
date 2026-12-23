@@ -12,6 +12,7 @@ import {
   useDuplicateView,
 } from "./duplicates/duplicates-tab";
 import { useDuplicateGroups } from "./duplicates/use-duplicate-groups";
+import { GooglePhotosTab } from "./google/google-photos-tab";
 import { LandingImagesTab } from "./landing/landing-images-tab";
 import { LibraryTab } from "./library/library-tab";
 import { UploadDropZone, UploadQueuePanel, useUploadQueue } from "./library/upload-queue";
@@ -100,6 +101,7 @@ export default function MediaPage({
             <DuplicatesCount count={duplicateView.visible.length} />
           </TabsTrigger>
           <TabsTrigger value="landing">Landing images</TabsTrigger>
+          <TabsTrigger value="google">Google profile</TabsTrigger>
         </TabsList>
         <TabsContent value="library" forceMount className="data-[state=inactive]:hidden">
           {canEdit ? (
@@ -126,6 +128,9 @@ export default function MediaPage({
             onReferencesMoved={() => void library.referencesMoved()}
             canEdit={canEdit}
           />
+        </TabsContent>
+        <TabsContent value="google">
+          <GooglePhotosTab assets={library.assets} loading={library.loading} canEdit={canEdit} />
         </TabsContent>
       </Tabs>
 
