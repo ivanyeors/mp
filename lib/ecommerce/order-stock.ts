@@ -1,44 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { deductInventoryForOrder, type OrderItemForDeduction } from "./inventory-deduction";
+import { deductInventoryForOrder, type DeductOrderStockResult, type OrderItemForDeduction } from "./inventory-deduction";
 import { isSoldOrderStatus } from "./sold-status";
-
-export type DeductOrderStockResult = "deducted" | "already_deducted";
 
 export async function deductOrderStock(
   admin: SupabaseClient,
   orderId: string,
 ): Promise<DeductOrderStockResult> {
-  const { data: claimed, error: claimError } = await admin
-    .from("orders")
-    .update({ inventory_deducted_at: new Date().toISOString() })
-    .eq("id", orderId)
-    .is("inventory_deducted_at", null)
-    .select("id")
-    .maybeSingle();
-  if (claimError) throw new Error(`Could not claim the stock deduction: ${claimError.message}`);
-  if (!claimed) return "already_deducted";
-
-  try {
-    const { count, error: countError } = await admin
-      .from("inventory_transactions")
-      .select("id", { count: "exact", head: true })
-      .eq("reason", "sale")
-      .eq("metadata->>order_id", orderId);
-    if (countError) throw new Error(countError.message);
-    if ((count ?? 0) > 0) return "already_deducted";
-
-    const { data: items, error: itemsError } = await admin
-      .from("order_items")
-      .select("variant_id, quantity, kind, customization_id, customization_snapshot")
-      .eq("order_id", orderId);
-    if (itemsError) throw new Error(itemsError.message);
-
-    await deductInventoryForOrder(orderId, (items ?? []) as OrderItemForDeduction[], admin);
-    return "deducted";
-  } catch (err) {
-    await admin.from("orders").update({ inventory_deducted_at: null }).eq("id", orderId);
-    throw err;
-  }
+  const { data: items, error } = await admin
+    .from("order_items")
+    .select("variant_id, quantity, kind, customization_id, customization_snapshot")
+    .eq("order_id", orderId);
+  if (error) throw new Error(error.message);
+  return deductInventoryForOrder(orderId, (items ?? []) as OrderItemForDeduction[], admin);
 }
 
 export async function deductOrderStockOrFlag(

@@ -227,16 +227,26 @@ async function noteNeckSupportsNotChosen(
   if (error) console.error(`[inventory-deduction] Neck support note not written for order ${orderId}: ${error.message}`);
 }
 
+export type DeductOrderStockResult = "deducted" | "already_deducted";
+
 export async function deductInventoryForOrder(
   orderId: string,
   items: OrderItemForDeduction[],
   admin: SupabaseClient = supabaseAdmin(),
-): Promise<void> {
+): Promise<DeductOrderStockResult> {
+  const { data: order, error: orderError } = await admin
+    .from("orders")
+    .select("inventory_deducted_at")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (orderError) throw new Error(`Order ${orderId} could not be read: ${orderError.message}`);
+  if (order?.inventory_deducted_at) return "already_deducted";
+
   const sales: Array<{
     lines: InventoryLine[];
     rows: (necks: ReadonlyMap<number, NeckSupport>) => Array<Record<string, unknown>>;
   }> = [];
-  const manualStock: Array<{ variantId: string; quantity: number }> = [];
+  const manualStock: Array<{ variant_id: string; quantity: number }> = [];
 
   for (const item of items) {
     if (item.kind === "service") continue;
@@ -250,7 +260,7 @@ export async function deductInventoryForOrder(
 
     const { data: variant, error: variantError } = await admin
       .from("product_variants")
-      .select("id, pillow_product_id, item_id, track_inventory, stock_quantity, option1")
+      .select("id, pillow_product_id, item_id, track_inventory, option1")
       .eq("id", item.variant_id)
       .maybeSingle();
 
@@ -259,10 +269,7 @@ export async function deductInventoryForOrder(
 
     const lines = await stockLinesForOrderItem(admin, variant, item);
     if (lines === null) {
-      manualStock.push({
-        variantId: item.variant_id,
-        quantity: Math.max(0, (variant.stock_quantity ?? 0) - item.quantity),
-      });
+      manualStock.push({ variant_id: item.variant_id, quantity: item.quantity });
       continue;
     }
     sales.push({
@@ -276,16 +283,14 @@ export async function deductInventoryForOrder(
   const necks = await loadNeckSupports(admin, sold.map((l) => l.item_id));
   const transactions = sales.flatMap((s) => s.rows(necks));
 
-  if (transactions.length > 0) {
-    const { error } = await admin.from("inventory_transactions").insert(transactions);
-    if (error) throw new Error(error.message);
-  }
-  for (const m of manualStock) {
-    const { error } = await admin
-      .from("product_variants")
-      .update({ stock_quantity: m.quantity })
-      .eq("id", m.variantId);
-    if (error) throw new Error(error.message);
-  }
+  const { data: result, error } = await admin.rpc("deduct_order_stock", {
+    p_order_id: orderId,
+    p_rows: transactions,
+    p_manual: manualStock,
+  });
+  if (error) throw new Error(error.message);
+  if (result !== "deducted") return "already_deducted";
+
   await noteNeckSupportsNotChosen(admin, orderId, sold, necks);
+  return "deducted";
 }

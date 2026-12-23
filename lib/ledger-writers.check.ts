@@ -12,7 +12,6 @@ const LEDGERS: Record<string, Ledger> = {
     why: "stock is the sum of this ledger; add a reversing row (docs/data-flows/inventory.md)",
     insertedOnlyBy: [
       "app/[lang]/settings/inventory/actions.ts",
-      "lib/ecommerce/inventory-deduction.ts",
       "lib/ecommerce/restock-order.ts",
     ],
   },
@@ -28,6 +27,8 @@ const STOCK_DEDUCTORS = [
   "lib/staff-orders/mark-paid.ts",
 ];
 const STOCK_DEDUCTION = "lib/ecommerce/inventory-deduction.ts";
+const DEDUCTS_IN_DATABASE = /\.rpc\(\s*["'`]deduct_order_stock["'`]/;
+const WRITES_CLAIM = /\binventory_deducted_at["']?\s*:/;
 
 const ROOTS = ["app", "lib", "components", "scripts"];
 const SOURCE = /\.(ts|tsx|mts|mjs)$/;
@@ -81,16 +82,11 @@ for (const [table, ledger] of Object.entries(LEDGERS)) {
 const deductors = [...sources].filter(
   ([file, source]) => file !== STOCK_DEDUCTION && /\bdeductInventoryForOrder\(/.test(source),
 );
-for (const [file, source] of deductors) {
+for (const [file] of deductors) {
   assert.ok(
     STOCK_DEDUCTORS.includes(file),
     `${file} calls deductInventoryForOrder. Stock for an Order is taken once, by ${STOCK_DEDUCTORS.join(", ")} ` +
       "(docs/data-flows/purchases-to-inventory.md, The claim). Go through deductOrderStockOrFlag instead.",
-  );
-  assert.ok(
-    /\.is\(\s*["']inventory_deducted_at["']\s*,\s*null\s*\)/.test(source),
-    `${file} calls deductInventoryForOrder without first claiming orders.inventory_deducted_at ` +
-      '(.is("inventory_deducted_at", null)), so two deliveries of one payment could take stock twice.',
   );
 }
 assert.deepEqual(
@@ -99,6 +95,21 @@ assert.deepEqual(
   "STOCK_DEDUCTORS lists a file that no longer deducts stock. Remove it.",
 );
 
+assert.match('admin.rpc("deduct_order_stock", {', DEDUCTS_IN_DATABASE);
+assert.match(".update({ inventory_deducted_at: null })", WRITES_CLAIM);
+assert.doesNotMatch("inventory_deducted_at?: string | null;", WRITES_CLAIM);
+assert.deepEqual(
+  [...sources].filter(([, source]) => DEDUCTS_IN_DATABASE.test(source)).map(([file]) => file),
+  [STOCK_DEDUCTION],
+  `Only ${STOCK_DEDUCTION} calls deduct_order_stock.`,
+);
+assert.deepEqual(
+  [...sources].filter(([, source]) => WRITES_CLAIM.test(source)).map(([file]) => file),
+  [],
+  "orders.inventory_deducted_at is written only by deduct_order_stock, in the same transaction as the stock. " +
+    "Clearing or setting it here lets a retry take stock twice (docs/data-flows/purchases-to-inventory.md, The claim).",
+);
+
 console.log(
-  `ledger-writers.check: ${files.length} files, ${Object.keys(LEDGERS).length} ledgers append-only, ${deductors.length} stock deductors each claim first`,
+  `ledger-writers.check: ${files.length} files, ${Object.keys(LEDGERS).length} ledgers append-only, ${deductors.length} stock deductors, one claim in the database`,
 );

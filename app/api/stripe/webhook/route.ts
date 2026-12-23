@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getStripe } from "@/lib/stripe/client";
 import { attachHoldPaymentIntent, releaseHold } from "@/lib/authorization-hold";
@@ -172,6 +173,25 @@ async function flagOrder(
   if (error) throw new Error(`Could not flag order ${orderId}: ${error.message}`);
   console.error(`[stripe/webhook] ${detail}`);
   await addOrderTimelineEvent(orderId, eventType, detail, metadata);
+}
+
+async function flagOversoldOnce(admin: SupabaseClient, orderId: string, reason: string) {
+  const { error: flagError } = await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
+  if (flagError) console.error(`[stripe/webhook] Could not flag order ${orderId}: ${flagError.message}`);
+
+  const hex = createHash("sha256").update(`oversold:${orderId}`).digest("hex");
+  const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+  const { error: noteError } = await admin.from("order_timeline").upsert(
+    {
+      id,
+      order_id: orderId,
+      event_type: "oversold",
+      message: `Paid order could not be fulfilled from stock: ${reason}`,
+      metadata: { reason },
+    },
+    { onConflict: "id", ignoreDuplicates: true },
+  );
+  if (noteError) console.error(`[stripe/webhook] Timeline event failed for ${orderId}: ${noteError.message}`);
 }
 
 async function settleSucceededRefunds(
@@ -544,41 +564,16 @@ export async function POST(req: Request) {
           customization_snapshot?: Record<string, unknown> | null;
         }>;
 
-        const { data: claimed, error: claimError } = await admin
-          .from("orders")
-          .update({ inventory_deducted_at: new Date().toISOString() })
-          .eq("id", orderId)
-          .is("inventory_deducted_at", null)
-          .select("id")
-          .maybeSingle();
-        if (claimError) {
+        try {
+          await deductInventoryForOrder(orderId, items, admin);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(`[stripe/webhook] Stock not taken out for paid order ${orderId}: ${message}`);
+          await flagOversoldOnce(admin, orderId, message);
           throw new CriticalWebhookError(
-            `Failed to claim inventory deduction for ${orderId}: ${claimError.message}`,
-            claimError
+            `Inventory deduction failed for order ${orderId}: ${message}`,
+            err
           );
-        }
-
-        if (claimed) {
-          try {
-            await deductInventoryForOrder(orderId, items);
-          } catch (err) {
-            await admin.from("orders").update({ inventory_deducted_at: null }).eq("id", orderId);
-            const message = err instanceof Error ? err.message : String(err);
-            await admin.from("orders").update({ needs_attention: true }).eq("id", orderId);
-            await addOrderTimelineEvent(
-              orderId,
-              "oversold",
-              `Paid order could not be fulfilled from stock: ${message}`,
-              { reason: message }
-            );
-            console.error(
-              `[stripe/webhook] OVERSOLD paid order ${orderId}: ${message}`
-            );
-            throw new CriticalWebhookError(
-              `Inventory deduction failed for order ${orderId}: ${message}`,
-              err
-            );
-          }
         }
 
         const orderItemsForSync = (order.order_items ?? []) as Array<{

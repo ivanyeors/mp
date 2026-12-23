@@ -61,10 +61,18 @@ Analytics tracks this site's sales only ([analytics.md](analytics.md)).
 `orders.inventory_deducted_at` is set by whichever call deducts the Order's
 goods, and every other call sees it set and stops.
 
+- **The claim and every stock write are one database transaction**,
+  `deduct_order_stock` (`20261223100000_deduct_order_stock.sql`): the claim, the
+  `sale` rows, and the Variants that keep their own `stock_quantity`. An error
+  anywhere undoes all of it, claim included, so a retry starts from zero. A
+  second call for the same Order waits for the first, then takes nothing. If
+  the answer is lost after the stock was saved, the retry finds the claim.
+  Only this function writes the column (`lib/ledger-writers.check.ts`).
+- **`deductInventoryForOrder`** (`lib/ecommerce/inventory-deduction.ts`) works
+  out the lines and calls it. Every path below goes through it, so calling it
+  again is always safe.
 - **`deductOrderStock(admin, orderId)`** (`lib/ecommerce/order-stock.ts`)
-  claims the Order, then deducts every goods line through
-  `deductInventoryForOrder`. If the deduction throws, it hands the claim back
-  so a retry deducts, and rethrows.
+  reads the Order's lines and calls `deductInventoryForOrder`.
 - An Order that already has `sale` rows tagged with its `order_id` is only
   claimed, never deducted again. Rows written before the claim existed count.
   Migration `20261028033625_stock_deduction_guards.sql` back-filled the claim
@@ -73,7 +81,7 @@ goods, and every other call sees it set and stops.
   every attempt fails, it flags the Order `needs_attention` and writes a
   `stock_not_deducted` timeline event. It never throws, because the sale has
   already happened.
-- The Stripe webhook keeps its own claim on the same column, and calls
+- The Stripe webhook and `markStaffOrderPaid` already hold the lines, and call
   `deductInventoryForOrder` directly.
 - **Deduct stock** on the Order page (`POST /api/shop/orders/[id]/deduct-stock`,
   permission `orders`) runs `deductOrderStock` for a sold Order with no claim.
@@ -114,12 +122,10 @@ goods, and every other call sees it set and stops.
      mismatch both stop here and flag the Order. Nothing is deducted.
    - Otherwise it sets `status 'confirmed'` and `paid_at`, and **then**
      deducts.
-3. **Guard**: it claims the Order by setting `orders.inventory_deducted_at`
-   where it is null, and deducts only when the claim lands. A failed
-   deduction clears the claim so Stripe's retry deducts.
+3. **Guard**: the claim above. A failed deduction leaves stock and the claim
+   as they were, so Stripe's retry deducts everything once.
 4. **`deductInventoryForOrder`** (`lib/ecommerce/inventory-deduction.ts`)
-   writes the `sale` rows for every goods line in one insert, and throws on
-   error. Service lines and Variants with `track_inventory = false` take
+   takes every goods line in one transaction, and throws on error. Service lines and Variants with `track_inventory = false` take
    nothing. Each Variant line resolves through `stockLinesForOrderItem`, which
    restock also uses:
 
@@ -129,7 +135,7 @@ goods, and every other call sees it set and stops.
    | 2 Pillow | `pillow_product_id` | The size × tier's build, under the snapshot's choices when customised |
    | 3 Plain bolster | `option1` is a length | The length's build |
    | 4 Item-linked Variant (accessory, part) | `item_id` | That Item |
-   | 5 Manual Variant | none of the above | **No ledger row.** Lowers `product_variants.stock_quantity`, floored at 0 |
+   | 5 Manual Variant | none of the above | **No ledger row.** Lowers `product_variants.stock_quantity` from what it is at that moment, floored at 0 |
    | 6 Result line | no Variant, a Result build snapshot | The snapshot's `build_lines`, with `result_id` and `role` |
 
    **A Composed sellable's build** (`composedBuildLines`) is the customer's
@@ -157,7 +163,8 @@ goods, and every other call sees it set and stops.
    one unit each, or its flat `bom_template_lines` when it has none.
 
    If the deduction throws, the Order is flagged `needs_attention` with an
-   `oversold` timeline event, and the webhook returns 500 so Stripe retries.
+   `oversold` timeline event, written once however many retries fail, and the
+   webhook returns 500 so Stripe retries.
 
 ## Results: hold → assign → accept
 

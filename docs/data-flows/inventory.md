@@ -33,9 +33,9 @@ flowchart LR
 
 - **`inventory_transactions`** (`0001_inventory.sql`) has one row per movement:
   `item_id`, `quantity_signed` (never 0), `reason`, `metadata` jsonb and
-  `created_at`. Nothing updates or deletes rows, and no trigger or SQL function
-  writes them. One partial unique index guards in-store Stock out sales
-  (`20261028033625_stock_deduction_guards.sql`). Every writer is TypeScript using the service-role client
+  `created_at`. Nothing updates or deletes rows, and no trigger writes them. An
+  Order's `sale` rows are written by the SQL function `deduct_order_stock`. One partial unique index guards in-store Stock out sales
+  (`20261028033625_stock_deduction_guards.sql`). Every other writer is TypeScript using the service-role client
   (`supabaseAdmin()`), because RLS gives staff read access only.
 - **On-hand** is the `inventory_balances` view: `sum(quantity_signed)` per
   `item_id`. An Item with no rows has no balance row; callers treat that as 0.

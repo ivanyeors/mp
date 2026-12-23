@@ -36,10 +36,14 @@ vi.mock("@/lib/supabase/server", async () => {
   };
   return {
     supabaseAdmin: () => {
-      const base = staffOrderAdmin(h.db as FakeDb) as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };
+      const base = staffOrderAdmin(h.db as FakeDb) as unknown as {
+        from: (t: string) => Record<string, (...a: unknown[]) => unknown>;
+        rpc: (fn: string, args?: Record<string, unknown>) => Promise<unknown>;
+      };
       return {
         ...base,
-        rpc: async () => ({ data: false, error: null }),
+        rpc: async (fn: string, args?: Record<string, unknown>) =>
+          fn === "deduct_order_stock" ? base.rpc(fn, args) : { data: false, error: null },
         from(table: string) {
           const q = base.from(table);
           const select = q.select.bind(q);
@@ -423,7 +427,10 @@ describe("createOrderFromResult: what it makes and refuses", () => {
 
   it("an Order cancelled before it takes the customisation leaves the customisation payable", async () => {
     seed([pillowResult()]);
-    const base = supabaseAdmin() as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };
+    const base = supabaseAdmin() as unknown as {
+        from: (t: string) => Record<string, (...a: unknown[]) => unknown>;
+        rpc: (fn: string, args?: Record<string, unknown>) => Promise<unknown>;
+      };
     const racing = {
       ...base,
       from(table: string) {
@@ -444,7 +451,10 @@ describe("createOrderFromResult: what it makes and refuses", () => {
 
   it("a Result unlinked to someone else while its Order is being made is not claimed: the Order made for the old buyer is removed", async () => {
     seed([pillowResult()]);
-    const base = supabaseAdmin() as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };
+    const base = supabaseAdmin() as unknown as {
+        from: (t: string) => Record<string, (...a: unknown[]) => unknown>;
+        rpc: (fn: string, args?: Record<string, unknown>) => Promise<unknown>;
+      };
     const racing = {
       ...base,
       from(table: string) {
@@ -466,7 +476,10 @@ describe("createOrderFromResult: what it makes and refuses", () => {
 
   it("a Paired build whose other build ends just before the claim leaves the first Result as it was: no Order, no assigned_at, still To do", async () => {
     seed([pillowResult({ paired_build_id: PILLOW }), bolsterResult(COMPANION, { paired_build_id: PILLOW })]);
-    const base = supabaseAdmin() as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };
+    const base = supabaseAdmin() as unknown as {
+        from: (t: string) => Record<string, (...a: unknown[]) => unknown>;
+        rpc: (fn: string, args?: Record<string, unknown>) => Promise<unknown>;
+      };
     let claims = 0;
     const racing = {
       ...base,

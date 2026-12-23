@@ -1,3 +1,5 @@
+import { fakeDeductOrderStock } from "@/lib/ecommerce/__tests__/deduct-order-stock.fake";
+
 type Row = Record<string, unknown>;
 export type FakeDb = Record<string, Row[]>;
 
@@ -71,6 +73,10 @@ function parseEmbeds(cols: string): Embed[] {
 
 export function fakeSupabaseAdmin(db: FakeDb, opts: { maxRows?: number } = {}) {
   return {
+    rpc: async (fn: string, args: Row = {}): Promise<{ data: unknown; error: { message: string } | null }> =>
+      fn === "deduct_order_stock"
+        ? fakeDeductOrderStock(db, args)
+        : { data: null, error: { message: `fake-admin: rpc ${fn} is not supported` } },
     from(table: string) {
       const filters: Array<(r: Row) => boolean> = [];
       let patch: Row | null = null;

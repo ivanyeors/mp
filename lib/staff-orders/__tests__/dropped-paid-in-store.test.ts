@@ -25,10 +25,14 @@ vi.mock("@/lib/supabase/server", async () => {
   const { staffOrderAdmin } = await import("./harness");
   return {
     supabaseAdmin: () => {
-      const base = staffOrderAdmin(h.db as FakeDb) as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };
+      const base = staffOrderAdmin(h.db as FakeDb) as unknown as {
+        from: (t: string) => Record<string, (...a: unknown[]) => unknown>;
+        rpc: (fn: string, args?: Record<string, unknown>) => Promise<unknown>;
+      };
       return {
         ...base,
-        rpc: async () => ({ data: false, error: null }),
+        rpc: async (fn: string, args?: Record<string, unknown>) =>
+          fn === "deduct_order_stock" ? base.rpc(fn, args) : { data: false, error: null },
         from(table: string) {
           const q = base.from(table);
           const update = q.update.bind(q);

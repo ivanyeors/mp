@@ -206,7 +206,6 @@ describe("marking a Staff order paid outside Stripe", () => {
     expect(ledger(id).every((row) => isSaleCharge(row as never))).toBe(true);
     expect(h.deduct).toHaveBeenCalledTimes(1);
     expect(h.deduct.mock.calls[0][0]).toBe(id);
-    expect(order(id).inventory_deducted_at).toBe(NOW.toISOString());
     expect(h.emails).toHaveBeenCalledTimes(1);
     expect(h.emails.mock.calls[0].slice(0, 2)).toEqual([
       id,
@@ -264,7 +263,6 @@ describe("a free Staff order", () => {
     expect(paidOutsideStripe(order(id) as never)).toBe(false);
     expect(ledger(id)).toEqual([]);
     expect(h.deduct).toHaveBeenCalledTimes(1);
-    expect(order(id).inventory_deducted_at).toBe(NOW.toISOString());
     expect(h.emails).toHaveBeenCalledTimes(1);
     const confirmed = h.db.order_timeline.find((t) => t.order_id === id && t.event_type === "payment_confirmed")!;
     expect(confirmed.message).toBe(
@@ -521,7 +519,7 @@ describe("when a step after the payment fails", () => {
     h.deduct.mockRejectedValueOnce(new Error("Ear Comfort Pad: 0 left"));
     const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW);
     expect(out).toMatchObject({ ok: true, warnings: [expect.stringContaining("Ear Comfort Pad: 0 left")] });
-    expect(order(id)).toMatchObject({ status: "confirmed", needs_attention: true, inventory_deducted_at: null });
+    expect(order(id)).toMatchObject({ status: "confirmed", needs_attention: true });
     expect(timeline(id)).toContain("oversold");
   });
 

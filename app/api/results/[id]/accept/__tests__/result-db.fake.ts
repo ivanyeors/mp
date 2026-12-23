@@ -1,3 +1,5 @@
+import { fakeDeductOrderStock } from "@/lib/ecommerce/__tests__/deduct-order-stock.fake";
+
 type Row = Record<string, unknown>;
 
 export type ResultDbState = {
@@ -18,6 +20,19 @@ export function resultDbState(): ResultDbState {
 export const tick = () => new Promise((r) => setTimeout(r, 0));
 
 class InsertRefused extends Error {}
+
+export function fakeRpc(h: ResultDbState) {
+  return async (fn: string, args: Row = {}) => {
+    await tick();
+    if (fn !== "deduct_order_stock") return { data: null, error: { message: `rpc ${fn} is not faked` } };
+    if (h.failInsert.has("inventory_transactions")) {
+      return { data: null, error: { message: "inventory_transactions insert refused" } };
+    }
+    const answer = fakeDeductOrderStock(h.db, args);
+    if (answer.data === "deducted") h.writes.push({ table: "inventory_transactions", op: "insert" });
+    return answer;
+  };
+}
 
 export function fakeFrom(h: ResultDbState) {
   return function query(table: string) {

@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { fakeDeductOrderStock } from "@/lib/ecommerce/__tests__/deduct-order-stock.fake";
 
 export type Row = Record<string, unknown>;
 type Filter = (r: Row) => boolean;
@@ -37,6 +38,7 @@ const UNIQUE: Record<string, UniqueKey[]> = {
   order_payments: [["stripe_object_id"]],
   stripe_webhook_failures: [["event_id"]],
   site_settings: [["key"]],
+  order_timeline: [["id"]],
 };
 
 const uniqueKeys = (table: string) =>
@@ -413,7 +415,21 @@ class Query {
 
 export const fakeAdmin = {
   from: (table: string) => new Query(table),
-  rpc: async (fn: string) => ({ data: null, error: { code: "42883", message: `fake: rpc ${fn} not implemented` } }),
+  rpc: async (fn: string, args: Row = {}) => {
+    if (fn !== "deduct_order_stock") {
+      return { data: null, error: { code: "42883", message: `fake: rpc ${fn} not implemented` } };
+    }
+    await tick();
+    const fi = db.faults.findIndex(
+      (x) =>
+        (x.table === "inventory_transactions" && x.op === "insert" && (args.p_rows as Row[]).length > 0) ||
+        (x.table === "product_variants" && x.op === "update" && (args.p_manual as Row[]).length > 0),
+    );
+    if (fi >= 0) return { data: null, error: db.faults.splice(fi, 1)[0]!.error };
+    const answer = fakeDeductOrderStock(db.tables, args);
+    const li = db.faults.findIndex((x) => x.table === "rpc:lost" && x.op === fn);
+    return li >= 0 ? { data: null, error: db.faults.splice(li, 1)[0]!.error } : answer;
+  },
   storage: {
     from: () => ({
       list: async () => ({ data: [], error: null }),
