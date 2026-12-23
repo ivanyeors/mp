@@ -61,14 +61,18 @@ import {
 } from "@/lib/costings/on-hand-value-kpis";
 import {
   buildCostOptions,
+  costParts,
   costRange,
   familyCaseItemId,
   marginPct,
   swapComponent,
+  withRetiredCosts,
   type BuildCostOption,
   type BuildCosts,
+  type CostComponent,
+  type RetiredItem,
 } from "@/lib/costings/build-costs";
-import { isEarPadItem, isNeckSupportItem } from "@/lib/spatial-fillings/filling-groups";
+import { FILLING_NOT_CHOSEN, fillingLabel, isEarPadItem, isNeckSupportItem } from "@/lib/spatial-fillings/filling-groups";
 import { parseCostingsItems } from "@/lib/ecommerce/inventory-families";
 import { costingsSavedToasts } from "@/lib/shop/stripe-warnings";
 import {
@@ -110,13 +114,18 @@ type DraftRow = PriceDraftRow;
 type DraftState = PriceDrafts;
 type BaselineState = PriceBases;
 
-type ProductComponent = { itemId: number; quantity: number };
-
 type ProductComponentDetail = {
+  key: string;
   item: ItemRow;
+  neckParts: NeckParts | null;
   quantity: number;
   costEach: number | null;
   totalCost: number | null;
+};
+
+type NeckParts = {
+  ownCents: number | null;
+  filling: { label: string; cents: number | null } | null;
 };
 
 type ProductComponentGroup = {
@@ -136,7 +145,7 @@ type ProductRow = {
   premiumVariant?: PremiumVariant;
   costCents: number | null;
   msrpCents: number | null;
-  components: ProductComponent[];
+  components: CostComponent[];
   defaultFillingTemplateId: number | null;
 };
 
@@ -149,7 +158,7 @@ type ProductCard = {
   pillowKind?: PillowKind;
   variant?: BolsterVariant;
   configureSlug: string;
-  components: ProductComponent[];
+  components: CostComponent[];
   defaultFillingTemplateId: number | null;
   priceRows: ProductRow[];
 };
@@ -159,13 +168,13 @@ type FillingTemplate = {
   kind: "pillow" | "bolster";
   name: string;
   keys: string[];
-  pack: Array<{ itemId: number; count: number }>;
+  pack: Array<{ itemId: number; madeOfItemId?: number; count: number }>;
 };
 
 type FamilyBuild = {
   row: ProductRow;
   family: PremiumVariant | null;
-  components: ProductComponent[];
+  components: CostComponent[];
   missingCase: boolean;
   costs: BuildCosts;
 };
@@ -385,6 +394,20 @@ const PART_COLUMNS: SheetColumn[] = [
   { key: "compareAt", label: "Compare-at", placeholder: "(optional)", prefix: "$" },
 ];
 
+const NECK_SUPPORT_COLUMNS: SheetColumn[] = [
+  { key: "costPrice", label: "Cover and sewing", placeholder: "$0.00", prefix: "$" },
+];
+
+const NECK_SUPPORT_HELP = "Without the filling. The filling's cost is added.";
+
+const partColumns = (item: ItemRow): SheetColumn[] => (isNeckSupportItem(item) ? NECK_SUPPORT_COLUMNS : PART_COLUMNS);
+
+const partSections = (group: { category: string; title: string; items: ItemRow[] }) =>
+  [
+    { key: group.category, title: group.title, columns: PART_COLUMNS, help: null, items: group.items.filter((item) => !isNeckSupportItem(item)) },
+    { key: `${group.category}:neck`, title: "Neck supports", columns: NECK_SUPPORT_COLUMNS, help: NECK_SUPPORT_HELP, items: group.items.filter(isNeckSupportItem) },
+  ].filter((section) => section.items.length > 0);
+
 const DRAFT_FIELD_LABELS: Record<DraftField, string> = {
   costPrice: "cost price",
   msrp: "MSRP",
@@ -423,6 +446,7 @@ export default function CostingsPage() {
   const filterMeasureRef = useRef<HTMLDivElement>(null);
   const filterContainerRef = useRef<HTMLDivElement>(null);
   const [fillingTemplates, setFillingTemplates] = useState<FillingTemplate[]>([]);
+  const [retiredItems, setRetiredItems] = useState<RetiredItem[]>([]);
   const [fillingTemplatesError, setFillingTemplatesError] = useState<string | null>(null);
   const [sheetFamily, setSheetFamily] = useState<PremiumVariant>("linen");
   const [sheetTemplateId, setSheetTemplateId] = useState<number | null>(null);
@@ -503,10 +527,15 @@ export default function CostingsPage() {
           if (!response.ok || !payload?.ok) {
             throw new Error(payload?.error ?? "Couldn't load Filling Templates.");
           }
-          return { templates: payload.templates as FillingTemplate[], error: null };
+          return {
+            templates: payload.templates as FillingTemplate[],
+            retiredItems: (payload.retiredItems ?? []) as RetiredItem[],
+            error: null,
+          };
         })
         .catch((err: unknown) => ({
           templates: [] as FillingTemplate[],
+          retiredItems: [] as RetiredItem[],
           error: err instanceof Error ? err.message : "Couldn't load Filling Templates.",
         }));
 
@@ -583,11 +612,13 @@ export default function CostingsPage() {
         };
         nextBaseline[key] = { cost: costCents, msrp: msrpCents, compareAt: compareAtCents };
         itemCostById.set(row.id, costCents);
-        onHandUnits.push({
-          cost: toNumber(pricing?.cost_price),
-          msrp: toNumber(pricing?.msrp),
-          onHand: balanceMap.get(row.id) ?? 0,
-        });
+        if (!isNeckSupportItem(row)) {
+          onHandUnits.push({
+            cost: toNumber(pricing?.cost_price),
+            msrp: toNumber(pricing?.msrp),
+            onHand: balanceMap.get(row.id) ?? 0,
+          });
+        }
       });
       setOnHandKpis(computeOnHandValueKpis(onHandUnits));
 
@@ -602,7 +633,7 @@ export default function CostingsPage() {
         ]),
       );
 
-      const bomByProduct = new Map<number, ProductComponent[]>();
+      const bomByProduct = new Map<number, CostComponent[]>();
       bomLines.forEach((line) => {
         const productId = Number(line.product_id);
         const itemId = Number(line.item_id);
@@ -615,7 +646,7 @@ export default function CostingsPage() {
         bomByProduct.set(productId, list);
       });
 
-      const bolsterByVariant: Record<BolsterVariant, ProductComponent[]> = {
+      const bolsterByVariant: Record<BolsterVariant, CostComponent[]> = {
         short: [],
         medium: [],
         long: [],
@@ -629,7 +660,7 @@ export default function CostingsPage() {
         bolsterByVariant[variant].push({ itemId, quantity });
       });
 
-      const costForComponents = (components: ProductComponent[]): number | null => {
+      const costForComponents = (components: CostComponent[]): number | null => {
         if (components.length === 0) return 0;
         let total = 0;
         for (const component of components) {
@@ -733,6 +764,7 @@ export default function CostingsPage() {
       setItems(nextItems);
       setProducts(productRows);
       setFillingTemplates(templatesResult.templates);
+      setRetiredItems(templatesResult.retiredItems);
       setFillingTemplatesError(templatesResult.error);
       const kept = keepDrafts(
         {
@@ -861,6 +893,11 @@ export default function CostingsPage() {
     return map;
   }, [items]);
 
+  const buildItemMap = useMemo(
+    () => new Map<number, ItemRow>([...retiredItems.map((item): [number, ItemRow] => [item.id, item]), ...itemMap]),
+    [retiredItems, itemMap],
+  );
+
   const categoryTitleByKey = useMemo(() => {
     const map = new Map<string, string>();
     grouped.forEach((group) => {
@@ -957,6 +994,9 @@ export default function CostingsPage() {
       .filter((group) => group.items.length > 0);
   }, [grouped, partFilters, focusItemIds]);
 
+  const focusOnlyNeckSupports =
+    filteredGroups.length > 0 && filteredGroups.every((group) => group.items.every(isNeckSupportItem));
+
   const clearFocus = useCallback(() => {
     setShowAllParts(true);
     const url = new URL(window.location.href);
@@ -979,8 +1019,8 @@ export default function CostingsPage() {
       const cents = parseToCents(entry?.costPrice ?? "");
       map.set(item.id, cents);
     });
-    return map;
-  }, [items, committedDraft]);
+    return withRetiredCosts(map, retiredItems);
+  }, [items, committedDraft, retiredItems]);
 
   const productCards = useMemo(() => {
     const byKey = new Map<string, ProductCard>();
@@ -1015,9 +1055,13 @@ export default function CostingsPage() {
 
   const cardBuilds = useMemo(() => {
     const msrpCentsOf = (itemId: number) => parseToCents(committedDraft[itemKey(itemId)]?.msrp ?? "");
-    const neckSupportItemIds = new Set(items.filter((item) => isNeckSupportItem(item)).map((item) => item.id));
+    const buildItems = [...buildItemMap.values()];
+    const retiredMsrp = new Map(retiredItems.map((item) => [item.id, item.msrpCents]));
+    const neckSupportItemIds = new Set(buildItems.filter((item) => isNeckSupportItem(item)).map((item) => item.id));
     const earPadMsrpByItem = new Map<number, number | null>(
-      items.filter((item) => isEarPadItem(item)).map((item) => [item.id, msrpCentsOf(item.id)]),
+      buildItems
+        .filter((item) => isEarPadItem(item))
+        .map((item) => [item.id, itemMap.has(item.id) ? msrpCentsOf(item.id) : (retiredMsrp.get(item.id) ?? null)]),
     );
     const caseItems = items.filter((item) => CASE_CATEGORIES.has(item.category));
     const map = new Map<string, CardBuild>();
@@ -1069,7 +1113,7 @@ export default function CostingsPage() {
       });
     }
     return map;
-  }, [productCards, fillingTemplates, items, itemMap, itemCostByIdFromDraft, committedDraft]);
+  }, [productCards, fillingTemplates, items, itemMap, buildItemMap, retiredItems, itemCostByIdFromDraft, committedDraft]);
 
   const groupedProducts = useMemo(() => {
     const assigned = new Set<string>();
@@ -1172,25 +1216,31 @@ export default function CostingsPage() {
   const activeMsrpCents = parseToCents(activeRowDraft?.msrp ?? "");
 
   const groupBuildLines = useCallback(
-    (components: ProductComponent[]): ProductComponentGroup[] => {
+    (components: CostComponent[]): ProductComponentGroup[] => {
       const groups = new Map<string, ProductComponentGroup>();
+      const itemOf = (itemId: number): ItemRow =>
+        buildItemMap.get(itemId) ?? { id: itemId, category: "inactive", name: `Item ${itemId}`, size: null, subtype: null };
       components.forEach((component) => {
         if (component.quantity <= 0) return;
-        const item = itemMap.get(component.itemId) ?? {
-          id: component.itemId,
-          category: "inactive",
-          name: `Item ${component.itemId}`,
-          size: null,
-          subtype: null,
-        };
+        const item = itemOf(component.itemId);
         const group = groups.get(item.category) ?? {
           key: item.category,
           title: getInventoryCategoryTitle(item.category),
           rows: [],
         };
-        const costEach = itemCostByIdFromDraft.get(item.id) ?? null;
+        const [own, filling] = costParts(component, itemCostByIdFromDraft);
+        const known = [own, filling].flatMap((part) => (part?.cents == null ? [] : [part.cents]));
+        const costEach = known.length > 0 ? known.reduce((sum, cents) => sum + cents, 0) : null;
         group.rows.push({
+          key: `${component.itemId}:${component.madeOfItemId ?? ""}`,
           item,
+          neckParts:
+            filling || isNeckSupportItem(item)
+              ? {
+                  ownCents: own.cents,
+                  filling: filling ? { label: fillingLabel(itemOf(filling.itemId)), cents: filling.cents } : null,
+                }
+              : null,
           quantity: component.quantity,
           costEach,
           totalCost: costEach !== null ? costEach * component.quantity : null,
@@ -1205,13 +1255,20 @@ export default function CostingsPage() {
         .sort((left, right) => sortIndex(left.key) - sortIndex(right.key) || left.title.localeCompare(right.title))
         .map((group) => ({
           ...group,
-          rows: group.rows.sort((a, b) =>
-            getInventoryItemDisplayLabel(a.item).localeCompare(getInventoryItemDisplayLabel(b.item)),
+          rows: group.rows.sort(
+            (a, b) =>
+              getInventoryItemDisplayLabel(a.item).localeCompare(getInventoryItemDisplayLabel(b.item)) ||
+              (a.neckParts?.filling?.label ?? "").localeCompare(b.neckParts?.filling?.label ?? ""),
           ),
         }));
     },
-    [itemMap, itemCostByIdFromDraft],
+    [buildItemMap, itemCostByIdFromDraft],
   );
+
+  const uncostedNames = (activeOption?.uncostedItemIds ?? activeFamily?.costs.baseUncostedItemIds ?? []).map((itemId) => {
+    const item = buildItemMap.get(itemId);
+    return item ? getInventoryItemDisplayLabel(item) : `Item ${itemId}`;
+  });
 
   const activePartGroups = activeFamily ? groupBuildLines(activeFamily.components) : [];
   const activeFillingGroups = activeOption ? groupBuildLines(activeOption.lines) : [];
@@ -1606,6 +1663,7 @@ export default function CostingsPage() {
             <h2 className="text-base font-medium">On-hand stock value</h2>
             <InfoTip label="About On-hand stock value">
               Values today&apos;s warehouse stock at Costings prices, not over a sales date range.
+              Neck supports are left out: what they hold is counted as filling stock.
             </InfoTip>
           </div>
           <div className="grid grid-cols-2 gap-2 md:hidden">
@@ -1693,8 +1751,10 @@ export default function CostingsPage() {
             <div className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between">
               <p>
                 Showing {focusItemIds.length === 1 ? "the item" : `${focusItemIds.length} items`} from
-                Inventory. Enter the cost and MSRP, then save. Back in Inventory, the item is ready to
-                push to Products.
+                Inventory.{" "}
+                {focusOnlyNeckSupports
+                  ? "Enter the cover and sewing cost, then save."
+                  : "Enter the cost and MSRP, then save. Back in Inventory, the item is ready to push to Products."}
               </p>
               <div className="flex shrink-0 gap-2">
                 <Button asChild size="sm" variant="outline">
@@ -1826,13 +1886,14 @@ export default function CostingsPage() {
             {filteredGroups.length === 0 ? (
               <p className="text-sm text-muted-foreground">No parts match the current filters.</p>
             ) : (
-              filteredGroups.map((group) => (
-                <Section key={group.category} title={group.title} sticky>
+              filteredGroups.flatMap(partSections).map((group) => (
+                <Section key={group.key} title={group.title} sticky>
+                  {group.help ? <p className="text-xs text-muted-foreground">{group.help}</p> : null}
                   <div className="hidden md:block">
                     <SheetGrid
                       label={`${group.title} prices`}
                       leadHead="Part"
-                      columns={PART_COLUMNS}
+                      columns={group.columns}
                       rows={group.items.map((item) => ({
                         id: itemKey(item.id),
                         label: getInventoryItemDisplayLabel(item),
@@ -1852,7 +1913,7 @@ export default function CostingsPage() {
                         <MobileListRow key={rowKey} onClick={() => setPartSheetItemId(item.id)}>
                           <InventoryItemLabel item={item} groupedByCategory />
                           <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums text-muted-foreground">
-                            {PART_COLUMNS.map((col) => {
+                            {group.columns.map((col) => {
                               const value = row[col.key as keyof DraftRow];
                               return (
                                 <span
@@ -1892,7 +1953,7 @@ export default function CostingsPage() {
           </SheetHeader>
           {partSheetItem ? (
             <div className="grid gap-4 px-4">
-              {PART_COLUMNS.map((col) => {
+              {partColumns(partSheetItem).map((col) => {
                 const rowKey = itemKey(partSheetItem.id);
                 const field = col.key as keyof DraftRow;
                 return (
@@ -1905,6 +1966,7 @@ export default function CostingsPage() {
                     onBlur={() => handleBlur(rowKey, field)}
                     disabled={!canEdit}
                     ariaLabel={`${col.label} for ${getInventoryItemDisplayLabel(partSheetItem)}`}
+                    help={isNeckSupportItem(partSheetItem) ? NECK_SUPPORT_HELP : undefined}
                   />
                 );
               })}
@@ -2011,7 +2073,8 @@ export default function CostingsPage() {
                           <h3 className="text-sm font-medium">Build cost by filling template</h3>
                           <InfoTip label="About build cost">
                             A build costs its parts plus the filling template it is assigned. A neck support inside a
-                            Premium Mpillow is in its price: it adds to the cost, never to the price. An ear pad inside
+                            Premium Mpillow is in its price: it adds to the cost, never to the price. Its cost is its cover and
+                            sewing plus the filling chosen for it. An ear pad inside
                             one is charged at its own MSRP, so its margin counts that too. Basic Mpillow is built
                             without either.
                           </InfoTip>
@@ -2066,6 +2129,11 @@ export default function CostingsPage() {
                                 ) : option.neckSupport === "left_out" ? (
                                   <div className="text-xs text-muted-foreground">Built without its neck support</div>
                                 ) : null}
+                                {option.neckFillingNotChosen ? (
+                                  <div className="text-xs text-amber-600 dark:text-amber-500">
+                                    Neck support {FILLING_NOT_CHOSEN}
+                                  </div>
+                                ) : null}
                                 {option.earPad === "charged" ? (
                                   <div className="text-xs text-muted-foreground">
                                     {option.extraChargeCents === null
@@ -2099,9 +2167,9 @@ export default function CostingsPage() {
                           {formatCentsLabel(activeOption?.buildCents ?? activeFamily.costs.baseCents)}
                         </span>
                       </div>
-                      {(activeOption?.uncostedItemIds ?? activeFamily.costs.baseUncostedItemIds).length > 0 ? (
+                      {uncostedNames.length > 0 ? (
                         <p className="text-xs text-amber-600 dark:text-amber-500">
-                          Some parts have no cost price, so this build costs at least this much.
+                          No cost price for {uncostedNames.join(", ")}, so this build costs at least this much.
                         </p>
                       ) : null}
                       <BuildLines
@@ -2248,6 +2316,7 @@ function PriceInput({
   onBlur,
   ariaLabel,
   disabled,
+  help,
 }: {
   label: string;
   value: string;
@@ -2256,6 +2325,7 @@ function PriceInput({
   onBlur: () => void;
   ariaLabel: string;
   disabled: boolean;
+  help?: string;
 }) {
   return (
     <div className="space-y-2">
@@ -2274,6 +2344,24 @@ function PriceInput({
           aria-label={ariaLabel}
         />
       </div>
+      {help ? <p className="text-xs text-muted-foreground">{help}</p> : null}
+    </div>
+  );
+}
+
+function NeckCostParts({ parts: { ownCents, filling } }: { parts: NeckParts }) {
+  return (
+    <div className="mt-1 space-y-0.5 whitespace-normal text-xs text-muted-foreground">
+      <div data-cost-part>Cover and sewing {formatCentsLabel(ownCents)}</div>
+      {filling ? (
+        <div data-cost-part>
+          {filling.label} filling {formatCentsLabel(filling.cents)}
+        </div>
+      ) : (
+        <div data-cost-part className="text-amber-600 first-letter:uppercase dark:text-amber-500">
+          {FILLING_NOT_CHOSEN}
+        </div>
+      )}
     </div>
   );
 }
@@ -2311,9 +2399,10 @@ function BuildLines({
               </TableHeader>
               <TableBody>
                 {group.rows.map((detail) => (
-                  <TableRow key={detail.item.id}>
+                  <TableRow key={detail.key}>
                     <TableCell className={STICKY_PART_CELL}>
                       <InventoryItemLabel item={detail.item} groupedByCategory />
+                      {detail.neckParts ? <NeckCostParts parts={detail.neckParts} /> : null}
                     </TableCell>
                     <TableCell className="tabular-nums">{detail.quantity}</TableCell>
                     <TableCell className="whitespace-nowrap tabular-nums">{formatCentsLabel(detail.costEach)}</TableCell>

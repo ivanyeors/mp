@@ -6,6 +6,7 @@ import { lookupPlacementKinds } from '@/lib/bom-sanitizer'
 import {
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
+  placedItemIds,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
   validateBolsterPlacements,
@@ -29,6 +30,7 @@ const PlacementRowSchema = z.object({
   insert_order: z.number().int().min(1).nullable().optional(),
   offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
   offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+  made_of_item_id: z.number().int().positive().nullable().optional(),
 })
 
 const ForkSchema = z.object({
@@ -82,33 +84,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ templateId
   const free = await assertTemplateNameFree(admin, { kind, keys: [key], name })
   if (!free.ok) return NextResponse.json({ error: free.error }, { status: 409 })
 
-  const { data: created, error: insErr } = await admin
-    .from('bom_templates')
-    .insert({
-      kind: tpl.kind,
-      key,
-      pillow_kind: null,
-      pillow_variant: null,
-      name,
-      notes: tpl.notes ?? null,
-      role: 'filling',
-      is_active: tpl.is_active,
-    })
-    .select('id,kind,key,name,notes,role,is_active')
-    .single()
-  if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 })
-
-  const membership = await setTemplateKeys(admin, { templateId: created.id, kind, keys: [key] })
-  if (!membership.ok) return NextResponse.json({ error: membership.error }, { status: 400 })
-
   const placementTable = kind === 'bolster' ? 'bolster_template_placements' : 'filling_template_placements'
   const placementCols =
-    kind === 'bolster' ? 'slot,item_id' : 'section,sub_section,slot,item_id,row_index,insert_order,offset_x_mm,offset_y_mm'
+    kind === 'bolster' ? 'slot,item_id' : 'section,sub_section,slot,item_id,row_index,insert_order,offset_x_mm,offset_y_mm,made_of_item_id'
 
   let sourceRows: Array<Record<string, unknown>>
   if (parsed.data.placements) {
     const rows = parsed.data.placements
-    const cats = await lookupPlacementKinds(admin, rows.map((r) => r.item_id))
+    const cats = await lookupPlacementKinds(admin, placedItemIds(rows))
     if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 })
     const valid =
       kind === 'bolster'
@@ -127,6 +110,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ templateId
             insert_order: r.insert_order ?? null,
             offset_x_mm: r.offset_x_mm ?? null,
             offset_y_mm: r.offset_y_mm ?? null,
+            made_of_item_id: r.made_of_item_id ?? null,
           },
     )
   } else {
@@ -137,6 +121,25 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ templateId
     if (pErr) return NextResponse.json({ error: pErr.message }, { status: 500 })
     sourceRows = (placements ?? []) as unknown as Array<Record<string, unknown>>
   }
+
+  const { data: created, error: insErr } = await admin
+    .from('bom_templates')
+    .insert({
+      kind: tpl.kind,
+      key,
+      pillow_kind: null,
+      pillow_variant: null,
+      name,
+      notes: tpl.notes ?? null,
+      role: 'filling',
+      is_active: tpl.is_active,
+    })
+    .select('id,kind,key,name,notes,role,is_active')
+    .single()
+  if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 })
+
+  const membership = await setTemplateKeys(admin, { templateId: created.id, kind, keys: [key] })
+  if (!membership.ok) return NextResponse.json({ error: membership.error }, { status: 400 })
 
   if (sourceRows.length) {
     const rows = sourceRows.map((row) => ({ ...row, template_id: created.id }))

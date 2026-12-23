@@ -5,6 +5,8 @@ import { MP_CONFIG_TELEGRAM_CHAT_ID } from '@/lib/telegram/notify'
 import { handleReviewUpdate, isReviewUpdate } from '@/lib/reviews/telegram-handler'
 import { handleInboxUpdate, isInboxUpdate } from '@/lib/social-inbox/telegram-handler'
 import { handleChatReplyUpdate, isChatReplyCandidate } from '@/lib/support/chat-telegram'
+import { loadNeckSupports, NOT_COUNTED } from '@/lib/inventory/neck-supports'
+import { isNeckSupportItem } from '@/lib/spatial-fillings/filling-groups'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
@@ -263,6 +265,8 @@ async function handleCommand(chatId: number, text: string) {
         .eq('id', itemId)
         .maybeSingle()
       if (itemErr) throw new Error(itemErr.message)
+      const label = item ? [item.category, item.name, item.subtype, item.size].filter(Boolean).join(' ') : `Item #${itemId}`
+      if (item && isNeckSupportItem(item)) return sendTelegramMessage(chatId, `${label}\n${NOT_COUNTED}`)
       const { data: bal, error: balErr } = await admin
         .from('inventory_balances')
         .select('on_hand')
@@ -270,7 +274,6 @@ async function handleCommand(chatId: number, text: string) {
         .maybeSingle()
       if (balErr) throw new Error(balErr.message)
       const onHand = bal?.on_hand ?? 0
-      const label = item ? [item.category, item.name, item.subtype, item.size].filter(Boolean).join(' ') : `Item #${itemId}`
       await sendTelegramMessage(chatId, `${label}\nOn hand: ${onHand}`)
       return
     }
@@ -379,11 +382,13 @@ async function handleCallback(update: TelegramUpdate) {
 
     if (data.startsWith('bol:')) {
       const variant = data.split(':')[1] as 'short'|'medium'|'long'
-      const { data: lines } = await admin
+      const { data: bomLines } = await admin
         .from('bolster_bom_lines')
         .select('item_id,quantity')
         .eq('variant', variant)
-      const items = (lines ?? []).map(l => l.item_id)
+      const necks = await loadNeckSupports(admin, (bomLines ?? []).map(l => Number(l.item_id)))
+      const lines = (bomLines ?? []).filter(l => !necks.has(Number(l.item_id)))
+      const items = lines.map(l => l.item_id)
       let buildable = 0
       if (items.length > 0) {
         const { data: bals } = await admin
@@ -392,7 +397,7 @@ async function handleCallback(update: TelegramUpdate) {
           .in('item_id', items)
         const map = new Map<number, number>()
         ;(bals ?? []).forEach(r => map.set(Number(r.item_id), Number(r.on_hand)))
-        const counts = (lines ?? []).map(l => {
+        const counts = lines.map(l => {
           const onHand = Number(map.get(Number(l.item_id)) ?? 0)
           const qty = Math.max(1, Number(l.quantity))
           return Math.floor(onHand / qty)

@@ -23,7 +23,12 @@ export type SunburstMenuProps = {
   /** Top-level segments (ring 1). */
   root: SunburstNode[];
   /** Fired when a leaf (no children) is chosen. */
-  onSelect: (leaf: SunburstNode) => void;
+  onSelect: (leaf: SunburstNode) => void | false;
+  path?: string[];
+  onPathChange?: (path: string[]) => void;
+  onStepBack?: () => void;
+  canStepBack?: boolean;
+  heading?: string;
   /** Controlled selected leaf id. Falls back to internal state when omitted. */
   selectedId?: string;
   /** What to render inside each segment. */
@@ -84,6 +89,11 @@ export function SunburstMenu({
   onOpenChange,
   open: openProp,
   largeLabels = false,
+  path: pathProp,
+  onPathChange,
+  onStepBack,
+  canStepBack,
+  heading,
   className,
 }: SunburstMenuProps) {
   // Issue #63 (ADR 0009): the bloom is `size` wide and centered on the trigger,
@@ -129,7 +139,15 @@ export function SunburstMenu({
     setSelfOpen(next);
     onOpenChangeRef.current?.(next);
   }, []);
-  const [expansionPath, setExpansionPath] = React.useState<string[]>([]);
+  const [selfPath, setSelfPath] = React.useState<string[]>([]);
+  const expansionPath = pathProp ?? selfPath;
+  const setExpansionPath = React.useCallback(
+    (next: string[]) => {
+      setSelfPath(next);
+      onPathChange?.(next);
+    },
+    [onPathChange],
+  );
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const [focusId, setFocusId] = React.useState<string | null>(null);
   const [internalSelected, setInternalSelected] = React.useState<string | undefined>();
@@ -222,7 +240,7 @@ export function SunburstMenu({
   const collapse = React.useCallback(() => {
     setOpen(false);
     setExpansionPath([]);
-  }, [setOpen]);
+  }, [setOpen, setExpansionPath]);
 
   // Click away closes the whole menu.
   React.useEffect(() => {
@@ -235,16 +253,20 @@ export function SunburstMenu({
   }, [open, collapse]);
 
   const stepBack = React.useCallback(() => {
+    if (open && onStepBack) {
+      onStepBack();
+      return;
+    }
     if (!open) {
       setOpen(true);
       return;
     }
     if (expansionPath.length > 0) {
-      setExpansionPath((p) => p.slice(0, -1));
+      setExpansionPath(expansionPath.slice(0, -1));
     } else {
       collapse();
     }
-  }, [open, expansionPath.length, collapse, setOpen]);
+  }, [open, onStepBack, expansionPath, collapse, setOpen, setExpansionPath]);
 
   const activate = React.useCallback(
     (arc: ArcSpec) => {
@@ -252,12 +274,12 @@ export function SunburstMenu({
       if (arc.hasChildren) {
         setExpansionPath(arc.path);
       } else {
+        if (onSelect(arc.node) === false) return;
         setInternalSelected(arc.node.id);
-        onSelect(arc.node);
         collapse();
       }
     },
-    [onSelect, collapse],
+    [onSelect, collapse, setExpansionPath],
   );
 
   const onKeyDown = React.useCallback(
@@ -284,7 +306,7 @@ export function SunburstMenu({
 
   const showText = display !== "icon";
   const showIcon = display !== "text";
-  const centerState = !open ? "closed" : expansionPath.length > 0 ? "back" : "close";
+  const centerState = !open ? "closed" : (canStepBack ?? expansionPath.length > 0) ? "back" : "close";
   const centerIconClass = bigType ? "size-6" : "size-5";
 
   return (
@@ -304,6 +326,20 @@ export function SunburstMenu({
       {/* Bloom overlay: centered on the trigger, escapes the closed footprint.
           pointer-events-none so an empty (closed) menu never blocks the canvas —
           the interactive wedges opt back in below. */}
+      {anchor && open && heading && createPortal(
+        <p
+          role="status"
+          data-sunburst-heading
+          className="pointer-events-none fixed z-50 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-full rounded-full border bg-background px-3 py-1.5 text-center text-sm font-medium text-foreground shadow-md"
+          style={{
+            left: `clamp(9rem, ${anchor.x}px, calc(100vw - 9rem))`,
+            top: Math.max(anchor.y - size / 2 - 8, 44),
+          }}
+        >
+          {heading}
+        </p>,
+        document.body,
+      )}
       {anchor && createPortal(
       <svg
         ref={bloomRef}

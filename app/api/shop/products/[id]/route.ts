@@ -3,6 +3,7 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getAdminProduct } from "@/lib/ecommerce/admin/products";
 import { adminCanSeeCost, requireAdmin } from "@/lib/auth/admin";
+import { shopListingRefusal } from "@/lib/ecommerce/sold-on-its-own";
 import { syncProductToStripeSafe } from "@/lib/stripe/sync";
 import { stripeProductIdColumn } from "@/lib/stripe/mode";
 import { pingIndexNow, productUrls } from "@/lib/seo/indexnow";
@@ -53,6 +54,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const update: Record<string, unknown> = { ...parsed.data };
 
   if (parsed.data.status === "active") {
+    const refused = await shopListingRefusal(admin, { productId: id });
+    if (refused) return NextResponse.json({ error: refused.error }, { status: refused.status });
     const { data: existing } = await admin.from("products").select("published_at").eq("id", id).single();
     if (existing && !existing.published_at) {
       update.published_at = new Date().toISOString();

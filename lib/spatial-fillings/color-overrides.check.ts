@@ -46,10 +46,15 @@ const panel = readFileSync("components/configurator/staff-assist-panel.tsx", "ut
 assert.match(panel, /onColorOverridesChange\?\.\(d\.colorOverrides \?\? \[\]\)/, "panel lifts overrides");
 
 const client = readFileSync("app/[lang]/mp-config/mp-config-client.tsx", "utf8");
-assert.match(client, /\.\.\.xrayColorVars/, "CSS-variable style spread onto the container");
-assert.ok(
-  client.indexOf("...xrayColorVars") < client.indexOf("<XrayPillow"),
-  "spread sits on the element containing <XrayPillow> so var() resolves",
+assert.match(
+  client,
+  /<XrayFrame [^>]*style=\{xrayColorVars\}>(?:(?!<\/XrayFrame>)[\s\S])*<XrayPillow/,
+  "the CSS variables go on the frame that holds <XrayPillow>, so var() resolves",
+);
+assert.match(
+  readFileSync("components/spatial/xray-frame.tsx", "utf8"),
+  /style=\{\{[^\n]*\.\.\.style \}\}\s*>\s*\{children\}/,
+  "the frame spreads that style onto the box around its children",
 );
 assert.match(
   client,

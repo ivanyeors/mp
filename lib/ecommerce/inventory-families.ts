@@ -1,3 +1,5 @@
+import { soldOnItsOwn } from "@/lib/ecommerce/sold-on-its-own";
+
 // ponytail: packaging is the one category left out; add it here if it is ever sold on its own.
 export const SHOP_LISTABLE_ITEM_CATEGORIES = [
   "accessories",
@@ -76,15 +78,16 @@ export function toCents(value: string | number | null | undefined): number | nul
 export type CostingPrices = { costCents: number | null; msrpCents: number | null; costHidden?: boolean };
 export type CostingField = "cost" | "msrp";
 
-export function costingGaps(category: string, prices: CostingPrices): CostingField[] {
+export function costingGaps(category: string, prices: CostingPrices, name?: string): CostingField[] {
   const gaps: CostingField[] = [];
   if (prices.costCents == null && !prices.costHidden) gaps.push("cost");
-  if (isShopListableCategory(category) && prices.msrpCents == null) gaps.push("msrp");
+  const sold = isShopListableCategory(category) && soldOnItsOwn({ category, name });
+  if (sold && prices.msrpCents == null) gaps.push("msrp");
   return gaps;
 }
 
-export function needsCosting(category: string, prices: CostingPrices): boolean {
-  return costingGaps(category, prices).length > 0;
+export function needsCosting(category: string, prices: CostingPrices, name?: string): boolean {
+  return costingGaps(category, prices, name).length > 0;
 }
 
 export function withoutCost<T extends CostingPrices>(prices: T): T {

@@ -60,7 +60,7 @@ MSRP, shipping and courier charges stay.
 
 | Page | Calls | Writes |
 |---|---|---|
-| **Inventory** `/settings/inventory` | Server actions `receiveStock`, `sellCart`, `sellPart`, `addInventoryItem`, `deleteInventoryItem`, `getInventoryCostingState`, image setters. Reads `items`, `inventory_balances`, `pillow_products`, `bom_lines`, `bolster_bom_lines` directly. The parts drawer links an unpriced family to Costings and pushes a priced one through `/api/shop/products/from-inventory` (below). | `inventory_transactions`, `items`, `item_prices` (opening price; removed when an Item is deactivated), product/variant images |
+| **Inventory** `/settings/inventory` | Server actions `saveStockLines`, `sellCart`, `addInventoryItem`, `deleteInventoryItem`, `getInventoryCostingState`, image setters. Reads `items`, `inventory_balances`, `pillow_products`, `bom_lines`, `bolster_bom_lines` directly. The parts drawer links an unpriced family to Costings and pushes a priced one through `/api/shop/products/from-inventory` (below). | `inventory_transactions`, `items`, `item_prices` (opening price; removed when an Item is deactivated), product/variant images |
 | **Configure** `/settings/inventory/configure`, `/settings/inventory/configure/[card]` | `…/configure/save`, `…/configure/templates`, `…/templates/[templateId]`, `…/fork`, `…/templates/apply`, `…/unpromoted` | `bom_lines`, `bolster_bom_lines` (fillings stripped, ADR 0003), the Default Filling Template, `bom_templates`, `bom_template_lines`, `filling_template_placements` / `bolster_template_placements` |
 | **Costings** `/settings/costings` | `/settings/costings/save`; reads `/settings/costings/builds`. `?items=1,2` shows only those parts (the Inventory page's Add cost link). | `item_prices`, `product_prices` → `product_variants` price fields → Stripe (below) |
 | **Costings → Services** `/settings/costings/services` | `/settings/costings/save` | `service_prices`, the re-adjustment policy in `site_settings` |
@@ -86,7 +86,7 @@ flowchart LR
 
 - **Costings first.** `costingGaps` (`lib/ecommerce/inventory-families.ts`): an Item the shop can
   sell (`SHOP_LISTABLE_ITEM_CATEGORIES`: every category but packaging, so fillings and Other too)
-  needs a cost and an MSRP; packaging needs a cost. Until then Inventory shows Add cost, which
+  needs a cost and an MSRP; packaging and a Cervical Neck Support need only a cost. Until then Inventory shows Add cost, which
   opens Costings on those Items.
 - **The push** (`pushFamilyToProducts`, `lib/ecommerce/shop-listings.ts`) reloads the family by
   category and name, and `checkPushPrices` refuses it unless every size being pushed has both
@@ -96,6 +96,9 @@ flowchart LR
 - **In the shop** (`listShopProducts`, `setProductListed`) lists the shop's products, not
   Inventory, and switches `products.status`. Listing re-syncs prices from Costings first and
   refuses an unpriced Variant.
+- **Never the Cervical Neck Support.** It is not sold on its own, so `soldOnItsOwn`
+  (`lib/ecommerce/sold-on-its-own.ts`) stops every step above for it, Sync from Inventory
+  archives its product, and checkout, a Result's Add-ons and a Staff order refuse it.
 
 How a sale and a restock move stock is in
 [purchases-to-inventory.md](purchases-to-inventory.md) and
@@ -122,6 +125,9 @@ flowchart TD
 
 - **Items**: upserts `item_prices {cost_price, msrp, compare_at_price}`. A row
   with all three empty is deleted.
+  A neck support has one field, Cover and sewing: its stored MSRP is not shown
+  and a save sends it back unchanged, because a past Result's add-on is priced
+  from it.
 - **Composed sellables**: upserts `product_prices` on `key`. Pillows by size ×
   tier (premium also by fabric family), bolsters by length.
 - **Build cost** is shown, never stored. A card has one cost per Filling
@@ -130,9 +136,14 @@ flowchart TD
   fabric's case, and a Basic build leaves out a template's neck support and
   ear pad. On a Premium build both ship inside the pillow and their cost
   counts. A neck support's price is in the pillow's MSRP; an ear pad adds its
-  own MSRP on top, and the margin counts it.
+  own MSRP on top, and the margin counts it. A neck support costs its cover
+  and sewing plus the filling it is made of (`pieceCost`, the same sum an
+  Order's COGS makes); with none chosen it costs its own cost only and the
+  card says "neck support filling not chosen" (ADR 0075).
   `GET /settings/costings/builds` supplies the pack lists, because the
-  placement tables are service-role only. `lib/costings/build-costs.ts` does
+  placement tables are service-role only. It also sends the name and prices of
+  each retired Item a recipe still names, so the build costs what its Order
+  would; those are never rows to edit and never on-hand value. `lib/costings/build-costs.ts` does
   the arithmetic.
 - **Services**: upserts `service_prices` and writes the re-adjustment policy to
   `site_settings`. This skips the Variant/Stripe sync.

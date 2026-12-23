@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { repriceFromCostings } from "@/lib/shop/price-sync";
+import { soldOnItsOwn } from "@/lib/ecommerce/sold-on-its-own";
 import { productName, warningsFor, type PriceProblem, type StripeWarning } from "@/lib/shop/stripe-warnings";
 
 interface SyncResult {
@@ -289,7 +290,7 @@ export async function archiveUnsellableItemProducts(): Promise<{ archived: numbe
 
   const itemIds = [...new Set(variants.map((v: { item_id: number }) => v.item_id))];
   const [{ data: items, error: itemsErr }, { data: prices, error: pricesErr }] = await Promise.all([
-    admin.from("items").select("id, is_active").in("id", itemIds),
+    admin.from("items").select("id, name, category, is_active").in("id", itemIds),
     admin.from("item_prices").select("item_id, msrp").in("item_id", itemIds),
   ]);
   const failedReads = [
@@ -305,7 +306,12 @@ export async function archiveUnsellableItemProducts(): Promise<{ archived: numbe
     return { archived: 0, stripeWarnings };
   }
 
-  const activeById = new Map((items ?? []).map((i: { id: number; is_active: boolean }) => [i.id, i.is_active]));
+  const activeById = new Map(
+    (items ?? []).map((i: { id: number; name: string; category: string; is_active: boolean }) => [
+      i.id,
+      i.is_active && soldOnItsOwn(i),
+    ]),
+  );
   const msrpById = new Map(
     (prices ?? [])
       .filter((p: { msrp: string | number | null }) => p.msrp != null)
@@ -374,14 +380,14 @@ export async function adoptManualProducts(): Promise<{
   if (!products?.length) return { adopted: 0, legacy: 0, stripeWarnings: [] };
 
   const [{ data: items }, { data: prices }] = await Promise.all([
-    admin.from("items").select("id, name, subtype, size, is_active").eq("is_active", true),
+    admin.from("items").select("id, name, category, subtype, size, is_active").eq("is_active", true),
     admin.from("item_prices").select("item_id, msrp").not("msrp", "is", null),
   ]);
 
   const sellableIds = new Set((prices ?? []).map((p: { item_id: number }) => p.item_id));
   const itemsById = new Map(
     (items ?? [])
-      .filter((i: { id: number }) => sellableIds.has(i.id))
+      .filter((i: { id: number; name: string; category: string }) => sellableIds.has(i.id) && soldOnItsOwn(i))
       .map((i: { id: number; name: string; subtype: string | null; size: string | null }) => [i.id, i]),
   );
 

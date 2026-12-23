@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase/server'
+import { loadNeckSupports, NOT_IN_PARTS_LIST } from '@/lib/inventory/neck-supports'
 import { requireAdmin } from '@/lib/auth/admin'
 import { lookupItemCategories, stripFillingLines } from '@/lib/bom-sanitizer'
 
@@ -51,6 +52,9 @@ export async function POST(req: NextRequest) {
     normalized.map((l) => l.item_id),
   )
   if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 })
+  if ((await loadNeckSupports(admin, normalized.map((l) => l.item_id))).size > 0) {
+    return NextResponse.json({ error: NOT_IN_PARTS_LIST }, { status: 400 })
+  }
   const safeLines = stripFillingLines(normalized, cats.byId)
 
   if (tpl.kind === 'pillow') {

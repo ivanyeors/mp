@@ -13,8 +13,8 @@
 // - "Silk Travel Pouch" (9101) was just added to Inventory with no prices.
 // - Satin White Cover is pushed to Products as a draft (not in the shop);
 //   Waterproof Inner Pillow Protector is pushed and in the shop.
-// - Cervical Neck Support XS (66) joined Inventory after its family's product,
-//   so Inventory offers to add it.
+// - Cervical Neck Support (61, 62, 63, 66) is priced but not sold on its own, so
+//   nothing offers to push it.
 
 const MSRP_BY_ITEM = {
   // Satin White cover, XS to XL

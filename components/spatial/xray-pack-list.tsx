@@ -5,26 +5,25 @@ import { Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PlacedPieceLabel } from "@/components/spatial/filling-not-chosen";
 import { removeFilling } from "@/lib/configurator/staff-assist";
 import { flattenToPackList, type AnyPlacement } from "@/lib/spatial-fillings/core";
-import { fillingLabel, type FillingItemLike } from "@/lib/spatial-fillings/filling-groups";
+import { fillingLabel, placedPieceName, placedPieceText, type FillingItemLike } from "@/lib/spatial-fillings/filling-groups";
 
 export function XrayPackList<T extends AnyPlacement>({
   placements,
   onPlacementsChange,
   items,
   className,
+  markNotChosen = Boolean(onPlacementsChange),
 }: {
   placements: T[];
   onPlacementsChange?: (next: T[]) => void;
   items: Array<FillingItemLike & { label?: string }>;
   className?: string;
+  markNotChosen?: boolean;
 }) {
   const lines = useMemo(() => flattenToPackList(placements), [placements]);
-  const labelOf = (itemId: number) => {
-    const item = items.find((i) => i.id === itemId);
-    return item ? item.label ?? fillingLabel(item) : `Item #${itemId}`;
-  };
   const editable = Boolean(onPlacementsChange);
 
   return (
@@ -42,10 +41,15 @@ export function XrayPackList<T extends AnyPlacement>({
       </TableHeader>
       <TableBody>
         {lines.map((line) => {
-          const label = labelOf(line.item_id);
+          const piece = placedPieceName(
+            items,
+            { itemId: line.item_id, madeOfItemId: line.made_of_item_id },
+            { labelOf: (item) => item.label ?? fillingLabel(item), markNotChosen },
+          );
+          const label = placedPieceText(piece);
           return (
-            <TableRow key={line.item_id}>
-              <TableCell className="font-medium">{label}</TableCell>
+            <TableRow key={`${line.item_id}/${line.made_of_item_id ?? ""}`}>
+              <TableCell className="font-medium"><PlacedPieceLabel piece={piece} /></TableCell>
               <TableCell className="tabular-nums">{line.count}</TableCell>
               {editable && (
                 <TableCell className="py-0 text-right">
@@ -56,7 +60,7 @@ export function XrayPackList<T extends AnyPlacement>({
                     className="size-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     aria-label={`Remove all ${label} from the pack list`}
                     title={`Remove all ${label}`}
-                    onClick={() => onPlacementsChange?.(removeFilling(placements, line.item_id))}
+                    onClick={() => onPlacementsChange?.(removeFilling(placements, line.item_id, line.made_of_item_id ?? null))}
                   >
                     <Trash2 className="size-4" />
                   </Button>

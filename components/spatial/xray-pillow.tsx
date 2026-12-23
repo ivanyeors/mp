@@ -3,16 +3,18 @@
 import { memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { AlertTriangle, FlipHorizontal2, GripVertical, Layers, Plus, Trash2, X } from "lucide-react";
+import { AlertTriangle, FlipHorizontal2, GripVertical, Layers, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { DragDropProvider } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
 
-import { SunburstMenu } from "@/components/ui/sunburst-menu";
+import { PlacedPieceLabel } from "@/components/spatial/filling-not-chosen";
+import { FillingPicker } from "@/components/spatial/filling-picker";
+import { pickerOwnsKeys } from "@/components/spatial/picker-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { layerDragDestination, layerSortableId } from "@/lib/dnd/layer-drag";
 import type { SortableDragEndEvent } from "@/lib/dnd/sortable-move";
-import { fillingItemsToSunburst, fillingLabel, pieceLabelLines } from "@/lib/spatial-fillings/filling-groups";
+import { FILLING_NOT_CHOSEN, isNeckPiece, NOT_CHOSEN_GLYPH, pieceLabelLines, placedPieceName, placedPieceText, type PlacedPieceName } from "@/lib/spatial-fillings/filling-groups";
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
 import {
   addPiece,
@@ -29,6 +31,7 @@ import {
   reorderedRef,
   reorderInLayer,
   setCellArrangement,
+  setMadeOf,
   shiftPieceLayer,
   type Cell,
   type MoveResult,
@@ -429,16 +432,20 @@ export function FitWarning({
   );
 }
 
-export function PieceLabel({ rect, lines }: { rect: PieceRect; lines: string[] }) {
+export function PieceLabel({ rect, lines: own, made }: { rect: PieceRect; lines: string[]; made?: { lines: string[]; warn: boolean } }) {
   const isMobile = useIsMobile();
-  if (lines.length === 0) return null;
-  const longest = Math.max(...lines.map((l) => l.length));
-  const size = Math.min(
-    isMobile ? 20 : 13,
-    (rect.w - 6) / (longest * 0.62),
-    (rect.h - 4) / (lines.length * 1.15),
-  );
-  if (size < 7) return null;
+  if (own.length === 0) return null;
+  const sizeFor = (l: string[]) =>
+    Math.min(
+      isMobile ? 20 : 13,
+      (rect.w - 6) / (Math.max(...l.map((line) => line.length)) * 0.62),
+      (rect.h - 4) / (l.length * 1.15),
+    );
+  const short = made?.warn ? [NOT_CHOSEN_GLYPH, ...own] : own;
+  const lines = [[...own, ...(made?.lines ?? [])], short, own].find((l) => sizeFor(l) >= 7);
+  if (!lines) return null;
+  const size = sizeFor(lines);
+  const warnFrom = !made?.warn || lines === own ? Infinity : lines === short ? 0 : own.length;
   const cx = rect.x + rect.w / 2;
   const top = rect.y + rect.h / 2 - ((lines.length - 1) * size * 1.1) / 2;
   return (
@@ -456,7 +463,7 @@ export function PieceLabel({ rect, lines }: { rect: PieceRect; lines: string[] }
       style={{ pointerEvents: "none" }}
     >
       {lines.map((line, i) => (
-        <tspan key={i} x={cx} y={top + i * size * 1.1}>
+        <tspan key={i} x={cx} y={top + i * size * 1.1} fill={i >= warnFrom ? AMBER : undefined}>
           {line}
         </tspan>
       ))}
@@ -483,7 +490,7 @@ function LayerRow({
   index: number;
   depth: number;
   dropCell: string;
-  pieces: Array<{ slot: number; label: string }>;
+  pieces: Array<{ slot: number; piece: PlacedPieceName }>;
   full: boolean;
   warning?: { status: FitStatus; message: string };
   selectedSlot: number | null;
@@ -504,26 +511,26 @@ function LayerRow({
       <span className="shrink-0 tabular-nums text-muted-foreground">{depth + 1}</span>
       {warning && <FitWarning status={warning.status} message={warning.message} />}
       <div className="flex min-w-0 flex-1 items-center gap-1 max-md:flex-wrap">
-        {pieces.map((piece) => (
+        {pieces.map(({ slot, piece }) => (
           <span
-            key={piece.slot}
-            className={`flex min-w-0 items-center gap-0.5 rounded pl-1.5 md:dock:pl-2 ${piece.slot === selectedSlot ? "bg-sky-400/30 ring-1 ring-sky-400" : "bg-muted"}`}
+            key={slot}
+            className={`flex min-w-0 items-center gap-0.5 rounded pl-1.5 md:dock:pl-2 ${slot === selectedSlot ? "bg-sky-400/30 ring-1 ring-sky-400" : "bg-muted"}`}
           >
             <button
               type="button"
-              className="cursor-grab truncate active:cursor-grabbing max-md:max-w-28"
-              aria-pressed={piece.slot === selectedSlot}
-              aria-label={`Select ${piece.label} in layer ${depth + 1} — drag to move`}
-              onClick={() => onSelectPiece(piece.slot)}
-              {...pieceDragHandle(piece.slot)}
+              className={`cursor-grab truncate active:cursor-grabbing ${piece.notChosen ? "" : "max-md:max-w-28"}`}
+              aria-pressed={slot === selectedSlot}
+              aria-label={`Select ${placedPieceText(piece)} in layer ${depth + 1} — drag to move`}
+              onClick={() => onSelectPiece(slot)}
+              {...pieceDragHandle(slot)}
             >
-              {piece.label}
+              <PlacedPieceLabel piece={piece} />
             </button>
             <button
               type="button"
               className={`${LAYER_ICON_BUTTON_CLASS} hover:bg-destructive/20`}
-              aria-label={`Remove one ${piece.label} from layer ${depth + 1}`}
-              onClick={() => onRemovePiece(piece.slot)}
+              aria-label={`Remove one ${placedPieceText(piece)} from layer ${depth + 1}`}
+              onClick={() => onRemovePiece(slot)}
             >
               <X className={LAYER_ICON_CLASS} />
             </button>
@@ -598,6 +605,7 @@ export function XrayPillow({
   const [dived, setDived] = useState<Section | null>(null);
   const [openSub, setOpenSub] = useState<SubSection | null>(null);
   const [openLayer, setOpenLayer] = useState<number | null>(null);
+  const [changing, setChanging] = useState<string | null>(null);
   const [hoverSub, setHoverSub] = useState<SubSection | null>(null);
   const [selected, setSelected] = useState<PieceRef | null>(null);
   const [drag, setDrag] = useState<PouchDrag | null>(null);
@@ -608,7 +616,6 @@ export function XrayPillow({
   const editable = Boolean(items && onPlacementsChange);
   const isMobile = useIsMobile();
   const slotted = Boolean(controlsSlot) && !isMobile;
-  const fillingTree = useMemo(() => fillingItemsToSunburst(items ?? []), [items]);
 
   useEffect(() => {
     placementsRef.current = placements;
@@ -635,16 +642,19 @@ export function XrayPillow({
     changeDive(null);
     setOpenSub(null);
     setOpenLayer(null);
+    setChanging(null);
     setHoverSub(null);
     setSelected(null);
   }, [changeDive]);
 
   const openPicker = useCallback((subSection: SubSection, layer: number | null) => {
+    setChanging(null);
     setOpenLayer(layer);
     setOpenSub(subSection);
   }, []);
 
   const onDiveKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || pickerOwnsKeys()) return;
     if (e.key === "Escape" && !draggingRef.current) {
       if (selected) {
         setSelected(null);
@@ -796,8 +806,8 @@ export function XrayPillow({
   const divedIdx = dived ? SECTIONS.indexOf(dived) : -1;
   const mirrorIdx = dived ? SECTIONS.indexOf(mirrorTarget(dived) ?? "center") : -1;
 
-  const addToCell = (cell: Cell, itemId: number, layer: number | null) => {
-    const result = addPiece(placements, cell, itemId, layer);
+  const addToCell = (cell: Cell, itemId: number, layer: number | null, madeOfItemId: number | null) => {
+    const result = addPiece(placements, cell, itemId, layer, madeOfItemId);
     if (!result.ok) {
       toast.error(result.error);
       return;
@@ -805,9 +815,19 @@ export function XrayPillow({
     onPlacementsChange?.(result.placements);
   };
 
-  const pieceLabel = (itemId: number) => {
-    const item = items?.find((i) => i.id === itemId);
-    return item ? fillingLabel(item) : `Item #${itemId}`;
+  const pieceName = (p: { itemId: number; madeOfItemId?: number }) => placedPieceName(items, p, { markNotChosen: editable });
+  const pieceLabel = (p: { itemId: number; madeOfItemId?: number }) => placedPieceText(pieceName(p));
+  const placedByKey = useMemo(() => {
+    const byKey = new Map<string, PillowPlacement>();
+    for (const p of draft?.placements ?? placements) byKey.set(`${p.section}/${p.subSection}/${p.slot}`, p);
+    return byKey;
+  }, [draft, placements]);
+  const madeOfLines = (key: string): { lines: string[]; warn: boolean } | undefined => {
+    const placed = placedByKey.get(key);
+    const item = placed && items?.find((i) => i.id === placed.itemId);
+    if (!placed || !item || !isNeckPiece(item)) return undefined;
+    if (placed.madeOfItemId == null) return editable ? { lines: `${NOT_CHOSEN_GLYPH} ${FILLING_NOT_CHOSEN}`.split(/ (?=not)/), warn: true } : undefined;
+    return { lines: [pieceName(placed).name.split(" · ")[1]], warn: false };
   };
 
   const cellFitOf = (subSection: SubSection): CellFit | undefined =>
@@ -819,10 +839,10 @@ export function XrayPillow({
     return cell && layer && layer.status !== "ok" ? { status: layer.status, message: layerFitMessage(cell, layer) } : undefined;
   };
 
-  const selectedPiece: (PieceRef & { itemId: number }) | null = useMemo(() => {
+  const selectedPiece: (PieceRef & { itemId: number; madeOfItemId?: number }) | null = useMemo(() => {
     if (!selected) return null;
     const p = placements.find((q) => q.section === selected.section && q.subSection === selected.subSection && q.slot === selected.slot);
-    return p ? { ...selected, itemId: p.itemId } : null;
+    return p ? { ...selected, itemId: p.itemId, madeOfItemId: p.madeOfItemId } : null;
   }, [selected, placements]);
   const selectedKey = selectedPiece ? `${selectedPiece.section}/${selectedPiece.subSection}/${selectedPiece.slot}` : null;
 
@@ -831,14 +851,15 @@ export function XrayPillow({
   const commitMove = (
     before: PillowPlacement[],
     next: PillowPlacement[],
-    ref: PieceRef & { itemId: number },
+    ref: PieceRef,
     nextRef: PieceRef,
     nudged = false,
   ) => {
     onPlacementsChange?.(next);
     setSelected(nextRef);
     if (dived && nextRef.section !== dived) changeDive(nextRef.section);
-    const label = pieceLabel(ref.itemId);
+    const moved = before.find((p) => sameRef(p, ref));
+    const label = moved ? pieceLabel(moved) : "the piece";
     toast.success(nudged ? `Moved ${label} within ${nextRef.section} ${nextRef.subSection}` : `Moved ${label} to ${nextRef.section} ${nextRef.subSection}`, {
       id: "xray-move",
       action: {
@@ -891,7 +912,7 @@ export function XrayPillow({
     onPlacementsChange(next);
     setSelected(null);
     setBinHover(null);
-    toast.success(`Removed ${pieceLabel(placed.itemId)} from ${ref.section} ${ref.subSection}`, {
+    toast.success(`Removed ${pieceLabel(placed)} from ${ref.section} ${ref.subSection}`, {
       id: "xray-move",
       action: {
         label: "Undo",
@@ -901,6 +922,27 @@ export function XrayPillow({
             return;
           }
           onPlacementsChange?.(before);
+        },
+      },
+    });
+  };
+  const changeFilling = (ref: PieceRef, madeOfItemId: number) => {
+    const placed = placements.find((q) => sameRef(q, ref));
+    if (!placed || !onPlacementsChange || placed.madeOfItemId === madeOfItemId) return;
+    const before = placements;
+    const next = setMadeOf(before, ref, madeOfItemId);
+    onPlacementsChange(next);
+    toast.success(`Now ${pieceLabel({ ...placed, madeOfItemId })}`, {
+      id: "xray-move",
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (placementsRef.current !== next) {
+            toast.error("Undo unavailable — the mix changed after the filling was changed");
+            return;
+          }
+          onPlacementsChange?.(before);
+          setSelected(ref);
         },
       },
     });
@@ -964,7 +1006,7 @@ export function XrayPillow({
     if (!ref || !p) return;
     if (step.yMm) {
       const r = nudgeSlab(placements, ref, step.yMm, fitCtx);
-      if (!r) toast(`No room to nudge ${pieceLabel(ref.itemId)} further ${step.yMm < 0 ? "to the front" : "to the back"}`, { id: "xray-move" });
+      if (!r) toast(`No room to nudge ${pieceLabel(ref)} further ${step.yMm < 0 ? "to the front" : "to the back"}`, { id: "xray-move" });
       else if (r.ok) commitMove(placements, r.placements, ref, r.ref, r.within);
       return;
     }
@@ -972,6 +1014,7 @@ export function XrayPillow({
     if (here) nudgeTo(ref, p.x + p.w / 2 + step.xMm * stage.k, (here.startMm + here.endMm) / 2);
   };
   const onMoveKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || pickerOwnsKeys()) return;
     if (isTypingTarget(e.target) || draggingRef.current) return;
     if ((e.key === "Delete" || e.key === "Backspace") && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
@@ -1198,6 +1241,7 @@ export function XrayPillow({
       justDraggedRef.current = false;
       return;
     }
+    setChanging(null);
     setSelected(ref);
   };
 
@@ -1235,7 +1279,7 @@ export function XrayPillow({
     snapHeld.current = draftSnap && ownDraft && heldDrawn ? [heldDrawn.cx, heldDrawn.cy] : null;
   }, [draftSnap, ownDraft, heldDrawn]);
   const binAt = (() => {
-    if (!editable || !selectedPiece || !selectedKey || dived !== selectedPiece.section || drag?.active || openSub || draft) return null;
+    if (!editable || !selectedPiece || !selectedKey || dived !== selectedPiece.section || drag?.active || openSub || changing || draft) return null;
     const r = rectByKey.get(selectedKey);
     if (!r) return null;
     const inset = Math.min(r.w, r.h) * 0.15;
@@ -1268,8 +1312,8 @@ export function XrayPillow({
     return () => window.removeEventListener("keydown", listener);
   }, [dived, editable, selectedPiece]);
 
-  const pieceChip = (cell: Cell, itemId: number, slots: number[]) => {
-    const label = pieceLabel(itemId);
+  const pieceChip = (cell: Cell, piece: PlacedPieceName, slots: number[]) => {
+    const label = placedPieceText(piece);
     const lastSlot = slots[slots.length - 1];
     const on = selectedPiece?.subSection === cell.subSection && slots.includes(selectedPiece.slot);
     const ref: PieceRef = { section: cell.section, subSection: cell.subSection, slot: on ? selectedPiece!.slot : slots[0] };
@@ -1277,13 +1321,13 @@ export function XrayPillow({
       <span className={`flex items-center gap-0.5 px-1 md:dock:pl-2 md:dock:pr-0.5 ${CHIP_CLASS} ${on ? "ring-1 ring-sky-400" : ""}`}>
         <button
           type="button"
-          className="max-w-24 cursor-grab truncate active:cursor-grabbing md:dock:max-w-44"
+          className={`cursor-grab truncate active:cursor-grabbing ${piece.notChosen ? "" : "max-w-24 md:dock:max-w-44"}`}
           aria-pressed={on}
           aria-label={`Select ${label} in ${cell.section} ${cell.subSection} — drag to move`}
           onClick={() => selectPiece(ref)}
           {...dragHandle(ref)}
         >
-          {label}
+          <PlacedPieceLabel piece={piece} />
           {slots.length > 1 ? ` ×${slots.length}` : ""}
         </button>
         <button
@@ -1413,13 +1457,14 @@ export function XrayPillow({
           const cellPcs = cellPieces(placements, cell);
           if (cellPcs.length === 0) return [];
           if (cellPcs.length >= 2 && cellArrangement(placements, cell) === "stacked") return [];
-          const groups = new Map<number, number[]>();
+          const groups = new Map<string, { piece: PlacedPieceName; slots: number[] }>();
           for (const p of cellPcs) {
-            const s = groups.get(p.itemId);
-            if (s) s.push(p.slot);
-            else groups.set(p.itemId, [p.slot]);
+            const line = `${p.itemId}:${p.madeOfItemId ?? ""}`;
+            const g = groups.get(line);
+            if (g) g.slots.push(p.slot);
+            else groups.set(line, { piece: pieceName(p), slots: [p.slot] });
           }
-          return [...groups].flatMap(([itemId, slots]) => {
+          return [...groups].flatMap(([line, { piece, slots }]) => {
             const centers = slots.flatMap((slot) => {
               const r = rectByKey.get(`${dived}/${subSection}/${slot}`);
               return r ? [[r.x + r.w / 2, r.y + r.h / 2] as const] : [];
@@ -1427,7 +1472,7 @@ export function XrayPillow({
             if (centers.length === 0) return [];
             const cx = centers.reduce((s, c) => s + c[0], 0) / centers.length;
             const cy = centers.reduce((s, c) => s + c[1], 0) / centers.length;
-            return [{ subSection, cell, itemId, slots, cx, cy }];
+            return [{ subSection, cell, line, piece, slots, cx, cy }];
           });
         });
 
@@ -1449,6 +1494,32 @@ export function XrayPillow({
       onPlacementsChange?.(moveLayer(placements, cell, from, to));
     };
 
+  const selectedNeck = (() => {
+    const item = selectedPiece && items?.find((i) => i.id === selectedPiece.itemId);
+    return editable && item && isNeckPiece(item) && selectedPiece.section === dived ? selectedPiece : null;
+  })();
+  const changingNeck = selectedNeck && changing === selectedKey ? selectedNeck : null;
+  const changeFillingButton = (compact: boolean) =>
+    selectedNeck && (
+      <button
+        type="button"
+        className={
+          compact
+            ? `pointer-events-auto flex items-center gap-0.5 px-1 hover:bg-accent ${CHIP_CLASS}`
+            : "flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium hover:bg-accent max-md:min-h-11 md:dock:text-sm"
+        }
+        aria-label={`${selectedNeck.madeOfItemId !== undefined ? "Change" : "Choose"} filling of ${pieceLabel(selectedNeck)} in ${selectedNeck.section} ${selectedNeck.subSection}`}
+        onClick={() => {
+          setOpenSub(null);
+          setChanging(selectedKey);
+        }}
+      >
+        <RefreshCw className={compact ? CHIP_ICON_CLASS : "size-4"} aria-hidden />
+        {selectedNeck.madeOfItemId !== undefined ? "Change filling" : "Choose filling"}
+      </button>
+    );
+  const pickerAt = changingNeck?.subSection ?? openSub;
+
   const diveControls = (chrome: string) =>
     dived && (
       <div className={`flex flex-col ${chrome}`}>
@@ -1465,6 +1536,14 @@ export function XrayPillow({
             </button>
           </div>
         </div>
+        {selectedNeck && (
+          <div className="mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg bg-sky-400/10 px-2 py-1.5" data-xray-selected-neck>
+            <span className="min-w-0 text-xs font-medium md:dock:text-sm">
+              <PlacedPieceLabel piece={pieceName(selectedNeck)} />
+            </span>
+            {changeFillingButton(false)}
+          </div>
+        )}
         <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {panels.map(({ subSection, cell, cellPcs, stacked, layers }) => {
           const full = cellIsFull(subSection);
@@ -1501,7 +1580,7 @@ export function XrayPillow({
                   {sideChips
                     .filter((fc) => fc.subSection === subSection)
                     .map((fc) => (
-                      <span key={fc.itemId}>{pieceChip(fc.cell, fc.itemId, fc.slots)}</span>
+                      <span key={fc.line}>{pieceChip(fc.cell, fc.piece, fc.slots)}</span>
                     ))}
                   {slotted && layers.length < MAX_LAYERS_PER_CELL && addLayerButton(cell, subSection, layers)}
                 </div>
@@ -1520,7 +1599,7 @@ export function XrayPillow({
                       dropCell={`${cell.section}/${cell.subSection}`}
                       full={layer.length >= MAX_PIECES_PER_LAYER}
                       warning={layerWarning(subSection, depth)}
-                      pieces={layer.map((p) => ({ slot: p.slot, label: pieceLabel(p.itemId) }))}
+                      pieces={layer.map((p) => ({ slot: p.slot, piece: pieceName(p) }))}
                       selectedSlot={selectedPiece?.subSection === subSection ? selectedPiece.slot : null}
                       onSelectPiece={(slot) => selectPiece({ section: cell.section, subSection: cell.subSection, slot })}
                       pieceDragHandle={(slot) => dragHandle({ section: cell.section, subSection: cell.subSection, slot })}
@@ -1669,6 +1748,7 @@ export function XrayPillow({
                   key={`label-${p.key}`}
                   rect={labelRects.get(p.key) ?? (p.section === dived ? p : p.settled)}
                   lines={pieceLabelLines(itemSubtypes.get(p.itemId) ?? null, itemSizes?.get(p.itemId) ?? null)}
+                  made={madeOfLines(p.key)}
                 />
               ) : null,
             )}
@@ -1784,7 +1864,7 @@ export function XrayPillow({
                     role="button"
                     tabIndex={inDive ? 0 : -1}
                     aria-pressed={on}
-                    aria-label={`${on ? "Selected" : "Select"} ${pieceLabel(p.itemId)} in ${p.section} ${p.subSection} — drag to move`}
+                    aria-label={`${on ? "Selected" : "Select"} ${pieceLabel(placements.find((q) => sameRef(q, ref)) ?? p)} in ${p.section} ${p.subSection} — drag to move`}
                     fill="transparent"
                     style={{ pointerEvents: "auto", cursor: drag?.active ? "grabbing" : "grab", outline: "none", touchAction: "none" }}
                     onMouseEnter={() => setHovered(section)}
@@ -1859,13 +1939,16 @@ export function XrayPillow({
               }}
               data-xray-dive-section-bar
             >
-              {mirrorButton(dived, true)}
+              <div className="flex flex-col items-center gap-0.5">
+                {mirrorButton(dived, true)}
+                {changeFillingButton(true)}
+              </div>
             </div>
           )}
 
           {!isMobile && !slotted && sideChips.map((fc) => (
             <div
-              key={`${fc.subSection}-${fc.itemId}`}
+              key={`${fc.subSection}-${fc.line}`}
               className="absolute z-10 -translate-x-1/2 -translate-y-1/2"
               style={{
                 left: `${(fc.cx / XRAY_VIEW.width) * 100}%`,
@@ -1873,7 +1956,7 @@ export function XrayPillow({
                 pointerEvents: "auto",
               }}
             >
-              {pieceChip(fc.cell, fc.itemId, fc.slots)}
+              {pieceChip(fc.cell, fc.piece, fc.slots)}
             </div>
           ))}
 
@@ -1882,7 +1965,7 @@ export function XrayPillow({
               type="button"
               className="absolute z-30 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-background bg-destructive text-white shadow-md transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:size-9"
               style={{ left: `${binAt.left}%`, top: `${binAt.top}%`, pointerEvents: "auto" }}
-              aria-label={`Remove ${pieceLabel(selectedPiece.itemId)} from ${selectedPiece.section} ${selectedPiece.subSection}`}
+              aria-label={`Remove ${pieceLabel(selectedPiece)} from ${selectedPiece.section} ${selectedPiece.subSection}`}
               title="Remove (Delete)"
               onPointerEnter={() => setBinHover(selectedKey)}
               onPointerLeave={() => setBinHover(null)}
@@ -1898,7 +1981,7 @@ export function XrayPillow({
           {!isMobile &&
             panels.map(({ subSection, cell, cellPcs, stacked, layers }) => {
               const hinting = hoverSub === subSection;
-              if (openSub === subSection) return null;
+              if (pickerAt === subSection) return null;
               if (cellPcs.length < 1 && !hinting) return null;
               if (slotted) {
                 return hinting ? (
@@ -1942,7 +2025,7 @@ export function XrayPillow({
                           dropCell={`${cell.section}/${cell.subSection}`}
                           full={layer.length >= MAX_PIECES_PER_LAYER}
                           warning={layerWarning(subSection, depth)}
-                          pieces={layer.map((p) => ({ slot: p.slot, label: pieceLabel(p.itemId) }))}
+                          pieces={layer.map((p) => ({ slot: p.slot, piece: pieceName(p) }))}
                           selectedSlot={selectedPiece?.subSection === subSection ? selectedPiece.slot : null}
                           onSelectPiece={(slot) => selectPiece({ section: cell.section, subSection: cell.subSection, slot })}
                           pieceDragHandle={(slot) => dragHandle({ section: cell.section, subSection: cell.subSection, slot })}
@@ -1969,48 +2052,41 @@ export function XrayPillow({
               );
             })}
 
-          {openSub && (
+          {pickerAt && (
             <div
               className="absolute z-40 -translate-x-1/2 -translate-y-1/2"
               style={{
-                ...(isMobile ? { left: "50%", top: "50%" } : cellCenter(openSub)),
+                ...(isMobile ? { left: "50%", top: "50%" } : cellCenter(pickerAt)),
                 width: isMobile ? "100%" : slotted ? SLOTTED_BLOOM_PX : divedColumnWidth,
                 pointerEvents: "auto",
               }}
             >
-              <SunburstMenu
-                open
-                root={fillingTree}
-                display="text"
+              <FillingPicker
+                key={changingNeck ? "change" : `${openSub}/${openLayer}`}
+                items={items ?? []}
+                changing={changingNeck?.itemId}
                 size={isMobile ? 280 : slotted ? SLOTTED_BLOOM_PX : 220}
                 ringWidth={isMobile ? 48 : slotted ? 56 : 40}
                 holeRadius={isMobile ? 26 : slotted ? 24 : 18}
                 largeLabels={slotted}
-                centerIcon={Plus}
                 ariaLabel={
                   openLayer === null
-                    ? `Add filling to ${dived} ${openSub}`
-                    : `Add filling to ${dived} ${openSub} layer ${openLayer + 1}`
+                    ? `Add filling to ${dived} ${pickerAt}`
+                    : `Add filling to ${dived} ${pickerAt} layer ${openLayer + 1}`
                 }
-                onOpenChange={(o) => {
-                  if (!o) setOpenSub(null);
+                onClose={() => {
+                  setOpenSub(null);
+                  setChanging(null);
                 }}
-                onSelect={(leaf) =>
-                  addToCell({ section: dived, subSection: openSub }, Number(leaf.id), openLayer)
-                }
+                onPick={(itemId, madeOfItemId) => {
+                  if (changingNeck) {
+                    if (madeOfItemId !== null) changeFilling(changingNeck, madeOfItemId);
+                  } else addToCell({ section: dived, subSection: pickerAt }, itemId, openLayer, madeOfItemId);
+                }}
               />
             </div>
           )}
         </div>
-      )}
-
-      {editable && isMobile && !dived && (
-        <p
-          className="pointer-events-none absolute inset-x-0 top-full text-center text-[11px] leading-4 text-muted-foreground"
-          aria-hidden
-        >
-          Tap a section to edit · drag a pouch to move it, slowly to place it exactly, or off the x-ray to remove it
-        </p>
       )}
 
       {drag?.active && drag.removing && (
@@ -2025,7 +2101,7 @@ export function XrayPillow({
               data-xray-remove-chip
             >
               <Trash2 className="size-3.5" aria-hidden />
-              Release to remove {pieceLabel(drag.source.itemId)}
+              Release to remove {pieceLabel(placements.find((p) => sameRef(p, drag.source)) ?? drag.source)}
             </div>,
             document.body,
           )}

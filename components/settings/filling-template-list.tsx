@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Check, Pencil, X } from "lucide-react";
+import { FillingNotChosen } from "@/components/spatial/filling-not-chosen";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -17,7 +18,19 @@ export type FillingTemplateListRow = {
   is_active: boolean;
   sections?: string[];
   keys?: string[];
+  neckNotChosen?: boolean;
 };
+
+export function NeckNotChosenBadge() {
+  return (
+    <span
+      className="rounded border border-amber-500/50 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium"
+      title="A Cervical Neck Support in this recipe has no filling chosen. Choose it before you save the recipe again."
+    >
+      <FillingNotChosen />
+    </span>
+  );
+}
 
 export function UnauthoredBadge({ sections, className }: { sections: string[]; className?: string }) {
   return (
@@ -181,6 +194,7 @@ export function FillingTemplateTable({
                         </Button>
                       ) : null}
                       {isUnauthored(t) && <UnauthoredBadge sections={t.sections ?? []} />}
+                      {t.neckNotChosen && <NeckNotChosenBadge />}
                     </div>
                     <TemplateScopeChips
                       kind={kind}

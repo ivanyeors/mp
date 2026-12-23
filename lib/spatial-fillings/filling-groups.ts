@@ -15,6 +15,12 @@ export function isNeckSupportItem(item: { category?: string | null; name: string
   return item.category === "accessories" && NECK_SUPPORT.test(item.name);
 }
 
+export function neckSupportsIn<T extends { id: number; category?: string | null; name: string }>(
+  items: readonly T[],
+): Map<number, T> {
+  return new Map(items.filter(isNeckSupportItem).map((i) => [Number(i.id), i]));
+}
+
 export const EAR_PAD = /ear comfort/i;
 
 export function isEarPadItem(item: { category?: string | null; name: string }): boolean {
@@ -63,6 +69,93 @@ export function pieceLabelLines(descriptor: string | null, size: string | null):
 
 export function fillingLabel(item: FillingItemLike): string {
   return fillingLabelLines(fillingDescriptor(item), item.size).join(" ") || `Item #${item.id}`;
+}
+
+export const FILLING_NOT_CHOSEN = "filling not chosen";
+
+export function pieceLabel(item: FillingItemLike, madeOf?: FillingItemLike | null): string {
+  if (!NECK_SUPPORT.test(item.name)) return fillingLabel(item);
+  const neck = pieceLabelLines(item.name, item.size).join(" ");
+  return madeOf ? `${neck} · ${fillingLabel(madeOf)}` : neck;
+}
+
+export function shortageNames(
+  itemById: ReadonlyMap<number, Pick<FillingItemLike, "id" | "name" | "subtype"> & { size?: string | null; category?: string | null }>,
+  nameByItem: ReadonlyMap<number, string>,
+): Map<number, string> {
+  const names = new Map(nameByItem);
+  for (const [id, item] of itemById) {
+    if (item.category === "filling") names.set(id, fillingLabel({ ...item, size: item.size ?? null }));
+  }
+  return names;
+}
+
+type NeckNames = { name?: string; made_of_name?: string };
+
+export function neckNames(
+  line: { item_id: number; made_of_item_id?: number | null },
+  itemById: ReadonlyMap<number, Pick<FillingItemLike, "name" | "subtype"> & { size?: string | null }>,
+): NeckNames {
+  const item = itemById.get(line.item_id);
+  if (!item || !NECK_SUPPORT.test(item.name)) return {};
+  const [name, size] = fillingLabelLines(item.name, item.size ?? null);
+  const madeOfId = line.made_of_item_id;
+  const madeOf = madeOfId == null ? undefined : itemById.get(madeOfId);
+  return {
+    name: size ? `${name} (${size})` : name,
+    ...(madeOf && madeOfId != null
+      ? { made_of_name: fillingLabel({ id: madeOfId, name: madeOf.name, subtype: madeOf.subtype, size: madeOf.size ?? null }) }
+      : {}),
+  };
+}
+
+export function madeOfLabel(line: NeckNames, plain: string): string {
+  return line.name && line.made_of_name ? `${line.name}, made of ${line.made_of_name}` : plain;
+}
+
+export function orderLineLabel(
+  line: NeckNames & { item_id: number; made_of_item_id?: number | null },
+  insideThePillow: boolean,
+): string {
+  const name = line.name ?? `Item #${line.item_id}`;
+  if (line.made_of_item_id != null) return `${name}, made of ${line.made_of_name ?? `Item #${line.made_of_item_id}`}`;
+  return insideThePillow && NECK_SUPPORT.test(name) ? `${name}, ${FILLING_NOT_CHOSEN}` : name;
+}
+
+export function isNeckPiece(item: FillingItemLike & { category?: string | null }): boolean {
+  return item.category ? isNeckSupportItem(item) : fillingFamily(fillingDescriptor(item)).key === "neck";
+}
+
+export function fillingsOnly<T extends FillingItemLike & { category?: string | null }>(items: readonly T[]): T[] {
+  return items.filter((i) => {
+    if (i.category) return i.category === "filling";
+    const { key } = fillingFamily(fillingDescriptor(i));
+    return key !== "neck" && key !== "ear";
+  });
+}
+
+export const NOT_CHOSEN_GLYPH = "\u26A0\uFE0E";
+
+export type PlacedPieceName = { name: string; notChosen: boolean };
+
+export function placedPieceName<T extends FillingItemLike>(
+  items: readonly T[] | undefined,
+  piece: { itemId: number; madeOfItemId?: number | null },
+  { labelOf = fillingLabel, markNotChosen = true }: { labelOf?: (item: T) => string; markNotChosen?: boolean } = {},
+): PlacedPieceName {
+  const find = (id: number) => items?.find((i) => i.id === id);
+  const item = find(piece.itemId);
+  if (!item) return { name: `Item #${piece.itemId}`, notChosen: false };
+  if (!isNeckPiece(item)) return { name: labelOf(item), notChosen: false };
+  const filling = piece.madeOfItemId == null ? undefined : find(piece.madeOfItemId);
+  if (piece.madeOfItemId == null || filling || !markNotChosen) {
+    return { name: pieceLabel(item, filling), notChosen: markNotChosen && !filling };
+  }
+  return { name: `${pieceLabel(item)} · Item #${piece.madeOfItemId}`, notChosen: false };
+}
+
+export function placedPieceText({ name, notChosen }: PlacedPieceName): string {
+  return notChosen ? `${name} · ${FILLING_NOT_CHOSEN}` : name;
 }
 
 function variantName(descriptor: string): string {

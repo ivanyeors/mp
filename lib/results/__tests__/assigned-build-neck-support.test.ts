@@ -65,11 +65,12 @@ function fakeAdmin(): SupabaseClient {
   } as unknown as SupabaseClient;
 }
 
-const at = (slot: number, item_id: number): PillowPlacementRow => ({
+const at = (slot: number, item_id: number, made_of_item_id?: number): PillowPlacementRow => ({
   section: "center",
   sub_section: "front",
   slot,
   item_id,
+  made_of_item_id,
 });
 
 const row = (addons: number[]): AssignedBuildRow => ({
@@ -135,5 +136,11 @@ describe("premium pricing: neck support inside, ear pad on top", () => {
     );
     expect(assembled.cogs).toBe(21);
     expect((await build(withoutNeck)).cogs).toBe(12);
+  });
+
+  it("adds the filling a neck support is made of to COGS, at the same price", async () => {
+    const chosen = await build([at(1, FILL_6D), at(2, FILL_6D), at(3, NECK_S, FILL_6D)]);
+    expect(chosen.cogs).toBe(24);
+    expect(chosen.pricing).toEqual((await build(withNeck)).pricing);
   });
 });

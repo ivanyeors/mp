@@ -5,11 +5,12 @@ import { lookupPlacementKinds } from "@/lib/bom-sanitizer";
 import { preferenceCategoryAllowed } from "@/lib/configurator/preference-policy";
 import { loadAssignedBuild } from "@/lib/results/assigned-build";
 import { decideFillingAssign } from "@/lib/results/filling-assign";
-import { addonCategoryAllowed } from "@/lib/results/addons";
+import { addonLineError } from "@/lib/results/addons";
 import { addonLinesToSave } from "@/lib/results/addon-discounts";
 import { AddonLineSchema, PreferenceLineSchema } from "@/lib/results/finish-schemas";
 import { ShippingAddressInputSchema, resolveShippingAddress } from "@/lib/shipping/self-collect";
 import { staffEditableResult } from "@/lib/results/staff-edit";
+import { keptNeckFillingError } from "@/lib/results/kept-neck-filling";
 import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { quoteResultShipping, resultParcelTypes, sameQuoteDestination } from "@/lib/results/shipping";
 import {
@@ -19,6 +20,7 @@ import {
   fingerprintPlacements,
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
+  placedItemIds,
   rowsToPillowPlacements,
   validatePillowPlacements,
   type PillowPlacementRow,
@@ -57,6 +59,7 @@ const ReconfigureSchema = z.object({
         insert_order: z.number().int().min(1).nullable().optional(),
         offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
         offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+        made_of_item_id: z.number().int().positive().nullable().optional(),
       }),
     )
     .default([]),
@@ -144,11 +147,10 @@ export async function POST(
       return NextResponse.json({ error: `Invalid preference item ${line.item_id}` }, { status: 400 });
     }
   }
+  const itemById = new Map((items ?? []).map((i) => [i.id as number, i]));
   for (const line of input.addonLines) {
-    const cat = categoryById.get(line.item_id);
-    if (!addonCategoryAllowed(cat, { staff: true })) {
-      return NextResponse.json({ error: `Invalid add-on item ${line.item_id}` }, { status: 400 });
-    }
+    const error = addonLineError(line.item_id, itemById.get(line.item_id), { staff: true });
+    if (error) return NextResponse.json({ error }, { status: 400 });
   }
 
   const addons = addonLinesToSave({
@@ -164,12 +166,12 @@ export async function POST(
   let persistedTemplateId: number | null = row.filling_template_id as number | null;
   let fingerprint: string | null | undefined;
   if (placementRows.length > 0) {
-    const cats = await lookupPlacementKinds(admin, placementRows.map((r) => r.item_id));
+    const cats = await lookupPlacementKinds(admin, placedItemIds(placementRows));
     if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 });
     const valid = validatePillowPlacements(
       rowsToPillowPlacements(placementRows),
       cats.byId,
-      { tier: input.assignedTier },
+      { tier: input.assignedTier, requireNeckFilling: true },
     );
     if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
 
@@ -181,7 +183,7 @@ export async function POST(
     } else {
       const { data: tplPl, error: tplErr } = await admin
         .from("filling_template_placements")
-        .select("section, sub_section, slot, item_id")
+        .select("section, sub_section, slot, item_id, made_of_item_id")
         .eq("template_id", claimed);
       if (tplErr) return NextResponse.json({ error: tplErr.message }, { status: 500 });
       const decision = decideFillingAssign({
@@ -192,6 +194,9 @@ export async function POST(
       persistedTemplateId = decision.fillingTemplateId;
       fingerprint = decision.fillingFingerprint;
     }
+  } else {
+    const kept = await keptNeckFillingError(admin, id, persistedTemplateId);
+    if (kept) return NextResponse.json({ error: kept.error }, { status: kept.status });
   }
 
   let shippingPatch: {
@@ -297,6 +302,7 @@ export async function POST(
         insert_order: r.insert_order ?? null,
         offset_x_mm: r.offset_x_mm ?? null,
         offset_y_mm: r.offset_y_mm ?? null,
+        made_of_item_id: r.made_of_item_id ?? null,
       })),
     );
     if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 });

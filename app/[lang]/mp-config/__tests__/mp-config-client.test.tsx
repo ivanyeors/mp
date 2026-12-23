@@ -39,15 +39,13 @@ vi.mock("@/components/spatial/xray-cross-section", async (importOriginal) => ({
 vi.mock("@/components/configurator/config-image-upload", () => ({ ConfigImageUpload: () => null }));
 
 const panelRenders = vi.hoisted(() => [] as { template: number | null; items: number[] }[]);
+type PanelProps = import("react").ComponentProps<typeof import("@/components/configurator/staff-assist-panel").StaffAssistPanel>;
+const panel = vi.hoisted(() => ({ props: null as unknown }));
 vi.mock("@/components/configurator/staff-assist-panel", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/configurator/staff-assist-panel")>()),
-  StaffAssistPanel: ({
-    placements,
-    loadedTemplate,
-  }: {
-    placements: { itemId: number }[];
-    loadedTemplate: { id: number } | null;
-  }) => {
+  StaffAssistPanel: (props: PanelProps) => {
+    const { placements, loadedTemplate } = props;
+    panel.props = props;
     panelRenders.push({ template: loadedTemplate?.id ?? null, items: placements.map((p) => p.itemId) });
     return <div data-assist-template={loadedTemplate?.id ?? ""} />;
   },
@@ -294,6 +292,115 @@ describe("MpConfigClient staff assist mix", () => {
       String(url).startsWith("/api/mp-config/assist?templateId="),
     );
     expect(templateReads).toHaveLength(1);
+  });
+});
+
+describe("MpConfigClient Staff assist asks which filling a Neck support is made of", () => {
+  const SIX_PLUS_S = 60;
+  const SIX_S = 67;
+  const NECK = 62;
+  const items = [
+    { id: SIX_PLUS_S, name: "6D+", subtype: null, size: "S", category: "filling" },
+    { id: SIX_S, name: "6D", subtype: null, size: "S", category: "filling" },
+    { id: NECK, name: "Cervical Neck Support", subtype: null, size: "M", category: "accessories" },
+  ];
+  const recipe = (made_of_item_id: number | null) => ({
+    placements: [{ section: "center", sub_section: "middle", slot: 1, item_id: NECK, made_of_item_id }],
+  });
+  const props = () => panel.props as PanelProps;
+  const answers = () => host.querySelector("[data-neck-filling-answers]");
+  const reason = () => host.querySelector("[data-neck-filling-reason]")?.textContent ?? null;
+  const mixButton = (text: string) => [...answers()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+  const cta = () => byLabel("Pay in-store") as HTMLButtonElement;
+  const mixSent = () => props().placements.map((p) => [p.itemId, p.madeOfItemId ?? null, p.suggestedMadeOfItemId ?? null]);
+  let templates: Record<string, ReturnType<typeof recipe>>;
+
+  beforeEach(() => {
+    templates = { "21": recipe(SIX_PLUS_S), "22": recipe(null), "23": recipe(SIX_S) };
+    recommendationRecord = { flow: "premium-mpillow", size: "M", templateId: "21", flowRoute: null };
+    const earlier = fetch as unknown as (input: string, init?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const template = /^\/api\/mp-config\/assist\?templateId=(\d+)$/.exec(String(input))?.[1];
+        if (template) return answered(templates[template]);
+        if (String(input).startsWith("/api/mp-config/assist/context")) {
+          return answered({ ...RECOMMENDATION, default_template: { id: 31, name: "L default", placements: recipe(SIX_S).placements, lines: [] } });
+        }
+        return earlier(input, init);
+      }),
+    );
+  });
+
+  const open = async () => {
+    restoreToPreview("SG", { selectedCover: 3, selectedCase: 4 });
+    await mount(
+      <MpConfigClient
+        info={INFO}
+        discoverySourceOptions={[]}
+        staffAssist
+        canViewResults
+        canTakePayment
+        studios={[{ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", name: "Mpillow Studio", address: "1 Studio Rd" }]}
+      />,
+    );
+    await until(() => host.querySelector('[data-assist-template="21"]'));
+    await act(async () => props().onItemsChange!(items));
+    await until(() => answers());
+  };
+
+  it("the suggested template offers its filling, answers nothing, and holds the pay buttons until Staff pick", async () => {
+    await open();
+    expect(mixSent()).toEqual([[NECK, null, SIX_PLUS_S]]);
+    expect(answers()!.textContent).toContain("6D+ S suggested");
+    expect(reason()).toBe("Choose the filling of Neck M (center middle) to save.");
+    expect(cta().disabled).toBe(true);
+
+    await click(mixButton("Use 6D+ S")!);
+    expect(mixSent()).toEqual([[NECK, SIX_PLUS_S, SIX_PLUS_S]]);
+    expect(answers()).toBeNull();
+    expect(reason()).toBeNull();
+    expect(cta().disabled).toBe(false);
+  });
+
+  it("the Template tool asks again, and offers only Choose filling for a recipe with none", async () => {
+    await open();
+    await click(mixButton("Use 6D+ S")!);
+    const { fetchPillowTemplate } = await import("@/components/configurator/staff-assist-panel");
+    const load = async (id: number) => {
+      const loaded = await fetchPillowTemplate(id);
+      await act(async () => {
+        props().onLoadTemplate(loaded);
+        props().onPlacementsChange(loaded.placements);
+      });
+    };
+    await load(23);
+    expect(mixSent()).toEqual([[NECK, null, SIX_S]]);
+    expect(mixButton("Use 6D S")).toBeDefined();
+    await load(22);
+    expect(mixSent()).toEqual([[NECK, null, null]]);
+    expect([...answers()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Choose filling"]);
+    expect(cta().disabled).toBe(true);
+  });
+
+  it("a size change loads the new size's recipe unanswered, and a tier change keeps the answer", async () => {
+    await open();
+    await click(mixButton("Use 6D+ S")!);
+    await act(async () => props().onApplySizeTier({ size: "M", tier: "premium" }, { size: "M", tier: "basic" }));
+    expect(mixSent()).toEqual([[NECK, SIX_PLUS_S, SIX_PLUS_S]]);
+    await act(async () => props().onApplySizeTier({ size: "L", tier: "premium" }, { size: "M", tier: "premium" }));
+    await settle();
+    expect(mixSent()).toEqual([[NECK, null, SIX_S]]);
+    await act(async () => props().onItemsChange!(items));
+    expect(cta().disabled).toBe(true);
+  });
+
+  it("a shopper is asked nothing", async () => {
+    restoreToPreview("SG", { selectedCover: 3, selectedCase: 4 });
+    await mount(<MpConfigClient info={INFO} discoverySourceOptions={[]} />);
+    await until(() => shippingNames().length > 0);
+    expect(answers()).toBeNull();
+    expect(reason()).toBeNull();
   });
 });
 

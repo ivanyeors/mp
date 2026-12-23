@@ -14,6 +14,7 @@ import {
   type Section,
   type SubSection,
 } from "@/lib/spatial-fillings/core";
+import { fillingsOnly, isNeckPiece, pieceLabel, type FillingItemLike } from "@/lib/spatial-fillings/filling-groups";
 
 export const PILLOW_SIZES = ["XS", "S", "M", "L", "XL"] as const;
 export const PILLOW_TIERS = ["basic", "premium"] as const;
@@ -235,6 +236,7 @@ export function addPiece(
   cell: Cell,
   itemId: number,
   layer: number | null = null,
+  madeOfItemId: number | null = null,
 ): { ok: true; placements: PillowPlacement[] } | { ok: false; error: string } {
   const layers = cellLayers(placements, cell);
   const target =
@@ -252,8 +254,41 @@ export function addPiece(
   }
   let slot = 1;
   while (used.has(slot)) slot += 1;
-  const next = [...placements, { section: cell.section, subSection: cell.subSection, slot, itemId, row: at }];
+  const madeOf = madeOfItemId === null ? {} : { madeOfItemId };
+  const next = [...placements, { section: cell.section, subSection: cell.subSection, slot, itemId, row: at, ...madeOf }];
   return { ok: true, placements: compactLayers(next, cell) };
+}
+
+export function setMadeOf(placements: PillowPlacement[], ref: PieceRef, madeOfItemId: number): PillowPlacement[] {
+  return placements.map((p) => (inCell(p, ref) && p.slot === ref.slot ? { ...p, madeOfItemId } : p));
+}
+
+export type UnansweredNeck<T> = { ref: PieceRef; itemId: number; name: string; where: string; suggested?: T };
+
+export function unansweredNecks<T extends FillingItemLike & { category?: string | null }>(
+  placements: PillowPlacement[],
+  items: readonly T[],
+): UnansweredNeck<T>[] {
+  const fillings = fillingsOnly(items);
+  return PILLOW_CELLS.flatMap((cell) => {
+    const necks = cellPieces(placements, cell).flatMap((p) => {
+      const item = items.find((i) => i.id === p.itemId);
+      return item && isNeckPiece(item) ? [{ p, name: pieceLabel(item) }] : [];
+    });
+    return necks.flatMap(({ p, name }, i) => {
+      if (p.madeOfItemId !== undefined) return [];
+      const where = `${cell.section} ${cell.subSection}${necks.length > 1 ? `, ${i + 1} of ${necks.length}` : ""}`;
+      const suggested = fillings.find((f) => f.id === p.suggestedMadeOfItemId);
+      return [{ ref: { ...cell, slot: p.slot }, itemId: p.itemId, name, where, suggested }];
+    });
+  });
+}
+
+export function unansweredNecksReason(necks: ReadonlyArray<{ name: string; where: string }>): string | null {
+  if (necks.length === 0) return null;
+  const pieces = necks.map((n) => `${n.name} (${n.where})`);
+  const named = pieces.length === 1 ? pieces[0] : `${pieces.slice(0, -1).join(", ")} and ${pieces.at(-1)}`;
+  return `Choose the filling of ${named} to save.`;
 }
 
 export function removePiece(
@@ -488,10 +523,11 @@ export function removeBolsterPiece(
   return placements.filter((p) => p.slot !== slot);
 }
 
-export function removeFilling<T extends AnyPlacement>(placements: T[], itemId: number): T[] {
-  let next = placements.filter((p) => p.itemId !== itemId);
+export function removeFilling<T extends AnyPlacement>(placements: T[], itemId: number, madeOfItemId: number | null = null): T[] {
+  const onLine = (p: T) => p.itemId === itemId && (("madeOfItemId" in p ? p.madeOfItemId : null) ?? null) === madeOfItemId;
+  let next = placements.filter((p) => !onLine(p));
   for (const p of placements) {
-    if (p.itemId === itemId && "section" in p) {
+    if (onLine(p) && "section" in p) {
       next = compactLayers(next as PillowPlacement[], p) as T[];
     }
   }

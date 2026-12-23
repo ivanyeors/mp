@@ -11,13 +11,19 @@ import { loadTemplateKeys } from "@/lib/filling-templates/membership";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { assignKeepsDropped, DRAFT_NOT_FINISHABLE, finishesDraft } from "@/lib/results/dropped-assignment";
 import { decideFillingAssign } from "@/lib/results/filling-assign";
+import { keptNeckFillingError } from "@/lib/results/kept-neck-filling";
+import { madeOfLabel, neckNames, neckSupportsIn, shortageNames } from "@/lib/spatial-fillings/filling-groups";
 import {
+  CHOOSE_NECK_FILLING,
   derivePackList,
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
+  madeOf,
+  placedItemIds,
   placementKind,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
+  toStockLines,
   validateBolsterPlacements,
   validatePillowPlacements,
   type AnyPlacement,
@@ -68,6 +74,7 @@ const AssignSchema = z.object({
         insert_order: z.number().int().min(1).nullable().optional(),
         offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
         offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+        made_of_item_id: z.number().int().positive().nullable().optional(),
       }),
     )
     .optional(),
@@ -213,14 +220,14 @@ export async function POST(
       ? rowsToBolsterPlacements(rows.map((r) => ({ slot: r.slot, item_id: r.item_id })))
       : rowsToPillowPlacements(rows as PillowPlacementRow[]);
 
-  let placementRows: Array<{ section: string; sub_section: string; slot: number; item_id: number; row_index?: number | null; insert_order?: number | null; offset_x_mm?: number | null; offset_y_mm?: number | null }> | null =
+  let placementRows: Array<{ section: string; sub_section: string; slot: number; item_id: number; row_index?: number | null; insert_order?: number | null; offset_x_mm?: number | null; offset_y_mm?: number | null; made_of_item_id?: number | null }> | null =
     input.placements ?? null;
   let tplPlacementRows: Array<PillowPlacementRow | BolsterPlacementRow> = [];
   let templateHasNoLayout = false;
   if (placementRows) {
     const { data: tplPl, error: tplPlErr } = await admin
       .from(isBolster ? "bolster_template_placements" : "filling_template_placements")
-      .select(isBolster ? "slot, item_id" : "section, sub_section, slot, item_id")
+      .select(isBolster ? "slot, item_id" : "section, sub_section, slot, item_id, made_of_item_id")
       .eq("template_id", input.fillingTemplateId);
     if (tplPlErr) return NextResponse.json({ error: tplPlErr.message }, { status: 500 });
     tplPlacementRows = (tplPl ?? []) as unknown as Array<PillowPlacementRow | BolsterPlacementRow>;
@@ -235,11 +242,11 @@ export async function POST(
       placementRows = null;
       templateHasNoLayout = true;
     } else {
-      const cats = await lookupPlacementKinds(admin, placementRows.map((r) => r.item_id));
+      const cats = await lookupPlacementKinds(admin, placedItemIds(placementRows));
       if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 });
       const valid = isBolster
         ? validateBolsterPlacements(rowsToBolsterPlacements(placementRows), cats.byId)
-        : validatePillowPlacements(rowsToPillowPlacements(placementRows), cats.byId, { tier: assignedTier });
+        : validatePillowPlacements(rowsToPillowPlacements(placementRows), cats.byId, { tier: assignedTier, requireNeckFilling: true });
       if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
     }
   }
@@ -280,7 +287,7 @@ export async function POST(
   const composedBomRaw = composed.sellable.bomLines;
 
   const fillPack = derivePackList(placementRows ?? [], tplLines ?? []);
-  const fillItemIds = fillPack.map((l) => l.item_id);
+  const fillItemIds = placedItemIds(fillPack);
   const allItemIds = [
     ...new Set([
       ...composedBomRaw.map((l) => l.item_id),
@@ -292,7 +299,7 @@ export async function POST(
 
   const [{ data: items }, { data: balances }, { data: itemPrices }] = await Promise.all([
     allItemIds.length
-      ? admin.from("items").select("id, name, subtype, category, price_family").in("id", allItemIds)
+      ? admin.from("items").select("id, name, subtype, size, category, price_family").in("id", allItemIds)
       : Promise.resolve({ data: [] as Array<{ id: number; name: string; subtype: string | null; category: string }> }),
     allItemIds.length
       ? admin.from("inventory_balances").select("item_id, on_hand").in("item_id", allItemIds)
@@ -303,7 +310,7 @@ export async function POST(
   ]);
 
   const itemById = new Map(
-    (items ?? []).map((i) => [i.id as number, i as { id: number; name: string; subtype: string | null; category: string }]),
+    (items ?? []).map((i) => [i.id as number, i as { id: number; name: string; subtype: string | null; size?: string | null; category: string }]),
   );
   const nameByItem = new Map(
     [...itemById.entries()].map(([id, i]) => [id, itemLabel(i.name, i.subtype)]),
@@ -320,8 +327,16 @@ export async function POST(
 
   const fillingTemplateLines = fillPack.map((l) => {
     const item = itemById.get(l.item_id);
-    return { item_id: l.item_id, quantity: l.count, category: item ? placementKind(item) : "unknown" };
+    return { item_id: l.item_id, ...madeOf(l), quantity: l.count, category: item ? placementKind(item) : "unknown" };
   });
+
+  if (!isBolster && !placementRows) {
+    if (fillingTemplateLines.some((l) => l.category === "neck_support")) {
+      return NextResponse.json({ error: CHOOSE_NECK_FILLING }, { status: 400 });
+    }
+    const kept = templateHasNoLayout ? null : await keptNeckFillingError(admin, id, null);
+    if (kept) return NextResponse.json({ error: kept.error }, { status: kept.status });
+  }
 
   const assembled = assembleBuild({
     composedBomLines: composedBomRaw,
@@ -335,12 +350,13 @@ export async function POST(
   }
 
   const finishLater = needsCustomerFinish(row);
+  const checkedNow = finishLater
+    ? assembled.lines.filter((l) => !(l.role === "composed" && preferenceRoleOf(l.category ?? "")))
+    : assembled.lines;
   const shortages = findStockShortages(
-    finishLater
-      ? assembled.lines.filter((l) => !(l.role === "composed" && preferenceRoleOf(l.category ?? "")))
-      : assembled.lines,
+    toStockLines(checkedNow, neckSupportsIn([...itemById.values()])),
     onHandByItem,
-    nameByItem,
+    shortageNames(itemById, nameByItem),
   );
   if (shortages.length > 0) {
     const detail = shortages
@@ -496,6 +512,7 @@ export async function POST(
               insert_order: r.insert_order ?? null,
               offset_x_mm: r.offset_x_mm ?? null,
               offset_y_mm: r.offset_y_mm ?? null,
+              made_of_item_id: r.made_of_item_id ?? null,
             },
       ),
     );
@@ -503,7 +520,7 @@ export async function POST(
   }
 
   const fillingSummary = fillingTemplateLines.map(
-    (l) => `${nameByItem.get(l.item_id) ?? `Item #${l.item_id}`} ×${l.quantity}`,
+    (l) => `${madeOfLabel(neckNames(l, itemById), nameByItem.get(l.item_id) ?? `Item #${l.item_id}`)} ×${l.quantity}`,
   );
   const preferenceLabels = preferenceLines.map(
     (l) =>

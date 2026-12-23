@@ -4,6 +4,7 @@ import {
   checkPushPrices,
   compareFamilies,
   costingGaps,
+  needsCosting,
   costingsHrefFor,
   familyKey,
   familyPushState,
@@ -140,6 +141,15 @@ describe("costingGaps", () => {
   it("asks a filling or an Other item for an MSRP too, since it can be pushed", () => {
     expect(costingGaps("filling", { costCents: 500, msrpCents: null })).toEqual(["msrp"]);
     expect(costingGaps("other", { costCents: 500, msrpCents: null })).toEqual(["msrp"]);
+  });
+
+  it("asks a Neck support only for its cost, since it is not sold on its own, and an Ear Comfort Pad for both", () => {
+    const noMsrp = { costCents: 400, msrpCents: null };
+    expect(costingGaps("accessories", noMsrp, "Cervical Neck Support")).toEqual([]);
+    expect(costingGaps("accessories", { costCents: null, msrpCents: null }, "Cervical Neck Support")).toEqual(["cost"]);
+    expect(costingGaps("accessories", noMsrp, "Ear Comfort Pad")).toEqual(["msrp"]);
+    expect(needsCosting("accessories", noMsrp, "Cervical Neck Support")).toBe(false);
+    expect(needsCosting("accessories", noMsrp, "Ear Comfort Pad")).toBe(true);
   });
 
   it("is satisfied by a zero cost, which is a price, not a gap", () => {

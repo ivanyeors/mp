@@ -94,7 +94,7 @@ describe("buildPillowSheet", () => {
     ]);
     const center = sheet.sections.find((s) => s.section === "center")!;
     expect(center.ordered).toBe(true);
-    expect(center.steps.map((s) => s.label)).toEqual(["6D+ S", "Cervical neck support L", "6D S"]);
+    expect(center.steps.map((s) => s.label)).toEqual(["6D+ S", "Neck L", "6D S"]);
     expect(center.steps.map((s) => s.where)).toEqual(["Middle", "Back", "Front"]);
   });
 
@@ -119,9 +119,29 @@ describe("buildPillowSheet", () => {
     const sheet = sheetOf([row("left", "front", 1, 1), row("left", "middle", 1, 1), row("center", "back", 1, 3)]);
     expect(sheet.fillings).toEqual([
       { label: "6D S", color: "#3b82f6", count: 2 },
-      { label: "Cervical neck support L", color: "#34d399", count: 1 },
+      { label: "Neck L", color: "#34d399", count: 1 },
     ]);
     expect(sheet.pieces).toBe(3);
+  });
+
+  describe("a neck support and the filling it is made of", () => {
+    const neck = (slot: number, made_of_item_id: number | null) => row("center", "back", slot, 3, { insert_order: slot, made_of_item_id });
+
+    it("lists two of one size with different fillings as two lines, and names both in the steps", () => {
+      const sheet = sheetOf([neck(1, 2), neck(2, 1)]);
+      expect(sheet.fillings.map((f) => [f.label, f.count])).toEqual([["Neck L · 6D S", 1], ["Neck L · 6D+ S", 1]]);
+      expect(sheet.sections.find((s) => s.section === "center")!.steps.map((s) => s.label)).toEqual(["Neck L · 6D+ S", "Neck L · 6D S"]);
+    });
+
+    it("keeps the neck support's own colour, whatever is inside", () => {
+      expect(new Set(sheetOf([neck(1, 2), neck(2, 1), neck(3, null)]).fillings.map((f) => f.color))).toEqual(new Set(["#34d399"]));
+    });
+
+    it("says only Neck L when nobody chose or the filling cannot be read, as one line", () => {
+      const sheet = sheetOf([neck(1, null), neck(2, 999)]);
+      expect(sheet.fillings).toEqual([{ label: "Neck L", color: "#34d399", count: 2 }]);
+      expect(JSON.stringify(sheet)).not.toMatch(/not chosen|Item #/);
+    });
   });
 
   it("takes the measurements from the latest fitting that has any", () => {

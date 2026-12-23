@@ -39,7 +39,7 @@ export default async function CalibrationPage({ params }: { params: Promise<{ la
         admin.from("bom_templates").select("id, name").in("id", ids),
         admin
           .from("filling_template_placements")
-          .select("template_id, section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm")
+          .select("template_id, section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm, made_of_item_id")
           .in("template_id", ids),
       ])
     : [{ data: [], error: null }, { data: [], error: null }];

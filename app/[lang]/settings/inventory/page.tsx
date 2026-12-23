@@ -18,14 +18,19 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { collectLowStockCategories } from "@/lib/inventory/part-category-low-stock";
-import { conversionPlan, stockInOrder, type BaseConversion } from "@/lib/inventory/alteration-stock";
+import { answeredStockLines, neckPieces, sumByItem, type NeckFilling } from "@/lib/inventory/template-sale-lines";
+import { CHOOSE_NECK_FILLING } from "@/lib/spatial-fillings/core";
+import { isNeckSupportItem, neckSupportsIn } from "@/lib/spatial-fillings/filling-groups";
+import { NOT_COUNTED } from "@/lib/inventory/neck-supports";
+import { soldOnItsOwn } from "@/lib/ecommerce/sold-on-its-own";
+import { NeckFillingQuestions, fillingName, neckSupportName } from "./neck-filling-questions";
+import { conversionPlan, type BaseConversion } from "@/lib/inventory/alteration-stock";
 import { ITEM_USE_GROUPS, type ItemUse } from "@/lib/inventory/item-uses";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronDown, ChevronRight, CircleDollarSign, ImageIcon, Package, PackageMinus, PackagePlus, Plus, RotateCw, Trash2 } from "lucide-react";
 import {
-  sellPart,
-  receiveStock,
+  saveStockLines,
   sellCart,
   listTemplates,
   listFillingTemplates,
@@ -140,6 +145,7 @@ type CostingState = {
   prices: Record<number, CostingPrices>;
   families: InventoryFamily[];
 };
+type StockLine = { itemId: number; quantity: number };
 const NO_PRICES: CostingPrices = { costCents: null, msrpCents: null };
 
 const createDefaultEntry = (): AddInventoryEntry => ({
@@ -178,6 +184,7 @@ export default function InventoryPage() {
     templateName: string | null;
     fillingTemplateId: number | null;
     fillingTemplateName: string | null;
+    neckFillings: NeckFilling[];
     quantity: number;
     pillowKind?: PillowKind;
     pillowSize?: string;
@@ -236,6 +243,7 @@ export default function InventoryPage() {
     setProducts(nextProducts);
 
     const getEffectiveOnHand = (itemId: number) => Number(nextBalances[Number(itemId)] ?? 0);
+    const nextNeckSupports = neckSupportsIn(nextItems);
 
     type BomRow = { product_id: number | string; item_id: number | string; quantity: number | string };
     const linesByProduct = new Map<number, Array<{ item_id: number; quantity: number }>>();
@@ -244,7 +252,7 @@ export default function InventoryPage() {
       const itemId = Number(r.item_id);
       const qty = Number(r.quantity);
       if (!Number.isFinite(productId) || productId <= 0) return;
-      if (!Number.isFinite(itemId) || itemId <= 0) return;
+      if (!Number.isFinite(itemId) || itemId <= 0 || nextNeckSupports.has(itemId)) return;
       if (!Number.isFinite(qty) || qty <= 0) return;
       const bucket = linesByProduct.get(productId) ?? [];
       bucket.push({ item_id: itemId, quantity: qty });
@@ -285,7 +293,7 @@ export default function InventoryPage() {
       const itemId = Number(r.item_id);
       const qty = Number(r.quantity);
       if (v !== "short" && v !== "medium" && v !== "long") return;
-      if (!Number.isFinite(itemId) || itemId <= 0) return;
+      if (!Number.isFinite(itemId) || itemId <= 0 || nextNeckSupports.has(itemId)) return;
       if (!Number.isFinite(qty) || qty <= 0) return;
       grouped[v].push({ item_id: itemId, quantity: qty });
     });
@@ -353,7 +361,8 @@ export default function InventoryPage() {
   const [sellDrawerFillingTemplates, setSellDrawerFillingTemplates] = useState<Array<{ id: number; name: string }>>([]);
   const [sellDrawerFillingTemplateId, setSellDrawerFillingTemplateId] = useState<number | "">("");
   const [sellDrawerFillingTemplateName, setSellDrawerFillingTemplateName] = useState<string | null>(null);
-  const [sellDrawerFillingLines, setSellDrawerFillingLines] = useState<Array<{ item_id: number; quantity: number }>>([]);
+  const [sellDrawerFillingLines, setSellDrawerFillingLines] = useState<Array<{ item_id: number; made_of_item_id?: number | null; quantity: number }>>([]);
+  const [sellDrawerNeckAnswers, setSellDrawerNeckAnswers] = useState<Array<number | undefined>>([]);
   const [sellDrawerQty, setSellDrawerQty] = useState<string>("1");
 
   const itemsById = useMemo(() => {
@@ -370,6 +379,27 @@ export default function InventoryPage() {
     return counts.length ? Math.max(0, Math.min(...counts)) : 0;
   }, [getEffectiveOnHand]);
 
+  const neckSupports = useMemo(() => neckSupportsIn(items), [items]);
+  const countedLines = (lines: Array<{ item_id: number; quantity: number }>) => lines.filter((l) => !neckSupports.has(l.item_id));
+  const fillingItems = useMemo(() => items.filter((i) => i.category === "filling"), [items]);
+  const sellDrawerNeckPieces = neckPieces(sellDrawerFillingLines, neckSupports);
+  const sellDrawerNeckFillings = sellDrawerNeckPieces.flatMap(({ itemId }, i): NeckFilling[] => {
+    const madeOfItemId = sellDrawerNeckAnswers[i];
+    return madeOfItemId === undefined ? [] : [{ itemId, madeOfItemId }];
+  });
+  const sellDrawerAnswered = answeredStockLines(sellDrawerFillingLines, neckSupports, sellDrawerNeckFillings);
+  const sellDrawerStockLines = sumByItem(
+    sellDrawerAnswered.ok ? sellDrawerAnswered.lines : sellDrawerFillingLines.filter((l) => !neckSupports.has(l.item_id)),
+  );
+
+  const fillingMixRequest = useRef(0);
+  const clearFillingMix = () => {
+    fillingMixRequest.current += 1;
+    setSellDrawerFillingLines([]);
+    setSellDrawerNeckAnswers([]);
+    setSellDrawerFillingTemplateName(null);
+  };
+
   const openSellDrawerForPillow = async (size: string, pillowKind: PillowKind = "basic", premiumVariant: PremiumVariant = "linen") => {
     setSellDrawerKind("pillow");
     setSellDrawerSize(size);
@@ -378,10 +408,9 @@ export default function InventoryPage() {
     setSellDrawerTemplateId("");
     setSellDrawerTemplateName(null);
     setSellDrawerFillingTemplateId("");
-    setSellDrawerFillingTemplateName(null);
+    clearFillingMix();
     setSellDrawerQty("1");
     setSellDrawerLines([]);
-    setSellDrawerFillingLines([]);
     setSellDrawerTemplates([]);
     setSellDrawerFillingTemplates([]);
     setSellDrawerOpen(true);
@@ -406,10 +435,9 @@ export default function InventoryPage() {
     setSellDrawerTemplateId("");
     setSellDrawerTemplateName(null);
     setSellDrawerFillingTemplateId("");
-    setSellDrawerFillingTemplateName(null);
+    clearFillingMix();
     setSellDrawerQty("1");
     setSellDrawerLines([]);
-    setSellDrawerFillingLines([]);
     setSellDrawerTemplates([]);
     setSellDrawerFillingTemplates([]);
     setSellDrawerOpen(true);
@@ -439,16 +467,24 @@ export default function InventoryPage() {
     setSellDrawerTemplateName(name);
   }, []);
 
-  const loadSelectedFillingTemplateLines = useCallback(async (templateId: number) => {
+  const loadSelectedFillingTemplateLines = async (templateId: number) => {
+    clearFillingMix();
+    const request = fillingMixRequest.current;
     const res = await fetch(`/settings/inventory/configure/templates/${templateId}`);
     const payload = await res.json().catch(() => null);
+    if (request !== fillingMixRequest.current) return;
     if (!res.ok) throw new Error(payload?.error ?? "Couldn't load the filling template.");
-    type LineRow = { item_id: number | string; quantity: number | string };
-    const lines = ((payload?.lines ?? []) as LineRow[]).map((l) => ({ item_id: Number(l.item_id), quantity: Number(l.quantity) }));
-    setSellDrawerFillingLines(lines);
+    type PackRow = { item_id: number; made_of_item_id?: number | null; count: number };
+    setSellDrawerFillingLines(
+      ((payload?.packList ?? []) as PackRow[]).map((l) => ({
+        item_id: l.item_id,
+        made_of_item_id: l.made_of_item_id,
+        quantity: l.count,
+      })),
+    );
     const name = payload?.template?.name ? String(payload.template.name) : null;
     setSellDrawerFillingTemplateName(name);
-  }, []);
+  };
 
   const handleCreateItem = async (draft: AddInventoryDraft): Promise<number> => {
     try {
@@ -479,7 +515,7 @@ export default function InventoryPage() {
       needsCosting(draft.category, {
         costCents: draft.costPrice == null ? null : Math.round(draft.costPrice * 100),
         msrpCents: draft.msrp == null ? null : Math.round(draft.msrp * 100),
-      }),
+      }, draft.name),
     );
     const added = created.length === 1 ? "Inventory item added" : `${created.length} inventory items added`;
     if (unpriced.length === 0) {
@@ -534,7 +570,7 @@ export default function InventoryPage() {
     type BomRow = { item_id: number; quantity: number | string };
     const { data } = await supabaseClient.from('bom_lines').select('item_id,quantity').eq('product_id', product.id);
     if (request !== customPillowLinesRequest.current) return;
-    setCustomPillowLines((data ?? []).map((r: BomRow) => ({ item_id: r.item_id, quantity: Number(r.quantity) })));
+    setCustomPillowLines(countedLines((data ?? []).map((r: BomRow) => ({ item_id: r.item_id, quantity: Number(r.quantity) }))));
     setCustomPillowLinesLoading(false);
   };
   const openCustomPillowDrawer = () => {
@@ -556,7 +592,7 @@ export default function InventoryPage() {
       .select('item_id,quantity')
       .eq('variant', variant);
     if (request !== customBolsterLinesRequest.current) return;
-    setCustomBolsterLines((data ?? []).map((l: LineRow) => ({ item_id: l.item_id, quantity: Number(l.quantity) })));
+    setCustomBolsterLines(countedLines((data ?? []).map((l: LineRow) => ({ item_id: l.item_id, quantity: Number(l.quantity) }))));
     setCustomBolsterLinesLoading(false);
   };
   const openCustomBolsterDrawer = () => {
@@ -673,13 +709,13 @@ export default function InventoryPage() {
       toast.message("Nothing to stock out");
       return;
     }
-    const builds: Array<{ templateId: number; fillingTemplateId: number; quantity: number }> = [];
+    const builds: Array<{ templateId: number; fillingTemplateId: number; quantity: number; neckFillings: NeckFilling[] }> = [];
     for (const line of pillowLines) {
       if (!line.templateId || !line.fillingTemplateId) {
         toast.error('A stock out line has no template or filling mix.');
         return;
       }
-      builds.push({ templateId: line.templateId, fillingTemplateId: line.fillingTemplateId, quantity: line.quantity });
+      builds.push({ templateId: line.templateId, fillingTemplateId: line.fillingTemplateId, quantity: line.quantity, neckFillings: line.neckFillings });
     }
     const parts = partEntries.map(([itemId, qty]) => ({ itemId: Number(itemId), quantity: Number(qty) }));
     const saleId = lastSale.current?.cart === cart ? lastSale.current.id : crypto.randomUUID();
@@ -699,11 +735,15 @@ export default function InventoryPage() {
     }
   };
 
-  const onReceive = async (itemId: number, qty: number) => {
-    if (!qty || qty <= 0) return;
-    await receiveStock({ itemId, quantity: qty });
-    await load();
-    toast.success(`Received ${qty} unit(s)`);
+  const onSaveStock = async (stockIn: StockLine[], stockOut: StockLine[]) => {
+    try {
+      await saveStockLines({ stockIn, stockOut });
+    } finally {
+      await load({ silent: true });
+    }
+    const units = (lines: StockLine[]) => lines.reduce((sum, l) => sum + l.quantity, 0);
+    if (stockIn.length > 0) toast.success(`Received ${units(stockIn)} unit(s)`);
+    if (stockOut.length > 0) toast.success(`Stocked out ${units(stockOut)} unit(s)`);
   };
 
 const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[]): Promise<DeleteOutcome> => {
@@ -966,11 +1006,12 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
           </div>
 
           {partGroups.map(group => {
-            const totalOnHand = group.items.reduce((sum, it) => sum + (Number(balances[it.id] ?? 0)), 0);
+            const counted = group.items.filter((it) => !isNeckSupportItem(it));
+            const totalOnHand = counted.reduce((sum, it) => sum + (Number(balances[it.id] ?? 0)), 0);
             const category = group.key.startsWith("category:") ? group.key.slice("category:".length) : null;
             const hasLowStock = category != null && lowStockCategories.has(category);
             const unpricedCount = costing
-              ? group.items.filter((it) => needsCosting(it.category, pricesOf(it.id))).length
+              ? group.items.filter((it) => needsCosting(it.category, pricesOf(it.id), it.name)).length
               : 0;
             return (
               <div
@@ -984,7 +1025,9 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1">
                     <div className="font-medium">{group.title}</div>
-                    <div className="text-xs text-muted-foreground">On hand: {totalOnHand}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {counted.length === 0 ? NOT_COUNTED : `On hand: ${totalOnHand}`}
+                    </div>
                   </div>
                   <div className="flex flex-wrap justify-end gap-1">
                     {unpricedCount > 0 ? (
@@ -1025,6 +1068,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
                         Qty: {line.quantity}
                         {line.templateName ? `, template: ${line.templateName}` : ''}
                         {line.fillingTemplateName ? `, filling: ${line.fillingTemplateName}` : ''}
+                        {line.neckFillings.map((n) => `, ${neckSupportName(itemsById.get(n.itemId))} made of ${fillingName(itemsById, n.madeOfItemId)}`).join('')}
                       </div>
                     </div>
                     <Button size="sm" variant="secondary" onClick={() => undoCartLine("pillow", line.id)}>Remove</Button>
@@ -1138,7 +1182,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
                 onValueChange={(value) => {
                   const next: number | '' = value ? Number(value) : '';
                   setSellDrawerFillingTemplateId(next);
-                  if (next === '') { setSellDrawerFillingLines([]); setSellDrawerFillingTemplateName(null); return; }
+                  if (next === '') { clearFillingMix(); return; }
                   loadSelectedFillingTemplateLines(next).catch((err) => toast.error(err instanceof Error ? err.message : "Couldn't load the filling template."));
                 }}
               >
@@ -1166,13 +1210,22 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
                       const v = sellDrawerBolsterVariant;
                       return v === 'short' ? Number(buildableBolsterShort ?? 0) : v === 'long' ? Number(buildableBolsterLong ?? 0) : Number(buildableBolsterMedium ?? 0);
                     }
-                    const partial = sellDrawerTemplateId !== '' ? sellDrawerLines : sellDrawerFillingLines;
-                    return computeBuildableFromLines(partial);
+                    const partial = sellDrawerTemplateId !== '' ? sellDrawerLines : sellDrawerStockLines;
+                    return computeBuildableFromLines(countedLines(partial));
                   }
-                  return computeBuildableFromLines([...sellDrawerLines, ...sellDrawerFillingLines]);
+                  return computeBuildableFromLines(countedLines([...sellDrawerLines, ...sellDrawerStockLines]));
                 })()}
               </div>
             </div>
+            <NeckFillingQuestions
+              pieces={sellDrawerNeckPieces}
+              answers={sellDrawerNeckAnswers}
+              fillings={fillingItems}
+              itemsById={itemsById}
+              onAnswer={(piece, itemId) =>
+                setSellDrawerNeckAnswers((prev) => sellDrawerNeckPieces.map((_, i) => (i === piece ? itemId : prev[i])))
+              }
+            />
             <div className="flex items-center gap-2">
               <div className="text-sm text-muted-foreground">Qty</div>
               <Input type="number" min={1} value={sellDrawerQty} onChange={(e) => setSellDrawerQty(e.target.value)} className="w-24" />
@@ -1187,6 +1240,8 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
                 const fillingTemplateId = sellDrawerFillingTemplateId === '' ? null : Number(sellDrawerFillingTemplateId);
                 if (!templateId) { toast.error('Select a template'); return; }
                 if (!fillingTemplateId) { toast.error('Select a filling mix'); return; }
+                if (sellDrawerFillingLines.length === 0) { toast.error('The filling mix is still loading.'); return; }
+                if (sellDrawerNeckFillings.length < sellDrawerNeckPieces.length) { toast.error(CHOOSE_NECK_FILLING); return; }
                 const templateName = (sellDrawerTemplateName ?? null);
                 const fillingTemplateName = (sellDrawerFillingTemplateName ?? null);
                 const id = `${sellDrawerKind}:${sellDrawerKind === 'pillow' ? sellDrawerSize : sellDrawerBolsterVariant}:${templateId}:${fillingTemplateId}:${Date.now()}`;
@@ -1205,6 +1260,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
                       templateName,
                       fillingTemplateId,
                       fillingTemplateName,
+                      neckFillings: sellDrawerNeckFillings,
                       quantity: qty,
                       pillowKind: sellDrawerKind === 'pillow' ? sellDrawerPillowKind : undefined,
                       pillowSize: sellDrawerKind === 'pillow' ? sellDrawerSize : undefined,
@@ -1244,13 +1300,7 @@ const handleDeleteItem = useCallback(async (itemId: number, removeFrom?: string[
         onOpenChange={setPartDrawerOpen}
         group={partDrawerGroup}
         balances={balances}
-        onReceive={onReceive}
-        onSell={async (itemId, qty) => {
-          if (!qty || qty <= 0) return;
-          await sellPart({ itemId, quantity: qty });
-          await load();
-          toast.success(`Stocked out ${qty} unit(s)`);
-        }}
+        onSaveStock={onSaveStock}
         onSelectVariant={(id) => incrementPartSelection(id)}
         onDelete={handleDeleteItem}
         onRename={handleRenameItem}
@@ -1518,7 +1568,7 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
         }
       }
 
-      const stockValue = entry.initialStock.trim();
+      const stockValue = isNeckSupportItem({ category: entry.category, name: trimmedName }) ? "" : entry.initialStock.trim();
       const stock = stockValue === "" ? 0 : Number.parseInt(stockValue, 10);
       if (!Number.isFinite(stock) || stock < 0) {
         setErrorMessage(`Item ${index + 1}: Initial stock must be a whole number of 0 or greater`);
@@ -1933,35 +1983,44 @@ function AddInventoryDrawer({ open, onOpenChange, onCreate, onCreated, items, ca
                 ) : (
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1">
-                      <label
-                        className="text-sm font-medium"
-                        htmlFor={`add-item-initial-stock-${index}`}
-                      >
-                        Initial stock <span className="text-xs text-muted-foreground">(optional)</span>
-                      </label>
-                      <Input
-                        id={`add-item-initial-stock-${index}`}
-                        type="number"
-                        min={0}
-                        step={1}
-                        value={entry.initialStock}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          setEntries((prev) =>
-                            prev.map((item, idx) =>
-                              idx === index
-                                ? {
-                                    ...item,
-                                    initialStock: value,
-                                  }
-                                : item,
-                            ),
-                          );
-                          setErrorMessage(null);
-                        }}
-                        placeholder="0"
-                        autoComplete="off"
-                      />
+                      {isNeckSupportItem(entry) ? (
+                        <>
+                          <p className="text-sm font-medium">Initial stock</p>
+                          <p className="text-xs text-muted-foreground">{NOT_COUNTED}</p>
+                        </>
+                      ) : (
+                        <>
+                          <label
+                            className="text-sm font-medium"
+                            htmlFor={`add-item-initial-stock-${index}`}
+                          >
+                            Initial stock <span className="text-xs text-muted-foreground">(optional)</span>
+                          </label>
+                          <Input
+                            id={`add-item-initial-stock-${index}`}
+                            type="number"
+                            min={0}
+                            step={1}
+                            value={entry.initialStock}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setEntries((prev) =>
+                                prev.map((item, idx) =>
+                                  idx === index
+                                    ? {
+                                        ...item,
+                                        initialStock: value,
+                                      }
+                                    : item,
+                                ),
+                              );
+                              setErrorMessage(null);
+                            }}
+                            placeholder="0"
+                            autoComplete="off"
+                          />
+                        </>
+                      )}
                     </div>
                     {canSetCost ? (
                       <div className="space-y-1">
@@ -2226,7 +2285,7 @@ function ComposedSectionHeading({ label, slug, imageUrls, setImageUrls, canEdit 
 }
 
 function CostingLine({ item, prices }: { item: Item; prices: CostingPrices }) {
-  const gaps = costingGaps(item.category, prices);
+  const gaps = costingGaps(item.category, prices, item.name);
   const money = (cents: number) => formatCurrency(cents / 100);
   const known = [
     prices.costCents != null ? `Cost ${money(prices.costCents)}` : null,
@@ -2257,7 +2316,7 @@ function FamilyPipelineActions({ name, variants, prices, canSeeCost, family, to 
   to: (href: string) => string;
 }) {
   if (!prices) return null;
-  const unpriced = canSeeCost ? variants.filter((v) => needsCosting(v.category, prices[v.id] ?? NO_PRICES)) : [];
+  const unpriced = canSeeCost ? variants.filter((v) => needsCosting(v.category, prices[v.id] ?? NO_PRICES, v.name)) : [];
   const iconButton =
     "flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded hover:bg-muted/40 active:bg-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   return (
@@ -2395,6 +2454,11 @@ function ItemInUseDialog({ inUse, removing, onKeep, onRemoveAll }: {
             );
           })}
         </div>
+        {uses.some((use) => use.insideNeck) ? (
+          <p className="text-sm text-muted-foreground">
+            {"A Neck support made of it stays in its recipe, marked \"filling not chosen\"."}
+          </p>
+        ) : null}
         {inShop > 0 ? (
           <p className="text-sm text-amber-700 dark:text-amber-400">
             {"It's also in Products. Take it off that product there first: deleting here never changes Products."}
@@ -2415,13 +2479,12 @@ function ItemInUseDialog({ inUse, removing, onKeep, onRemoveAll }: {
   );
 }
 
-function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, onSelectVariant, onDelete, onRename, costing, onPush, canEdit }: {
+function PartDrawer({ open, onOpenChange, group, balances, onSaveStock, onSelectVariant, onDelete, onRename, costing, onPush, canEdit }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   group: Group | null;
   balances: Record<number, number>;
-  onReceive: (itemId: number, qty: number) => Promise<void>;
-  onSell: (itemId: number, qty: number) => Promise<void>;
+  onSaveStock: (stockIn: StockLine[], stockOut: StockLine[]) => Promise<void>;
   onSelectVariant: (itemId: number) => void;
   onDelete: (itemId: number, removeFrom?: string[]) => Promise<DeleteOutcome>;
   onRename: (itemId: number, name: string) => Promise<void>;
@@ -2518,7 +2581,8 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
 
     return order.map((name) => {
       const variants = groupsMap.get(name) ?? [];
-      const totalOnHand = variants.reduce((sum, v) => sum + (balances[v.id] ?? 0), 0);
+      const counted = variants.filter((v) => !isNeckSupportItem(v));
+      const totalOnHand = counted.length === 0 ? null : counted.reduce((sum, v) => sum + (balances[v.id] ?? 0), 0);
       return { name, variants, totalOnHand };
     });
   }, [sortedVariants, balances]);
@@ -2570,15 +2634,14 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
     .filter((line) => line.quantity > 0);
 
   const onSaveAll = async () => {
-    const entriesIn = stockInOrder(stockInLines);
-    const entriesOut = Object.entries(outQtyByItem)
-      .map(([id, raw]) => ({ id: Number(id), qty: parseInt((raw || '0'), 10) }))
-      .filter(e => e.qty > 0);
-    if (entriesIn.length === 0 && entriesOut.length === 0) return;
+    const stockIn = stockInLines.map(({ item, quantity }) => ({ itemId: item.id, quantity }));
+    const stockOut = Object.entries(outQtyByItem)
+      .map(([id, raw]) => ({ itemId: Number(id), quantity: parseInt((raw || '0'), 10) }))
+      .filter((l) => l.quantity > 0);
+    if (stockIn.length === 0 && stockOut.length === 0) return;
     setSaving(true);
     try {
-      for (const e of entriesIn) await onReceive(e.item.id, e.quantity);
-      for (const e of entriesOut) await onSell(e.id, e.qty);
+      await onSaveStock(stockIn, stockOut);
       setQtyByItem({});
       setOutQtyByItem({});
       onOpenChange(false);
@@ -2625,7 +2688,8 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                         ) : null}
                       </div>
                       <div className="mt-0.5 text-xs text-muted-foreground">
-                        {variants.length} item{variants.length === 1 ? "" : "s"}, {totalOnHand} on hand
+                        {variants.length} item{variants.length === 1 ? "" : "s"}
+                        {totalOnHand === null ? null : `, ${totalOnHand} on hand`}
                         {(() => {
                           const family = familyOf(variants);
                           if (!family) return null;
@@ -2662,19 +2726,22 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                   </button>
                 </CollapsibleTrigger>
                 </div>
-                <FamilyPushBar
-                  name={name}
-                  family={familyOf(variants)}
-                  canSeeCost={costing?.canSeeCost === true}
-                  onPush={onPush}
-                  canPush={canEdit && costing?.canPushToProducts === true}
-                />
+                {variants.every(soldOnItsOwn) ? (
+                  <FamilyPushBar
+                    name={name}
+                    family={familyOf(variants)}
+                    canSeeCost={costing?.canSeeCost === true}
+                    onPush={onPush}
+                    canPush={canEdit && costing?.canPushToProducts === true}
+                  />
+                ) : null}
                 <CollapsibleContent>
                   <div className="space-y-3 border-t p-3">
                     {variants.map((variant) => {
                       const labelParts = getInventoryItemLabelParts(variant);
                       const description = getInventoryItemDisplayLabel(variant);
                       const defaultRenameValue = variant.name?.trim() ? variant.name.trim() : labelParts.variant;
+                      const counted = !isNeckSupportItem(variant);
                       const onHand = balances[variant.id] ?? 0;
                       const baseId =
                         variant.category === "filling" && variant.alteration_of_item_id ? variant.alteration_of_item_id : null;
@@ -2687,7 +2754,7 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                       const isRenaming = renamingId === variant.id;
                       return (
                         <div key={variant.id} className="group relative rounded border p-3">
-                          <div className="flex items-start justify-between gap-3">
+                          <div className={cn("flex items-start justify-between gap-3", canEdit && !counted && "pr-13")}>
                             <div className="min-w-0">
                               {isRenaming ? (
                                 <>
@@ -2709,7 +2776,7 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                               ) : (
                                 <InventoryItemLabel item={variant} />
                               )}
-                              <div className="mt-1 text-xs text-muted-foreground">On hand: {onHand}</div>
+                              <div className="mt-1 text-xs text-muted-foreground">{counted ? `On hand: ${onHand}` : NOT_COUNTED}</div>
                               {costing ? <CostingLine item={variant} prices={costing.prices[variant.id] ?? NO_PRICES} /> : null}
                             </div>
                             {canEdit ? (
@@ -2746,20 +2813,22 @@ function PartDrawer({ open, onOpenChange, group, balances, onReceive, onSell, on
                                     >
                                       Rename
                                     </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="secondary"
-                                      onClick={() => onSelectVariant(variant.id)}
-                                      disabled={renameSaving}
-                                    >
-                                      Add
-                                    </Button>
+                                    {counted ? (
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        onClick={() => onSelectVariant(variant.id)}
+                                        disabled={renameSaving}
+                                      >
+                                        Add
+                                      </Button>
+                                    ) : null}
                                   </>
                                 )}
                               </div>
                             ) : null}
                           </div>
-                          {canEdit ? (
+                          {canEdit && counted ? (
                             <div className="mt-3 flex items-center gap-3 pr-12">
                               <Input
                                 type="number"

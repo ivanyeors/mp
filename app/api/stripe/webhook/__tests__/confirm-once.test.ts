@@ -29,13 +29,16 @@ vi.mock("@/lib/supabase/server", async () => {
               return { data: null, error: null };
             },
           }),
-        rpc: async () => ({ data: false, error: null }),
+        rpc: async (fn: string, args: Record<string, unknown>) => {
+          if (fn !== "deduct_order_stock") return { data: false, error: null };
+          h.deduct(args);
+          return fake.rpc(fn, args);
+        },
       };
     },
   };
 });
 vi.mock("@/lib/ecommerce/orders", () => ({ addOrderTimelineEvent: h.timeline }));
-vi.mock("@/lib/ecommerce/inventory-deduction", () => ({ deductInventoryForOrder: h.deduct }));
 vi.mock("@/lib/ecommerce/mp-config-sync", () => ({ createMpConfigFromCustomization: vi.fn() }));
 vi.mock("@/lib/ecommerce/customers", () => ({ updateCustomerStats: vi.fn() }));
 vi.mock("@/lib/ecommerce/money-ledger", () => ({ recordLedgerEntry: h.ledger, rollupOrderMoney: vi.fn() }));

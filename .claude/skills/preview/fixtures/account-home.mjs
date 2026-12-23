@@ -4,7 +4,7 @@
 //   preview shoot --scenario account-home /account
 //
 //  - Jamie's Premium Mpillow M, MP-10482, delivered on the Friday about four
-//    weeks ago, with a Neck support in the centre back; the same order holds
+//    weeks ago, with a Neck support made of 6D+ S in the centre back; the same order holds
 //    Dad's Mbolster (Jamie answered "Who is this for?" for both);
 //  - Mum's Basic Mpillow S, MP-10217, about four months ago;
 //  - a complimentary re-adjustment of Jamie's pillow booked for a Tuesday about
@@ -256,7 +256,7 @@ export default function accountHome({ scenario, now }) {
             ...SIDE("left"),
             placement("center", "front", 73, 1),
             placement("center", "middle", 68, 2),
-            placement("center", "back", 63, 3),
+            { ...placement("center", "back", 63, 3), made_of_item_id: 60 },
             ...SIDE("right"),
           ]),
         }),
@@ -273,6 +273,8 @@ export default function accountHome({ scenario, now }) {
                 customization_snapshot: pillowSnapshot("res-home-dad", "M", "premium", [
                   ...SIDE("left"),
                   placement("center", "middle", 68, 1),
+                  // From before a Neck support's filling was recorded: reads only "Neck L".
+                  placement("center", "back", 63, 2),
                   ...SIDE("right"),
                 ]),
               }),

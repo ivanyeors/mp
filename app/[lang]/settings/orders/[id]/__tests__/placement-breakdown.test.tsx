@@ -9,7 +9,7 @@ const NAMES = new Map([
     [68, "6D M"],
     [41, "Ear Comfort Pad"],
 ]);
-const nameOf = (id: number) => NAMES.get(id) ?? `Item #${id}`;
+const nameOf = ({ item_id }: { item_id: number }) => NAMES.get(item_id) ?? `Item #${item_id}`;
 
 function text(props: Partial<Parameters<typeof PlacementBreakdown>[0]>): string {
     const html = renderToStaticMarkup(

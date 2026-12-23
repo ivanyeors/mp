@@ -74,7 +74,7 @@ export const SLIDE_IN_PAGES: Record<SlideInPageKey, SlideInPageDef> = {
   "cervical-neck-support": {
     key: "cervical-neck-support",
     label: "Cervical Neck Support",
-    path: "/shop/cervical-neck-support",
+    path: "/mpillow-premium",
     openedFrom: "Neck pains section and Premium Mpillow → Learn more",
     messagesKey: "cervicalNeckSupport",
     bodyClassName: "space-y-10 pb-20",

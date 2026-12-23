@@ -25,10 +25,14 @@ vi.mock("@/lib/supabase/server", async () => {
   const { staffOrderAdmin } = await import("./harness");
   return {
     supabaseAdmin: () => {
-      const base = staffOrderAdmin(h.db as FakeDb) as unknown as { from: (t: string) => Record<string, (...a: unknown[]) => unknown> };
+      const base = staffOrderAdmin(h.db as FakeDb) as unknown as {
+        from: (t: string) => Record<string, (...a: unknown[]) => unknown>;
+        rpc: (fn: string, args?: Record<string, unknown>) => Promise<unknown>;
+      };
       return {
         ...base,
-        rpc: async () => ({ data: false, error: null }),
+        rpc: async (fn: string, args?: Record<string, unknown>) =>
+          fn === "deduct_order_stock" ? base.rpc(fn, args) : { data: false, error: null },
         from(table: string) {
           const q = base.from(table);
           const update = q.update.bind(q);
@@ -338,6 +342,22 @@ beforeEach(() => {
   h.perms = ["results", "results-edit", "orders", "orders-edit"];
   h.coupon.mockResolvedValue(true);
   h.stats.mockResolvedValue(undefined);
+});
+
+describe("a pillow saved before the filling of a Neck support was asked", () => {
+  it("is still priced and marked paid, and its Order records no choice", async () => {
+    seed([droppedPillow()]);
+    h.db.items = [...ITEMS, { id: 62, name: "Cervical Neck Support", subtype: null, category: "accessories", price_family: null }];
+    h.db.item_prices.push({ item_id: 62, msrp: 49, cost_price: 9 });
+    h.db.result_filling_placements.push({
+      result_id: PILLOW, section: "center", sub_section: "middle", slot: 1, item_id: 62, row_index: null, offset_x_mm: null, offset_y_mm: null, made_of_item_id: null,
+    });
+    const res = await record({ total: await quotedTotal() });
+    expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
+    const line = h.db.order_items.find((i) => i.order_id === onlyOrder().id && i.customization_snapshot)!;
+    const { filling_placements } = line.customization_snapshot as { filling_placements: Row[] };
+    expect(filling_placements.find((p) => p.item_id === 62)!.made_of_item_id ?? null).toBeNull();
+  });
 });
 
 describe("recording a Did not pay Result as paid in store", () => {
