@@ -61,7 +61,7 @@ flowchart LR
   | `order_id`, `order_item_id`, `restock`, `stripe_refund_id`? | `restockOrderItem` |
   | `shopify_queue_id`, `shopify_order_id`, `shopify_line_item_id` (+ `template_*` or `replace_lines`) | the removed Shopify sales commit; old rows only |
   | `sale_id`, `sale_line` (+ `template_*`, `filling_template_*` on a build) | in-store Stock out `sellCart`; unique per sale × line × Item |
-  | `converted_from_item_id` / `converted_to_item_id` | altered-filling conversion |
+  | `converted_from_item_id` / `converted_to_item_id` | altered-filling conversion. With `made_when_used: true` it was made for the sale it was written with, and carries that sale's own keys (coming, ADR 0076) |
   | `cleared_on_re_add` | stock left on a deleted Item, cleared when it is added again |
   | `reason` = `neck_supports_not_counted` | the Neck support write-off |
   | none | `saveStockLines` (part drawer Stock out, plain receive) |
@@ -146,10 +146,31 @@ flowchart TD
   one insert, so a save is written whole or not at all. The page reloads its
   counts after a refusal too. `receiveStock` and `sellPart` are the same call for
   one Item; no page calls them.
-- **Altered fillings** are made from a base filling. Receiving one writes two
-  `assemble` rows in one insert: `+qty` on the alteration and `−qty` on the base.
-  `assertConvertible` refuses when the base has too little on hand. The read
-  and the insert are not one transaction, and the code says so.
+- **Altered fillings** are made from a base filling (`alteration_of_item_id`),
+  one base pouch per piece. Receiving one ahead of time is possible and never
+  required (ADR 0076). It writes two `assemble` rows in one insert: `+qty` on the
+  alteration and `−qty` on the base. `assertConvertible` refuses when the base
+  has too little on hand. The read and the insert are not one transaction, and
+  the code says so.
+- **An altered filling is made when it is used** (ADR 0076). The rule is
+  `drawOnBases` in `lib/inventory/alteration-stock.ts`: a use takes the altered
+  filling's own count first, and the rest is made from the base.
+  `loadAlterationBases` says which Items have a base. **The rule is written;
+  nothing calls it yet.** Until each part below is built, a sale takes only the
+  altered filling's own count and the checks read only that count.
+  - *Coming, slice 02:* an Order's sale keeps its `sale` row on the altered
+    Item, and `deduct_order_stock` writes the missing part beside it as a
+    conversion (`+k` altered, `−k` base, `assemble`, `made_when_used`).
+  - *Coming, slice 03:* Save assignment, the shop's pillow check and Staff order
+    builds refuse only when the base cannot cover the rest. The base's own use
+    and every filling made from it count as one number.
+  - *Coming, slice 04:* Stock out in Inventory follows the same rule, and the
+    Inventory page, the low-stock mark and Telegram show what the base can still
+    give.
+  - A restock goes back on the altered filling's own count and never converts.
+  - The conversion rows may carry `sale_id` but never `sale_line`. The unique
+    index on in-store sales covers every row with a `sale_id`, not only `sale`
+    rows, so with both keys they would clash with the sale row they belong to.
 - **Opening stock** on a new or revived Item goes through the same
   `insertStockIn`, from `addInventoryItem`.
 - **Restocking returned goods** is a deliberate Staff action on the Order
