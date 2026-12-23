@@ -1,6 +1,6 @@
 # PRD: An altered filling is made from its base when it is used
 
-Status: Decided by the orchestrator from the owner's brief; the six calls under "Decisions" are listed for the owner to overrule.
+Status: Built (slices 01 to 04, 2026-12-23), not yet on live. The six calls under "Decisions" were made from the owner's brief and are listed for the owner to overrule.
 Source: Owner, 2026-12-23: "for all alteration fillings. We do not necessarily need to add in any stock. Although we can, we do not need to do so. And if there is any customisation purchase with alterations, it will just 'count' the alteration filling and deduct it from the derive[d] fillings."
 ADR: `docs/adr/0076-…` (written by slice 01; take the next free number)
 Builds on: migration `0021_item_alterations.sql`, `lib/inventory/alteration-stock.ts`, ADR 0075 (`toStockLines`), `20261223100000_deduct_order_stock.sql`
@@ -73,3 +73,13 @@ From Staff's side:
 - Counting altered pouches made ahead of time differently (Stock in is unchanged).
 - Giving 7D XL a base. The owner said it is not derived (2026-12-22).
 - Undoing a conversion when an Order is cancelled before the pillow was built.
+
+## As built, and what is left open
+
+- **Fillings have no low-stock mark**, altered or plain: that mark is worked out from parts lists, and Configure strips fillings from them. Slice 04's criterion on it describes a case the app cannot save. If the owner wants a mark on a filling's row, that is new work.
+- **Analytics**: the stock in and out totals net a conversion per group before counting it, so a pouch made when used reads 0 in and 1 out. Past periods change too, since Stock in conversions no longer count on both sides.
+- **Stock out in Inventory takes no lock.** An Order and a Stock out reaching for the last ready-made pouch at the same moment leave the altered count at −1 and the base one too high. Order against Order is locked.
+- **The lock key casts the Item id to integer.** An Item id above 2,147,483,647 would fail the sale; ids are near 113.
+- **A failed stock read**: Save assignment now answers 500 and the shop check throws, where both used to read it as zero stock and refuse. `loadAssignedBuild` still loads, as before.
+- **Not touched**: a Stock out typed in one drawer group and left there is still sent when another group is saved (older bug, found in review).
+- **Release**: apply `20261223130000_altered_filling_made_when_used.sql` to live, then promote.
