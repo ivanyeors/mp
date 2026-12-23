@@ -401,6 +401,16 @@ describe("recording a Did not pay Result as paid in store", () => {
     ]);
   });
 
+  it("is recorded at the same price when the stock counts cannot be read, since it is already paid", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    seed([droppedPillow()]);
+    h.unreadable = (table) => table === "inventory_balances";
+    const res = await record();
+    expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
+    expect(onlyOrder()).toMatchObject({ status: "delivered", total: PILLOW_TOTAL });
+    logged.mockRestore();
+  });
+
   it("sends no email when Staff tick Don't email a receipt, and settles the rest", async () => {
     seed([droppedPillow()]);
     expect((await record({ sendReceipt: false })).status).toBe(200);

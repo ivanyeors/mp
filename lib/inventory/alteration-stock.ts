@@ -81,3 +81,69 @@ export function conversionPlan(
   }
   return plan;
 }
+
+export type MadeFromBase = { itemId: number; baseId: number; quantity: number };
+
+export type BaseDraw = {
+  fromOwn: Map<number, number>;
+  made: MadeFromBase[];
+  onShelf: Map<number, number>;
+};
+
+export function drawOnBases(
+  needs: ReadonlyMap<number, number>,
+  onHand: (itemId: number) => number,
+  baseOf: (itemId: number) => number | null,
+): BaseDraw {
+  const fromOwn = new Map<number, number>();
+  const made: MadeFromBase[] = [];
+  const onShelf = new Map<number, number>();
+  const take = (itemId: number, quantity: number) => onShelf.set(itemId, (onShelf.get(itemId) ?? 0) + quantity);
+  for (const [itemId, need] of needs) {
+    if (need <= 0) continue;
+    const baseId = baseOf(itemId);
+    if (baseId === null) {
+      take(itemId, need);
+      continue;
+    }
+    const own = Math.min(need, Math.max(0, onHand(itemId)));
+    if (own > 0) {
+      fromOwn.set(itemId, own);
+      take(itemId, own);
+    }
+    if (need > own) {
+      made.push({ itemId, baseId, quantity: need - own });
+      take(baseId, basePouchesFor(need - own));
+    }
+  }
+  return { fromOwn, made, onShelf };
+}
+
+export type MadeWhenUsedRow = {
+  item_id: number;
+  quantity_signed: number;
+  reason: "assemble";
+  metadata: Record<string, unknown>;
+};
+
+export type MadeForMetadata = Readonly<Record<string, unknown>> & { readonly sale_line?: never };
+
+export function madeWhenUsedRows(
+  made: readonly MadeFromBase[],
+  metadata: MadeForMetadata = {},
+): MadeWhenUsedRow[] {
+  return made.flatMap(({ itemId, baseId, quantity }): MadeWhenUsedRow[] => [
+    {
+      item_id: itemId,
+      quantity_signed: quantity,
+      reason: "assemble",
+      metadata: { ...metadata, converted_from_item_id: baseId, made_when_used: true },
+    },
+    {
+      item_id: baseId,
+      quantity_signed: -basePouchesFor(quantity),
+      reason: "assemble",
+      metadata: { ...metadata, converted_to_item_id: itemId, made_when_used: true },
+    },
+  ]);
+}

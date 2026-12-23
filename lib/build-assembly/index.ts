@@ -1,3 +1,4 @@
+import { nameWithIncludes, shelfShortages } from "@/lib/inventory/build-stock";
 import { madeOf, pieceCost, type StockLine } from "@/lib/spatial-fillings/core";
 import type { StaffOrderLineDiscount } from "@/lib/staff-orders/shared";
 
@@ -150,24 +151,18 @@ export type StockShortage = {
 
 export function findStockShortages(
   lines: ReadonlyArray<StockLine & { role?: BuildLineRole }>,
-  onHandByItem: Map<number, number>,
+  onHandByItem: ReadonlyMap<number, number>,
   nameByItem: Map<number, string> = new Map(),
+  bases: ReadonlyMap<number, number> = new Map(),
 ): StockShortage[] {
   const needed = new Map<number, number>();
   for (const l of lines) {
     needed.set(l.item_id, (needed.get(l.item_id) ?? 0) + l.quantity);
   }
-  const shortages: StockShortage[] = [];
-  for (const [itemId, qty] of needed) {
-    const available = onHandByItem.get(itemId) ?? 0;
-    if (available < qty) {
-      shortages.push({
-        item_id: itemId,
-        name: nameByItem.get(itemId) ?? `Item #${itemId}`,
-        needed: qty,
-        available,
-      });
-    }
-  }
-  return shortages;
+  return shelfShortages(needed, { onHand: onHandByItem, bases }).map((s) => ({
+    item_id: s.itemId,
+    name: nameWithIncludes(s, (id) => nameByItem.get(id) ?? `Item #${id}`),
+    needed: s.needed,
+    available: s.onHand,
+  }));
 }

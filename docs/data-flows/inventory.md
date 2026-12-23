@@ -47,7 +47,7 @@ flowchart LR
   |---|---|---|
   | `sale` | − | every purchase channel and the manual sells |
   | `receive` | + | Receive stock, initial stock, restock of returned goods |
-  | `assemble` | ± | converting a base filling into an altered filling (two rows) |
+  | `assemble` | ± | converting a base filling into an altered filling (two rows): Stock in, and an Order's sale through `deduct_order_stock` |
   | `correction` | | allowed by the check constraint; nothing writes it |
   | `adjustment` | ± | brings on-hand to zero: stock left on a deleted Item that is added again (`addInventoryItem`), and the one-off write-off of the Neck support counts (migration `20261222130000`) |
 
@@ -61,7 +61,7 @@ flowchart LR
   | `order_id`, `order_item_id`, `restock`, `stripe_refund_id`? | `restockOrderItem` |
   | `shopify_queue_id`, `shopify_order_id`, `shopify_line_item_id` (+ `template_*` or `replace_lines`) | the removed Shopify sales commit; old rows only |
   | `sale_id`, `sale_line` (+ `template_*`, `filling_template_*` on a build) | in-store Stock out `sellCart`; unique per sale × line × Item |
-  | `converted_from_item_id` / `converted_to_item_id` | altered-filling conversion |
+  | `converted_from_item_id` / `converted_to_item_id` | altered-filling conversion. With `made_when_used: true` it was made for the sale it was written with (ADR 0076): an Order's carries its `order_id`, one from `sellCart` its `sale_id`, one from `saveStockLines` nothing more |
   | `cleared_on_re_add` | stock left on a deleted Item, cleared when it is added again |
   | `reason` = `neck_supports_not_counted` | the Neck support write-off |
   | none | `saveStockLines` (part drawer Stock out, plain receive) |
@@ -146,10 +146,45 @@ flowchart TD
   one insert, so a save is written whole or not at all. The page reloads its
   counts after a refusal too. `receiveStock` and `sellPart` are the same call for
   one Item; no page calls them.
-- **Altered fillings** are made from a base filling. Receiving one writes two
-  `assemble` rows in one insert: `+qty` on the alteration and `−qty` on the base.
-  `assertConvertible` refuses when the base has too little on hand. The read
-  and the insert are not one transaction, and the code says so.
+- **Altered fillings** are made from a base filling (`alteration_of_item_id`),
+  one base pouch per piece. Receiving one ahead of time is possible and never
+  required (ADR 0076). It writes two `assemble` rows in one insert: `+qty` on the
+  alteration and `−qty` on the base. `assertConvertible` refuses when the base
+  has too little on hand. The read and the insert are not one transaction, and
+  the code says so.
+- **An altered filling is made when it is used** (ADR 0076). The rule is
+  `drawOnBases` in `lib/inventory/alteration-stock.ts`: a use takes the altered
+  filling's own count first, and the rest is made from the base.
+  `loadAlterationBases` says which Items have a base.
+  - **An Order's sale** keeps its `sale` row on the altered Item, and
+    `deduct_order_stock` writes the missing part beside it as a conversion (`+k`
+    altered, `−k` base, `assemble`, `made_when_used`). See
+    [purchases-to-inventory.md](purchases-to-inventory.md), The claim.
+  - **Checks before a sale** count the base: Save assignment, Accept, Request
+    payment, the shop's pillow check and Staff order builds. `loadShelf` in
+    `lib/inventory/build-stock.ts` reads the counts of the build's Items and of
+    their bases, and `shelfShortages` says what is short. The base's own use and
+    every filling made from it count as one number, and so do holds by other
+    pillows in the same cart or Order. A refusal is on the base and names the
+    altered fillings too. `lib/inventory/build-stock.check.ts` fails when a new
+    reader of `inventory_balances` does not go this way.
+  - **Stock out in Inventory** (`saveStockLines`, `sellCart`) runs the rule once
+    over the whole save, after the save's own Stock in. The `sale` rows stay on
+    the altered Items and the conversions go in the same insert, so two altered
+    fillings share one base correctly. Nothing is refused: a base that is short
+    goes below zero, as any Item can. The read and the insert are not one
+    transaction, and they do not take the lock `deduct_order_stock` takes. An
+    Order and a Stock out at the same moment can both count the last ready-made
+    pouch, which leaves the altered count at −1 and the base one too high.
+  - **The Inventory row** shows the altered filling's own count and "Made from
+    {base} when used ({n} on hand)". A Stock out past its own count says, before
+    saving, how many come from the base and what the base will have left
+    (`stockOutDraws` in `lib/inventory/made-when-used.ts`). Telegram's stock
+    answers use the same words.
+  - A restock goes back on the altered filling's own count and never converts.
+  - The conversion rows may carry `sale_id` but never `sale_line`. The unique
+    index on in-store sales covers every row with a `sale_id`, not only `sale`
+    rows, so with both keys they would clash with the sale row they belong to.
 - **Opening stock** on a new or revived Item goes through the same
   `insertStockIn`, from `addInventoryItem`.
 - **Restocking returned goods** is a deliberate Staff action on the Order
@@ -196,8 +231,13 @@ flowchart LR
 - **Low stock**: the Inventory page's badge comes from
   `collectLowStockCategories` (`lib/inventory/part-category-low-stock.ts`). A
   part category is marked low when it limits builds to 30% or less of what the
-  other parts allow. `item_thresholds` and `setThreshold` exist, but nothing
-  reads the table and nothing calls the action.
+  other parts allow. **Fillings have no low-stock mark today**, altered or
+  plain, because parts lists hold no fillings: Configure strips them on save.
+  If a parts list ever held an altered filling, the mark, the page's build
+  counts and Telegram's bolster count would count its base (`buildableFrom` in
+  `lib/inventory/made-when-used.ts`). The views `product_buildable` and
+  `bolster_buildable` would not. `item_thresholds` and `setThreshold` exist, but
+  nothing reads the table and nothing calls the action.
 - **Costings KPIs**: on-hand value (at cost, potential MSRP revenue, margin) is
   read as-of-now from `inventory_balances` on the Costings page, not Analytics.
   Neck supports are left out: they are not separate stock (ADR 0075).

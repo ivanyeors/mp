@@ -354,6 +354,52 @@ describe("Inventory filling conversion", () => {
   });
 });
 
+describe("Inventory altered filling made when used", () => {
+  const BASE_6D = item(67, "filling", "6D", "S");
+  const FOLD_6D = { ...item(73, "filling", "6D Fold", "S"), alteration_of_item_id: 67, alteration_name: "Fold" };
+  const HOME_6D = { ...item(110, "filling", "6D Home", "S"), alteration_of_item_id: 67, alteration_name: "Home" };
+  const stockOut = (label: string) => dialog()!.querySelector<HTMLInputElement>(`input[aria-label="Stock out for ${label} Fillings (S)"]`)!;
+  const card = (label: string) => stockOut(label).closest(".group.rounded.border")!.textContent;
+
+  async function reloadWithBase(onHand: number) {
+    db.tables.inventory_balances = [
+      { item_id: 1, on_hand: 5 },
+      { item_id: 67, on_hand: onHand },
+      { item_id: 73, on_hand: 2 },
+    ];
+    db.tables.bom_lines = [{ product_id: 10, item_id: 1, quantity: 1 }, { product_id: 10, item_id: 110, quantity: 1 }];
+    await realtimeReload([SILK, BASE_6D, FOLD_6D, HOME_6D]);
+  }
+
+  it("shows its own count beside what its base has, and none of that on the base", async () => {
+    await reloadWithBase(5);
+    await click(tile("Fillings")!);
+    expect(card("6D Home")).toContain("On hand: 0Made from 6D Fillings (S) when used (5 on hand)");
+    expect(card("6D Fold")).toContain("On hand: 2Made from 6D Fillings (S) when used (5 on hand)");
+    expect(card("6D")).not.toContain("when used");
+  });
+
+  it("says what a Stock out takes from the base before saving, only past its own count", async () => {
+    await reloadWithBase(5);
+    await click(tile("Fillings")!);
+    typeField(stockOut("6D Fold"), "2");
+    expect(card("6D Fold")).not.toContain("Stock out takes");
+
+    typeField(stockOut("6D Fold"), "3");
+    typeField(stockOut("6D Home"), "2");
+    expect(card("6D Fold")).toContain("Stock out takes 2 of its own and 1 from 6D Fillings (S), which will have 2 left.");
+    expect(card("6D Home")).toContain("Stock out takes 2 from 6D Fillings (S), which will have 2 left.");
+    expect(buttonIn(dialog(), "Save")!.disabled).toBe(false);
+  });
+
+  it("would mark Fillings low only when the base is out, if a parts list held an altered filling (Configure saves none)", async () => {
+    await reloadWithBase(5);
+    expect(tile("Fillings")!.textContent).not.toContain("Low stock");
+    await reloadWithBase(0);
+    expect(tile("Fillings")!.textContent).toContain("Low stock");
+  });
+});
+
 describe("Inventory delete", () => {
   const PILLOW = { key: "pillow:6", kind: "pillow", label: "Premium XS pillow", removable: true };
   const TEMPLATE = { key: "template:15", kind: "warehouse_template", label: "Deep Blue S", removable: true };

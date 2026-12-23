@@ -62,14 +62,24 @@ Analytics tracks this site's sales only ([analytics.md](analytics.md)).
 goods, and every other call sees it set and stops.
 
 - **The claim and every stock write are one database transaction**,
-  `deduct_order_stock` (`20261223100000_deduct_order_stock.sql`): the claim, the
-  `sale` rows, and the Variants that keep their own `stock_quantity`. An error
+  `deduct_order_stock` (`20261223130000_altered_filling_made_when_used.sql`):
+  the claim, the `sale` rows, the conversions below, and the Variants that keep
+  their own `stock_quantity`. An error
   anywhere undoes all of it, claim included, so a retry starts from zero. A
   second call for the same Order waits for the first, then takes nothing. If
   the answer is lost after the stock was saved, `deductInventoryForOrder` reads
   the claim back and carries on as deducted. If that read fails too, it throws,
   and a retry finds the claim and takes nothing.
   Only this function writes the column (`lib/ledger-writers.check.ts`).
+- **An altered filling is made from its base in that same transaction** (ADR
+  0076). Its `sale` row stays on the altered Item, for every piece sold. Its own
+  count goes first; what is missing, `least(taken by this Order, own count below
+  zero after the sale rows)`, is written as two `assemble` rows: `+k` on the
+  altered Item, `−k` on its base, tagged `order_id` and `made_when_used`. So 3 of
+  6D Fold with 2 on hand is a sale of 3 and a conversion of 1. Two Orders for
+  the same altered filling queue on a lock, so only one takes the last ready-made
+  pouch. The base may go below zero. `scripts/check-deduct-order-stock-sql.sh`
+  proves it gives the same rows as `drawOnBases`.
 - **`deductInventoryForOrder`** (`lib/ecommerce/inventory-deduction.ts`) works
   out the lines and calls it. Every path below goes through it, so calling it
   again is always safe.
@@ -620,6 +630,9 @@ Found by reading the code, not by running it.
 - **Restock never puts back a Neck support** (ADR 0075). An Order sold before
   2026-12 took one from its own count; that count is written off, so its restock
   returns the other Items only.
+- **Restock never undoes a conversion** (ADR 0076). An altered filling goes back
+  on its own count, even when it was made from its base for that Order. It is
+  already reshaped, and the next sale takes it first.
 - **Restock of a shop line re-resolves its build today.** An Order sold
   before 2026-10-27 that deducted both the default and the chosen cover gets
   only the chosen one back.

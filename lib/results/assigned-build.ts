@@ -1,4 +1,5 @@
 import { assembleBuild, findStockShortages, type BuildLine } from "@/lib/build-assembly";
+import { loadShelf } from "@/lib/inventory/build-stock";
 import { priceResult, type PriceResultOutput } from "@/lib/result-pricing";
 import { priceAddonLine } from "@/lib/pricing/addon-lines";
 import type { AddonLine } from "@/lib/results/addon-discounts";
@@ -161,7 +162,11 @@ export async function loadAssignedBuild(
     ]),
   ];
 
-  const [{ data: items }, { data: balances }, { data: itemPrices }] = await Promise.all([
+  const shelf = await loadShelf(admin, allItemIds).catch((e: unknown) => {
+    console.error(`[results/assigned-build] stock not read, counted as zero: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  });
+  const [{ data: items }, { data: itemPrices }] = await Promise.all([
     allItemIds.length
       ? admin.from("items").select("id, name, subtype, size, category, price_family").in("id", allItemIds)
       : Promise.resolve({
@@ -172,9 +177,6 @@ export async function loadAssignedBuild(
             category: string;
           }>,
         }),
-    allItemIds.length
-      ? admin.from("inventory_balances").select("item_id, on_hand").in("item_id", allItemIds)
-      : Promise.resolve({ data: [] as Array<{ item_id: number; on_hand: number }> }),
     allItemIds.length
       ? admin.from("item_prices").select("item_id, msrp, cost_price").in("item_id", allItemIds)
       : Promise.resolve({
@@ -190,9 +192,6 @@ export async function loadAssignedBuild(
   );
   const nameByItem = new Map(
     [...itemById.entries()].map(([id, i]) => [id, itemLabel(i.name, i.subtype)]),
-  );
-  const onHandByItem = new Map(
-    (balances ?? []).map((b) => [b.item_id as number, Number(b.on_hand)]),
   );
   const costByItem = new Map<number, number>();
   const msrpByItem = new Map<number, number>();
@@ -220,8 +219,9 @@ export async function loadAssignedBuild(
 
   const shortages = findStockShortages(
     toStockLines(assembled.lines, neckSupportsIn([...itemById.values()])),
-    onHandByItem,
-    shortageNames(itemById, nameByItem),
+    shelf?.onHand ?? new Map(),
+    shortageNames(shelf?.items ?? itemById, nameByItem),
+    shelf?.bases,
   );
 
   const familyByItem = new Map<number, string | null>(
