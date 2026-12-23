@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import type { Browser, BrowserContextOptions, Page } from "playwright";
+import type { Browser, BrowserContextOptions, Page, Route } from "playwright";
 
 const URL_HOME = process.env.HOME_URL ?? "http://localhost:3100/en-sg";
 const { chromium } = createRequire(path.resolve("package.json"))("playwright") as typeof import("playwright");
@@ -38,6 +38,26 @@ const topOf = (page: Page, id: string) =>
   page.evaluate((slug) => Math.round(document.getElementById(slug)!.getBoundingClientRect().top), id);
 const sheet = (page: Page) => page.locator('[role="dialog"][data-state="open"]');
 
+const AMBASSADORS = 'main #ambassadors [data-slot="sheet-trigger"]';
+
+async function ambassadorsChunk(): Promise<string> {
+  const page = await browser.newPage(DESKTOP);
+  const scripts: Promise<string | null>[] = [];
+  await open(page);
+  page.on("response", (r) => {
+    if (r.url().includes("/_next/static/chunks/")) {
+      scripts.push(r.text().then((t) => (t.includes('"AmbassadorsSheet"') ? r.url() : null), () => null));
+    }
+  });
+  await page.locator(AMBASSADORS).scrollIntoViewIfNeeded();
+  await page.locator(AMBASSADORS).click();
+  await sheet(page).waitFor();
+  const found = (await Promise.all(scripts)).filter((url) => url !== null);
+  await page.close();
+  assert.equal(found.length, 1, "the ambassadors popup has its own chunk, not fetched before the visitor is near");
+  return found[0]!;
+}
+
 async function settled(page: Page, id: string) {
   let last = NaN;
   for (let i = 0; i < 40; i++) {
@@ -51,6 +71,7 @@ async function settled(page: Page, id: string) {
 
 async function main() {
   browser = await chromium.launch({ args: ["--disable-dev-shm-usage"] });
+  const popup = await ambassadorsChunk();
 
   for (const [name, options] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
     await step(`${name}: nothing from another site is fetched until the visitor scrolls`, options, async (page) => {
@@ -81,6 +102,72 @@ async function main() {
         for (let t = 0; t < 20 && !(await focused()); t++) await page.waitForTimeout(100);
         assert.ok(await focused(), "focus is back on the link");
       }
+    });
+
+    await step(`${name}: a Learn more whose popup cannot load stays put, and opens on the next tap`, options, async (page) => {
+      await open(page);
+      await page.evaluate(() => Object.assign(window, { __samePage: true }));
+      const url = page.url();
+      let refusing = true;
+      let refused = 0;
+      await page.route(popup, (route) => {
+        if (!refusing) return route.continue();
+        refused += 1;
+        return route.abort();
+      });
+      await page.locator(AMBASSADORS).scrollIntoViewIfNeeded();
+      await page.waitForTimeout(1500);
+      const byPreload = refused;
+      await page.locator(AMBASSADORS).click();
+      await page.waitForTimeout(2500);
+      assert.ok(byPreload > 0 && refused > byPreload, `the preload and the tap were both refused (${byPreload}, ${refused})`);
+      assert.equal(await sheet(page).count(), 0);
+      assert.equal(await page.evaluate(() => "__samePage" in window), true, "the page was left or reloaded");
+      refusing = false;
+      await page.waitForTimeout(1500);
+      assert.equal(await sheet(page).count(), 0, "nothing opens by itself once the network is back");
+      await page.locator(AMBASSADORS).click();
+      await sheet(page).waitFor({ timeout: 10_000 });
+      assert.equal(page.url(), url);
+    });
+
+    await step(`${name}: a popup that fails after the visitor went on to customise does not reload that page`, options, async (page) => {
+      await open(page);
+      const held: Route[] = [];
+      let holding = true;
+      await page.route(popup, (route) => (holding ? void held.push(route) : route.abort()));
+      await page.locator(AMBASSADORS).scrollIntoViewIfNeeded();
+      await page.locator(AMBASSADORS).click();
+      await page.waitForTimeout(500);
+      assert.equal(held.length, 1, "the popup is still on its way");
+      await page.evaluate(() => Object.assign(window, { __samePage: true }));
+      await page.locator('main #pick-your-mpillow a[href$="/mp-basic"]').click();
+      await page.waitForURL(/\/mp-basic/, { timeout: 30_000 });
+      await page.waitForTimeout(1000);
+      holding = false;
+      await held[0]!.abort();
+      await page.waitForTimeout(3000);
+      assert.equal(await page.evaluate(() => "__samePage" in window), true, "the customiser was reloaded");
+      assert.match(page.url(), /\/mp-basic/);
+    });
+
+    await step(`${name}: a popup that arrives after the visitor opened something else stays shut`, options, async (page) => {
+      await open(page);
+      const held: Route[] = [];
+      await page.route(popup, (route) => void held.push(route));
+      await page.locator(AMBASSADORS).scrollIntoViewIfNeeded();
+      await page.locator(AMBASSADORS).click();
+      await page.waitForTimeout(500);
+      assert.equal(held.length, 1, "the popup is still on its way");
+      const picker = page.locator('[role="dialog"][aria-label="Choose your Mpillow tier"]');
+      await page.locator('#hero button[aria-haspopup="dialog"]').click();
+      await picker.waitFor();
+      const arrived = page.waitForResponse(popup);
+      await held[0]!.continue();
+      await arrived;
+      await page.waitForTimeout(1500);
+      assert.equal(await sheet(page).count(), 0);
+      assert.ok(await picker.isVisible(), "the picker is still the one open");
     });
 
     await step(`${name}: the tier picker opens, closes on Escape, and continues on the second tap`, options, async (page) => {
@@ -127,7 +214,7 @@ async function main() {
         }).observe({ type: "layout-shift", buffered: true });
       });
       await page.goto(URL_HOME, { waitUntil: "load" });
-      await page.locator("#founder").waitFor({ state: "visible" });
+      await page.locator("main #founder").waitFor({ state: "visible" });
       for (let i = 0; i < 40; i++) {
         await page.evaluate(() => window.scrollBy(0, 700));
         await page.waitForTimeout(50);

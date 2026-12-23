@@ -26,6 +26,12 @@ const LABEL: Record<LearnMorePage, (m: Messages) => string> = {
   mbolster: (m) => m.slides.mbolster.trigger,
 };
 
+function isOnScreen(el: HTMLElement | null): boolean {
+  if (!el?.isConnected) return false;
+  const { top, bottom } = el.getBoundingClientRect();
+  return bottom >= 0 && top <= window.innerHeight;
+}
+
 export function LearnMoreSlideIn({ page, className }: { page: LearnMorePage; className?: string }) {
   const { m } = useI18n();
   const linkRef = React.useRef<HTMLAnchorElement>(null);
@@ -39,13 +45,16 @@ export function LearnMoreSlideIn({ page, className }: { page: LearnMorePage; cla
   useNearScreen(linkRef, preload, "25% 0px");
 
   const show = () => {
-    LOAD[page]().then(
-      (Sheet) => {
+    const pending = new AbortController();
+    document.addEventListener("click", () => pending.abort(), { capture: true, signal: pending.signal });
+    LOAD[page]()
+      .then((Sheet) => {
+        if (pending.signal.aborted || !isOnScreen(linkRef.current)) return;
         setPopup(() => Sheet);
         setOpen(true);
-      },
-      () => window.location.assign(linkRef.current?.href ?? window.location.href),
-    );
+      })
+      .catch(() => undefined)
+      .finally(() => pending.abort());
   };
 
   return (

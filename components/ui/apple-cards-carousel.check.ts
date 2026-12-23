@@ -29,4 +29,14 @@ assert.doesNotMatch(arrowBlock, /#[0-9a-fA-F]{3,6}\b/);
 assert.doesNotMatch(src, /last:pr-\[5%\]/);
 assert.match(src, /max-md:mr-0/);
 
+// The cards are in the server's HTML, so their entrance is CSS: a scripted one
+// (motion's `initial={{ opacity: 0 }}`) hides them until the page has hydrated.
+const itemMark = src.lastIndexOf('data-ui="apple-cards-carousel-item"');
+assert.ok(itemMark > 0, "the card wrapper is marked data-ui=apple-cards-carousel-item");
+const itemTag = src.slice(src.lastIndexOf("<", itemMark), src.indexOf("{item}", itemMark));
+assert.match(itemTag, /^<div\s/, "the card wrapper is a plain div, not a scripted one");
+assert.match(itemTag, /animate-in fade-in-0 slide-in-from-bottom-5/, "the entrance is CSS");
+assert.doesNotMatch(itemTag, /initial=|whileInView=|opacity: ?0/, "nothing hides the cards before hydration");
+assert.doesNotMatch(src, /from ["'](?:framer-motion|motion)(?:\/[^"']*)?["']/, "the carousel does not import motion");
+
 console.log("apple-cards-carousel.check.ts: ok");

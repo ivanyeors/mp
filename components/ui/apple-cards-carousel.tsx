@@ -125,8 +125,6 @@ export const Carousel = ({ items, initialScroll = 0, itemsContainerClassName }: 
             )}
           >
             {items.map((item, index) => (
-              // CSS, not a script: the cards are in the server's HTML, and a scripted
-              // entrance would keep them invisible until the page is interactive.
               <div
                 className="animate-in fade-in-0 slide-in-from-bottom-5 snap-start rounded-3xl last:pr-0 md:last:pr-[33%]"
                 style={{
