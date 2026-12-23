@@ -2,7 +2,7 @@
 
 import { loadSalesReport } from "@/lib/analytics/sales-report";
 import { partCategoryLabel, salesReportWithoutCost } from "@/lib/analytics/sold-lines";
-import { sgDate, sgMonthRange } from "@/lib/analytics/sg-calendar";
+import { sgDayRange } from "@/lib/analytics/sg-calendar";
 import { assertAdmin } from "@/lib/auth/admin";
 import { hasPermission } from "@/lib/auth/permissions";
 import { selectAll, selectAllIn } from "@/lib/supabase/select-all";
@@ -16,8 +16,13 @@ export async function getSalesReport(input: { from: string; to: string }) {
   const ctx = await assertAdmin("analytics");
   const report = await loadSalesReport({ from: input.from, to: input.to });
   if (hasPermission(ctx, "costings")) return { ok: true as const, canSeeCost: true as const, ...report };
-  const { fromMonth, toMonth } = report;
-  return { ok: true as const, canSeeCost: false as const, fromMonth, toMonth, ...salesReportWithoutCost(report) };
+  const { fromDay, toDay } = report;
+  return { ok: true as const, canSeeCost: false as const, fromDay, toDay, ...salesReportWithoutCost(report) };
+}
+
+function journeyPeriod(input: { from: string; to: string }): { from: string; to: string } {
+  const range = sgDayRange(input.from, input.to);
+  return { from: range.from.toISOString(), to: range.toExclusive.toISOString() };
 }
 
 export type InventoryMovementGroup = "category" | "size" | "type";
@@ -56,7 +61,7 @@ export type MpConfigMetricBreakdown = {
 
 export async function getMpConfigMetricsBreakdown(input: { from: string; to: string }) {
   await assertAdmin("analytics");
-  const range = sgMonthRange(input.from, input.to);
+  const range = sgDayRange(input.from, input.to);
 
   const admin = supabaseAdmin();
   const rows = await selectAll(() =>
@@ -178,7 +183,7 @@ export async function getInventoryMovementWaterfall(input: {
   size?: string | null;
 }) {
   await assertAdmin("analytics");
-  const range = sgMonthRange(input.from, input.to);
+  const range = sgDayRange(input.from, input.to);
   const start = range.from;
 
   const admin = supabaseAdmin();
@@ -334,8 +339,8 @@ export async function getInventoryMovementWaterfall(input: {
 
   const totalStart = Math.round(rows.reduce((sum, r) => sum + r.startQty, 0));
   const totalEnd = Math.round(rows.reduce((sum, r) => sum + r.endQty, 0));
-  const totalLabelStart = `Opening ${sgDate(start)}`;
-  const totalLabelEnd = `Closing ${sgDate(new Date(range.toExclusive.getTime() - 1))}`;
+  const totalLabelStart = `Opening ${range.fromDay}`;
+  const totalLabelEnd = `Closing ${range.toDay}`;
   const withTotals: InventoryMovementRow[] = [
     {
       key: "__total_start__",
@@ -471,8 +476,7 @@ export async function getProspectJourneyTransitions(input: {
       { entrySources, countries: countryOptions },
     ] = await Promise.all([
       loadPageTransitionsFromDb(db, {
-        from: input.from,
-        to: input.to,
+        ...journeyPeriod(input),
         entrySource,
         visitorCohort,
         countries: countries.length > 0 ? countries : null,
@@ -543,8 +547,7 @@ export async function getProspectJourneyNodeDetails(input: {
       .filter(Boolean);
     const details = await loadNodeDetailsFromDb(supabaseAdmin(), {
       paths,
-      from: input.from,
-      to: input.to,
+      ...journeyPeriod(input),
       entrySource,
       visitorCohort,
       countries: countries.length > 0 ? countries : null,
@@ -598,8 +601,7 @@ export async function getProspectJourneyFlow(input: {
     const countries = (input.countries ?? []).map((c) => c.trim()).filter(Boolean);
     const [flow, facets] = await Promise.all([
       loadJourneyFlowFromDb(supabaseAdmin(), {
-        from: input.from,
-        to: input.to,
+        ...journeyPeriod(input),
         entrySource: input.entrySource?.trim() || null,
         visitorCohort:
           input.visitorCohort === "new" || input.visitorCohort === "returning"

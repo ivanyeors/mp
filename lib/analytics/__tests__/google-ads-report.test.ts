@@ -12,6 +12,7 @@ import {
   type AdsTouch,
   type AdsVisit,
 } from "@/lib/analytics/google-ads-report";
+import { sgBuckets } from "@/lib/analytics/sg-calendar";
 import { buildSalesReport, type SoldLine, type SoldOrder } from "@/lib/analytics/sold-lines";
 
 const OCT = { from: "2026-10-01", to: "2026-10-31" };
@@ -147,7 +148,7 @@ describe("refunds follow the Sales tab", () => {
       ["refunded", sale(0, [line(180, 0)])],
     ]);
     const report = build({ sales, visits: [...sales.keys()].map((id) => visit(id, "gclid")) });
-    const summary = buildSalesReport({ orders: [...sales.values()], months: ["2026-10"] }).summary;
+    const summary = buildSalesReport({ orders: [...sales.values()], buckets: sgBuckets("2026-10-01", "2026-10-31") }).summary;
 
     expect(report.totals.orders).toBe(summary.orderCount);
     expect(report.totals.revenue).toBe(summary.revenue);

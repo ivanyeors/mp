@@ -95,6 +95,9 @@ async function setDate(edge: "Start date" | "End date", ymd: string) {
   const pill = document.querySelector('[data-slot="date-range-picker"]')!;
   const button = [...pill.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.startsWith(`${edge}:`));
   await click(button!);
+  await clickDay(ymd);
+}
+async function clickDay(ymd: string) {
   await click(document.querySelector<HTMLButtonElement>(`td[data-day="${ymd}"] button`)!);
   await settle();
 }
@@ -124,6 +127,9 @@ describe("Orders list", () => {
     await requests[0].answer([row("P3")]);
 
     await setDate("Start date", `${thisMonth}-01`);
+    expect(requests).toHaveLength(1);
+    await click([...document.querySelectorAll("button")].find((b) => b.textContent === "No end date")!);
+    await settle();
     expect(requests.slice(1).map((r) => `${r.params.get("page")}:${r.params.get("date_from")}`)).toEqual([`1:${thisMonth}-01`]);
     await requests[1].answer([row("D1")]);
     expect(activePage()).toBe("1");
@@ -149,9 +155,12 @@ describe("Orders list", () => {
     expect(tableRows()).toEqual([expect.stringContaining("#P3")]);
   });
 
-  it("never asks for an end before the start: a later start moves the end with it", async () => {
+  it("never asks for an end before the start: a later start waits for a new end", async () => {
     await setDate("End date", `${thisMonth}-05`);
+    const before = requests.length;
     await setDate("Start date", `${thisMonth}-20`);
+    await clickDay(`${thisMonth}-20`);
+    expect(requests).toHaveLength(before + 1);
     const last = requests.at(-1)!.params;
     expect([last.get("date_from"), last.get("date_to")]).toEqual([`${thisMonth}-20`, `${thisMonth}-20`]);
   });

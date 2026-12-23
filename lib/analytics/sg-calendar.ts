@@ -1,79 +1,78 @@
+import { addDays } from "@/lib/seo-metrics/dates";
+
+const DAY_MS = 86_400_000;
 const SG_OFFSET_MS = 8 * 3_600_000;
 
-export type MonthKey = string;
+export type SgDay = string;
 
-const MONTH_KEY = /^(\d{4})-(\d{2})$/;
-
-function parseMonthKey(key: MonthKey): { year: number; month: number } {
-  const m = MONTH_KEY.exec(key);
-  if (!m) throw new Error(`Invalid month "${key}"`);
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  if (month < 1 || month > 12) throw new Error(`Invalid month "${key}"`);
-  return { year, month };
-}
-
-export function sgDate(at: string | Date): string {
+export function sgDate(at: string | Date): SgDay {
   const ms = typeof at === "string" ? Date.parse(at) : at.getTime();
   return new Date(ms + SG_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-export function sgMonthKey(at: string | Date): MonthKey {
-  return sgDate(at).slice(0, 7);
+export function sgDayStart(day: SgDay): Date {
+  const start = new Date(Date.parse(`${day}T00:00:00Z`) - SG_OFFSET_MS);
+  if (Number.isNaN(start.getTime()) || sgDate(start) !== day) throw new Error(`Invalid date "${day}"`);
+  return start;
 }
 
-export function sgMonthStart(key: MonthKey): Date {
-  const { year, month } = parseMonthKey(key);
-  return new Date(Date.UTC(year, month - 1, 1) - SG_OFFSET_MS);
+export type SgDayRange = {
+  fromDay: SgDay;
+  toDay: SgDay;
+  from: Date;
+  toExclusive: Date;
+};
+
+function rangeOf(fromDay: SgDay, toDay: SgDay): SgDayRange {
+  const from = sgDayStart(fromDay);
+  const toExclusive = new Date(sgDayStart(toDay).getTime() + DAY_MS);
+  if (toExclusive <= from) throw new Error("Invalid date range");
+  return { fromDay, toDay, from, toExclusive };
 }
 
-export function sgMonthEndExclusive(key: MonthKey): Date {
-  const { year, month } = parseMonthKey(key);
-  return new Date(Date.UTC(year, month, 1) - SG_OFFSET_MS);
+export function sgDayRange(from: string, to: string): SgDayRange {
+  const fromMs = Date.parse(from);
+  const toMs = Date.parse(to);
+  if (Number.isNaN(fromMs) || Number.isNaN(toMs) || toMs <= fromMs) throw new Error("Invalid date range");
+  return rangeOf(sgDate(new Date(fromMs)), sgDate(new Date(toMs - 1)));
 }
 
-export function sgMonthKeysBetween(from: MonthKey, to: MonthKey): MonthKey[] {
-  const a = parseMonthKey(from);
-  const b = parseMonthKey(to);
-  const out: MonthKey[] = [];
-  for (let y = a.year, m = a.month; y < b.year || (y === b.year && m <= b.month); ) {
-    out.push(`${y}-${String(m).padStart(2, "0")}`);
-    m += 1;
-    if (m > 12) {
-      m = 1;
-      y += 1;
-    }
+export function sgDayRangeIso(fromDay: SgDay, toDay: SgDay): { from: string; to: string } {
+  const range = rangeOf(fromDay, toDay);
+  return { from: range.from.toISOString(), to: range.toExclusive.toISOString() };
+}
+
+export type SgBucket = { unit: "day" | "month"; from: SgDay; to: SgDay };
+
+export const DAILY_BUCKETS_MAX_DAYS = 62;
+
+function monthEnd(day: SgDay): SgDay {
+  const [year, month] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+}
+
+export function sgBuckets(fromDay: SgDay, toDay: SgDay): SgBucket[] {
+  const days = Math.round((Date.parse(toDay) - Date.parse(fromDay)) / DAY_MS) + 1;
+  const unit = days <= DAILY_BUCKETS_MAX_DAYS ? "day" : "month";
+  const out: SgBucket[] = [];
+  for (let from = fromDay; from <= toDay; ) {
+    const end = unit === "day" ? from : monthEnd(from);
+    const to = end < toDay ? end : toDay;
+    out.push({ unit, from, to });
+    from = addDays(to, 1);
   }
   return out;
 }
 
-export type SgMonthRange = {
-  fromMonth: MonthKey;
-  toMonth: MonthKey;
-  from: Date;
-  toExclusive: Date;
-  months: MonthKey[];
-};
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export function sgMonthRange(from: string, to: string): SgMonthRange {
-  const fromMs = Date.parse(from);
-  const toMs = Date.parse(to);
-  if (Number.isNaN(fromMs) || Number.isNaN(toMs)) throw new Error("Invalid date range");
-  const fromMonth = sgMonthKey(new Date(fromMs));
-  const toMonth = sgMonthKey(new Date(toMs - 1));
-  if (toMonth < fromMonth) throw new Error("Invalid date range");
-  return {
-    fromMonth,
-    toMonth,
-    from: sgMonthStart(fromMonth),
-    toExclusive: sgMonthEndExclusive(toMonth),
-    months: sgMonthKeysBetween(fromMonth, toMonth),
-  };
-}
-
-export function sgMonthRangeIso(fromMonth: MonthKey, toMonth: MonthKey): { from: string; to: string } {
-  return {
-    from: sgMonthStart(fromMonth).toISOString(),
-    to: new Date(sgMonthEndExclusive(toMonth).getTime() - 1).toISOString(),
-  };
+export function sgBucketLabel({ unit, from, to }: SgBucket, year: "none" | "short" | "full" = "none"): string {
+  const [y, month] = from.split("-");
+  const first = Number(from.slice(8));
+  const last = Number(to.slice(8));
+  const name = MONTHS[Number(month) - 1];
+  const wholeMonth = unit === "month" && first === 1 && to === monthEnd(from);
+  const days = first === last ? `${first} ` : `${first}–${last} `;
+  const suffix = year === "none" ? "" : ` ${year === "short" ? y.slice(2) : y}`;
+  return `${wholeMonth ? "" : days}${name}${suffix}`;
 }

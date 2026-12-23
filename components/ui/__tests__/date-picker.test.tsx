@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+const viewport = vi.hoisted(() => ({ mobile: false }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => viewport.mobile }));
 
 const { DatePicker, DateRangePicker, DateTimePicker } = await import("../date-picker");
 
@@ -21,6 +22,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   document.body.innerHTML = "";
+  viewport.mobile = false;
 });
 
 const click = (el: Element | null | undefined) => {
@@ -109,74 +111,331 @@ describe("DateTimePicker", () => {
 });
 
 describe("DateRangePicker", () => {
-  const edge = (name: "Start" | "End") =>
-    [...host.querySelectorAll('[data-slot="date-range-picker"] button')].find((b) => b.textContent?.startsWith(`${name} `));
+  type Range = { from: string; to: string };
+  type Props = Partial<React.ComponentProps<typeof DateRangePicker>>;
 
-  it("sets the edge that was opened", () => {
-    const onChange = vi.fn();
-    act(() => root.render(<DateRangePicker value={{ from: "2026-12-01", to: "2026-12-20" }} onChange={onChange} />));
-    click(edge("End"));
-    click(day("2026-12-15"));
-    expect(onChange).toHaveBeenCalledWith({ from: "2026-12-01", to: "2026-12-15" });
+  // Holds the value as a page does, so a second visit starts from what was emitted.
+  const mount = (value: Range, props: Props = {}) => {
+    const onChange = vi.fn<(next: Range) => void>();
+    const Page = () => {
+      const [range, setRange] = useState(value);
+      return (
+        <DateRangePicker
+          value={range}
+          onChange={(next) => {
+            onChange(next);
+            setRange(next);
+          }}
+          {...props}
+        />
+      );
+    };
+    act(() => root.render(<Page />));
+    return onChange;
+  };
+  const edge = (name: "Start" | "End") =>
+    [...host.querySelectorAll('[data-slot="date-range-picker"] button')].find((b) =>
+      b.textContent?.startsWith(`${name} date: `),
+    );
+  const popover = () => document.querySelector('[data-slot="popover-content"]');
+  const button = (text: string) => [...(popover()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === text);
+  const summary = () => document.querySelector('[data-slot="date-range-summary"]')?.textContent;
+  const choosing = () => popover()?.querySelector('[role="status"]')?.textContent;
+  const inBand = () =>
+    [...document.querySelectorAll("td[data-selected] button")].map((b) => b.closest("td")?.getAttribute("data-day"));
+  const hover = (ymd: string) =>
+    act(() => {
+      day(ymd)?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    });
+  const escape = () =>
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+  // Radix starts listening for outside presses a tick after opening.
+  const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 0)));
+  const clickAway = () => {
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      document.body.click();
+    });
+  };
+  const jump = (label: RegExp, index: number, value: number) => {
+    const select = [...document.querySelectorAll("select")].filter((el) => label.test(el.getAttribute("aria-label") ?? ""))[index];
+    act(() => {
+      select.value = String(value);
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  };
+
+  const DECEMBER = { from: "2026-12-10", to: "2026-12-20" };
+
+  it("picks mid-month to mid-month across months, in one emit", () => {
+    const onChange = mount({ from: "2026-08-01", to: "2026-08-31" });
+    click(edge("Start"));
+    click(day("2026-08-05"));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(calendarOpen()).toBe(true);
+    click(day("2026-09-17"));
+    expect(onChange.mock.calls).toEqual([[{ from: "2026-08-05", to: "2026-09-17" }]]);
+    expect(calendarOpen()).toBe(false);
+    expect(host.textContent).toContain("5 Aug 2026");
+    expect(host.textContent).toContain("17 Sept 2026");
   });
 
-  it("never lets the end come before the start", () => {
-    const onChange = vi.fn();
-    act(() => root.render(<DateRangePicker value={{ from: "2026-12-10", to: "2026-12-20" }} onChange={onChange} />));
+  it("picks across years by jumping the month and year", () => {
+    const onChange = mount(DECEMBER);
+    click(edge("Start"));
+    jump(/year/i, 0, 2024);
+    jump(/month/i, 0, 10);
+    click(day("2024-11-13"));
+    jump(/year/i, 1, 2026);
+    jump(/month/i, 1, 1);
+    click(day("2026-02-18"));
+    expect(onChange.mock.calls).toEqual([[{ from: "2024-11-13", to: "2026-02-18" }]]);
+  });
+
+  it("can pick a single day", () => {
+    const onChange = mount(DECEMBER);
+    click(edge("Start"));
+    click(day("2026-12-15"));
+    click(day("2026-12-15"));
+    expect(onChange.mock.calls).toEqual([[{ from: "2026-12-15", to: "2026-12-15" }]]);
+  });
+
+  it("opened on Start, moves on to the end, and an earlier day becomes the new start", () => {
+    const onChange = mount(DECEMBER);
+    click(edge("Start"));
+    expect(choosing()).toBe("Choose the start date");
+    expect(edge("Start")?.getAttribute("aria-expanded")).toBe("true");
+    click(day("2026-12-25"));
+    expect(choosing()).toBe("Choose the end date");
+    expect(edge("End")?.getAttribute("aria-expanded")).toBe("true");
+    click(day("2026-12-03"));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(choosing()).toBe("Choose the end date");
+    click(day("2026-12-08"));
+    expect(onChange.mock.calls).toEqual([[{ from: "2026-12-03", to: "2026-12-08" }]]);
+  });
+
+  it("opened on End, sets the end and closes", () => {
+    const onChange = mount(DECEMBER);
+    click(edge("End"));
+    expect(choosing()).toBe("Choose the end date");
+    click(day("2026-12-15"));
+    expect(onChange.mock.calls).toEqual([[{ from: "2026-12-10", to: "2026-12-15" }]]);
+    expect(calendarOpen()).toBe(false);
+  });
+
+  it("opened on End, a day before the start becomes the start and it waits for an end", () => {
+    const onChange = mount(DECEMBER);
     click(edge("End"));
     click(day("2026-12-05"));
-    expect(onChange).toHaveBeenCalledWith({ from: "2026-12-05", to: "2026-12-05" });
-
-    act(() => root.render(<DateRangePicker value={{ from: "2026-12-10", to: "2026-12-20" }} onChange={onChange} />));
-    click(edge("Start"));
-    click(day("2026-12-25"));
-    expect(onChange).toHaveBeenLastCalledWith({ from: "2026-12-25", to: "2026-12-25" });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(choosing()).toBe("Choose the end date");
+    click(day("2026-12-07"));
+    expect(onChange.mock.calls).toEqual([[{ from: "2026-12-05", to: "2026-12-07" }]]);
   });
 
   it("closes without a change when the edge's own day is clicked again", () => {
-    const onChange = vi.fn();
-    act(() => root.render(<DateRangePicker value={{ from: "2026-12-01", to: "2026-12-20" }} onChange={onChange} />));
+    const onChange = mount(DECEMBER);
     click(edge("End"));
     click(day("2026-12-20"));
     expect(onChange).not.toHaveBeenCalled();
     expect(calendarOpen()).toBe(false);
   });
 
-  it("leaves an open end open", () => {
-    const onChange = vi.fn();
-    act(() => root.render(<DateRangePicker value={{ from: "", to: "" }} onChange={onChange} clearable />));
-    expect(host.textContent).toContain("Start date");
-    click(edge("Start"));
-    click(document.querySelector('td[data-today] button'));
-    expect(onChange.mock.lastCall?.[0].to).toBe("");
+  it("throws the draft away when closed early", async () => {
+    const onChange = mount(DECEMBER);
+    for (const leave of [escape, clickAway]) {
+      click(edge("Start"));
+      await settle();
+      click(day("2026-12-25"));
+      expect(edge("Start")?.textContent).toContain("25 Dec 2026");
+      leave();
+      expect(calendarOpen()).toBe(false);
+      expect(edge("Start")?.textContent).toContain("10 Dec 2026");
+      expect(edge("End")?.textContent).toContain("20 Dec 2026");
+    }
+    expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("in months, snaps the start to the 1st and the end to the last day", () => {
-    const onChange = vi.fn();
-    act(() =>
-      root.render(<DateRangePicker unit="month" value={{ from: "2026-07-01", to: "2026-12-31" }} onChange={onChange} />),
-    );
-    expect(host.textContent).toContain("Jul 2026");
+  it("keeps the draft when the other edge is pressed while open", async () => {
+    const onChange = mount(DECEMBER);
+    click(edge("Start"));
+    await settle();
+    click(day("2026-12-25"));
     click(edge("End"));
-    click(day("2026-11-13"));
-    expect(onChange).toHaveBeenLastCalledWith({ from: "2026-07-01", to: "2026-11-30" });
-
-    act(() =>
-      root.render(<DateRangePicker unit="month" value={{ from: "2026-06-01", to: "2026-06-30" }} onChange={onChange} />),
-    );
-    click(edge("Start"));
-    click(day("2026-07-13"));
-    expect(onChange).toHaveBeenLastCalledWith({ from: "2026-07-01", to: "2026-07-31" });
+    click(day("2026-12-28"));
+    expect(onChange.mock.calls).toEqual([[{ from: "2026-12-25", to: "2026-12-28" }]]);
   });
 
-  it("clears both ends from the pill", () => {
-    const onChange = vi.fn();
-    act(() =>
-      root.render(
-        <DateRangePicker value={{ from: "2026-12-01", to: "2026-12-20" }} onChange={onChange} clearable aria-label="Order dates" />,
-      ),
-    );
-    click(host.querySelector('[aria-label="Clear order dates"]'));
-    expect(onChange).toHaveBeenCalledWith({ from: "", to: "" });
+  it("from nothing, a picker that is not clearable still waits for both edges", () => {
+    const onChange = mount({ from: "", to: "" }, { min: "2026-12-01", max: "2026-12-31" });
+    click(edge("End"));
+    click(day("2026-12-20"));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(choosing()).toBe("Choose the start date");
+    click(day("2026-12-11"));
+    expect(onChange.mock.calls).toEqual([[{ from: "2026-12-11", to: "2026-12-20" }]]);
+  });
+
+  it("previews the band up to the hovered day while choosing the end", () => {
+    mount({ from: "2026-08-01", to: "2026-08-02" });
+    click(edge("Start"));
+    click(day("2026-08-29"));
+    expect(inBand()).toEqual(["2026-08-29"]);
+    hover("2026-09-02");
+    expect(inBand()).toEqual(["2026-08-29", "2026-08-30", "2026-08-31", "2026-09-01", "2026-09-02"]);
+    expect(summary()).toBe("29 Aug 2026 – 2 Sept 2026 · 5 days");
+    hover("2026-08-20");
+    expect(inBand()).toEqual(["2026-08-29"]);
+  });
+
+  it("does not preview an end the person never pointed at, after jumping months", () => {
+    mount({ from: "2026-08-01", to: "2026-08-02" });
+    click(edge("Start"));
+    click(day("2026-08-05"));
+    jump(/month/i, 0, 9);
+    expect(summary()).toBe("From 5 Aug 2026");
+    expect(inBand()).toEqual([]);
+  });
+
+  it("draws every day once, with none from outside its month", () => {
+    mount({ from: "2026-12-10", to: "2027-01-20" });
+    click(edge("Start"));
+    const drawn = [...document.querySelectorAll("td[data-day] button")].map((b) => b.closest("td")!);
+    const days = drawn.map((td) => td.getAttribute("data-day"));
+    expect(document.querySelectorAll("table")).toHaveLength(2);
+    expect(days).toHaveLength(62);
+    expect(new Set(days).size).toBe(62);
+    expect(drawn.some((td) => td.hasAttribute("data-outside"))).toBe(false);
+  });
+
+  it("shows one month on mobile", () => {
+    viewport.mobile = true;
+    mount({ from: "2026-08-05", to: "2026-09-17" });
+    click(edge("End"));
+    expect(document.querySelectorAll("table")).toHaveLength(1);
+    expect(day("2026-09-17")).not.toBeNull();
+    hover("2026-09-09");
+    expect(summary()).toContain("44 days");
+  });
+
+  it("keeps days and navigation inside min and max", () => {
+    const onChange = mount({ from: "2026-11-10", to: "2026-12-20" }, { min: "2026-10-05", max: "2026-12-22" });
+    click(edge("Start"));
+    expect(day("2026-12-22")?.disabled).toBe(false);
+    expect(day("2026-12-23")?.disabled).toBe(true);
+    click(day("2026-12-23"));
+    expect(choosing()).toBe("Choose the start date");
+    const nav = (name: RegExp) =>
+      [...document.querySelectorAll("nav button")].find((b) => name.test(b.getAttribute("aria-label") ?? ""));
+    expect(nav(/next/i)?.getAttribute("aria-disabled")).toBe("true");
+    click(nav(/previous/i));
+    expect(nav(/previous/i)?.getAttribute("aria-disabled")).toBe("true");
+    expect(day("2026-10-04")?.disabled).toBe(true);
+    expect(day("2026-10-05")?.disabled).toBe(false);
+    const years = [...document.querySelectorAll("select")].filter((s) => /year/i.test(s.getAttribute("aria-label") ?? ""));
+    expect([...years[0].options].map((o) => o.value)).toEqual(["2026"]);
+    // The last month always sits on the right, never alone.
+    jump(/month/i, 0, 11);
+    expect(document.querySelectorAll("table")).toHaveLength(2);
+    expect(day("2026-12-22")).not.toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  describe("presets", () => {
+    const presets = [
+      { label: "Last 7 days", range: { from: "2026-12-16", to: "2026-12-22" } },
+      { label: "This year", range: { from: "2026-01-01", to: "2026-12-22" } },
+      { label: "Last 12 months", range: { from: "2026-01-01", to: "2026-12-22" } },
+    ];
+    const active = () =>
+      [...document.querySelectorAll('[aria-label="Quick ranges"] [aria-pressed="true"]')].map((b) => b.textContent);
+
+    it("emits the preset's range once and closes", () => {
+      const onChange = mount(DECEMBER, { presets });
+      click(edge("Start"));
+      expect(active()).toEqual([]);
+      click(button("Last 7 days"));
+      expect(onChange.mock.calls).toEqual([[presets[0].range]]);
+      expect(calendarOpen()).toBe(false);
+      click(edge("Start"));
+      expect(active()).toEqual(["Last 7 days"]);
+      click(day("2026-12-18"));
+      expect(active()).toEqual([]);
+    });
+
+    it("marks the one that was chosen when two are the same range", () => {
+      mount(DECEMBER, { presets });
+      click(edge("Start"));
+      click(button("Last 12 months"));
+      click(edge("Start"));
+      expect(active()).toEqual(["Last 12 months"]);
+    });
+
+    it("has no preset area without the prop", () => {
+      mount(DECEMBER);
+      click(edge("Start"));
+      expect(document.querySelector('[aria-label="Quick ranges"]')).toBeNull();
+    });
+  });
+
+  describe("clearable", () => {
+    it("keeps a start alone, by the button or by clicking away, but not on Esc", async () => {
+      const onChange = mount({ from: "", to: "" }, { clearable: true, min: "2026-12-01", max: "2026-12-31" });
+      click(edge("Start"));
+      click(day("2026-12-09"));
+      escape();
+      expect(onChange).not.toHaveBeenCalled();
+      click(edge("Start"));
+      click(day("2026-12-09"));
+      click(button("No end date"));
+      expect(onChange.mock.calls).toEqual([[{ from: "2026-12-09", to: "" }]]);
+      click(edge("Start"));
+      await settle();
+      click(day("2026-12-11"));
+      clickAway();
+      expect(onChange).toHaveBeenLastCalledWith({ from: "2026-12-11", to: "" });
+      expect(onChange).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps an end alone, and a start added later completes it", () => {
+      const onChange = mount({ from: "", to: "" }, { clearable: true, min: "2026-12-01", max: "2026-12-31" });
+      click(edge("End"));
+      click(day("2026-12-20"));
+      expect(onChange).toHaveBeenLastCalledWith({ from: "", to: "2026-12-20" });
+      click(edge("Start"));
+      click(day("2026-12-04"));
+      expect(onChange).toHaveBeenLastCalledWith({ from: "2026-12-04", to: "2026-12-20" });
+      expect(onChange).toHaveBeenCalledTimes(2);
+    });
+
+    it("drops one edge, or both from the popover or the pill", () => {
+      const onChange = mount(DECEMBER, { clearable: true, "aria-label": "Order dates" });
+      click(edge("Start"));
+      click(button("No start date"));
+      expect(onChange).toHaveBeenLastCalledWith({ from: "", to: "2026-12-20" });
+      click(edge("End"));
+      click(button("Clear"));
+      expect(onChange).toHaveBeenLastCalledWith({ from: "", to: "" });
+      const again = mountAgain(DECEMBER);
+      click(host.querySelector('[aria-label="Clear order dates"]'));
+      expect(again).toHaveBeenCalledWith({ from: "", to: "" });
+    });
+
+    const mountAgain = (value: Range) => {
+      act(() => root.unmount());
+      root = createRoot(host);
+      return mount(value, { clearable: true, "aria-label": "Order dates" });
+    };
+
+    it("offers no clearing when it is not clearable", () => {
+      mount(DECEMBER);
+      click(edge("Start"));
+      click(day("2026-12-12"));
+      expect(button("Clear")).toBeUndefined();
+      expect(button("No end date")).toBeUndefined();
+    });
   });
 });

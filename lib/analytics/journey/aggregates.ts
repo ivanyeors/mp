@@ -320,7 +320,7 @@ async function fetchJourneyRows(
         "id, visitor_id, started_at, ended_at, drop_off_path, drop_off_section, entry_source, country, converted_order_id",
       )
       .gte("started_at", opts.from)
-      .lte("started_at", opts.to);
+      .lt("started_at", opts.to);
     if (opts.entrySource) q = q.eq("entry_source", opts.entrySource);
     return q.order("started_at").order("id");
   };
@@ -361,7 +361,7 @@ async function fetchJourneyRows(
           .select("visit_id, path, occurred_at")
           .eq("type", "page_view")
           .gte("occurred_at", opts.from)
-          .lte("occurred_at", opts.to)
+          .lt("occurred_at", opts.to)
           .in("visit_id", ids)
           .order("occurred_at"),
       ),
@@ -371,7 +371,7 @@ async function fetchJourneyRows(
           .select("visit_id, path, section_id, occurred_at")
           .eq("type", "section_view")
           .gte("occurred_at", opts.from)
-          .lte("occurred_at", opts.to)
+          .lt("occurred_at", opts.to)
           .in("visit_id", ids)
           .order("occurred_at"),
       ),

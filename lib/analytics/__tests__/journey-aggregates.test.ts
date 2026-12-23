@@ -22,7 +22,7 @@ function matches(row: Row, col: string, raw: string): boolean {
   if (v === null) return false;
   if (op === "eq") return v === val;
   if (op === "gte") return v >= val;
-  if (op === "lte") return v <= val;
+  if (op === "lt") return v < val;
   throw new Error(`unsupported filter ${col}=${raw}`);
 }
 

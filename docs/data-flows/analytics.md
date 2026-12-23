@@ -93,19 +93,24 @@ build cost count it. Until 2026-10-28 shop checkout costed a customised pillow
 from its Variant's `cost_price`, which is its recipe's cost; a recipe carries
 no fillings (ADR 0003), so the fillings were left out.
 
-## Months, paging and stock
+## Days, paging and stock
 
-- **Singapore months.** The client sends the instants `sgMonthRangeIso`
-  returns, and every loader reads them back with `sgMonthRange`
-  (`lib/analytics/sg-calendar.ts`). A server in UTC used to re-snap them to its
-  own midnight, which pulled the previous month in.
+- **Singapore days.** The period is any first and last day, both counted in
+  full. The client sends the instants `sgDayRangeIso` returns (midnight on the
+  first day to midnight after the last, the end exclusive), and every loader
+  reads them back with `sgDayRange` (`lib/analytics/sg-calendar.ts`). A server
+  in UTC used to re-snap them to its own midnight, which pulled the previous
+  month in, and until 2026-12-22 a period was rounded to whole months.
+- **Sales over time** is by day for a period of up to 62 days and by month for
+  a longer one (`sgBuckets`). A month only partly in the period counts just the
+  days in it, and its label names them ("5–31 Aug").
 - **Every read pages** (`lib/supabase/select-all.ts`). Supabase returns at most
   1,000 rows without an error. The inventory waterfall read one page of a
   2,389-row ledger, stopped at 9 Jul 2026, and closed at 19,438 units against
   the 17,203 that `inventory_balances` held.
 - **Inventory movement** (Stock & builds tab) sums the whole stock ledger to
   each boundary. Balances are signed, as Inventory shows them, so the closing
-  total for the current month matches the Inventory page.
+  total for a period that ends today matches the Inventory page.
 - **Stock value today** (at cost and at MSRP) is an as-of-now figure on
   Costings, not Analytics (ADR 0006).
 

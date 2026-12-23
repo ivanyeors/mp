@@ -8,7 +8,8 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { InfoTip } from "@/components/ui/info-tip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { sgMonthKey } from "@/lib/analytics/sg-calendar";
+import { parseYmd } from "@/components/ui/date-picker";
+import { DAILY_BUCKETS_MAX_DAYS, sgDate } from "@/lib/analytics/sg-calendar";
 import { getSalesReport } from "./actions";
 
 const MarginBreakdownVisx = dynamic(() => import("./MarginBreakdownVisx").then((m) => m.MarginBreakdownVisx), {
@@ -25,11 +26,6 @@ const integer = new Intl.NumberFormat("en-SG");
 
 function pct(value: number | null): string {
   return value == null || Number.isNaN(value) ? "—" : `${value.toFixed(1)}%`;
-}
-
-function localMonth(iso: string): Date {
-  const [y, m] = sgMonthKey(iso).split("-").map(Number);
-  return new Date(y, m - 1, 1);
 }
 
 function Kpi({ label, value, note, loading }: { label: string; value: string; note: string; loading: boolean }) {
@@ -84,7 +80,7 @@ export function SalesTab({
     const series = timelineView === "products" ? report.timeline.products : report.timeline.parts;
     return series.map((s) => ({
       ...s,
-      data: s.data.map((pt) => ({ date: localMonth(pt.date), units: pt.units, revenue: pt.revenue })),
+      data: s.data.map((pt) => ({ date: parseYmd(sgDate(pt.date)), units: pt.units, revenue: pt.revenue })),
     }));
   }, [report, timelineView]);
 
@@ -260,8 +256,9 @@ export function SalesTab({
           <div className="flex items-center gap-1.5">
             <CardTitle>Sales over time</CardTitle>
             <InfoTip label="About sales over time">
-              Units or revenue each month, by Singapore calendar month. The four biggest lines are drawn on their own; the
-              rest are added up into one.
+              Units or revenue by day for a period of up to {DAILY_BUCKETS_MAX_DAYS} days, and by month for a longer one.
+              A month only partly in the period counts just the days in it, and its label says which. The four biggest
+              lines are drawn on their own; the rest are added up into one.
             </InfoTip>
           </div>
           <CardAction>

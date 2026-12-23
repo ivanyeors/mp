@@ -41,9 +41,9 @@ const SOLD: SoldOrder[] = [
 
 vi.mock("@/lib/analytics/sales-report", () => ({
   loadSalesReport: vi.fn(async () => ({
-    ...buildSalesReport({ orders: SOLD, months: ["2026-10"] }),
-    fromMonth: "2026-10",
-    toMonth: "2026-10",
+    ...buildSalesReport({ orders: SOLD, buckets: [{ unit: "month", from: "2026-10-01", to: "2026-10-31" }] }),
+    fromDay: "2026-10-01",
+    toDay: "2026-10-31",
   })),
 }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
@@ -112,7 +112,7 @@ describe("a role with analytics but not costings (Viewer)", () => {
     expect(report.summary).toEqual({ revenue: 300, units: 3, orderCount: 1, lineCount: 2, currency: "SGD" });
     expect(report.timeline.products.map((s) => s.name)).toEqual(["Premium Mpillow · Size M"]);
     expect(report.timeline.parts[0]!.data[0]).toMatchObject({ units: 2, revenue: 100 });
-    expect(report).toMatchObject({ fromMonth: "2026-10", toMonth: "2026-10" });
+    expect(report).toMatchObject({ fromDay: "2026-10-01", toDay: "2026-10-31" });
   });
 
   it("the page tells the Sales tab to hide cost, and the tab is named for sales only", async () => {
