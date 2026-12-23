@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Menubar,
   MenubarContent,
@@ -1065,18 +1066,18 @@ function NodeEditor({
         <Label className="text-[10px]">
           {rule.type === "range" ? "Measurement" : "Input key"}
         </Label>
-        <select
-          disabled={disabled}
-          className="h-8 w-full rounded-md border bg-background px-2 text-xs max-md:text-base"
-          value={rule.inputKey}
-          onChange={(e) => onChange({ ...rule, inputKey: e.target.value })}
-        >
-          {keys.map((k) => (
-            <option key={k} value={k}>
-              {prettyKey(k)}
-            </option>
-          ))}
-        </select>
+        <Select value={rule.inputKey} onValueChange={(inputKey) => onChange({ ...rule, inputKey })}>
+          <SelectTrigger disabled={disabled} aria-label={rule.type === "range" ? "Measurement" : "Input key"} className="h-8 w-full min-w-0 text-xs max-md:text-base">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent sheetTitle={rule.type === "range" ? "Measurement" : "Input key"}>
+            {keys.map((k) => (
+              <SelectItem key={k} value={k}>
+                {prettyKey(k)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {rule.type === "range" ? (
           <BandsEditor
             bands={rule.bands}
@@ -1101,20 +1102,18 @@ function NodeEditor({
     return (
       <div className="space-y-2">
         <Label className="text-[10px]">Size / length</Label>
-        <select
-          disabled={disabled}
-          className="h-8 w-full rounded-md border bg-background px-2 text-xs max-md:text-base"
-          value={rule.size}
-          onChange={(e) =>
-            onChange({ ...rule, size: e.target.value as SizeOrLength })
-          }
-        >
-          {sizes.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
+        <Select value={rule.size} onValueChange={(size) => onChange({ ...rule, size: size as SizeOrLength })}>
+          <SelectTrigger disabled={disabled} aria-label="Size / length" className="h-8 w-full min-w-0 text-xs max-md:text-base">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent sheetTitle="Size / length">
+            {sizes.map((s) => (
+              <SelectItem key={s} value={s}>
+                {s}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {rule.type === "fallback" ? (
           <>
             <Label className="text-[10px]">Template id (optional)</Label>
@@ -1150,17 +1149,15 @@ function NodeEditor({
     return (
       <div className="space-y-2">
         <Label className="text-[10px]">Fires when</Label>
-        <select
-          disabled={disabled}
-          className="h-8 w-full rounded-md border bg-background px-2 text-xs max-md:text-base"
-          value={rule.mode ?? "all"}
-          onChange={(e) =>
-            onChange({ ...rule, mode: e.target.value === "any" ? "any" : undefined })
-          }
-        >
-          <option value="all">Every branch fires (AND)</option>
-          <option value="any">Any branch fires (OR)</option>
-        </select>
+        <Select value={rule.mode ?? "all"} onValueChange={(mode) => onChange({ ...rule, mode: mode === "any" ? "any" : undefined })}>
+          <SelectTrigger disabled={disabled} aria-label="Fires when" className="h-8 w-full min-w-0 text-xs max-md:text-base">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent sheetTitle="Fires when">
+            <SelectItem value="all">Every branch fires (AND)</SelectItem>
+            <SelectItem value="any">Any branch fires (OR)</SelectItem>
+          </SelectContent>
+        </Select>
         <NodeNameField rule={rule} disabled={disabled} onChange={onChange} />
       </div>
     );
@@ -1197,20 +1194,15 @@ function NodeEditor({
     return (
       <div className="space-y-2">
         <Label className="text-[10px]">Tier</Label>
-        <select
-          disabled={disabled}
-          className="h-8 w-full rounded-md border bg-background px-2 text-xs max-md:text-base"
-          value={rule.tier}
-          onChange={(e) =>
-            onChange({
-              ...rule,
-              tier: e.target.value as "basic" | "premium",
-            })
-          }
-        >
-          <option value="basic">basic</option>
-          <option value="premium">premium</option>
-        </select>
+        <Select value={rule.tier} onValueChange={(tier) => onChange({ ...rule, tier: tier as "basic" | "premium" })}>
+          <SelectTrigger disabled={disabled} aria-label="Tier" className="h-8 w-full min-w-0 text-xs max-md:text-base">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent sheetTitle="Tier">
+            <SelectItem value="basic">basic</SelectItem>
+            <SelectItem value="premium">premium</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
     );
   }
@@ -1219,20 +1211,18 @@ function NodeEditor({
     return (
       <div className="space-y-2">
         <Label className="text-[10px]">Target flow</Label>
-        <select
-          disabled={disabled}
-          className="h-8 w-full rounded-md border bg-background px-2 text-xs max-md:text-base"
-          value={rule.targetFlow}
-          onChange={(e) =>
-            onChange({ ...rule, targetFlow: e.target.value as RuleFlow })
-          }
-        >
-          {FLOW_OPTIONS.filter((o) => o.id !== flow).map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+        <Select value={rule.targetFlow} onValueChange={(targetFlow) => onChange({ ...rule, targetFlow: targetFlow as RuleFlow })}>
+          <SelectTrigger disabled={disabled} aria-label="Target flow" className="h-8 w-full min-w-0 text-xs max-md:text-base">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent sheetTitle="Target flow">
+            {FLOW_OPTIONS.filter((o) => o.id !== flow).map((o) => (
+              <SelectItem key={o.id} value={o.id}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Label className="text-[10px]">Reason</Label>
         <Input
           disabled={disabled}
@@ -1266,8 +1256,6 @@ function SimulateField({
   onChange: (v: EngineInputs[string]) => void;
 }) {
   const id = `simulate-${def.key}`;
-  const selectClass =
-    "h-8 w-full rounded-md border bg-card px-2 text-xs max-md:text-base";
   return (
     <div className="space-y-0.5">
       <Label htmlFor={id} className="text-[11px]">
@@ -1290,23 +1278,23 @@ function SimulateField({
           </span>
         </div>
       ) : (
-        <select
-          id={id}
-          className={selectClass}
+        <Select
           value={String(Array.isArray(value) ? (value[0] ?? "") : (value ?? ""))}
-          onChange={(e) => {
-            const v = e.target.value;
-            onChange(
-              def.valueType === "string[]" ? [v] : def.valueType === "boolean" ? v === "true" : v,
-            );
-          }}
+          onValueChange={(v) =>
+            onChange(def.valueType === "string[]" ? [v] : def.valueType === "boolean" ? v === "true" : v)
+          }
         >
-          {(def.values ?? []).map((v) => (
-            <option key={v} value={v}>
-              {v}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger id={id} className="h-8 w-full min-w-0 text-xs max-md:text-base">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent sheetTitle={prettyKey(def.key)}>
+            {(def.values ?? []).map((v) => (
+              <SelectItem key={v} value={v}>
+                {v}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
     </div>
   );
@@ -1599,18 +1587,18 @@ function TemplatePicker({
   return (
     <div className="space-y-2">
       <Label className="text-[10px]">Size scope</Label>
-      <select
-        disabled={disabled}
-        className="h-8 w-full rounded-md border bg-background px-2 text-xs max-md:text-base"
-        value={size}
-        onChange={(e) => onSize(e.target.value as SizeOrLength)}
-      >
-        {sizes.map((s) => (
-          <option key={s} value={s}>
-            {s}
-          </option>
-        ))}
-      </select>
+      <Select value={size} onValueChange={(next) => onSize(next as SizeOrLength)}>
+        <SelectTrigger disabled={disabled} aria-label="Size scope" className="h-8 w-full min-w-0 text-xs max-md:text-base">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent sheetTitle="Size scope">
+          {sizes.map((s) => (
+            <SelectItem key={s} value={s}>
+              {s}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <Label className="text-[10px]">Filling Template</Label>
       <TemplateSelect
         flow={flow}
@@ -1680,19 +1668,19 @@ export function TemplateSelect({
 
   return (
     <div className="space-y-2">
-      <select
-        disabled={disabled}
-        className="h-8 w-full rounded-md border bg-background px-2 text-xs max-md:text-base"
-        value={templateId}
-        onChange={(e) => onTemplate(e.target.value)}
-      >
-        <option value="">Select…</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
-      </select>
+      <Select value={templateId} onValueChange={onTemplate}>
+        <SelectTrigger disabled={disabled} aria-label="Filling Template" className="h-8 w-full min-w-0 text-xs max-md:text-base">
+          <SelectValue placeholder="Select…" />
+        </SelectTrigger>
+        <SelectContent sheetTitle="Filling Template">
+          <SelectItem value="">Select…</SelectItem>
+          {options.map((o) => (
+            <SelectItem key={o.id} value={o.id}>
+              {o.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       {templateId && !options.some((o) => o.id === templateId) ? (
         <Input
           disabled={disabled}

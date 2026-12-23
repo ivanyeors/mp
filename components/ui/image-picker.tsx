@@ -5,6 +5,7 @@ import { Upload, Loader2, ImageIcon, Check, Search, HardDrive } from "lucide-rea
 import { getApiErrorMessage } from "@/lib/utils";
 import { ALREADY_IN_LIBRARY, uploadImage } from "@/lib/media-assets/upload-image";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -369,33 +370,33 @@ export function ImagePicker({ onSelect, children, imageOnly = true, canUpload }:
               </div>
             )}
             <div className="flex flex-col sm:flex-row gap-2">
-              <select
-                value={folderFilter}
-                onChange={(e) => setFolderFilter(e.target.value as FolderFilter)}
-                className="text-sm border rounded-lg px-3 py-2 bg-background focus:outline-none focus:ring-2 focus:ring-primary sm:max-w-xs"
-                aria-label="Filter by folder"
-              >
-                <option value="all">All folders</option>
-                <option value="unfiled">Unfiled</option>
-                {folders.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={tagFilter}
-                onChange={(e) => setTagFilter(e.target.value)}
-                className="text-sm border rounded-lg px-3 py-2 bg-background focus:outline-none focus:ring-2 focus:ring-primary sm:max-w-xs"
-                aria-label="Filter by tag"
-              >
-                <option value="all">All tags</option>
-                {knownTags.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+              <Select value={folderFilter} onValueChange={(next) => setFolderFilter(next as FolderFilter)}>
+                <SelectTrigger aria-label="Filter by folder" className="w-full sm:w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent sheetTitle="Filter by folder">
+                  <SelectItem value="all">All folders</SelectItem>
+                  <SelectItem value="unfiled">Unfiled</SelectItem>
+                  {folders.map((f) => (
+                    <SelectItem key={f.id} value={f.id}>
+                      {f.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={tagFilter} onValueChange={setTagFilter}>
+                <SelectTrigger aria-label="Filter by tag" className="w-full sm:w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent sheetTitle="Filter by tag">
+                  <SelectItem value="all">All tags</SelectItem>
+                  {knownTags.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 

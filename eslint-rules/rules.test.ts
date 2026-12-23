@@ -9,6 +9,7 @@ import brandName from "./brand-name.mjs";
 import noComment from "./no-comment.mjs";
 import noEffect from "./no-effect.mjs";
 import noNativeDateInput from "./no-native-date-input.mjs";
+import noNativeSelect from "./no-native-select.mjs";
 import positionedScroller from "./positioned-scroller.mjs";
 import telegramLink from "./telegram-link.mjs";
 
@@ -208,6 +209,19 @@ tester.run("mp/no-native-date-input", noNativeDateInput, {
     { code: '<input type="Date" />;', errors: [nativeDate("Date")] },
     { code: '<Input type="time" value={start} />;', errors: [nativeTime("time")] },
     { code: "<input type={`time`} step={900} />;", errors: [nativeTime("time")] },
+  ],
+});
+
+tester.run("mp/no-native-select", noNativeSelect, {
+  valid: [
+    '<Select value={kind} onValueChange={setKind}><SelectItem value="a">A</SelectItem></Select>;',
+    '<Select name="status" defaultValue="" />;',
+    "<Foo.select />;",
+    '<input type="text" name="select" />;',
+  ],
+  invalid: [
+    { code: '<select value={kind} onChange={pick}><option value="a">A</option></select>;', errors: [{ messageId: "nativeSelect", line: 1 }] },
+    { code: '<select name="status" />;', errors: [{ messageId: "nativeSelect", line: 1 }] },
   ],
 });
 

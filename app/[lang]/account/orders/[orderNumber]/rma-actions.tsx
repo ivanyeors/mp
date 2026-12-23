@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export type RmaEligibleItem = {
   id: string;
@@ -105,9 +106,6 @@ export function OrderRmaActions({ orderNumber, eligibleItems, ineligibleItems }:
   const setSel = (id: string, patch: Partial<Selection>) =>
     setSelections((s) => ({ ...s, [id]: { ...s[id], ...patch } }));
 
-  const selectClass =
-    "h-9 max-md:min-h-11 rounded-md border border-input bg-transparent px-2 text-base md:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring";
-
   return (
     <section className="rounded-lg border p-4 space-y-4">
       <div>
@@ -138,22 +136,21 @@ export function OrderRmaActions({ orderNumber, eligibleItems, ineligibleItems }:
                   {item.title}
                 </Label>
                 {sel?.checked ? (
-                  <select
-                    aria-label={`Quantity to return for ${item.title}`}
-                    value={sel.quantity}
-                    onChange={(e) =>
-                      setSel(item.id, { quantity: Number(e.target.value) })
-                    }
-                    className={selectClass}
+                  <Select
+                    value={String(sel.quantity)}
+                    onValueChange={(quantity) => setSel(item.id, { quantity: Number(quantity) })}
                   >
-                    {Array.from({ length: item.availableQty }, (_, n) => n + 1).map(
-                      (q) => (
-                        <option key={q} value={q}>
+                    <SelectTrigger aria-label={`Quantity to return for ${item.title}`} className="w-auto min-w-24">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent sheetTitle="Quantity to return">
+                      {Array.from({ length: item.availableQty }, (_, n) => n + 1).map((q) => (
+                        <SelectItem key={q} value={String(q)}>
                           Qty {q}
-                        </option>
-                      ),
-                    )}
-                  </select>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 ) : (
                   <span className="text-xs text-muted-foreground">
                     up to {item.availableQty}
@@ -180,17 +177,15 @@ export function OrderRmaActions({ orderNumber, eligibleItems, ineligibleItems }:
         <>
           <div className="space-y-1.5">
             <Label htmlFor="rma-resolution">Resolution</Label>
-            <select
-              id="rma-resolution"
-              value={resolution}
-              onChange={(e) =>
-                setResolution(e.target.value as typeof resolution)
-              }
-              className={`${selectClass} w-full`}
-            >
-              <option value="exchange">Exchange</option>
-              <option value="replacement">Replacement</option>
-            </select>
+            <Select value={resolution} onValueChange={(next) => setResolution(next as typeof resolution)}>
+              <SelectTrigger id="rma-resolution" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent sheetTitle="Resolution">
+                <SelectItem value="exchange">Exchange</SelectItem>
+                <SelectItem value="replacement">Replacement</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-1.5">

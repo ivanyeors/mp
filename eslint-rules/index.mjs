@@ -5,6 +5,7 @@ import brandName from "./brand-name.mjs";
 import noComment from "./no-comment.mjs";
 import noEffect from "./no-effect.mjs";
 import noNativeDateInput from "./no-native-date-input.mjs";
+import noNativeSelect from "./no-native-select.mjs";
 import positionedScroller from "./positioned-scroller.mjs";
 import telegramLink from "./telegram-link.mjs";
 
@@ -15,6 +16,7 @@ const plugin = {
     "no-comment": noComment,
     "no-effect": noEffect,
     "no-native-date-input": noNativeDateInput,
+    "no-native-select": noNativeSelect,
     "positioned-scroller": positionedScroller,
     "telegram-link": telegramLink,
   },

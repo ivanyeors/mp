@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useOncePerKey } from "@/hooks/use-once-per-key";
@@ -488,19 +489,19 @@ function AssetDetailBody({
           )}
           <div className="space-y-1.5">
             <Label htmlFor="asset-folder">Folder</Label>
-            <select
-              id="asset-folder"
-              value={draft.folderId ?? ""}
-              onChange={(e) => onDraftChange({ folderId: e.target.value || null })}
-              className="w-full rounded-md border bg-background px-3 py-2 text-base active:bg-press max-md:min-h-11 md:text-sm"
-            >
-              <option value="">Unfiled</option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
+            <Select value={draft.folderId ?? ""} onValueChange={(folderId) => onDraftChange({ folderId: folderId || null })}>
+              <SelectTrigger id="asset-folder" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent sheetTitle="Folder">
+                <SelectItem value="">Unfiled</SelectItem>
+                {folders.map((f) => (
+                  <SelectItem key={f.id} value={f.id}>
+                    {f.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="asset-tag-input">Tags</Label>

@@ -45,6 +45,8 @@ type SelectProps = {
   onValueChange?: (value: string) => void;
   children: React.ReactNode;
   closeOnSelect?: boolean;
+  /** Posts the value in a form under this name, as a browser <select name> does. */
+  name?: string;
 };
 
 function Select({
@@ -53,6 +55,7 @@ function Select({
   onValueChange,
   children,
   closeOnSelect = true,
+  name,
 }: SelectProps) {
   const isMobile = useIsMobile();
   const [open, setOpen] = React.useState(false);
@@ -84,6 +87,7 @@ function Select({
 
   return (
     <SelectContext.Provider value={contextValue}>
+      {name ? <input type="hidden" name={name} value={value ?? ""} /> : null}
       {isMobile ? (
         <Sheet open={open} onOpenChange={setOpen}>
           {children}

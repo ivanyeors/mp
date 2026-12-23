@@ -12,8 +12,8 @@ assert.match(src, /text-sm max-md:text-base/, "expected max-md:text-base on raw 
 const textSm = (src.match(/\btext-sm\b/g) ?? []).length;
 const zoomSafe = (src.match(/text-sm max-md:text-base/g) ?? []).length;
 assert.ok(
-  zoomSafe >= 9,
-  `expected all raw inputs zoom-safe (got ${zoomSafe} of ${textSm} text-sm)`,
+  zoomSafe >= 8,
+  `expected all 8 raw inputs and textareas zoom-safe (got ${zoomSafe} of ${textSm} text-sm)`,
 );
 
 assert.match(src, /useIsMobile/, "expected useIsMobile import/usage");
@@ -27,5 +27,7 @@ assert.match(
   /commands=\{isMobile \? MOBILE_MD_COMMANDS : undefined\}/,
   "expected reduced mobile toolbar commands",
 );
+
+assert.doesNotMatch(src, /<select\b/, "expected our Select, not a browser <select>");
 
 console.log("blog-editor-mobile.check.ts: ok");
