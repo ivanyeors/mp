@@ -9,6 +9,7 @@ import {
 } from "@/lib/ecommerce/inventory-deduction";
 import { filterSelectableFillingTemplates } from "@/lib/filling-templates";
 import { templateIdsForKey } from "@/lib/filling-templates/membership";
+import { loadShelf, shelfShortages } from "@/lib/inventory/build-stock";
 import { loadNeckSupports } from "@/lib/inventory/neck-supports";
 import { loadXrayOverrides, type FillingMixItem } from "@/lib/results/admin/filling-mix";
 import { placedChargeLines, priceComposedBuild, type PricedComponent } from "@/lib/pricing/composed-price";
@@ -571,30 +572,18 @@ export async function buildShortage(
   const needed = new Map<number, number>();
   const necks = await loadNeckSupports(admin, lines.map((l) => l.item_id));
   for (const l of toStockLines(lines, necks)) needed.set(l.item_id, (needed.get(l.item_id) ?? 0) + l.quantity * build.quantity);
-  const ids = [...needed.keys()];
-  if (ids.length === 0) return null;
+  if (needed.size === 0) return null;
 
-  const [balances, items] = await Promise.all([
-    admin.from("inventory_balances").select("item_id, on_hand").in("item_id", ids),
-    admin.from("items").select("id, name, subtype, size").in("id", ids),
-  ]);
-  if (balances.error) throw new Error(balances.error.message);
-  if (items.error) throw new Error(items.error.message);
-  const onHand = new Map(
-    ((balances.data ?? []) as Array<{ item_id: number; on_hand: number | null }>).map((b) => [Number(b.item_id), Number(b.on_hand ?? 0)]),
-  );
-  const nameOf = new Map(
-    ((items.data ?? []) as Array<{ id: number; name: string; subtype: string | null; size: string | null }>).map((i) => [
-      Number(i.id),
-      fillingLabel({ ...i, id: Number(i.id) }),
-    ]),
-  );
-
-  const short: string[] = [];
-  for (const [itemId, qty] of needed) {
-    const have = Math.max(0, (onHand.get(itemId) ?? 0) - (reserved.get(itemId) ?? 0));
-    if (have < qty) short.push(`${nameOf.get(itemId) ?? `Item #${itemId}`} (need ${qty}, have ${have})`);
-  }
+  const shelf = await loadShelf(admin, [...needed.keys(), ...reserved.keys()]);
+  const nameOf = (itemId: number) => {
+    const item = shelf.items.get(itemId);
+    return item ? fillingLabel(item) : `Item #${itemId}`;
+  };
+  const short = shelfShortages(needed, shelf, reserved).map((s) => {
+    const have = Math.max(0, s.onHand - s.reserved);
+    const includes = s.includes.length > 0 ? `; includes ${s.includes.map(nameOf).join(", ")}` : "";
+    return `${nameOf(s.itemId)} (need ${s.needed}, have ${have}${includes})`;
+  });
   if (short.length > 0) return short.join(", ");
   for (const [itemId, qty] of needed) reserved.set(itemId, (reserved.get(itemId) ?? 0) + qty);
   return null;

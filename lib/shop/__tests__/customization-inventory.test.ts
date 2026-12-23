@@ -302,6 +302,70 @@ describe("validateBolsterConfig", () => {
   });
 });
 
+describe("a filling made from another when it is used", () => {
+  const BASE = 67;
+  const HOME = 110;
+  const FOLD = 73;
+  const NECK = 42;
+  const filling = (item_id: number, quantity: number, made_of_item_id?: number) =>
+    ({ item_id, quantity, subtype: "", name: "", ...(made_of_item_id ? { made_of_item_id } : {}) }) as FillingLine;
+  const check = (base: number, lines: FillingLine[], reserved?: Array<[number, number]>) => {
+    mockTables = {
+      inventory_balances: [
+        { item_id: BASE, on_hand: base },
+        { item_id: HOME, on_hand: 0 },
+        { item_id: FOLD, on_hand: 2 },
+      ],
+      items: [
+        { id: BASE, name: "6D S", subtype: null, category: "filling", alteration_of_item_id: null },
+        { id: HOME, name: "6D Home S", subtype: null, category: "filling", alteration_of_item_id: BASE },
+        { id: FOLD, name: "6D Fold S", subtype: null, category: "filling", alteration_of_item_id: BASE },
+        { id: NECK, name: "Cervical Neck Support", subtype: null, category: "accessories", size: "S" },
+      ],
+    };
+    return validateCustomizationConfig({
+      product_type: "pillow",
+      pillow_product_id: 3,
+      filling_lines: lines,
+      component_quantities: [],
+      orderQuantity: 1,
+      reserved: reserved && new Map(reserved),
+    });
+  };
+
+  it("sells one nobody has stocked in while its base has a pouch", async () => {
+    expect((await check(1, [filling(HOME, 1)])).valid).toBe(true);
+    const short = await check(0, [filling(HOME, 1)]);
+    expect(short.valid).toBe(false);
+    expect(short.shortages).toEqual([{ item_id: BASE, name: "6D S (includes 6D Home S)", needed: 1, available: 0 }]);
+  });
+
+  it("counts the base's own use and both altered fillings together", async () => {
+    const lines = [filling(BASE, 3), filling(HOME, 1), filling(FOLD, 3)];
+    expect((await check(5, lines)).valid).toBe(true);
+    expect((await check(4, lines)).shortages).toEqual([
+      { item_id: BASE, name: "6D S (includes 6D Home S, 6D Fold S)", needed: 5, available: 4 },
+    ]);
+  });
+
+  it("counts a hold on the altered filling against the base, and reports the need on the altered one", async () => {
+    expect((await check(3, [filling(BASE, 1)], [[HOME, 2]])).valid).toBe(true);
+    expect((await check(2, [filling(BASE, 1)], [[HOME, 2]])).shortages).toEqual([
+      { item_id: BASE, name: "6D S", needed: 3, available: 2 },
+    ]);
+    const second = await check(2, [filling(HOME, 1)], [[HOME, 2]]);
+    expect(second.shortages).toMatchObject([{ item_id: BASE, needed: 3, available: 2 }]);
+    expect([...second.needed]).toEqual([[HOME, 1]]);
+  });
+
+  it("judges a Neck support made of one the same way", async () => {
+    expect((await check(1, [filling(NECK, 1, HOME)])).valid).toBe(true);
+    expect((await check(0, [filling(NECK, 1, HOME)])).shortages).toMatchObject([
+      { item_id: BASE, name: "6D S (includes 6D Home S)" },
+    ]);
+  });
+});
+
 describe("getBolsterBaseQuantities", () => {
   it("maps bolster_bom_lines rows into a quantity map", async () => {
     mockTables = {

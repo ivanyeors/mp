@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { lookupPlacementKinds } from "@/lib/bom-sanitizer";
 import { assembleBuild, findStockShortages, preferenceRoleOf } from "@/lib/build-assembly";
+import { loadShelf, type LoadedShelf } from "@/lib/inventory/build-stock";
 import { needsCustomerFinish } from "@/lib/results/needs-customer-finish";
 import { currentStaff, recordResultWork } from "@/lib/results/staff-work-record";
 import { filterSelectableFillingTemplates } from "@/lib/filling-templates";
@@ -297,13 +298,16 @@ export async function POST(
     ]),
   ];
 
-  const [{ data: items }, { data: balances }, { data: itemPrices }] = await Promise.all([
+  let shelf: LoadedShelf;
+  try {
+    shelf = await loadShelf(admin, allItemIds);
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Stock could not be read" }, { status: 500 });
+  }
+  const [{ data: items }, { data: itemPrices }] = await Promise.all([
     allItemIds.length
       ? admin.from("items").select("id, name, subtype, size, category, price_family").in("id", allItemIds)
       : Promise.resolve({ data: [] as Array<{ id: number; name: string; subtype: string | null; category: string }> }),
-    allItemIds.length
-      ? admin.from("inventory_balances").select("item_id, on_hand").in("item_id", allItemIds)
-      : Promise.resolve({ data: [] as Array<{ item_id: number; on_hand: number }> }),
     allItemIds.length
       ? admin.from("item_prices").select("item_id, msrp, cost_price").in("item_id", allItemIds)
       : Promise.resolve({ data: [] as Array<{ item_id: number; msrp: number | null; cost_price: number | null }> }),
@@ -314,9 +318,6 @@ export async function POST(
   );
   const nameByItem = new Map(
     [...itemById.entries()].map(([id, i]) => [id, itemLabel(i.name, i.subtype)]),
-  );
-  const onHandByItem = new Map(
-    (balances ?? []).map((b) => [b.item_id as number, Number(b.on_hand)]),
   );
   const costByItem = new Map<number, number>();
   const msrpByItem = new Map<number, number>();
@@ -355,8 +356,9 @@ export async function POST(
     : assembled.lines;
   const shortages = findStockShortages(
     toStockLines(checkedNow, neckSupportsIn([...itemById.values()])),
-    onHandByItem,
-    shortageNames(itemById, nameByItem),
+    shelf.onHand,
+    shortageNames(shelf.items, nameByItem),
+    shelf.bases,
   );
   if (shortages.length > 0) {
     const detail = shortages
