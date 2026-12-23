@@ -62,6 +62,7 @@ it("opens on the next click after a failed download", async () => {
 });
 
 it("opens on the next Quick add after a failed download", async () => {
+  window.dispatchEvent(new Event("pointerdown"));
   cart.itemCount = 1;
   await render();
   expect(host.textContent).toContain("cart body");

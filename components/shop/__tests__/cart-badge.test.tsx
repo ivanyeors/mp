@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { useSpringingCount } from "../use-springing-count";
+import { CartBadge } from "../cart-badge";
 
 type Played = { el: Element; from: number; to: number; finish: () => void; cancelled: boolean };
 let played: Played[] = [];
@@ -11,12 +11,7 @@ let host: HTMLElement;
 
 const scaleOf = (frame: Keyframe) => Number(/scale\((.+)\)/.exec(String(frame.transform))![1]);
 
-function Badge({ count }: { count: number }) {
-  const { shown, ref } = useSpringingCount<HTMLSpanElement>(count);
-  return shown > 0 ? <span key={shown} ref={ref}>{shown}</span> : null;
-}
-
-const show = (count: number) => act(async () => root.render(<Badge count={count} />));
+const show = (count: number) => act(async () => root.render(<CartBadge count={count} className="flex" />));
 const finishLast = () => act(async () => played.at(-1)!.finish());
 const restingScale = () => {
   const el = host.querySelector("span");
@@ -97,4 +92,14 @@ it("still works for the next change after coming back", async () => {
   await finishLast();
   expect(host.textContent).toBe("1");
   expect(restingScale()).toBe(1);
+});
+
+it("is not on screen while the cart is empty", async () => {
+  await show(0);
+  expect(host.querySelector("span")!.style.display).toBe("none");
+  await show(1);
+  expect(host.querySelector("span")!.style.display).toBe("");
+  await show(0);
+  await finishLast();
+  expect(host.querySelector("span")!.style.display).toBe("none");
 });

@@ -2,11 +2,11 @@ const FIRST_WAIT_MS = 1000;
 const LONGEST_WAIT_MS = 30_000;
 const WORTH_ANOTHER_TRY = ["online", "focus", "pointerdown", "keydown"] as const;
 
-export type PersistentLoad<T> = (() => Promise<T>) & { readonly loaded: boolean };
+export type PersistentLoad<T> = (() => Promise<T>) & { readonly value: T | undefined };
 
 export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
   let result: Promise<T> | null = null;
-  let loaded = false;
+  let value: T | undefined;
   let tryAgain: (() => void) | null = null;
 
   const nextTry = (wait: number) =>
@@ -30,8 +30,7 @@ export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
   const loadUntilItWorks = async (): Promise<T> => {
     for (let wait = FIRST_WAIT_MS; ; wait = Math.min(wait * 2, LONGEST_WAIT_MS)) {
       try {
-        const value = await load();
-        loaded = true;
+        value = await load();
         return value;
       } catch (error) {
         if (typeof window === "undefined") throw error;
@@ -45,5 +44,5 @@ export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
     else result = loadUntilItWorks();
     return result;
   };
-  return Object.defineProperty(ask, "loaded", { get: () => loaded }) as PersistentLoad<T>;
+  return Object.defineProperty(ask, "value", { get: () => value }) as PersistentLoad<T>;
 }

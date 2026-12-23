@@ -115,6 +115,44 @@ export function attachPress(el: HTMLElement): () => void {
   };
 }
 
+type CountBadge = { shown: number; wanted: number; leaving: Animation | null };
+const countBadges = new WeakMap<HTMLElement, CountBadge>();
+
+export function springToCount(el: HTMLElement, count: number) {
+  const badge = countBadges.get(el) ?? { shown: 0, wanted: 0, leaving: null };
+  countBadges.set(el, badge);
+  badge.wanted = count;
+
+  const appear = () => {
+    const left = badge.leaving;
+    badge.leaving = null;
+    badge.shown = badge.wanted;
+    el.textContent = badge.shown > 99 ? "99+" : String(badge.shown);
+    el.style.display = badge.shown > 0 ? "" : "none";
+    if (badge.shown > 0) springScale(el, 0, 1, BADGE_SPRING);
+    left?.cancel();
+  };
+
+  if (count === badge.shown) {
+    const left = badge.leaving;
+    if (!left) return;
+    badge.leaving = null;
+    springScale(el, currentScale(el), 1, BADGE_SPRING);
+    left.cancel();
+  } else if (badge.shown === 0) appear();
+  else if (!badge.leaving) {
+    const leaving = springScale(el, currentScale(el), 0, BADGE_SPRING);
+    if (!leaving) return appear();
+    badge.leaving = leaving;
+    leaving.finished.then(
+      () => {
+        if (badge.leaving === leaving) appear();
+      },
+      () => undefined,
+    );
+  }
+}
+
 export function playRipple(el: HTMLElement | null, scale: number) {
   if (!el || typeof el.animate !== "function" || el.getAnimations().length > 0) return;
   const ripple = el.animate(

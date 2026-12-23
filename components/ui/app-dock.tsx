@@ -89,7 +89,7 @@ export function AppDock() {
   const [menuKind, setMenuKind] = React.useState<DockMenuKind>("main");
   const toggleMenu = (kind: DockMenuKind) => {
     void loadBubbleMenu();
-    if (menuOpen && menuKind === kind && loadBubbleMenu.loaded) return setMenuOpen(false);
+    if (menuOpen && menuKind === kind && loadBubbleMenu.value) return setMenuOpen(false);
     setMenuKind(kind);
     setMenuOpen(true);
   };

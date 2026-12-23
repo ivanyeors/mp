@@ -18,10 +18,10 @@ describe("persistently", () => {
   it("downloads once however often it is asked", async () => {
     const load = failing(0);
     const part = persistently(load);
-    expect(part.loaded).toBe(false);
+    expect(part.value).toBeUndefined();
     expect(await Promise.all([part(), part()])).toEqual(["part", "part"]);
     expect(load).toHaveBeenCalledOnce();
-    expect(part.loaded).toBe(true);
+    expect(part.value).toBe("part");
   });
 
   it("never rejects: the first asker gets the part when a later try works", async () => {

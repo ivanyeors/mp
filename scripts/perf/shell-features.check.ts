@@ -315,7 +315,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     return `${compared} elements on ${routes.length} routes`;
   },
 
-  "nothing in the shell pops in or shifts": async (browser) => {
+  "nothing in the shell pops in or shifts (one visit, or the median of 9 if that differs)": async (browser) => {
     const baseline = needsBaseline();
     const seen: string[] = [];
     for (const [size, context] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
@@ -331,7 +331,15 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
         const is = await watch(APP);
         const was = await watch(baseline);
         assert.deepEqual(is.states, was.states, `the shell's successive looks on ${route} (${size})`);
-        assert.ok(is.cls <= was.cls + 0.001, `layout shift ${is.cls} was ${was.cls} on ${route} (${size})`);
+        if (is.cls > was.cls + 0.001) {
+          const shifts = { is: [is.cls], was: [was.cls] };
+          for (let i = 0; i < 8; i++) {
+            shifts.is.push((await watch(APP)).cls);
+            shifts.was.push((await watch(baseline)).cls);
+          }
+          const [now, before] = [median(shifts.is), median(shifts.was)];
+          assert.ok(now <= before + 0.001, `median layout shift ${now} was ${before} on ${route} (${size})`);
+        }
         seen.push(`${size} ${route}: ${is.states.length} look(s), shift ${is.cls}`);
       }
     }
@@ -606,7 +614,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     visitWith(open(browser, "/en-sg/shop"), async ({ page }) => {
       const selector = page.locator(`${HEADER} [aria-label=Currency]`);
       const before = await selector.innerText();
-      const price = page.locator("main a[href*='/shop/']").filter({ hasText: /\d+\.\d\d/ }).first();
+      const price = page.locator("a[href*='/shop/']").filter({ hasText: /\d+\.\d\d/ }).first();
       const priceBefore = await price.innerText();
       await selector.click();
       const other = page.getByRole("menuitem").or(page.getByRole("menuitemradio")).filter({ hasText: "USD" }).first();

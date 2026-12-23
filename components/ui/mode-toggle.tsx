@@ -31,7 +31,7 @@ export function ModeToggle() {
   const toggle = () => {
     void loadMenu()
     setMounted(true)
-    setOpen((wasOpen) => !wasOpen || !loadMenu.loaded)
+    setOpen((wasOpen) => !wasOpen || !loadMenu.value)
   }
 
   return (
