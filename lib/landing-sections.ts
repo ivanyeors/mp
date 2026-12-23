@@ -9,13 +9,14 @@ const DEFAULT_SECTIONS: LandingSection[] = [
   { id: "default-ambassadors", section_type: "text_image", slug: "ambassadors", position: 3, visible: true, content: {}, created_at: "", updated_at: "" },
   { id: "default-stories", section_type: "stories", slug: "stories", position: 4, visible: true, content: {}, created_at: "", updated_at: "" },
   { id: "default-pick", section_type: "pick_your_mpillow", slug: "pick-your-mpillow", position: 5, visible: true, content: {}, created_at: "", updated_at: "" },
-  { id: "default-neck", section_type: "neck_pains", slug: "neck-pains", position: 6, visible: true, content: {}, created_at: "", updated_at: "" },
-  { id: "default-why", section_type: "why_choose_highlights", slug: "why-choose", position: 7, visible: true, content: {}, created_at: "", updated_at: "" },
-  { id: "default-mbolster", section_type: "product_card", slug: "mbolster", position: 8, visible: true, content: {}, created_at: "", updated_at: "" },
-  { id: "default-credibility", section_type: "credibility", slug: "credibility", position: 9, visible: true, content: {}, created_at: "", updated_at: "" },
-  { id: "default-review", section_type: "video_embed", slug: "review", position: 10, visible: true, content: {}, created_at: "", updated_at: "" },
-  { id: "default-founder", section_type: "founder_note", slug: "founder", position: 11, visible: true, content: {}, created_at: "", updated_at: "" },
-  { id: "default-explore", section_type: "explore", slug: "explore", position: 12, visible: true, content: {}, created_at: "", updated_at: "" },
+  { id: "default-home-fitting", section_type: "home_fitting", slug: "home-fitting", position: 6, visible: true, content: {}, created_at: "", updated_at: "" },
+  { id: "default-neck", section_type: "neck_pains", slug: "neck-pains", position: 7, visible: true, content: {}, created_at: "", updated_at: "" },
+  { id: "default-why", section_type: "why_choose_highlights", slug: "why-choose", position: 8, visible: true, content: {}, created_at: "", updated_at: "" },
+  { id: "default-mbolster", section_type: "product_card", slug: "mbolster", position: 9, visible: true, content: {}, created_at: "", updated_at: "" },
+  { id: "default-credibility", section_type: "credibility", slug: "credibility", position: 10, visible: true, content: {}, created_at: "", updated_at: "" },
+  { id: "default-review", section_type: "video_embed", slug: "review", position: 11, visible: true, content: {}, created_at: "", updated_at: "" },
+  { id: "default-founder", section_type: "founder_note", slug: "founder", position: 12, visible: true, content: {}, created_at: "", updated_at: "" },
+  { id: "default-explore", section_type: "explore", slug: "explore", position: 13, visible: true, content: {}, created_at: "", updated_at: "" },
 ];
 
 export const DEFAULT_SECTIONS_COUNT = DEFAULT_SECTIONS.length;

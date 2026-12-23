@@ -13,7 +13,7 @@ import {
   type FirmnessScaleConfig,
   type ProductSlideSectionConfig,
 } from "@/lib/product-slide-sections/section-config";
-import { resolveRatingBreakdownLabel } from "@/lib/product-slide-sections/resolve-slide-content";
+import { resolveRatingBreakdownLabel, type StepGridContent } from "@/lib/product-slide-sections/resolve-slide-content";
 import type {
   CommitmentCardsContent,
   FeatureCardGridContent,
@@ -62,6 +62,10 @@ import { TrustStripSection } from "./trust-strip-section";
 import { TypedQuoteSection } from "./typed-quote-section";
 import { VideoSection } from "./video-section";
 
+export type CopyFill = <T>(copy: T) => T;
+
+const unchanged: CopyFill = (copy) => copy;
+
 type ProductSlideSectionRendererProps = {
   sections: readonly ProductSlideSectionConfig[];
   messages: Record<string, unknown>;
@@ -69,6 +73,7 @@ type ProductSlideSectionRendererProps = {
   auxMessages?: Record<string, unknown>;
   resolveHref?: (href: string) => string;
   copyOverrides?: Readonly<Record<string, Record<string, unknown>>>;
+  fillCopy?: CopyFill;
   wrapSection?: (section: ProductSlideSectionConfig, node: React.ReactNode) => React.ReactNode;
 };
 
@@ -119,19 +124,20 @@ export function ProductSlideSectionRenderer({
   auxMessages,
   resolveHref,
   copyOverrides,
+  fillCopy = unchanged,
   wrapSection,
 }: ProductSlideSectionRendererProps) {
   const serviceCopy = useServiceCopy();
   const messages = React.useMemo(
-    () => interpolateServiceCopyDeep(rawMessages, serviceCopy),
-    [rawMessages, serviceCopy],
+    () => interpolateServiceCopyDeep(fillCopy(rawMessages), serviceCopy),
+    [rawMessages, serviceCopy, fillCopy],
   );
 
   const copyOf = <T,>(section: ProductSlideSectionConfig): T => {
     const defaults = resolveSectionDefaults(messages, section);
     const override = copyOverrides?.[section.key];
     if (!override) return defaults as T;
-    return interpolateServiceCopyDeep(applyCopyOverride(section.type, defaults, override), serviceCopy) as T;
+    return interpolateServiceCopyDeep(fillCopy(applyCopyOverride(section.type, defaults, override)), serviceCopy) as T;
   };
 
   return (
@@ -418,11 +424,7 @@ export function ProductSlideSectionRenderer({
     }
 
     if (section.type === "measurement_grid") {
-      const content = copyOf<{
-        title: string;
-        intro: string;
-        steps: Array<{ title: string; description: string }>;
-      }>(section);
+      const content = copyOf<StepGridContent>(section);
       return (
         <MeasurementGridSection
           key={key}

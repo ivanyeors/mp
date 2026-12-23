@@ -1,6 +1,7 @@
 import type { Messages } from "@/lib/i18n/messages/types";
 import type { Locale } from "@/lib/i18n/locales";
 import type { LandingSection as LandingSectionType } from "@/lib/types/landing-sections";
+import type { HomeFittingSectionData } from "@/lib/home-fitting/load";
 import type { LandingRatings } from "@/lib/seo/review-aggregate";
 
 import { LandingSection } from "./landing-section";
@@ -16,7 +17,12 @@ export interface LandingSectionsListProps {
     bolsterFromPrice: string;
   };
   landingRatings?: LandingRatings;
+  homeFitting?: HomeFittingSectionData;
   preview?: boolean;
+}
+
+function isOffered(section: LandingSectionType, homeFitting: HomeFittingSectionData | undefined): boolean {
+  return section.section_type !== "home_fitting" || homeFitting?.enabled === true;
 }
 
 export function LandingSectionsList({
@@ -26,11 +32,14 @@ export function LandingSectionsList({
   images,
   prices,
   landingRatings,
+  homeFitting,
   preview = false,
 }: LandingSectionsListProps) {
+  const shown = preview ? sections : sections.filter((section) => isOffered(section, homeFitting));
+
   return (
     <>
-      {sections.map((section) => {
+      {shown.map((section) => {
         const hidden = preview && !section.visible;
         return (
           <div
@@ -54,6 +63,7 @@ export function LandingSectionsList({
               images={images}
               prices={prices}
               landingRatings={landingRatings}
+              homeFitting={homeFitting}
               preview={preview}
             />
           </div>

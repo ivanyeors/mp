@@ -1308,7 +1308,7 @@ surface); Next draft mode (it would drop the Data Cache and bill a reviews call 
 bypass cookie is browser-wide); the retired "Preview" link that opened the published site in a new tab
 
 **Learn-more slide-in**:
-The full-height sheet opened from landing-page "Learn more" CTAs (Size Matters, Ambassadors, Basic Mpillow, Premium Mpillow, Cervical Neck Support, Mbolster) — the landing page's **sub pages**. Primary job: product story + route to customisation or book appointment. All six are composed from shared section templates and are editable in the Page Builder (**Slide-in section**).
+The full-height sheet opened from landing-page "Learn more" CTAs (Size Matters, Ambassadors, Basic Mpillow, Premium Mpillow, Cervical Neck Support, Mbolster, Home Fitting) — the landing page's **sub pages**. Primary job: product story + route to customisation or book appointment. All seven are composed from shared section templates and are editable in the Page Builder (**Slide-in section**).
 _Avoid_: conflating with standalone routes like `/mbolster` or the `/mp-basic` / `/mp-config` wizards
 
 **Product section template**:
@@ -1317,7 +1317,7 @@ _Avoid_: one-off inline layout duplicated per slide-in file; hard-coded product 
 
 **Slide-in section**:
 One section of a landing **sub page** — a **Learn-more slide-in** (Size Matters, Ambassadors, Basic
-Mpillow, Premium Mpillow, Cervical Neck Support, Mbolster) — as the Page Builder edits it: a
+Mpillow, Premium Mpillow, Cervical Neck Support, Mbolster, Home Fitting) — as the Page Builder edits it: a
 **Product slide section config** entry, named by its stable `key`, plus an optional
 `slide_in_sections` row of Staff overrides (position, visibility, and `content` — copy per locale
 as a whole record, media shared by both). The config decides which sections exist; a section with

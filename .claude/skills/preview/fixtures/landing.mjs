@@ -14,6 +14,11 @@
 // The TikTok links, hooks and button links are made up. Covers are images
 // already in /public, cropped to 9:16 by the card.
 
+// Home visits are off by default, as at launch, so the home fitting section is
+// absent from the home page and /home-fitting is a 404. The `home-visits`
+// scenario turns them on with no call-out fee; `home-visits-fee` also charges
+// one (slide-in-pages.mjs holds the fee).
+
 const SEED = [
   ["hero", "hero"],
   ["custom_text_image", "text-image"],
@@ -24,6 +29,7 @@ const SEED = [
   ["text_image", "ambassadors"],
   ["stories", "stories"],
   ["pick_your_mpillow", "pick-your-mpillow"],
+  ["home_fitting", "home-fitting"],
   ["neck_pains", "neck-pains"],
   ["why_choose_highlights", "why-choose"],
   ["product_card", "mbolster"],
@@ -77,11 +83,14 @@ const VIDEOS = [
   },
 ];
 
-export default function landing({ now }) {
+export default function landing({ now, scenario }) {
   const at = (daysAgo) => new Date(now.getTime() - daysAgo * 86_400_000).toISOString();
 
   return {
     tables: {
+      ...(["home-visits", "home-visits-fee"].includes(scenario)
+        ? { site_settings: [{ key: "appointments_home_visits_enabled", value: "true" }] }
+        : {}),
       landing_sections: SEED.map(([section_type, slug], position) => ({
         id: `00000000-0000-4000-8000-00000000a${String(position).padStart(3, "0")}`,
         section_type,

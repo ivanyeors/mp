@@ -18,7 +18,7 @@
 //   7. the Learn more pages (/mpillow-basic, /mpillow-premium, /bolster, /guides/pillow-size,
 //      /ambassadors) in both languages: indexable, one h1, the popup copy in server HTML,
 //      a BreadcrumbList matching the visible trail and no product JSON-LD, listed in the
-//      sitemap and llms.txt; and the cervical product page carries its popup copy.
+//      sitemap and llms.txt (/home-fitting too, when the sitemap has it: home visits are on); and the cervical product page carries its popup copy.
 // With --dev (a dev server on the preview's sample data) a redirect may land on a
 // post or product the sample data lacks, and the h1 count is skipped: next dev
 // leaves some pages' content to the browser, a production build does not.
@@ -275,6 +275,8 @@ const LEARN_PAGES = [
   ["/guides/pillow-size", { "en-sg": ["Why pillow size matters", "Head shape differences"], "zh-sg": ["为什么枕头尺寸很重要", "不同头型差异"] }],
   ["/ambassadors", { "en-sg": ["Mpillow ambassadors: a pillow fitted to every build", "Our ambassadors, Skyjin and Piggie"], "zh-sg": ["Mpillow 品牌大使：为每种体型调整的枕头", "我们的品牌大使：Skyjin 与 Piggie"] }],
 ];
+const HOME_FITTING = ["/home-fitting", { "en-sg": ["Mpillow home fitting in Singapore", "The fitting comes to you"], "zh-sg": ["Mpillow 新加坡上门定制", "把定制服务带到你家"] }];
+if (sitemapUrls.includes(`${canonical}/en-sg/home-fitting`)) LEARN_PAGES.push(HOME_FITTING);
 const RETIRED_PRODUCT = { from: "/en-sg/shop/cervical-neck-support", to: "/en-sg/mpillow-premium" };
 const NO_LINKS_TO = /^\/(en-sg|zh-sg)\/(shop\/mbolster|shop\/cervical-neck-support)(\/|\?|$)/;
 const FORBIDDEN_LD = new Set(["Product", "Offer", "AggregateOffer", "AggregateRating", "Review", "FAQPage"]);

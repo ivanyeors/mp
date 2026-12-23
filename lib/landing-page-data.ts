@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getSiteSettings } from "@/lib/site-settings";
+import { loadHomeFittingSectionData, type HomeFittingSectionData } from "@/lib/home-fitting/load";
 import { getReviewAggregates, type LandingRatings } from "@/lib/seo/review-aggregate";
 
 async function getLandingRatings(): Promise<LandingRatings> {
@@ -109,6 +110,7 @@ const IMAGE_DEFAULTS: Record<string, string> = {
   landing_cervical_neck: "/mpillow-cervical-neck.webp",
   landing_basic_pillow: "/basic-mpillow.webp",
   landing_premium_pillow: "/DarkMpillowImage-WEB.jpg",
+  landing_home_fitting: "/DSC03705.webp",
   landing_mbolster: "/808907f4-ac2b-499a-ace6-69933883b2f5.webp",
   landing_founder: "/Darrenyeo-profileshoot_2.webp",
 };
@@ -122,21 +124,24 @@ export interface LandingPageData {
     bolsterFromPrice: string;
   };
   landingRatings: LandingRatings;
+  homeFitting: HomeFittingSectionData;
 }
 
 export async function loadLandingPageData(): Promise<LandingPageData> {
-  const [basicXsFromPrice, premiumXsFromPrice, bolsterFromPrice, siteOverrides, landingRatings] =
+  const [basicXsFromPrice, premiumXsFromPrice, bolsterFromPrice, siteOverrides, landingRatings, homeFitting] =
     await Promise.all([
       getPillowXsFromPriceLabel("basic"),
       getPillowXsFromPriceLabel("premium"),
       getBolsterFromPriceLabel(),
       getSiteSettings(Object.keys(IMAGE_DEFAULTS)),
       getLandingRatings(),
+      loadHomeFittingSectionData(),
     ]);
 
   return {
     images: { ...IMAGE_DEFAULTS, ...siteOverrides },
     prices: { basicXsFromPrice, premiumXsFromPrice, bolsterFromPrice },
     landingRatings,
+    homeFitting,
   };
 }

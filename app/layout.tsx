@@ -25,11 +25,11 @@ import { Haptics } from "@/components/haptics";
 import { RegisterSW } from "@/components/register-sw";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { cookies, headers } from "next/headers";
+import { loadHomeVisitOffer } from "@/lib/appointments/home-visit-offer";
 import { DEFAULT_LOCALE, isSupportedLocale, LOCALE_COOKIE_NAME, LOCALE_HEADER_NAME, localeLangTag } from "@/lib/i18n/locales";
 import { APPLE_SPLASH_IMAGES } from "@/lib/apple-splash";
 import { getSiteOrigin } from "@/lib/site-url";
 import { DEFAULT_OG_IMAGE } from "@/lib/seo/metadata";
-import { loadHomeVisitOffer } from "@/lib/appointments/home-visit-offer";
 import { getPublishedSlideInRows } from "@/lib/slide-in-pages/store";
 
 export const metadata: Metadata = {
@@ -126,7 +126,7 @@ export default async function RootLayout({
                 <TikTokPipProvider>
                   <HomeHeader />
                   <RouteScope>{children}</RouteScope>
-                  <MarketingFooter googlePlaceId={process.env.GOOGLE_PLACE_ID} />
+                  <MarketingFooter googlePlaceId={process.env.GOOGLE_PLACE_ID} homeVisitsOn={homeVisits.enabled} />
                   <BookAppointmentOverlay homeVisits={homeVisits.enabled} />
                   <AppDock />
                   <CartShell />

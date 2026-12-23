@@ -3,7 +3,8 @@ import type { FaqItemContent, FaqLocalizedText } from "@/lib/faq/types";
 export type { FaqItemContent, FaqLocalizedText };
 
 export const FIXED_FAQ_SURFACES = ["home", "mp-config", "mbolster-config"] as const;
-export type FixedFaqSurface = (typeof FIXED_FAQ_SURFACES)[number];
+export const HOME_FITTING_FAQ_SURFACE = "home-fitting";
+export type FixedFaqSurface = (typeof FIXED_FAQ_SURFACES)[number] | typeof HOME_FITTING_FAQ_SURFACE;
 
 export type FaqSurfaceKey = FixedFaqSurface | `product:${string}`;
 

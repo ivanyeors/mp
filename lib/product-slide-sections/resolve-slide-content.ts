@@ -27,6 +27,37 @@ type MessagesSlice = Record<string, unknown>;
 type SplitHeroExtractor = (messages: MessagesSlice) => SplitHeroContent;
 
 const SPLIT_HERO_EXTRACTORS: Record<string, SplitHeroExtractor> = {
+  homeFittingHero(messages) {
+    return {
+      eyebrow: optionalString(messages, "heroLabel"),
+      title: requireString(messages, "heroTitle"),
+      paragraphs: requireStringArray(messages, "heroParagraphs"),
+    };
+  },
+  yourOwnBed(messages) {
+    return {
+      title: requireString(messages, "yourOwnBedTitle"),
+      paragraphs: requireStringArray(messages, "yourOwnBedParagraphs"),
+    };
+  },
+  whatWeBring(messages) {
+    return {
+      title: requireString(messages, "bringTitle"),
+      paragraphs: requireStringArray(messages, "bringItems"),
+    };
+  },
+  whatToPrepare(messages) {
+    return {
+      title: requireString(messages, "prepareTitle"),
+      paragraphs: requireStringArray(messages, "prepareItems"),
+    };
+  },
+  feesAndArea(messages) {
+    return {
+      title: requireString(messages, "feesTitle"),
+      paragraphs: requireStringArray(messages, "feesParagraphs"),
+    };
+  },
   hero(messages) {
     return {
       title: requireString(messages, "heroTitle"),
@@ -189,6 +220,14 @@ function requireTable(messages: MessagesSlice, key: string): SplitHeroContent["t
     shoulderHeader: table.shoulderHeader,
     rows: rows as Array<{ size: string; shoulder: string }>,
   };
+}
+
+function requireCards(messages: MessagesSlice, key: string): Array<{ title: string; description: string }> {
+  const cards = messages[key];
+  if (!Array.isArray(cards) || cards.length === 0) {
+    throw new Error(`resolve-slide-content: missing cards "${key}"`);
+  }
+  return cards as Array<{ title: string; description: string }>;
 }
 
 function resolveSplitHeroDualMedia(messages: MessagesSlice, contentKey: string): SplitHeroDualMediaContent {
@@ -395,6 +434,12 @@ function resolveTextCalloutBlock(messages: MessagesSlice, contentKey: string): T
 }
 
 function resolveOutcomeGrid(messages: MessagesSlice, contentKey: string): OutcomeGridContent {
+  if (contentKey === "whoItSuits") {
+    return {
+      title: requireString(messages, "whoItSuitsTitle"),
+      outcomes: requireCards(messages, "whoItSuitsCards"),
+    };
+  }
   if (contentKey !== "sizeOutcomes") {
     throw new Error(`resolve-slide-content: no outcome_grid extractor for "${contentKey}"`);
   }
@@ -535,6 +580,19 @@ export function resolveSlideContent<T extends ProductSlideSectionType>(
   }
 
   throw new Error(`resolve-slide-content: section type "${sectionType}" not implemented yet`);
+}
+
+export type StepGridContent = {
+  title: string;
+  intro?: string;
+  steps: Array<{ title: string; description: string }>;
+};
+
+export function resolveStepGrid(messages: MessagesSlice, contentKey: string): StepGridContent {
+  if (contentKey === "howItWorks") {
+    return { title: requireString(messages, "howItWorksTitle"), steps: requireCards(messages, "howItWorksSteps") };
+  }
+  return { ...resolveMeasurementHeader(messages), steps: resolveMeasurementSteps(messages) };
 }
 
 export function resolveMeasurementSteps(

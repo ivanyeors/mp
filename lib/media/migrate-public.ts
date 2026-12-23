@@ -8,6 +8,7 @@ export const LANDING_PUBLIC_DEFAULTS: Array<{ slotKey: string; publicPath: strin
   { slotKey: "landing_cervical_neck", publicPath: "/mpillow-cervical-neck.webp" },
   { slotKey: "landing_basic_pillow", publicPath: "/basic-mpillow.webp" },
   { slotKey: "landing_premium_pillow", publicPath: "/DarkMpillowImage-WEB.jpg" },
+  { slotKey: "landing_home_fitting", publicPath: "/DSC03705.webp" },
   { slotKey: "landing_mbolster", publicPath: "/808907f4-ac2b-499a-ace6-69933883b2f5.webp" },
   { slotKey: "landing_founder", publicPath: "/Darrenyeo-profileshoot_2.webp" },
 ];

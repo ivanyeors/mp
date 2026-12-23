@@ -21,6 +21,7 @@ export const SECTION_TYPE_LABELS: Record<string, string> = {
   marquee: "Marquee",
   stories: "Testimonials",
   pick_your_mpillow: "Pick your Mpillow",
+  home_fitting: "Home fitting",
   neck_pains: "Neck pains",
   why_choose_highlights: "Why choose",
   product_card: "Product card",

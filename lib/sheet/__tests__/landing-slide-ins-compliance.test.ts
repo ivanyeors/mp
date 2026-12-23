@@ -14,6 +14,7 @@ const SLIDE_INS = [
   "cervical-neck-support.tsx",
   "ambassadors-slide-in.tsx",
   "size-matters-slide-in.tsx",
+  "home-fitting-slide-in.tsx",
 ] as const
 
 const slideInDir = join(process.cwd(), "components/slide-in-pages")
@@ -43,6 +44,7 @@ describe("landing slide-in safe-area compliance", () => {
       "cervical-neck-support.tsx",
       "ambassadors-slide-in.tsx",
       "size-matters-slide-in.tsx",
+      "home-fitting-slide-in.tsx",
     ] as const
 
     for (const file of framed) {
