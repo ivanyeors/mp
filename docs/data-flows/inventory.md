@@ -155,15 +155,19 @@ flowchart TD
 - **An altered filling is made when it is used** (ADR 0076). The rule is
   `drawOnBases` in `lib/inventory/alteration-stock.ts`: a use takes the altered
   filling's own count first, and the rest is made from the base.
-  `loadAlterationBases` says which Items have a base. **The rule is written;
-  nothing calls it yet.** Until each part below is built, a sale takes only the
-  altered filling's own count and the checks read only that count.
+  `loadAlterationBases` says which Items have a base. Until slice 02 below is
+  built, a sale still takes only the altered filling's own count.
   - *Coming, slice 02:* an Order's sale keeps its `sale` row on the altered
     Item, and `deduct_order_stock` writes the missing part beside it as a
     conversion (`+k` altered, `−k` base, `assemble`, `made_when_used`).
-  - *Coming, slice 03:* Save assignment, the shop's pillow check and Staff order
-    builds refuse only when the base cannot cover the rest. The base's own use
-    and every filling made from it count as one number.
+  - **Checks before a sale** count the base: Save assignment, Accept, Request
+    payment, the shop's pillow check and Staff order builds. `loadShelf` in
+    `lib/inventory/build-stock.ts` reads the counts of the build's Items and of
+    their bases, and `shelfShortages` says what is short. The base's own use and
+    every filling made from it count as one number, and so do holds by other
+    pillows in the same cart or Order. A refusal is on the base and names the
+    altered fillings too. `lib/inventory/build-stock.check.ts` fails when a new
+    reader of `inventory_balances` does not go this way.
   - *Coming, slice 04:* Stock out in Inventory follows the same rule, and the
     Inventory page, the low-stock mark and Telegram show what the base can still
     give.

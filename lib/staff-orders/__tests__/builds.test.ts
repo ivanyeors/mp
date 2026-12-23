@@ -769,6 +769,77 @@ describe("the order a build becomes", () => {
     });
   });
 
+  describe("a filling made from another when it is used", () => {
+    const HOME = 110;
+    const FOLD = 73;
+    const NECK = 42;
+    const PREFIX = "Not enough stock to build Mpillow Premium · Size M: ";
+    const base = (n: number) => {
+      h.db.inventory_balances.find((b) => b.item_id === FILL_S)!.on_hand = n;
+    };
+    const cells = (id: number, count: number, section = "left") =>
+      Array.from({ length: count }, (_, i) => cell(section, "front", i + 1, id));
+    const MIXED = [...cells(FILL_S, 3), ...cells(HOME, 1, "center"), ...cells(FOLD, 3, "right")];
+    beforeEach(() => {
+      const altered = (id: number, name: string) => ({
+        id,
+        category: "filling",
+        name,
+        subtype: null,
+        size: "S",
+        is_active: true,
+        alteration_of_item_id: FILL_S,
+      });
+      h.db.items.push(altered(HOME, "6D Home"), altered(FOLD, "6D Fold"));
+      h.db.items.push({ id: NECK, category: "accessories", name: "Cervical Neck Support", subtype: null, size: "M", is_active: true });
+      h.db.item_prices.push({ item_id: HOME, cost_price: 3 }, { item_id: FOLD, cost_price: 3 }, { item_id: NECK, cost_price: 10, msrp: 38 });
+      h.db.inventory_balances.push({ item_id: FOLD, on_hand: 2 });
+    });
+
+    it("is quoted at the same price while the base has a pouch, and refused by both names when it has none", async () => {
+      base(1);
+      const q = await quoted({ builds: [build({ placements: cells(HOME, 1) })] });
+      expect(q).toMatchObject({ goodsSubtotal: 460, total: 460 });
+      base(0);
+      expect(await refusal({ builds: [build({ placements: cells(HOME, 1) })] })).toBe(
+        `${PREFIX}6D S (need 1, have 0; includes 6D Home S).`,
+      );
+    });
+
+    it("counts the base's own use and both altered fillings together", async () => {
+      base(5);
+      await quoted({ builds: [build({ placements: MIXED })] });
+      base(4);
+      expect(await refusal({ builds: [build({ placements: MIXED })] })).toBe(
+        `${PREFIX}6D S (need 5, have 4; includes 6D Fold S, 6D Home S).`,
+      );
+    });
+
+    it("takes an earlier build on the Order off the base", async () => {
+      base(2);
+      const one = build({ placements: cells(HOME, 1) });
+      const plain = build({ placements: cells(FILL_S, 1) });
+      await quoted({ builds: [one, plain] });
+      expect(await refusal({ builds: [one, one, plain] })).toBe(`${PREFIX}6D S (need 1, have 0).`);
+    });
+
+    it("judges a Neck support made of one the same way", async () => {
+      const placements = [{ ...cell("center", "middle", 1, NECK), made_of_item_id: HOME }];
+      base(1);
+      await quoted({ builds: [build({ placements })] });
+      base(0);
+      expect(await refusal({ builds: [build({ placements })] })).toBe(`${PREFIX}6D S (need 1, have 0; includes 6D Home S).`);
+    });
+
+    it("is checked by the same rule again before the customer pays", async () => {
+      base(1);
+      const { items } = await made({ placements: cells(HOME, 1) });
+      expect(await savedBuildsShortage(admin(), items as never)).toBeNull();
+      base(0);
+      expect(await savedBuildsShortage(admin(), items as never)).toMatch(/6D S \(need 1, have 0; includes 6D Home S\)/);
+    });
+  });
+
   it("takes out the recipe and the chosen fillings, for a pillow and for a bolster", async () => {
     h.msrp = 190;
     const q = await quoted({

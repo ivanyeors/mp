@@ -5,6 +5,7 @@ import {
   type ComposedSellableRef,
 } from "@/lib/ecommerce/inventory-deduction";
 import { listedItemIds } from "@/lib/ecommerce/products";
+import { loadShelf, nameWithIncludes, shelfShortages } from "@/lib/inventory/build-stock";
 import { loadNeckSupports } from "@/lib/inventory/neck-supports";
 import { madeOf, toStockLines } from "@/lib/spatial-fillings/core";
 import type { BolsterVariant, ComponentOption, ConfigLine, CustomizationProductType, FillingLine } from "@/lib/types/customization";
@@ -311,46 +312,22 @@ async function validateComposedBuild(
     needed.set(line.item_id, (needed.get(line.item_id) ?? 0) + line.quantity * orderQuantity);
   }
 
-  const itemIds = [...needed.keys()];
-  if (itemIds.length === 0) {
+  if (needed.size === 0) {
     return { valid: true, shortages: [], needed };
   }
 
-  const { data: balances } = await admin
-    .from("inventory_balances")
-    .select("item_id, on_hand")
-    .in("item_id", itemIds);
-
-  const stockMap = new Map<number, number>(
-    (balances ?? []).map((b: { item_id: number; on_hand: number }) => [b.item_id, b.on_hand])
-  );
-
-  const { data: items } = await admin
-    .from("items")
-    .select("id, name, subtype")
-    .in("id", itemIds);
-
-  const nameMap = new Map<number, string>(
-    (items ?? []).map((i: { id: number; name: string; subtype: string | null }) => [
-      i.id,
-      i.subtype ? `${i.name} (${i.subtype})` : i.name,
-    ])
-  );
-
-  const shortages: { item_id: number; name: string; needed: number; available: number }[] = [];
-
-  for (const [itemId, qty] of needed) {
-    const available = stockMap.get(itemId) ?? 0;
-    const total = qty + (reserved.get(itemId) ?? 0);
-    if (available < total) {
-      shortages.push({
-        item_id: itemId,
-        name: nameMap.get(itemId) ?? `Item #${itemId}`,
-        needed: total,
-        available,
-      });
-    }
-  }
+  const shelf = await loadShelf(admin, [...needed.keys(), ...reserved.keys()]);
+  const nameOf = (itemId: number) => {
+    const item = shelf.items.get(itemId);
+    if (!item) return `Item #${itemId}`;
+    return item.subtype ? `${item.name} (${item.subtype})` : item.name;
+  };
+  const shortages = shelfShortages(needed, shelf, reserved).map((s) => ({
+    item_id: s.itemId,
+    name: nameWithIncludes(s, nameOf),
+    needed: s.needed + s.reserved,
+    available: s.onHand,
+  }));
 
   return { valid: shortages.length === 0, shortages, needed };
 }

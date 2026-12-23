@@ -2235,6 +2235,69 @@ describe("The filling a Neck support is made of is carried from hold to Order", 
     expect((await accept()).status).toBe(200);
   });
 
+  describe("a filling made from another when it is used", () => {
+    const BASE = 67;
+    const HOME = 110;
+    const FOLD = 73;
+    const base = (n: number) => {
+      f.rows("inventory_balances").find((b) => b.item_id === BASE)!.on_hand = n;
+    };
+    const cells = (id: number, count: number, section = "left") => Array.from({ length: count }, (_, i) => at(section, i + 1, id));
+    beforeEach(() => {
+      const filling = (id: number, name: string, alteration_of_item_id: number | null) => ({
+        id,
+        name,
+        subtype: null,
+        size: "S",
+        category: "filling",
+        price_family: null,
+        alteration_of_item_id,
+      });
+      f.rows("items").push(filling(BASE, "6D", null), filling(HOME, "6D Home", BASE), filling(FOLD, "6D Fold", BASE));
+      for (const id of [BASE, HOME, FOLD]) f.rows("item_prices").push({ item_id: id, msrp: null, cost_price: 1 });
+      f.rows("inventory_balances").push({ item_id: BASE, on_hand: 0 }, { item_id: HOME, on_hand: 0 }, { item_id: FOLD, on_hand: 2 });
+    });
+
+    it("assign and Accept count the base, and name both when it is short", async () => {
+      await heldAndPaid({ skip: true });
+      const short = await assignPillow({ placements: cells(HOME, 1) });
+      expect(short.status).toBe(409);
+      expect(short.body.error).toBe("Insufficient stock to assign: 6D S (includes 6D Home S): need 1, have 0");
+      base(1);
+      const saved = await assignPillow({ placements: cells(HOME, 1) });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      base(0);
+      const refused = await accept();
+      expect(refused.status).toBe(409);
+      expect(refused.body.error).toBe("Insufficient stock to accept: 6D S (includes 6D Home S): need 1, have 0");
+      base(1);
+      expect((await accept()).status).toBe(200);
+    });
+
+    it("counts the base's own use and both altered fillings together", async () => {
+      const placements = [...cells(BASE, 3), ...cells(HOME, 1, "center"), ...cells(FOLD, 3, "right")];
+      await heldAndPaid({ skip: true });
+      base(4);
+      expect((await assignPillow({ placements })).body.error).toBe(
+        "Insufficient stock to assign: 6D S (includes 6D Fold S, 6D Home S): need 5, have 4",
+      );
+      base(5);
+      const saved = await assignPillow({ placements });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    });
+
+    it("judges a Neck support made of one the same way", async () => {
+      const placements = [at("center", 1, NECK, HOME)];
+      await heldAndPaid({ skip: true });
+      expect((await assignPillow({ placements })).body.error).toBe(
+        "Insufficient stock to assign: 6D S (includes 6D Home S): need 1, have 0",
+      );
+      base(1);
+      const saved = await assignPillow({ placements });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    });
+  });
+
   it("one not chosen on a Result assigned earlier does not block Accept", async () => {
     f.rows("inventory_balances").find((b) => b.item_id === NECK)!.on_hand = 0;
     await assignedBeforeTheChoice();
