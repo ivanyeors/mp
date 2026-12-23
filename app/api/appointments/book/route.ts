@@ -1,12 +1,20 @@
 import { NextResponse } from "next/server";
 import { z } from "zod/v4";
-import { bookCalendarSlot, hasRoomFor } from "@/lib/appointments/book-slot";
+import { bookCalendarSlot, hasRoomFor, hasRoomForHomeVisit } from "@/lib/appointments/book-slot";
+import { homeAddressSchema } from "@/lib/appointments/home-address";
+import { homeVisitAreaCheck, homeVisitSpanMinutes, parseSgPostalCode } from "@/lib/appointments/home-visit";
 import { LANGUAGE_PREFERENCES, languagePreferenceNotes } from "@/lib/appointments/language";
 import { normalizePhone } from "@/lib/appointments/phone";
-import { MAX_PARTY_SIZE, isOfferableSlot, partySpanMs } from "@/lib/appointments/slots";
+import {
+  MAX_PARTY_SIZE,
+  isOfferableHomeVisitSlot,
+  isOfferableSlot,
+  partySpanMs,
+} from "@/lib/appointments/slots";
 import {
   APPOINTMENT_SETTING_KEYS,
   parseAppointmentSettings,
+  type AppointmentSettings,
 } from "@/lib/appointments/settings";
 import { getLocation } from "@/lib/locations";
 import { recordBoxConsentByEmail } from "@/lib/marketing-consent/consent";
@@ -16,8 +24,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const BookSchema = z.object({
-  location_id: z.string().min(1),
+const guestFields = {
   start_iso: z.string().min(1),
   party_size: z.number().int().min(1).max(MAX_PARTY_SIZE).default(1),
   guest_name: z.string().min(1).max(200),
@@ -26,12 +33,63 @@ const BookSchema = z.object({
   appointment_type: z.enum(["customisation", "readjustment"]).default("customisation"),
   language_preference: z.enum(LANGUAGE_PREFERENCES).default("none"),
   marketing_email: z.boolean().optional(),
+};
+
+const StudioSchema = z.object({
+  ...guestFields,
+  visit: z.literal("studio").default("studio"),
+  location_id: z.string().min(1),
 });
 
+const HomeSchema = z.object({
+  ...guestFields,
+  visit: z.literal("home"),
+  home_address: homeAddressSchema,
+});
+
+type BookBody = z.infer<typeof StudioSchema> | z.infer<typeof HomeSchema>;
+
+function parseBody(raw: unknown): BookBody {
+  const home = typeof raw === "object" && raw !== null && "visit" in raw && raw.visit === "home";
+  return home ? HomeSchema.parse(raw) : StudioSchema.parse(raw);
+}
+
+async function studioPlace(id: string): Promise<{ location: { id: string; address: string } } | Response> {
+  const location = await getLocation(id);
+  if (!location) return NextResponse.json({ error: "Unknown location" }, { status: 404 });
+  if (!location.address) {
+    return NextResponse.json({ error: "Location has no address" }, { status: 400 });
+  }
+  if (!location.bookable) {
+    return NextResponse.json(
+      { error: "This location is not taking bookings right now" },
+      { status: 409 },
+    );
+  }
+  return { location: { id: location.id, address: location.address } };
+}
+
+function homeVisitRefusal(postalCode: string, settings: AppointmentSettings): Response | null {
+  if (!settings.homeVisitsEnabled) {
+    return NextResponse.json(
+      { error: "Home visits are not taking bookings right now", code: "home_visits_disabled" },
+      { status: 409 },
+    );
+  }
+  if (homeVisitAreaCheck(postalCode, settings) !== "ok") {
+    return NextResponse.json(
+      { error: "We don't do home visits at this postal code yet", code: "postal_outside" },
+      { status: 409 },
+    );
+  }
+  return null;
+}
+
+
 export async function POST(req: Request) {
-  let parsed: z.infer<typeof BookSchema>;
+  let parsed: BookBody;
   try {
-    parsed = BookSchema.parse(await req.json());
+    parsed = parseBody(await req.json());
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Invalid body" },
@@ -53,6 +111,13 @@ export async function POST(req: Request) {
   const phone = normalizePhone(parsed.phone);
   if (!phone) return NextResponse.json({ error: "Invalid phone" }, { status: 400 });
 
+  if (parsed.visit === "home" && !parseSgPostalCode(parsed.home_address.postalCode)) {
+    return NextResponse.json(
+      { error: "Enter a valid 6-digit Singapore postal code", code: "postal_invalid" },
+      { status: 400 },
+    );
+  }
+
   const limited = await tooManyRequests(
     [
       { bucket: "booking-ip", key: clientIp(req), windowMs: 60 * 60_000, max: 10 },
@@ -63,17 +128,8 @@ export async function POST(req: Request) {
   );
   if (limited) return limited;
 
-  const location = await getLocation(parsed.location_id);
-  if (!location) return NextResponse.json({ error: "Unknown location" }, { status: 404 });
-  if (!location.address) {
-    return NextResponse.json({ error: "Location has no address" }, { status: 400 });
-  }
-  if (!location.bookable) {
-    return NextResponse.json(
-      { error: "This location is not taking bookings right now" },
-      { status: 409 },
-    );
-  }
+  const place = parsed.visit === "home" ? { homeAddress: parsed.home_address } : await studioPlace(parsed.location_id);
+  if (place instanceof Response) return place;
 
   const admin = supabaseAdmin();
   const { data, error } = await admin
@@ -84,10 +140,17 @@ export async function POST(req: Request) {
   const stored: Record<string, string> = {};
   for (const row of data ?? []) stored[row.key] = row.value;
   const settings = parseAppointmentSettings(stored);
+  if (parsed.visit === "home") {
+    const refused = homeVisitRefusal(parsed.home_address.postalCode, settings);
+    if (refused) return refused;
+  }
   const party = parsed.party_size;
   const startIso = new Date(startMs).toISOString();
-  const endIso = new Date(startMs + partySpanMs(party, settings)).toISOString();
-  if (!isOfferableSlot(startIso, endIso, settings, new Date(), party)) {
+  const spanMs =
+    parsed.visit === "home" ? homeVisitSpanMinutes(party, settings) * 60_000 : partySpanMs(party, settings);
+  const endIso = new Date(startMs + spanMs).toISOString();
+  const offerable = parsed.visit === "home" ? isOfferableHomeVisitSlot : isOfferableSlot;
+  if (!offerable(startIso, endIso, settings, new Date(), party)) {
     return NextResponse.json({ error: "That time is not a bookable slot" }, { status: 400 });
   }
 
@@ -96,14 +159,15 @@ export async function POST(req: Request) {
     // the last free seats of a slot can both pass the seat count and overbook it;
     // acceptable for low booking volume. Add a per-slot advisory lock if contention shows up.
     // A re-adjustment slot a customer is paying for (ADR 0024) takes a seat.
-    if (!(await hasRoomFor(startIso, party, settings))) {
+    const roomFor = parsed.visit === "home" ? hasRoomForHomeVisit : hasRoomFor;
+    if (!(await roomFor(startIso, party, settings))) {
       return NextResponse.json({ error: "Slot no longer available" }, { status: 409 });
     }
 
     const { eventId, contact } = await bookCalendarSlot({
       startIso,
       endIso,
-      location: { id: location.id, address: location.address },
+      ...place,
       guestName: parsed.guest_name,
       phone,
       email: parsed.email,

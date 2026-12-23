@@ -60,6 +60,7 @@ const booking = (kind: MyBooking["kind"], over: Partial<MyBooking> = {}): MyBook
   locationId: null,
   locationName: "Mpillow Studio",
   partySize: 1,
+  visit: "studio",
   changeable: true,
   feeDueAtVisit: null,
   orderItemId: kind === "readjustment" ? "i-premium" : null,

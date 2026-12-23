@@ -29,6 +29,7 @@ const event = (extra: Record<string, unknown> = {}) => ({
   locationId: "loc-1",
   readjustmentBookingId: null as string | null,
   partySize: 1,
+  visit: "studio" as const,
   privateProps: {},
   ...extra,
 });

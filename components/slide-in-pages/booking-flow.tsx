@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n/use-i18n";
 import { monthKey, useOpenBookingDays } from "@/hooks/use-open-booking-days";
 import { type ApptType } from "@/lib/appointments/appt-type";
+import { appointmentIcsHref } from "@/lib/appointments/ics";
 import { MAX_PARTY_SIZE } from "@/lib/appointments/slots";
 import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import { LANGUAGE_PREFERENCES, type LanguagePreference } from "@/lib/appointments/language";
@@ -78,15 +79,14 @@ function slotRangeLabel(slot: Slot): string {
 const PARTY_SIZES = Array.from({ length: MAX_PARTY_SIZE }, (_, i) => i + 1);
 
 function icsHref(loc: Location, slot: Slot, summary: string, description: string, eventId: string | null): string {
-  const params = new URLSearchParams({
+  return appointmentIcsHref({
     summary: `Mpillow ${summary}`,
-    start: slot.startIso,
-    end: slot.endIso,
-    location: [loc.name, loc.address].filter(Boolean).join(", "),
+    startIso: slot.startIso,
+    endIso: slot.endIso,
     description,
     uid: eventId ?? `${slot.id}@mpillow`,
+    place: { visit: "studio", location: [loc.name, loc.address].filter(Boolean).join(", ") },
   });
-  return `/api/appointments/ics?${params.toString()}`;
 }
 
 export type ReadjustmentBooking = {

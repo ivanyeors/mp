@@ -25,7 +25,7 @@ const iso = (hour: number) => new Date(at(hour)).toISOString();
 const hours = (slots: { startIso: string }[]) =>
   slots.map((s) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Singapore", hour: "2-digit", hour12: false }).format(new Date(s.startIso))));
 const seat = (from: number, to: number, party = 1) => ({ startMs: at(from), endMs: at(to), party });
-const occ = (o: Partial<Occupancy>): Occupancy => ({ blocks: [], seats: [], ...o });
+const occ = (o: Partial<Occupancy>): Occupancy => ({ blocks: [], seats: [], homeVisits: [], ...o });
 
 describe("partySeatsPerSlot", () => {
   it("fills each slot up to capacity before using the next one", () => {
@@ -175,7 +175,7 @@ describe("occupancyFromEvents", () => {
       P2,
       { excludeEventId: "mine" },
     );
-    expect(out).toEqual({ blocks: [], seats: [] });
+    expect(out).toEqual({ blocks: [], seats: [], homeVisits: [] });
   });
 
   it("blocks a whole Singapore day for an all-day busy event", () => {

@@ -1,3 +1,4 @@
+import { HOME_VISIT_PROP, HOME_VISIT_VALUE, homeVisitSpanMinutes, type VisitKind } from "./home-visit";
 import { minutesOf, type AppointmentSettings } from "./settings";
 
 export type BusyInterval = { startMs: number; endMs: number };
@@ -64,12 +65,12 @@ export const MAX_PARTY_SIZE = 4;
 
 export type SeatedBooking = BusyInterval & { party: number };
 
-export type Occupancy = { blocks: BusyInterval[]; seats: SeatedBooking[] };
+export type Occupancy = { blocks: BusyInterval[]; seats: SeatedBooking[]; homeVisits: BusyInterval[] };
 
 export type BusyOrOccupancy = BusyInterval[] | Occupancy;
 
 function toOccupancy(taken: BusyOrOccupancy): Occupancy {
-  return Array.isArray(taken) ? { blocks: taken, seats: [] } : taken;
+  return Array.isArray(taken) ? { blocks: taken, seats: [], homeVisits: [] } : taken;
 }
 
 export function partySeatsPerSlot(party: number, capacity: number): number[] {
@@ -100,19 +101,29 @@ export function seatsTaken(
   return used;
 }
 
+function homeVisitSeatsTaken(
+  homeVisits: readonly BusyInterval[],
+  startMs: number,
+  endMs: number,
+  settings: AppointmentSettings,
+): number {
+  return homeVisits.filter((v) => startMs < v.endMs && endMs > v.startMs).length * settings.homeVisitSeats;
+}
+
 export function partyFits(
   taken: BusyOrOccupancy,
   settings: AppointmentSettings,
   startMs: number,
   party: number,
 ): boolean {
-  const { blocks, seats } = toOccupancy(taken);
+  const { blocks, seats, homeVisits } = toOccupancy(taken);
   const slotMs = Math.max(1, settings.durationMinutes) * 60_000;
   return partySeatsPerSlot(party, settings.slotCapacity).every((need, i) => {
     const from = startMs + i * slotMs;
     const to = from + slotMs;
     if (overlaps(from, to, blocks)) return false;
-    return seatsTaken(seats, from, to, settings) + need <= settings.slotCapacity;
+    const used = seatsTaken(seats, from, to, settings) + homeVisitSeatsTaken(homeVisits, from, to, settings);
+    return used + need <= settings.slotCapacity;
   });
 }
 
@@ -141,6 +152,33 @@ export function blockedRangesToBusy(
 
 export type SgtDay = { y: number; m: number; d: number };
 
+function minuteOfDayMs(day: SgtDay, minutes: number): number {
+  return sgtLocalToUtcMs(day.y, day.m, day.d, Math.floor(minutes / 60), minutes % 60);
+}
+
+function dayStarts(settings: AppointmentSettings, day: SgtDay, spanMinutes: number): number[] {
+  const dow = new Date(Date.UTC(day.y, day.m - 1, day.d)).getUTCDay();
+  const duration = Math.max(1, settings.durationMinutes);
+  const out: number[] = [];
+  for (const w of settings.availability[dow] ?? []) {
+    const from = minutesOf(w.start);
+    const to = minutesOf(w.end);
+    if (from == null || to == null) continue;
+    for (let t = from; t + spanMinutes <= to; t += duration) out.push(minuteOfDayMs(day, t));
+  }
+  return out;
+}
+
+function withBlockedRanges(taken: BusyOrOccupancy, settings: AppointmentSettings): Occupancy {
+  const occ = toOccupancy(taken);
+  return { ...occ, blocks: [...occ.blocks, ...blockedRangesToBusy(settings.blockedRanges)] };
+}
+
+function toOffer(startMs: number, spanMinutes: number): SlotOffer {
+  const startIso = new Date(startMs).toISOString();
+  return { startIso, endIso: new Date(startMs + spanMinutes * 60_000).toISOString(), id: `slot_${startIso}` };
+}
+
 export function listDaySlots(
   taken: BusyOrOccupancy,
   settings: AppointmentSettings,
@@ -148,41 +186,88 @@ export function listDaySlots(
   now: Date = new Date(),
   party = 1,
 ): SlotOffer[] {
-  const dow = new Date(Date.UTC(day.y, day.m - 1, day.d)).getUTCDay();
-  const windows = settings.availability[dow] ?? [];
-  if (!windows.length) return [];
+  const span = partySeatsPerSlot(party, settings.slotCapacity).length * Math.max(1, settings.durationMinutes);
+  const all = withBlockedRanges(taken, settings);
+  return dayStarts(settings, day, span)
+    .filter((startMs) => startMs > now.getTime() && partyFits(all, settings, startMs, party))
+    .map((startMs) => toOffer(startMs, span));
+}
 
-  const duration = Math.max(1, settings.durationMinutes);
-  const span = partySeatsPerSlot(party, settings.slotCapacity).length * duration;
-  const nowMs = now.getTime();
-  const occ = toOccupancy(taken);
-  const all: Occupancy = {
-    blocks: [...occ.blocks, ...blockedRangesToBusy(settings.blockedRanges)],
-    seats: occ.seats,
-  };
-  const out: SlotOffer[] = [];
+export function widenByTravel(visit: BusyInterval, settings: AppointmentSettings): BusyInterval {
+  const travelMs = settings.homeVisitTravelMinutes * 60_000;
+  return { startMs: visit.startMs - travelMs, endMs: visit.endMs + travelMs };
+}
 
-  for (const w of windows) {
-    const from = minutesOf(w.start);
-    const to = minutesOf(w.end);
-    if (from == null || to == null) continue;
-    for (let t = from; t + span <= to; t += duration) {
-      const startMs = sgtLocalToUtcMs(day.y, day.m, day.d, Math.floor(t / 60), t % 60);
-      if (startMs <= nowMs) continue;
-      if (!partyFits(all, settings, startMs, party)) continue;
+export function homeVisitWithTravel(startMs: number, party: number, settings: AppointmentSettings): BusyInterval {
+  return widenByTravel({ startMs, endMs: startMs + homeVisitSpanMinutes(party, settings) * 60_000 }, settings);
+}
 
-      const startIso = new Date(startMs).toISOString();
-      out.push({
-        startIso,
-        endIso: new Date(startMs + span * 60_000).toISOString(),
-        id: `slot_${startIso}`,
-      });
-    }
-  }
-  return out;
+export function homeVisitFits(
+  taken: BusyOrOccupancy,
+  settings: AppointmentSettings,
+  startMs: number,
+  party: number,
+): boolean {
+  const { blocks, seats, homeVisits } = toOccupancy(taken);
+  const trip = homeVisitWithTravel(startMs, party, settings);
+  if (overlaps(trip.startMs, trip.endMs, blocks) || overlaps(trip.startMs, trip.endMs, homeVisits)) return false;
+
+  const slotMs = Math.max(1, settings.durationMinutes) * 60_000;
+  const studioSlots = dayStarts(settings, sgtParts(startMs), slotMs / 60_000)
+    .map((from) => ({ startMs: from, endMs: from + slotMs }))
+    .filter((s) => overlaps(s.startMs, s.endMs, [trip]));
+  const arrivals = [trip.startMs, ...seats.map((s) => s.startMs).filter((ms) => ms > trip.startMs && ms < trip.endMs)];
+  return [...studioSlots, ...arrivals.map((ms) => ({ startMs: ms, endMs: ms + 1 }))].every(
+    (s) => seatsTaken(seats, s.startMs, s.endMs, settings) + settings.homeVisitSeats <= settings.slotCapacity,
+  );
+}
+
+function sgtDaysAhead(day: SgtDay, now: Date): number {
+  const today = sgtParts(now.getTime());
+  return (Date.UTC(day.y, day.m - 1, day.d) - Date.UTC(today.y, today.m - 1, today.d)) / 86_400_000;
+}
+
+export function listHomeVisitDaySlots(
+  taken: BusyOrOccupancy,
+  settings: AppointmentSettings,
+  day: SgtDay,
+  now: Date = new Date(),
+  party = 1,
+): SlotOffer[] {
+  if (!settings.homeVisitsEnabled || sgtDaysAhead(day, now) < settings.homeVisitLeadDays) return [];
+  const span = homeVisitSpanMinutes(party, settings);
+  const all = withBlockedRanges(taken, settings);
+  return dayStarts(settings, day, span)
+    .filter((startMs) => startMs > now.getTime() && homeVisitFits(all, settings, startMs, party))
+    .map((startMs) => toOffer(startMs, span));
+}
+
+function listVisitDaySlots(
+  visit: VisitKind,
+  ...args: Parameters<typeof listDaySlots>
+): SlotOffer[] {
+  return visit === "home" ? listHomeVisitDaySlots(...args) : listDaySlots(...args);
 }
 
 const MAX_BOOKING_AHEAD_MS = 366 * 24 * 60 * 60 * 1000;
+
+function isOfferable(
+  visit: VisitKind,
+  startIso: string,
+  endIso: string,
+  settings: AppointmentSettings,
+  now: Date,
+  party: number,
+): boolean {
+  const startMs = Date.parse(startIso);
+  const endMs = Date.parse(endIso);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return false;
+  if (startMs - now.getTime() > MAX_BOOKING_AHEAD_MS) return false;
+  const p = sgtParts(startMs);
+  return listVisitDaySlots(visit, [], settings, { y: p.y, m: p.m, d: p.d }, now, party).some(
+    (s) => Date.parse(s.startIso) === startMs && Date.parse(s.endIso) === endMs,
+  );
+}
 
 export function isOfferableSlot(
   startIso: string,
@@ -191,14 +276,17 @@ export function isOfferableSlot(
   now: Date = new Date(),
   party = 1,
 ): boolean {
-  const startMs = Date.parse(startIso);
-  const endMs = Date.parse(endIso);
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return false;
-  if (startMs - now.getTime() > MAX_BOOKING_AHEAD_MS) return false;
-  const p = sgtParts(startMs);
-  return listDaySlots([], settings, { y: p.y, m: p.m, d: p.d }, now, party).some(
-    (s) => Date.parse(s.startIso) === startMs && Date.parse(s.endIso) === endMs,
-  );
+  return isOfferable("studio", startIso, endIso, settings, now, party);
+}
+
+export function isOfferableHomeVisitSlot(
+  startIso: string,
+  endIso: string,
+  settings: AppointmentSettings,
+  now: Date = new Date(),
+  party = 1,
+): boolean {
+  return isOfferable("home", startIso, endIso, settings, now, party);
 }
 
 export type DaySuggestion = { date: string; count: number };
@@ -216,7 +304,12 @@ export function daysThroughNextMonth(now: Date = new Date()): number {
 export function suggestNextDays(
   busy: BusyOrOccupancy,
   settings: AppointmentSettings,
-  { minSlots = 3, maxDays = 3, party = 1 }: { minSlots?: number; maxDays?: number; party?: number } = {},
+  {
+    minSlots = 3,
+    maxDays = 3,
+    party = 1,
+    visit = "studio",
+  }: { minSlots?: number; maxDays?: number; party?: number; visit?: VisitKind } = {},
   now: Date = new Date(),
 ): DaySuggestion[] {
   const today = sgtParts(now.getTime());
@@ -225,7 +318,7 @@ export function suggestNextDays(
   const any: DaySuggestion[] = [];
   for (let i = 0; i < span && roomy.length < maxDays; i++) {
     const day = addSgtDays(today.y, today.m, today.d, i);
-    const count = listDaySlots(busy, settings, day, now, party).length;
+    const count = listVisitDaySlots(visit, busy, settings, day, now, party).length;
     if (!count) continue;
     const hit = { date: formatSgtDay(day), count };
     if (any.length < maxDays) any.push(hit);
@@ -242,13 +335,14 @@ export function monthOpenDays(
   month: SgtMonth,
   now: Date = new Date(),
   party = 1,
+  visit: VisitKind = "studio",
 ): DaySuggestion[] {
   const daysInMonth = new Date(Date.UTC(month.y, month.m, 0)).getUTCDate();
   const latestMs = now.getTime() + MAX_BOOKING_AHEAD_MS;
   const out: DaySuggestion[] = [];
   for (let d = 1; d <= daysInMonth; d++) {
     const day = { y: month.y, m: month.m, d };
-    const count = listDaySlots(busy, settings, day, now, party).filter(
+    const count = listVisitDaySlots(visit, busy, settings, day, now, party).filter(
       (s) => Date.parse(s.startIso) <= latestMs,
     ).length;
     if (count) out.push({ date: formatSgtDay(day), count });
@@ -288,6 +382,7 @@ export type EventGuest = {
   notes?: string[];
   readjustmentBookingId?: string;
   partySize?: number;
+  visit?: VisitKind;
 };
 
 export const LOCATION_ID_PROP = "mpLocationId";
@@ -332,7 +427,8 @@ export function buildEventInsertBody(guest: EventGuest): EventInsertBody {
     body.attendees = [{ email: guest.email, displayName: guest.guestName }];
   }
   const priv: Record<string, string> = {};
-  if (guest.locationId) priv[LOCATION_ID_PROP] = guest.locationId;
+  if (guest.visit === "home") priv[HOME_VISIT_PROP] = HOME_VISIT_VALUE;
+  else if (guest.locationId) priv[LOCATION_ID_PROP] = guest.locationId;
   if (guest.readjustmentBookingId) priv[READJUSTMENT_BOOKING_PROP] = guest.readjustmentBookingId;
   if (guest.partySize) priv[PARTY_SIZE_PROP] = String(guest.partySize);
   if (Object.keys(priv).length > 0) body.extendedProperties = { private: priv };

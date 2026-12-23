@@ -7,6 +7,8 @@ type Interval = { startMs: number; endMs: number };
 const h = vi.hoisted(() => ({
   freeBusy: vi.fn<(fromIso: string, toIso: string, settings?: unknown, opts?: unknown) => Promise<Interval[]>>(),
   seats: [] as (Interval & { party: number })[],
+  homeVisits: [] as Interval[],
+  stored: [] as { key: string; value: string }[],
   owned: null as { event: { id: string; partySize: number } } | null,
   user: null as { email: string } | null,
 }));
@@ -15,6 +17,7 @@ vi.mock("@/lib/appointments/book-slot", () => ({
   loadOccupancy: async (fromIso: string, toIso: string, settings: unknown, opts: unknown) => ({
     blocks: await h.freeBusy(fromIso, toIso, settings, opts),
     seats: h.seats,
+    homeVisits: h.homeVisits,
   }),
 }));
 vi.mock("@/lib/appointments/reschedule", () => ({ findOwnedBooking: async () => h.owned }));
@@ -24,7 +27,7 @@ vi.mock("@/lib/auth/customer-identity", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
-    from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }),
+    from: () => ({ select: () => ({ in: async () => ({ data: h.stored, error: null }) }) }),
   }),
 }));
 
@@ -37,6 +40,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date(sgtLocalToUtcMs(2026, 11, 24, 9, 0)));
   h.freeBusy.mockReset();
   h.seats = [];
+  h.homeVisits = [];
+  h.stored = [];
   h.owned = null;
   h.user = null;
   h.freeBusy.mockResolvedValue([
@@ -141,5 +146,49 @@ describe("GET /api/appointments/slots — party", () => {
     expect(h.freeBusy).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), expect.any(Object), {
       excludeEventId: "ev-1",
     });
+  });
+});
+
+describe("GET /api/appointments/slots — visit=home", () => {
+  const ON = [{ key: "appointments_home_visits_enabled", value: "true" }];
+  const minutes = (s: { startIso: string; endIso: string }) => (Date.parse(s.endIso) - Date.parse(s.startIso)) / 60_000;
+
+  it("lists home visit times by party, and none without visit=home changes", async () => {
+    h.stored = ON;
+    const home = await (await get("date=2026-11-27&visit=home&party=2")).json();
+    expect(home.slots.map(minutes)).toEqual(Array(8).fill(120));
+    const studio = await (await get("date=2026-11-27&party=2")).json();
+    expect(studio.slots.map(minutes)).toEqual(Array(9).fill(60));
+  });
+
+  it("keeps the notice days out of the day list, the month and the suggestions", async () => {
+    h.stored = ON;
+    h.freeBusy.mockResolvedValue([]);
+    const day = await (await get("date=2026-11-25&visit=home")).json();
+    expect(day.slots).toEqual([]);
+    expect(day.suggestions[0].date).toBe("2026-11-26");
+    const month = await (await get("month=2026-11&visit=home")).json();
+    expect(month.days.map((d: { date: string }) => d.date)).toEqual(["2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"]);
+  });
+
+  it("offers nothing while home visits are off, and never asks the calendar", async () => {
+    expect(await (await get("date=2026-11-27&visit=home")).json()).toEqual({ ok: true, slots: [], suggestions: [] });
+    expect(await (await get("month=2026-11&visit=home")).json()).toEqual({ ok: true, days: [] });
+    expect(h.freeBusy).not.toHaveBeenCalled();
+  });
+
+  it("for a change, uses the owned visit's party and leaves the visit itself out", async () => {
+    h.stored = ON;
+    h.user = { email: "ada@example.com" };
+    h.owned = { event: { id: "ev-1", partySize: 3 } };
+    const body = await (await get("date=2026-11-27&visit=home&exclude=ev-1")).json();
+    expect(minutes(body.slots[0])).toBe(150);
+    expect(h.freeBusy).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), expect.any(Object), {
+      excludeEventId: "ev-1",
+    });
+  });
+
+  it("refuses a visit it does not know", async () => {
+    expect((await get("date=2026-11-27&visit=office")).status).toBe(400);
   });
 });
