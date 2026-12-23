@@ -6,7 +6,7 @@
  * summary, so this reconstructs one from the build output:
  *
  *   - Every client route leaves a `page_client-reference-manifest.js` under
- *     `.next/server/app/<route>/`. Its `"entryJSFiles"` object maps each client
+ *     `.next/server/app/<route>/`. Running it yields `entryJSFiles`, which maps each client
  *     entry to the `static/chunks/*.js` it needs; the union over all entries is
  *     the route's own client JS.
  *   - The framework/runtime chunks every route also pays for live in
@@ -30,6 +30,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import vm from "node:vm";
 import zlib from "node:zlib";
 
 const NEXT_DIR = ".next";
@@ -74,21 +75,11 @@ function findManifests(dir, out = []) {
   return out;
 }
 
-/**
- * Pull `"entryJSFiles":{...}` out of a client reference manifest.
- *
- * The manifest is a JS file that assigns a large object literal, so it is not
- * JSON-parseable as a whole. The entryJSFiles value itself is plain JSON, and
- * it is followed either by `"entryCSSFiles"` or by the end of the object.
- */
-function parseEntryJSFiles(source) {
-  const m = source.match(/"entryJSFiles":(\{.*?\})(?:,"entryCSSFiles"|\})/s);
-  if (!m) return null;
-  try {
-    return JSON.parse(m[1]);
-  } catch {
-    return null;
-  }
+function readEntryJSFiles(source) {
+  const context = { globalThis: {} };
+  vm.runInNewContext(source, context);
+  const [manifest] = Object.values(context.globalThis.__RSC_MANIFEST ?? {});
+  return manifest?.entryJSFiles ?? null;
 }
 
 function collectRoutes() {
@@ -107,7 +98,7 @@ function collectRoutes() {
         .replace(/[\\/]page_client-reference-manifest\.js$/, "")
         .replace(/\\/g, "/") || "/";
 
-    const entries = parseEntryJSFiles(fs.readFileSync(manifestPath, "utf8"));
+    const entries = readEntryJSFiles(fs.readFileSync(manifestPath, "utf8"));
     if (!entries) continue;
 
     const files = new Set();

@@ -77,6 +77,8 @@ afterEach(async () => {
 
 const sheetOpen = (name: string) => document.querySelector(`[data-sheet="${name}"]`)?.getAttribute("data-open");
 async function openFromMenu(label: string) {
+  const menu = [...document.querySelectorAll<HTMLElement>('[role="toolbar"] button')].find((b) => b.textContent === "Menu");
+  await click(menu!);
   const item = [...document.querySelectorAll<HTMLButtonElement>("[data-menu-item]")].find((b) => b.textContent === label);
   await click(item!);
   await settle(50); // the dock opens a sheet on the next animation frame

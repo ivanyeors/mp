@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
 import { openBookAppointment } from "@/lib/book-appointment";
 import { Button } from "@/components/ui/button";

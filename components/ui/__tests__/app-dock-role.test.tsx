@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { settle } from "@/components/block-editor/__tests__/dom";
+import { click, settle } from "@/components/block-editor/__tests__/dom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,6 +50,7 @@ beforeEach(() => {
   held = [];
   auth.user = null;
   auth.listeners.clear();
+  document.cookie = "sb-test-auth-token=session; path=/";
   vi.stubGlobal(
     "fetch",
     vi.fn(
@@ -67,6 +68,7 @@ beforeEach(() => {
   );
 });
 afterEach(async () => {
+  document.cookie = "sb-test-auth-token=; Max-Age=0; path=/";
   act(() => root?.unmount());
   root = null;
   await settle();
@@ -82,8 +84,11 @@ async function mountDock() {
   await settle();
 }
 
-const authPill = () =>
-  [...document.querySelectorAll("[data-menu-item]")].map((li) => li.textContent).at(-1);
+const authPill = async () => {
+  const menu = [...document.querySelectorAll<HTMLElement>('[role="toolbar"] button')].find((b) => b.textContent === "Menu");
+  await click(menu!);
+  return [...document.querySelectorAll("[data-menu-item]")].map((li) => li.textContent).at(-1);
+};
 const answer = async (requests: Held[], staff: boolean) => {
   for (const r of requests) {
     await r.answer(r.url.includes("/api/admin/") ? { signedIn: staff } : { isPartner: false });
@@ -96,13 +101,35 @@ describe("AppDock's sign-in pill", () => {
     await mountDock();
     await answer([...held], true);
 
-    expect(authPill()).toBe("Admin Panel");
+    expect(await authPill()).toBe("Admin Panel");
   });
 
   it("asks for the admin and partner context once on mount", async () => {
     await mountDock();
 
     expect(held.map((h) => h.url).sort()).toEqual(["/api/admin/context", "/api/partner/context"]);
+  });
+
+  it("asks for nothing while the visitor has no session, and offers Sign in", async () => {
+    document.cookie = "sb-test-auth-token=; Max-Age=0; path=/";
+    await mountDock();
+
+    expect(held).toEqual([]);
+    expect(auth.listeners.size).toBe(0);
+    expect(await authPill()).toBe("Sign in");
+  });
+
+  it("notices a session made in another tab when this one comes back into view", async () => {
+    document.cookie = "sb-test-auth-token=; Max-Age=0; path=/";
+    await mountDock();
+
+    auth.user = { id: "u1" };
+    document.cookie = "sb-test-auth-token=session; path=/";
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    await settle();
+    await answer([...held], false);
+
+    expect(await authPill()).toBe("Profile");
   });
 
   it("shows Sign in after signing out, though the signed-in check answers last", async () => {
@@ -118,6 +145,6 @@ describe("AppDock's sign-in pill", () => {
     await answer(signedOut, false);
     await answer(signedIn, true);
 
-    expect(authPill()).toBe("Sign in");
+    expect(await authPill()).toBe("Sign in");
   });
 });

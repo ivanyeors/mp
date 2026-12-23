@@ -1,19 +1,18 @@
 "use client";
 
-import { Toaster } from "sonner";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { whenIdle } from "@/lib/warm-up";
 
+const SonnerToaster = dynamic(() => import("./sonner-toaster").then((m) => m.SonnerToaster), { ssr: false });
+
+/**
+ * Mounts the toast region as soon as the page is interactive. A toast fired
+ * before then is not lost: Sonner keeps it, and shows it (for its full time)
+ * when the region mounts.
+ */
 export function SonnerProvider() {
-  return (
-    <Toaster
-      richColors
-      position="top-right"
-      // Keep toasts clear of the notch / Dynamic Island in the installed PWA.
-      mobileOffset={{
-        top: "calc(var(--safe-top) + 0.75rem)",
-        left: "0.75rem",
-        right: "0.75rem",
-      }}
-    />
-  );
+  const [ready, setReady] = useState(false);
+  useEffect(() => whenIdle(() => setReady(true)), []);
+  return ready ? <SonnerToaster /> : null;
 }
-

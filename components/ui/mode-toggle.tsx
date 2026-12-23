@@ -1,40 +1,83 @@
 "use client"
 
 import * as React from "react"
+import dynamic from "next/dynamic"
 import { Moon, Sun } from "lucide-react"
-import { useTheme } from "next-themes"
 
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { warmUp } from "@/lib/warm-up"
 
+const loadMenu = () => import("@/components/ui/mode-toggle-menu")
+const ModeToggleMenu = dynamic(() => loadMenu().then((m) => m.ModeToggleMenu), { ssr: false })
+
+/**
+ * The button is here from the first paint; the menu it opens (and the menu
+ * library under it) comes later. The menu treats this button as its trigger, so
+ * the button is never swapped out: it keeps its focus and its hover.
+ */
 export function ModeToggle() {
-  const { setTheme } = useTheme()
+  const id = React.useId()
+  const menuId = `${id}-menu`
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const openedByKeyRef = React.useRef(false)
+  const [open, setOpen] = React.useState(false)
+  // The closed menu mounts as soon as the button is reached for, so that it
+  // sees the key that opens it (a menu opened by keyboard focuses its first item).
+  const [mounted, setMounted] = React.useState(false)
+
+  React.useEffect(() => warmUp(loadMenu), [])
+
+  const toggle = () => {
+    setMounted(true)
+    setOpen((wasOpen) => !wasOpen)
+  }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="h-8 w-8 rounded-full">
-          <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
-          <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
-          <span className="sr-only">Toggle theme</span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => setTheme("light")}>
-          Light
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("dark")}>
-          Dark
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("system")}>
-          System
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <Button
+        ref={triggerRef}
+        data-slot="dropdown-menu-trigger"
+        type="button"
+        id={id}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        data-state={open ? "open" : "closed"}
+        variant="outline"
+        size="icon"
+        className="h-8 w-8 rounded-full"
+        onPointerEnter={() => setMounted(true)}
+        onFocus={() => setMounted(true)}
+        onPointerDown={(event) => {
+          if (event.button !== 0 || event.ctrlKey) return
+          // Opening: leave focus for the menu to take.
+          if (!open) event.preventDefault()
+          openedByKeyRef.current = false
+          toggle()
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " " && event.key !== "ArrowDown") return
+          event.preventDefault()
+          openedByKeyRef.current = !open
+          if (event.key !== "ArrowDown") return toggle()
+          setMounted(true)
+          setOpen(true)
+        }}
+      >
+        <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+        <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+        <span className="sr-only">Toggle theme</span>
+      </Button>
+      {mounted ? (
+        <ModeToggleMenu
+          triggerRef={triggerRef}
+          triggerId={id}
+          menuId={menuId}
+          focusFirstItemRef={openedByKeyRef}
+          open={open}
+          onOpenChange={setOpen}
+        />
+      ) : null}
+    </>
   )
 }

@@ -17,7 +17,7 @@ import {
   sheetStickyTopClassName,
 } from "@/components/ui/sheet";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
 import { SheetScrollProgress } from "@/components/slide-in-pages/sheet-scroll-progress";
 import { cn } from "@/lib/utils";

@@ -1,9 +1,7 @@
 'use client';
 
 import * as React from "react";
-import { Dock, DockIcon, DockItem, DockLabel } from "@/components/ui/shadcn-io/dock";
 import { Button } from "@/components/ui/button";
-import { Home, LogOut, Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { isExploreRoute } from "@/lib/routing/explore-route";
@@ -12,7 +10,6 @@ import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
 import { openBookAppointment } from "@/lib/book-appointment";
 import dynamic from "next/dynamic";
 import type { BubbleMenuItem } from "@/components/ui/bubble-menu";
-import { openAdminPanelMenu } from "@/lib/auth/admin-panel-menu";
 import {
   isAdminPanelDockPath,
   landingAuthPill,
@@ -21,13 +18,24 @@ import {
 } from "@/lib/auth/dock-chrome";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { pinToScreenBottom } from "@/hooks/use-screen-bottom-pin";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routing";
 import { isNearDocumentBottom } from "@/components/ui/app-dock-visibility";
-import { toolsFor, useDockTools } from "@/components/ui/app-dock-actions";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { watchSession } from "@/lib/supabase/session-watch";
+import { hostCervicalNeckSupportSheet } from "@/lib/slide-in-pages/cervical-sheet";
+import { warmUp } from "@/lib/warm-up";
 
+// The dock is on every page, so whatever is behind a tap loads apart from it:
+// the menu once the page has gone quiet, the learn-more sheets once the menu
+// that opens them is open. The Admin Panel's dock is server-rendered there.
+const loadMenuSheets = () =>
+  Promise.all([
+    import("@/components/slide-in-pages/basic-mpillow-learn-more-slide-in"),
+    import("@/components/slide-in-pages/premium-learn-more-dialog"),
+    import("@/components/slide-in-pages/mbolster-learn-more-slide-in"),
+  ]);
+
+const AdminDock = dynamic(() => import("@/components/ui/app-dock-admin").then((m) => m.AdminDock));
 const BubbleMenu = dynamic(
   () => import("@/components/ui/bubble-menu").then((m) => m.BubbleMenu),
   { ssr: false },
@@ -71,23 +79,15 @@ type DockMenuKind = "main" | "customise";
 
 const ROTATIONS = [-8, 8, 8, -8, 8, -8, 8, -8];
 
-// Page tools grow in from zero width, so the pill itself stretches/shrinks and its
-// neighbours glide. marginLeft cancels the Dock's gap-4 while collapsed; no
-// overflow clipping, so hover labels stay visible (scale keeps the icon inside).
-const dockToolMotion = {
-  initial: { width: 0, marginLeft: -16, opacity: 0, scale: 0.5 },
-  animate: { width: "auto", marginLeft: 0, opacity: 1, scale: 1 },
-  exit: { width: 0, marginLeft: -16, opacity: 0, scale: 0.5 },
-  transition: { type: "spring", stiffness: 380, damping: 32, mass: 0.8 },
-} as const;
-
-// Issue #59: give each dock item a ≥44px tap target on mobile via the wrapper.
-// DockLabel + magnify stay desktop-only enhancements (mouse-hover, unchanged).
-const dockTouchWrapClassName =
-  "flex flex-col items-center max-md:min-h-11 max-md:min-w-11 max-md:justify-center";
-
 function dockTextButtonTone(isActive: boolean) {
   return isActive ? "ring-2 ring-inset ring-white/70" : undefined;
+}
+
+/** True from the first time `open` is: an overlay mounts then and stays, so that it can animate out. */
+function useOpenedOnce(open: boolean) {
+  const [opened, setOpened] = React.useState(open);
+  if (open && !opened) setOpened(true);
+  return opened || open;
 }
 
 export function AppDock() {
@@ -101,8 +101,6 @@ export function AppDock() {
   // Account, configurator and Results pages have no logo, so they keep Home.
   const marketing = isMarketingRoute(basePathname);
   const isMobile = useIsMobile();
-  const pageActions = toolsFor(useDockTools(), basePathname);
-  const toolTransition = useReducedMotion() ? { duration: 0 } : dockToolMotion.transition;
 
   const [isHidden, setIsHidden] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -112,11 +110,20 @@ export function AppDock() {
     setMenuKind(kind);
     setMenuOpen(true);
   };
+  const customiseOpen = menuOpen && menuKind === "customise";
+  const mainMenuOpen = menuOpen && menuKind === "main";
   const [role, setRole] = React.useState<DockSessionRole>("guest");
 
   const [basicOpen, setBasicOpen] = React.useState(false);
   const [premiumOpen, setPremiumOpen] = React.useState(false);
   const [mbolsterOpen, setMbolsterOpen] = React.useState(false);
+
+  const menuMounted = useOpenedOnce(menuOpen);
+  const basicMounted = useOpenedOnce(basicOpen);
+  const premiumMounted = useOpenedOnce(premiumOpen);
+  const mbolsterMounted = useOpenedOnce(mbolsterOpen);
+  const [cervicalMounted, setCervicalMounted] = React.useState(false);
+  React.useEffect(() => hostCervicalNeckSupportSheet(() => setCervicalMounted(true)), []);
 
   // Dock persists across navigation (root layout). Close any learn-more sheet on
   // route change so booking (pill overlay → /appointments) can't leave a drawer
@@ -195,39 +202,51 @@ export function AppDock() {
 
   React.useEffect(() => {
     if (adminDock) return;
-    let cancelled = false;
-    let latest = 0;
-    const supabase = createSupabaseBrowserClient();
+    return watchSession((supabase) => {
+      let cancelled = false;
+      let latest = 0;
 
-    const refresh = async () => {
-      const seq = ++latest;
-      const [{ data }, adminJson, partnerJson] = await Promise.all([
-        supabase.auth.getUser(),
-        fetch("/api/admin/context")
-          .then((r) => r.json() as Promise<{ signedIn?: boolean }>)
-          .catch(() => null),
-        fetch("/api/partner/context")
-          .then((r) => r.json() as Promise<{ isPartner?: boolean }>)
-          .catch(() => null),
-      ]);
-      if (cancelled || seq !== latest) return;
-      setRole(
-        resolveDockSessionRole(
-          Boolean(data.user),
-          Boolean(adminJson?.signedIn),
-          Boolean(partnerJson?.isPartner),
-        ),
-      );
-    };
+      const refresh = async () => {
+        const seq = ++latest;
+        const [{ data }, adminJson, partnerJson] = await Promise.all([
+          supabase.auth.getUser(),
+          fetch("/api/admin/context")
+            .then((r) => r.json() as Promise<{ signedIn?: boolean }>)
+            .catch(() => null),
+          fetch("/api/partner/context")
+            .then((r) => r.json() as Promise<{ isPartner?: boolean }>)
+            .catch(() => null),
+        ]);
+        if (cancelled || seq !== latest) return;
+        setRole(
+          resolveDockSessionRole(
+            Boolean(data.user),
+            Boolean(adminJson?.signedIn),
+            Boolean(partnerJson?.isPartner),
+          ),
+        );
+      };
 
-    const { data: sub } = supabase.auth.onAuthStateChange(() => {
-      void refresh();
+      const { data: sub } = supabase.auth.onAuthStateChange(() => {
+        void refresh();
+      });
+      return () => {
+        cancelled = true;
+        sub.subscription.unsubscribe();
+      };
     });
-    return () => {
-      cancelled = true;
-      sub.subscription.unsubscribe();
-    };
   }, [adminDock]);
+
+  React.useEffect(() => {
+    if (!adminDock) warmUp(() => import("@/components/ui/bubble-menu"));
+  }, [adminDock]);
+  React.useEffect(() => {
+    if (mainMenuOpen) void loadMenuSheets().catch(() => undefined);
+  }, [mainMenuOpen]);
+  // Staff are one tap from the Admin Panel: have its dock ready for the switch.
+  React.useEffect(() => {
+    if (role === "staff") void import("@/components/ui/app-dock-admin").catch(() => undefined);
+  }, [role]);
 
   const isMenuActive =
     basePathname === "/settings" ||
@@ -277,11 +296,7 @@ export function AppDock() {
     href: withLocale(choice.href, locale),
     rotation: i % 2 === 0 ? -8 : 8,
   }));
-  const customiseOpen = menuOpen && menuKind === "customise";
-  const mainMenuOpen = menuOpen && menuKind === "main";
   const isCustomiseActive = customiseChoices.some((choice) => choice.href === basePathname);
-
-  const signOutAction = `/auth/signout?next=${encodeURIComponent(to("/"))}`;
 
   // Preview mode is the landing page inside the Page Builder: a fixed dock would cover
   // what Staff are reviewing and swallow clicks meant for section selection.
@@ -300,95 +315,7 @@ export function AppDock() {
         }}
       >
         {adminDock ? (
-          <Dock className="items-end pb-3">
-              <Link href={to("/")} className={dockTouchWrapClassName}>
-                <DockItem
-                  className="aspect-square rounded-full bg-neutral-800/50 backdrop-blur-sm"
-                  isActive={false}
-                >
-                  <DockLabel>Home</DockLabel>
-                  <DockIcon>
-                    <Home className="h-full w-full text-neutral-300" />
-                  </DockIcon>
-                </DockItem>
-              </Link>
-              {isMobile && (
-                <button
-                  type="button"
-                  onClick={() => openAdminPanelMenu()}
-                  aria-label="Open Admin Panel menu"
-                  className={`border-none bg-transparent p-0 ${dockTouchWrapClassName}`}
-                >
-                  <DockItem className="aspect-square rounded-full bg-neutral-800/50 backdrop-blur-sm">
-                    <DockLabel>Menu</DockLabel>
-                    <DockIcon>
-                      <Menu className="h-full w-full text-neutral-300" />
-                    </DockIcon>
-                  </DockItem>
-                </button>
-              )}
-              {/* Page tools (e.g. Rules Engine Add / Node / Simulate), fenced by dividers */}
-              <AnimatePresence initial={false}>
-                {pageActions.length > 0 ? (
-                  <motion.div
-                    key="tools-start"
-                    {...dockToolMotion}
-                    transition={toolTransition}
-                    aria-hidden
-                    className="h-7 w-px shrink-0 self-center bg-white/20"
-                  />
-                ) : null}
-                {pageActions.map((action) => {
-                  const Icon = action.icon;
-                  return (
-                    <motion.div key={action.id} {...dockToolMotion}
-                    transition={toolTransition} className="flex shrink-0 justify-center">
-                      <button
-                        type="button"
-                        onClick={action.onClick}
-                        disabled={action.disabled}
-                        aria-label={action.title}
-                        aria-pressed={action.active}
-                        className={`relative border-none bg-transparent p-0 disabled:opacity-40 ${dockTouchWrapClassName}`}
-                      >
-                        <DockItem
-                          className="aspect-square rounded-full bg-neutral-800/50 backdrop-blur-sm"
-                          isActive={action.active}
-                        >
-                          <DockLabel>{action.title}</DockLabel>
-                          <DockIcon>
-                            <Icon className={`h-full w-full ${action.active ? "text-white" : "text-neutral-300"}`} />
-                          </DockIcon>
-                        </DockItem>
-                        {/* Outside DockItem: it clones its direct children with motion props */}
-                        {action.badge ? (
-                          <span aria-hidden className="absolute right-0 top-0 size-2.5 rounded-full bg-amber-400 ring-2 ring-blue-950" />
-                        ) : null}
-                      </button>
-                    </motion.div>
-                  );
-                })}
-                {pageActions.length > 0 ? (
-                  <motion.div
-                    key="tools-end"
-                    {...dockToolMotion}
-                    transition={toolTransition}
-                    aria-hidden
-                    className="h-7 w-px shrink-0 self-center bg-white/20"
-                  />
-                ) : null}
-              </AnimatePresence>
-              <form action={signOutAction} method="post">
-                <button type="submit" className={`border-none bg-transparent p-0 ${dockTouchWrapClassName}`} aria-label="Sign out">
-                  <DockItem className="aspect-square rounded-full bg-neutral-800/50 backdrop-blur-sm">
-                    <DockLabel>Sign out</DockLabel>
-                    <DockIcon>
-                      <LogOut className="h-full w-full text-neutral-300" />
-                    </DockIcon>
-                  </DockItem>
-                </button>
-              </form>
-          </Dock>
+          <AdminDock basePathname={basePathname} homeHref={to("/")} />
         ) : (
           <div role="toolbar" aria-label="Application dock" className="mx-2 flex items-center pb-3">
             {marketing ? null : (
@@ -426,15 +353,15 @@ export function AppDock() {
 
         {!adminDock && (
           <>
-            <BasicMpillowLearnMoreSheet open={basicOpen} onOpenChange={setBasicOpen} />
-            <PremiumLearnMoreSheet open={premiumOpen} onOpenChange={setPremiumOpen} />
-            <MbolsterLearnMoreSheet open={mbolsterOpen} onOpenChange={setMbolsterOpen} />
-            <CervicalNeckSupportSheet />
+            {basicMounted ? <BasicMpillowLearnMoreSheet open={basicOpen} onOpenChange={setBasicOpen} /> : null}
+            {premiumMounted ? <PremiumLearnMoreSheet open={premiumOpen} onOpenChange={setPremiumOpen} /> : null}
+            {mbolsterMounted ? <MbolsterLearnMoreSheet open={mbolsterOpen} onOpenChange={setMbolsterOpen} /> : null}
+            {cervicalMounted ? <CervicalNeckSupportSheet /> : null}
           </>
         )}
       </div>
 
-      {!adminDock && (
+      {!adminDock && menuMounted && (
         <BubbleMenu
           key={menuKind}
           open={menuOpen}

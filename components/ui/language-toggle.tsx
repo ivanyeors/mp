@@ -6,7 +6,7 @@ import { Globe } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
-import { useMessages } from "@/lib/i18n/messages/client";
+import { COUNTRY_OPEN_LABEL } from "@/lib/i18n/messages/shell";
 import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routing";
 
 const LOCALE_SHORT_LABELS: Record<Locale, string> = {
@@ -21,7 +21,7 @@ export function LanguageToggle() {
   const search = useSearchParams();
   const query = search.toString();
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
-  const label = useMessages(locale).country.openLabel;
+  const label = COUNTRY_OPEN_LABEL[locale];
   const here = stripLocale(pathname);
   const from = here === COUNTRY_PATH ? (search.get("from") ?? "/") : query ? `${here}?${query}` : here;
 
