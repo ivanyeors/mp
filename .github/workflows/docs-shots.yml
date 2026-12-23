@@ -1,0 +1,100 @@
+name: docs-shots
+
+# The Admin Panel's Documentation (Admin Panel → Documentation) shows
+# screenshots of the Admin Panel, with numbered callouts on its buttons, tabs
+# and fields. Each guide in lib/admin-docs/pages/ declares them, and
+# `pnpm docs:shots` takes them on the preview skill's app: the real `next dev`,
+# a stand-in Supabase on made-up data, and no real keys.
+#
+# The pictures are refreshed in the pull request that changes a screen: the
+# session's Stop hook (.claude/skills/preview/hooks/docs-check) asks for
+# `pnpm docs:shots` before it ends. This workflow is the net under that. It
+# takes every screenshot again and fails when a guide no longer matches its
+# screen: a callout's button is gone or renamed, a click finds nothing, or a
+# page errors. Then the guide's words are wrong too, and someone has to
+# correct them.
+#
+# Never on a push or pull request: it runs for minutes, and it commits
+# nothing. (A commit from a workflow's own token starts no CI run, so a pull
+# request it pushed to could never be judged.) It runs on the second of each
+# month against `main`; a failed scheduled run mails the repository owner.
+# On request, start it from Actions → docs-shots → Run workflow, or:
+#
+#   gh workflow run docs-shots.yml --ref <branch>
+#
+# A failed run's summary lists each guide to correct. The `docs-shots`
+# artifact holds every picture as taken.
+
+on:
+  # 04:23 UTC on the 2nd: off the hour, and a day after bombadil.
+  schedule:
+    - cron: "23 4 2 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # As in ci.yml: corepack pins pnpm from package.json, and must be on
+      # before setup-node resolves `pnpm` for its cache.
+      - name: Enable corepack
+        run: corepack enable
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The preview skill drives a browser with Playwright, which is not one
+      # of the app's packages: it looks for a global install.
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --global playwright@1.63.0
+          npx --no-install playwright install --with-deps chromium
+
+      - name: Take every screenshot and check each guide against its screen
+        env:
+          DOCS_SHOTS_OUT: docs-shots-out
+        run: |
+          set -o pipefail
+          pnpm docs:shots --broken 2>&1 | tee docs-shots.log
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Documentation screenshots"
+            if [ ! -f docs-shots.log ]; then
+              echo "The run did not start; the step's log says why."
+            elif grep -q " problems\? (fix" docs-shots.log; then
+              echo "These guides no longer match their screens. Correct each in \`lib/admin-docs/pages/\`, run \`pnpm docs:shots\`, and commit what it changes."
+              echo '```'
+              sed -n '/ problems\? (fix/,$p' docs-shots.log
+              echo '```'
+            else
+              echo "Every guide matches its screen."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: docs-shots
+          path: |
+            docs-shots-out
+            .preview/*.log
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Stop hook: the Documentation's screenshots are pictures of the Admin Panel,
+# so a change to an Admin Panel screen is not finished until they have been
+# taken again. When a file that renders an Admin Panel page has content that
+# was neither there at session start nor at the last `pnpm docs:shots`, send
+# the agent back once to run it. (It lets the next stop through, so it never
+# loops.) .github/workflows/docs-shots.yml is the net under this: it runs the
+# same command with --check every month and on request.
+input="$(cat 2>/dev/null || true)"
+case "$input" in *'"stop_hook_active":true'* | *'"stop_hook_active": true'*) exit 0 ;; esac
+root="$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --show-toplevel 2>/dev/null)" || exit 0
+cd "$root" || exit 0
+[ -f .preview/docs-seen ] || exit 0
+
+# The Documentation's own pages are not in any picture.
+changed="$("$(dirname "$0")/ui-snapshot" | grep -E ' (app/\[lang\]/settings/|components/settings/)' | grep -vE ' (app/\[lang\]/settings/docs/|components/settings/docs/)' | grep -vxF -f .preview/docs-seen | cut -d ' ' -f 2-)"
+[ -z "$changed" ] && exit 0
+
+count="$(printf '%s\n' "$changed" | wc -l | tr -d ' ')"
+list="$(printf '%s\n' "$changed" | head -5 | paste -sd ',' - | sed 's/,/, /g')"
+[ "$count" -gt 5 ] && list="$list and $((count - 5)) more"
+reason="You changed Admin Panel screens ($list). The Documentation shows screenshots of them: run \`pnpm docs:shots\`, which takes every guide's screenshot again on made-up data and rewrites only the ones whose screen changed, then commit what it changed under lib/admin-docs/. If it reports a callout or a click it could not find, a button, tab or field was renamed or moved: correct that guide in lib/admin-docs/pages/ (its words as well as its screenshot) and run it again."
+printf '{"decision":"block","reason":%s}\n' "$(printf '%s' "$reason" | sed 's/\\/\\\\/g; s/"/\\"/g; s/^/"/; s/$/"/')"
+exit 0

@@ -67,6 +67,9 @@ import {
   buildSettingsBreadcrumbs,
   findActiveHref,
 } from "@/components/settings/settings-breadcrumbs";
+import { GuideCard } from "@/components/settings/docs/guide-card";
+import { GuideHelpButton } from "@/components/settings/docs/follow-along-button";
+import { DOCS_HREF, slugForHref } from "@/lib/admin-docs/slug";
 
 type NavItem = {
   href: string;
@@ -395,6 +398,10 @@ export function SettingsSidebarNav({
     });
   }
 
+  const canDocs = permissions.includes("docs");
+  const activeItem = flattenNavItems(NAV_GROUPS.flatMap((g) => g.items)).find((item) => item.href === activeHref);
+  const helpFor = canDocs && activeItem && activeItem.href !== DOCS_HREF ? activeItem : null;
+
   const header = (
     <header className="flex h-14 min-w-0 items-center gap-2 border-b px-3 md:px-6 lg:px-8">
       <div className="hidden md:contents">
@@ -403,6 +410,7 @@ export function SettingsSidebarNav({
       <div className="min-w-0 flex-1">
         <SettingsBreadcrumbTrail basePathname={basePathname} to={to} permissions={permissions} />
       </div>
+      {helpFor ? <GuideHelpButton guide={slugForHref(helpFor.href)} page={helpFor.label} /> : null}
       {initialAuth.workingAs ? <WorkingAsPicker initial={initialAuth.workingAs} /> : null}
     </header>
   );
@@ -538,6 +546,7 @@ export function SettingsSidebarNav({
             </div>
           </SidebarInset>
           {mobileMenu}
+          {canDocs ? <GuideCard basePathname={basePathname} to={to} /> : null}
         </SidebarProvider>
       </div>
     </SettingsBreadcrumbProvider>

@@ -40,7 +40,7 @@ export const PERMISSION_CATALOG = [
   { key: "users-staff-work", label: "Staff work on Results", group: "General", surface: "admin-panel", requires: ["users-roles", "results"],
     unlocks: "See which Staff profile measured, built, took payment for or changed each Result" },
   { key: "docs", label: "Documentation", group: "General", href: "/settings/docs", surface: "admin-panel",
-    unlocks: "How the platform works: guides for Google Ads, Meta testers, points and Staff orders" },
+    unlocks: "A guide to each page the role can open, with its steps and screenshots, and longer guides for Google Ads, Meta testers, points and Staff orders" },
 
   { key: "customers", label: "Customers", group: "CRM", href: "/settings/customers", surface: "admin-panel",
     unlocks: "Every Customer's contact details, orders, Results, follow-ups and reviews" },

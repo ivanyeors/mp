@@ -146,7 +146,9 @@ export default function mediaDuplicates({ now }) {
     id: `d0000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`,
     product_id: PRODUCT,
     variant_id: null,
-    url: byId.get(id(assetNumber)).hosted_url,
+    // The file's own path: next/image (the Products list's thumbnails) refuses
+    // an absolute localhost address, and draws a local path as it is.
+    url: new URL(byId.get(id(assetNumber)).hosted_url).pathname,
     media_asset_id: id(assetNumber),
     alt_text: byId.get(id(assetNumber)).alt_text,
     position,

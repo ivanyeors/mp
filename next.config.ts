@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { SHOT_FILES_GLOB, SHOT_ROUTE } from "./lib/admin-docs/shot-file";
 import { INVOICE_ASSET_FILES, INVOICE_ROUTE_GLOBS } from "./lib/invoice/font";
 
 /**
@@ -39,6 +40,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/[lang]/settings/company/agents": ["./company/**/*.md", "./company/chat/**/*.md"],
     ...Object.fromEntries(CHAT_HARNESS_ROUTES.map((route) => [route, ["./company/chat/**/*.md"]])),
+    [SHOT_ROUTE]: [SHOT_FILES_GLOB],
     ...Object.fromEntries(INVOICE_ROUTE_GLOBS.map((route) => [route, INVOICE_ASSET_FILES.map((file) => `./${file}`)])),
   },
   async headers() {

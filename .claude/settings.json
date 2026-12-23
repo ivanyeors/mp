@@ -120,6 +120,11 @@
           },
           {
             "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/skills/preview/hooks/docs-check\"",
+            "timeout": 20
+          },
+          {
+            "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify.mjs\" stop",
             "timeout": 600
           }

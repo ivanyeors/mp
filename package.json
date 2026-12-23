@@ -19,6 +19,7 @@
     "db:seed-shop-accessories": "npx tsx --env-file=.env.local scripts/seed-shop-accessories.ts",
     "db:seed-rule-graphs": "npx tsx --env-file=.env.local scripts/seed-rule-graphs.ts",
     "db:gen-types": "supabase gen types typescript --linked",
+    "docs:shots": "npx tsx scripts/docs-shots.ts",
     "email:templates": "npx tsx scripts/build-auth-email-templates.ts",
     "email:dump": "npx tsx scripts/dump-email-previews.ts",
     "email:sheet": "npx tsx scripts/build-email-contact-sheet.ts",
