@@ -96,6 +96,20 @@ describe("lateParts", () => {
     expect(host.textContent).toBe("Review for Ann");
   });
 
+  it("starts warming only once the step that was clicked has settled, and once", async () => {
+    vi.useFakeTimers();
+    const load = vi.fn(async () => partsModule);
+    const parts = lateParts(load);
+    parts.warm();
+    parts.warm();
+    expect(load).not.toHaveBeenCalled();
+    await vi.runAllTimersAsync();
+    parts.warm();
+    await vi.runAllTimersAsync();
+    expect(load).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it("runs work that needs the parts after they load, and refuses a call before that", async () => {
     const { load, give } = held();
     const parts = lateParts(load);

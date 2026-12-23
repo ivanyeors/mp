@@ -4,6 +4,16 @@ import { use, useState, useSyncExternalStore, type ComponentType } from "react";
 
 const TRIES = 3;
 const PAUSE_MS = 600;
+const SETTLE_MS = 800;
+const IDLE_WITHIN_MS = 2000;
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+
+const idle = () =>
+  new Promise<unknown>((resolve) => {
+    if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(resolve, { timeout: IDLE_WITHIN_MS });
+    else setTimeout(resolve, 0);
+  });
 
 async function withRetries<T>(load: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
@@ -19,6 +29,7 @@ async function withRetries<T>(load: () => Promise<T>): Promise<T> {
 export function lateParts<Parts extends object>(load: () => Promise<Parts>, onFailure?: () => void) {
   let loaded: Parts | null = null;
   let loading: Promise<Parts> | null = null;
+  let warming = false;
   const listeners = new Set<() => void>();
 
   const isLoaded = () => loaded !== null;
@@ -51,7 +62,17 @@ export function lateParts<Parts extends object>(load: () => Promise<Parts>, onFa
   return {
     preload,
     isLoaded,
-    warm: () => void preload().catch(() => undefined),
+    warm() {
+      if (warming || loading) return;
+      warming = true;
+      void settled()
+        .then(idle)
+        .then(preload)
+        .catch(() => undefined)
+        .finally(() => {
+          warming = false;
+        });
+    },
     whenLoaded(then: () => void) {
       if (isLoaded()) then();
       else preload().then(then, () => onFailure?.());

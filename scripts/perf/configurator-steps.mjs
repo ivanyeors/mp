@@ -5,15 +5,16 @@
  * when a page error is thrown, or when the answers are not kept.
  *
  * Usage: node scripts/perf/configurator-steps.mjs <origin> <mobile|desktop> <path> [screenshot folder]
+ * PAUSE sets the ms spent reading each step before it is answered.
  * "mobile" is the slow 4G phone of measure.mjs. Point it at a lab build, never
  * at the live site: it saves a Draft.
  */
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
+import { dismissNotice, walk } from "./configurator-walk.mjs";
+
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
-
-import { dismissNotice, walk } from "./configurator-walk.mjs";
 
 const [origin, profile = "mobile", path = "/en-sg/mp-config", shots] = process.argv.slice(2);
 const phone = profile === "mobile";
@@ -61,17 +62,18 @@ await page.addInitScript(() => {
 const shot = async (name) => {
   if (!shots) return;
   await page.waitForTimeout(phone ? 1500 : 900);
-  await page.screenshot({ path: `${shots}/${profile}-${name}.png` });
+  await page.screenshot({ path: `${shots}/${profile}-${name}.png`, animations: "disabled" });
 };
 
 const t0 = Date.now();
 await page.goto(origin + path, { waitUntil: "load" });
 await page.waitForTimeout(phone ? 4000 : 1500);
 await dismissNotice(page);
-const seen = await walk(page, { pause: phone ? 1200 : 700, onStep: shot });
+const seen = await walk(page, { pause: Number(process.env.PAUSE) || (phone ? 1200 : 700), onStep: shot });
 await page.waitForLoadState("networkidle").catch(() => {});
 await shot("preview");
 const text = await page.locator("body").innerText();
+await page.waitForFunction((count) => window.__steps.length >= count, seen.length - 1, { timeout: 30000 });
 const timings = await page.evaluate(() => window.__steps);
 console.log(`${path} ${profile}: ${seen.join(" > ")}`);
 console.log(timings.map((t) => `  ${t.step.padEnd(16)} ${t.ms} ms`).join("\n"));

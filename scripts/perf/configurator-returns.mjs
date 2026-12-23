@@ -5,6 +5,8 @@
  * the paired build, and Staff assist. Prints one line per case, with no
  * timings, so two builds can be compared with `diff`; exits 1 if a case fails.
  *
+ * ONLY runs the cases whose name holds it. SHOTS is a folder for the maker's screenshots.
+ *
  * Usage: node scripts/perf/configurator-returns.mjs <origin> <mobile|desktop> <stand-in database origin>
  * Lab builds only: it saves Drafts.
  */
@@ -235,6 +237,38 @@ await check("/en-sg/mbolster-config Learn more opens, closes and gives focus bac
   clean(page);
   await page.context().close();
   return `${questions} questions`;
+});
+
+await check("/en-sg/mp-maker from the first question into the cart", async () => {
+  const page = await visitor();
+  await open(page, "/en-sg/mp-maker");
+  const drawn = await page.locator("canvas").count();
+  must(drawn === (profile === "mobile" ? 0 : 2), `${drawn} backdrop canvases`);
+  const press = (name) => page.getByRole("button", { name }).filter({ visible: true }).first().click({ timeout: 15000 });
+  const photograph = async (name) => {
+    if (!process.env.SHOTS) return;
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: `${process.env.SHOTS}/${profile}-${name}.png`, animations: "disabled" });
+  };
+  await photograph("questions");
+  for (const answer of [/^Side/, /^Average/, /^Medium$/]) await press(answer);
+  await press("Get My Recommendation");
+  await page.getByRole("heading", { name: /^Size / }).waitFor({ timeout: 15000 });
+  await photograph("recommendation");
+  await press("Continue to Customize");
+  await press("Natural White Linen");
+  await photograph("customise");
+  await press("Review & Add to Cart");
+  await page.getByRole("button", { name: "Add to Cart" }).first().waitFor({ timeout: 15000 });
+  await photograph("summary");
+  await press("Add to Cart");
+  await page.waitForFunction(() => /Mpillow/i.test(Object.values(localStorage).join(" ")) || !location.pathname.endsWith("/mp-maker"), null, { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  const where = new URL(page.url()).pathname;
+  const notices = await page.locator("[data-sonner-toast]").allInnerTexts();
+  clean(page);
+  await page.context().close();
+  return `${drawn} backdrop canvases; ends on ${where} ${JSON.stringify(notices)}`;
 });
 
 if (database) {
