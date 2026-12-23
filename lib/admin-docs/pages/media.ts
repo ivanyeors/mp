@@ -3,6 +3,7 @@ import type { PageGuide } from "../types";
 const MEDIA = { label: "Media", href: "/settings/media" };
 const DUPLICATES = { label: "Duplicates", href: "/settings/media?tab=duplicates" };
 const LANDING_IMAGES = { label: "Landing images", href: "/settings/media?tab=landing" };
+const GOOGLE_PROFILE = { label: "Google profile", href: "/settings/media?tab=google" };
 const NEEDS_EDIT = "You need Media: make changes.";
 
 export const MEDIA_PAGE_GUIDE: PageGuide = {
@@ -23,6 +24,7 @@ export const MEDIA_PAGE_GUIDE: PageGuide = {
       { find: "Usage", label: "Show only the files that are in use, unused or missing alt text." },
       { find: "Duplicates", label: "Duplicates lists files that were uploaded twice or look alike." },
       { find: "Landing images", label: "Landing images sets the pictures in the front page's image slots." },
+      { find: "Google profile", label: "Google profile sends library images to the Mpillow profile on Google Maps and Search." },
     ],
   },
   tasks: [
@@ -168,6 +170,19 @@ export const MEDIA_PAGE_GUIDE: PageGuide = {
         { text: "A slot that uses your own image says Custom. To go back to the built-in image, press the round arrow beside Custom, then Reset to default." },
       ],
     },
+    {
+      id: "add-google-photos",
+      title: "Put photos on the Google profile",
+      summary: "Send images from the library to the Mpillow profile on Google Maps and Search, or take one off.",
+      needs: NEEDS_EDIT,
+      steps: [
+        { text: "Open Media and press Google profile. The photos we have already sent are listed here.", go: GOOGLE_PROFILE },
+        { text: "Press Add photos, then pick up to 10 images. You can search by name, alt text or tag." },
+        { text: "Beside the search box, open Shows and choose what the photos show, such as Product, Interior or Team. Cover and Logo replace the profile's cover photo and logo." },
+        { text: "Press Send to Google. If a photo does not go through, the window says which one and why, and Try again sends it again." },
+        { text: "To take a photo off Google, press the bin on its card, then Remove from Google. The image stays in the library." },
+      ],
+    },
   ],
   goodToKnow: [
     "Deleting a file cannot be undone. A file that an email campaign uses cannot be deleted at all, because a sent email keeps showing it.",
@@ -176,7 +191,9 @@ export const MEDIA_PAGE_GUIDE: PageGuide = {
     "Folders and tags only organise the library. Nothing on the site changes when you move, rename or tag a file. Deleting a folder moves its files to Unfiled.",
     "Not duplicates hides a group in the browser you are using only. Show hidden brings the hidden groups back.",
     "Only images can be uploaded from your computer. A picture used only in a draft still counts as in use.",
+    "Google checks a new photo before showing it, usually within a day or two. Photos that customers add to the profile are not listed on the Google profile tab.",
+    "The Google profile tab needs the Google Business Profile connection, the same one that posts replies to Google reviews. When it is missing, the tab says so and links to where it is checked.",
   ],
   related: ["page-builder", "blogs", "products", "campaigns", "partners"],
-  keywords: ["images", "photos", "pictures", "upload", "library", "alt text", "google drive", "folders"],
+  keywords: ["images", "photos", "pictures", "upload", "library", "alt text", "google drive", "folders", "google maps", "google business profile"],
 };

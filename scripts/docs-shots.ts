@@ -123,6 +123,7 @@ async function main() {
             name: shot.id,
             clicks: shot.clicks ?? [],
             waitFor: shot.waitFor,
+            width: shot.width,
             crop: cropSelector(crop),
             marks: (shot.marks ?? []).map((m) => m.find),
           })),

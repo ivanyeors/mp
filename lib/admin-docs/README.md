@@ -49,6 +49,10 @@ every time. A page that needs an outside service the preview does not have
 part; a dialog in front of it can still be shown, with the known errors named
 in `tolerate`.
 
+A page that shows the time of day can sit a pixel from wrapping, so its
+picture changes with the clock (the Agents header did at the usual 1280).
+Give that screenshot a `width` with room to spare.
+
 Change an Admin Panel screen and the session's Stop hook asks for this command
 before it ends. `.github/workflows/docs-shots.yml` runs it monthly as a net.
 

@@ -43,6 +43,7 @@ export interface DocShot {
   as?: string;
   clicks?: readonly string[];
   waitFor?: string;
+  width?: number;
   crop?: DocShotCrop;
   marks?: readonly DocMark[];
   tolerate?: readonly string[];

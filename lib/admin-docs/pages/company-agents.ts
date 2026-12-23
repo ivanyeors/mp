@@ -15,6 +15,7 @@ export const COMPANY_AGENTS_PAGE_GUIDE: PageGuide = {
   tour: {
     id: "company-agents-tour",
     path: "/settings/company/agents",
+    width: 1360,
     alt: "The top of the Agents page: the heading, the Drive folder and Refresh buttons, and the five summary tiles.",
     marks: [
       { find: "Agents live", label: "How many agents are running, out of all of them." },

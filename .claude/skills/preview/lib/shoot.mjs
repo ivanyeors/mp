@@ -392,6 +392,9 @@ for (const [vname, vopts] of viewports) {
   await ctx.addInitScript(TRACK_INFLIGHT);
   for (const shot of shots) {
     const page = await ctx.newPage();
+    // A plan entry may ask for its own width: a page whose layout sits on the
+    // edge of wrapping at the usual width is shot with room to spare.
+    if (Number.isInteger(shot.width) && shot.width >= 320) await page.setViewportSize({ width: shot.width, height: vopts.viewport.height });
     const problems = [];
     page.on("pageerror", (e) => problems.push(`page error: ${String(e.message ?? e).slice(0, 300)}`));
     page.on("console", (m) => m.type() === "error" && !NOISE.test(m.text()) && problems.push(`console: ${m.text().slice(0, 300)}`));
