@@ -105,7 +105,7 @@ export async function listMyBookings(
     now?: Date;
     admin?: SupabaseClient;
   },
-): Promise<{ bookings: MyBooking[]; calendarUnavailable: boolean }> {
+): Promise<{ bookings: MyBooking[]; calendarUnavailable: boolean; homeAddresses: Record<string, string> }> {
   const now = deps.now ?? new Date();
   const admin = deps.admin ?? supabaseAdmin();
   const columns =
@@ -150,5 +150,8 @@ export async function listMyBookings(
       now,
     }),
     calendarUnavailable: events === null,
+    homeAddresses: Object.fromEntries(
+      (events ?? []).flatMap((e) => (e.visit === "home" && e.location ? [[e.id, e.location]] : [])),
+    ),
   };
 }

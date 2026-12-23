@@ -101,13 +101,19 @@ export function seatsTaken(
   return used;
 }
 
+export function seatsPerHomeVisit(settings: Pick<AppointmentSettings, "homeVisitSeats" | "slotCapacity">): number {
+  return Math.min(settings.homeVisitSeats, settings.slotCapacity);
+}
+
 function homeVisitSeatsTaken(
   homeVisits: readonly BusyInterval[],
   startMs: number,
   endMs: number,
   settings: AppointmentSettings,
 ): number {
-  return homeVisits.filter((v) => startMs < v.endMs && endMs > v.startMs).length * settings.homeVisitSeats;
+  const during = homeVisits.filter((v) => startMs < v.endMs && endMs > v.startMs);
+  const awayAt = (ms: number) => during.filter((v) => v.startMs <= ms && ms < v.endMs).length;
+  return Math.max(0, ...during.map((v) => awayAt(Math.max(v.startMs, startMs)))) * seatsPerHomeVisit(settings);
 }
 
 export function partyFits(
@@ -198,8 +204,20 @@ export function widenByTravel(visit: BusyInterval, settings: AppointmentSettings
   return { startMs: visit.startMs - travelMs, endMs: visit.endMs + travelMs };
 }
 
-export function homeVisitWithTravel(startMs: number, party: number, settings: AppointmentSettings): BusyInterval {
-  return widenByTravel({ startMs, endMs: startMs + homeVisitSpanMinutes(party, settings) * 60_000 }, settings);
+export type BookedHomeVisit = { spanMinutes: number };
+
+export function bookedHomeVisit(event: { startsAt: string; endsAt: string }): BookedHomeVisit {
+  return { spanMinutes: (Date.parse(event.endsAt) - Date.parse(event.startsAt)) / 60_000 };
+}
+
+export function homeVisitWithTravel(
+  startMs: number,
+  party: number,
+  settings: AppointmentSettings,
+  moving?: BookedHomeVisit,
+): BusyInterval {
+  const span = moving?.spanMinutes ?? homeVisitSpanMinutes(party, settings);
+  return widenByTravel({ startMs, endMs: startMs + span * 60_000 }, settings);
 }
 
 export function homeVisitFits(
@@ -207,9 +225,10 @@ export function homeVisitFits(
   settings: AppointmentSettings,
   startMs: number,
   party: number,
+  moving?: BookedHomeVisit,
 ): boolean {
   const { blocks, seats, homeVisits } = toOccupancy(taken);
-  const trip = homeVisitWithTravel(startMs, party, settings);
+  const trip = homeVisitWithTravel(startMs, party, settings, moving);
   if (overlaps(trip.startMs, trip.endMs, blocks) || overlaps(trip.startMs, trip.endMs, homeVisits)) return false;
 
   const slotMs = Math.max(1, settings.durationMinutes) * 60_000;
@@ -218,7 +237,7 @@ export function homeVisitFits(
     .filter((s) => overlaps(s.startMs, s.endMs, [trip]));
   const arrivals = [trip.startMs, ...seats.map((s) => s.startMs).filter((ms) => ms > trip.startMs && ms < trip.endMs)];
   return [...studioSlots, ...arrivals.map((ms) => ({ startMs: ms, endMs: ms + 1 }))].every(
-    (s) => seatsTaken(seats, s.startMs, s.endMs, settings) + settings.homeVisitSeats <= settings.slotCapacity,
+    (s) => seatsTaken(seats, s.startMs, s.endMs, settings) + seatsPerHomeVisit(settings) <= settings.slotCapacity,
   );
 }
 
@@ -233,20 +252,25 @@ export function listHomeVisitDaySlots(
   day: SgtDay,
   now: Date = new Date(),
   party = 1,
+  moving?: BookedHomeVisit,
 ): SlotOffer[] {
-  if (!settings.homeVisitsEnabled || sgtDaysAhead(day, now) < settings.homeVisitLeadDays) return [];
-  const span = homeVisitSpanMinutes(party, settings);
+  if (!settings.homeVisitsEnabled && !moving) return [];
+  if (sgtDaysAhead(day, now) < settings.homeVisitLeadDays) return [];
+  const span = moving?.spanMinutes ?? homeVisitSpanMinutes(party, settings);
   const all = withBlockedRanges(taken, settings);
+  const leaveBy = now.getTime() + settings.homeVisitTravelMinutes * 60_000;
   return dayStarts(settings, day, span)
-    .filter((startMs) => startMs > now.getTime() && homeVisitFits(all, settings, startMs, party))
+    .filter((startMs) => startMs > leaveBy && homeVisitFits(all, settings, startMs, party, moving))
     .map((startMs) => toOffer(startMs, span));
 }
 
-function listVisitDaySlots(
+export function listVisitDaySlots(
   visit: VisitKind,
-  ...args: Parameters<typeof listDaySlots>
+  ...args: Parameters<typeof listHomeVisitDaySlots>
 ): SlotOffer[] {
-  return visit === "home" ? listHomeVisitDaySlots(...args) : listDaySlots(...args);
+  if (visit === "home") return listHomeVisitDaySlots(...args);
+  const [taken, settings, day, now, party] = args;
+  return listDaySlots(taken, settings, day, now, party);
 }
 
 const MAX_BOOKING_AHEAD_MS = 366 * 24 * 60 * 60 * 1000;
@@ -258,13 +282,14 @@ function isOfferable(
   settings: AppointmentSettings,
   now: Date,
   party: number,
+  moving?: BookedHomeVisit,
 ): boolean {
   const startMs = Date.parse(startIso);
   const endMs = Date.parse(endIso);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return false;
   if (startMs - now.getTime() > MAX_BOOKING_AHEAD_MS) return false;
   const p = sgtParts(startMs);
-  return listVisitDaySlots(visit, [], settings, { y: p.y, m: p.m, d: p.d }, now, party).some(
+  return listVisitDaySlots(visit, [], settings, { y: p.y, m: p.m, d: p.d }, now, party, moving).some(
     (s) => Date.parse(s.startIso) === startMs && Date.parse(s.endIso) === endMs,
   );
 }
@@ -285,8 +310,9 @@ export function isOfferableHomeVisitSlot(
   settings: AppointmentSettings,
   now: Date = new Date(),
   party = 1,
+  moving?: BookedHomeVisit,
 ): boolean {
-  return isOfferable("home", startIso, endIso, settings, now, party);
+  return isOfferable("home", startIso, endIso, settings, now, party, moving);
 }
 
 export type DaySuggestion = { date: string; count: number };
@@ -309,7 +335,8 @@ export function suggestNextDays(
     maxDays = 3,
     party = 1,
     visit = "studio",
-  }: { minSlots?: number; maxDays?: number; party?: number; visit?: VisitKind } = {},
+    moving,
+  }: { minSlots?: number; maxDays?: number; party?: number; visit?: VisitKind; moving?: BookedHomeVisit } = {},
   now: Date = new Date(),
 ): DaySuggestion[] {
   const today = sgtParts(now.getTime());
@@ -318,7 +345,7 @@ export function suggestNextDays(
   const any: DaySuggestion[] = [];
   for (let i = 0; i < span && roomy.length < maxDays; i++) {
     const day = addSgtDays(today.y, today.m, today.d, i);
-    const count = listVisitDaySlots(visit, busy, settings, day, now, party).length;
+    const count = listVisitDaySlots(visit, busy, settings, day, now, party, moving).length;
     if (!count) continue;
     const hit = { date: formatSgtDay(day), count };
     if (any.length < maxDays) any.push(hit);
@@ -336,13 +363,14 @@ export function monthOpenDays(
   now: Date = new Date(),
   party = 1,
   visit: VisitKind = "studio",
+  moving?: BookedHomeVisit,
 ): DaySuggestion[] {
   const daysInMonth = new Date(Date.UTC(month.y, month.m, 0)).getUTCDate();
   const latestMs = now.getTime() + MAX_BOOKING_AHEAD_MS;
   const out: DaySuggestion[] = [];
   for (let d = 1; d <= daysInMonth; d++) {
     const day = { y: month.y, m: month.m, d };
-    const count = listVisitDaySlots(visit, busy, settings, day, now, party).filter(
+    const count = listVisitDaySlots(visit, busy, settings, day, now, party, moving).filter(
       (s) => Date.parse(s.startIso) <= latestMs,
     ).length;
     if (count) out.push({ date: formatSgtDay(day), count });
@@ -355,6 +383,8 @@ export function offerSlots(
   settings: AppointmentSettings,
   now: Date = new Date(),
   party = 1,
+  visit: VisitKind = "studio",
+  moving?: BookedHomeVisit,
 ): SlotOffer[] {
   const parts = sgtParts(now.getTime());
   const cursor = { y: parts.y, m: parts.m, d: parts.d };
@@ -362,7 +392,7 @@ export function offerSlots(
 
   for (let day = 0; day <= settings.slotLookaheadDays && out.length < settings.slotOfferCount; day++) {
     const sgtDay = day === 0 ? cursor : addSgtDays(cursor.y, cursor.m, cursor.d, day);
-    for (const slot of listDaySlots(busy, settings, sgtDay, now, party)) {
+    for (const slot of listVisitDaySlots(visit, busy, settings, sgtDay, now, party, moving)) {
       out.push(slot);
       if (out.length >= settings.slotOfferCount) return out;
     }

@@ -123,3 +123,29 @@ describe("cancelAppointment and the re-adjustment refund", () => {
     ]);
   });
 });
+
+describe("cancelling a home visit", () => {
+  const visit = () => row({ appointment_type: "customisation", status: "reminded" });
+  const on = { whatsappEnabled: true, customisationBookingUrl: "https://x.test/appointments" } as never;
+
+  beforeEach(() => {
+    h.allowed = true;
+    h.mark.mockResolvedValue(0);
+  });
+
+  it.each(["guest", "declined"] as const)("%s: deletes the event and sends the usual message", async (cause) => {
+    expect(await cancelAppointment(visit(), on, { cause, within24h: true, now: NOW })).toEqual({ kind: "cancelled", messaged: true });
+    expect(h.deleteEvent).toHaveBeenCalledWith("ev-1");
+    expect(h.updateReminder).toHaveBeenCalledWith("ev-1", { status: "cancelled", offered_slots: null }, "reminded");
+    expect(h.sendCancel).toHaveBeenCalledWith(
+      "+6591234567",
+      { guestName: "Ada", typeLabel: "Customisation", startsAt: BOOKED, bookingUrl: "https://x.test/appointments", mentionRefundTime: undefined },
+      { within24h: true },
+    );
+  });
+
+  it("already deleted by Staff: cancels the reminder without deleting again", async () => {
+    expect((await cancelAppointment(visit(), on, { cause: "removed", within24h: true, now: NOW })).kind).toBe("cancelled");
+    expect(h.deleteEvent).not.toHaveBeenCalled();
+  });
+});

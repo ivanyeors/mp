@@ -34,12 +34,15 @@ owner's to change.
 - **The address is only on the event.** The customer is a guest of that event. The address never goes
   into a URL, an analytics event, a log line, the AI chat or a table of ours. My bookings and the
   calendar's place name say "Home visit", and the calendar file says "Your home". The morning-of
-  WhatsApp reminder, sent to the customer alone, says "your home, {address}".
+  WhatsApp reminder says only "your home": the address is never sent to Meta. The customer's own
+  Account → Bookings page reads it from the event and shows it to them alone.
 - **The fee is paid in person.** A home visit fee is a **Service fee** quoted at booking, written on
   the event when it is above $0, and taken by **Staff** with a **Staff order**, as ADR 0064 does for a
   **Re-adjustment**. It is never charged online and nothing on the booking records that it was paid.
-- **A change moves the time only.** The visit stays a home visit at the same address. Changing between
-  home and studio is a cancel and a new booking.
+- **A change moves the time only.** The visit stays a home visit at the same address and keeps the
+  length it has on the calendar. The notice days apply to the new time. Changing between home and
+  studio is a cancel and a new booking. Switching home visits off stops new bookings only: a visit
+  already booked can still be moved.
 
 ## Considered options
 
@@ -59,8 +62,10 @@ owner's to change.
 - An event's travel is worked out when it is read, so changing the travel setting changes it for
   visits already booked. Availability therefore asks Google for events a little before and after the
   time in question: a visit that ended at 12:00 still takes a seat at 12:00.
-- With `appointments_home_visit_seats` above `appointments_slot_capacity`, no home visit is ever
-  offered.
+- `appointments_home_visit_seats` above `appointments_slot_capacity` counts as the slot capacity: a
+  visit then takes the whole slot, and the service stays open.
+- Two visits whose travel only touches can both overlap one studio slot. The slot loses the most seats
+  that are away at any one moment, so it loses one visit's seats, not two.
 - Still last-writer-wins, as in ADR 0013: two submits racing for the same time can both pass.
 - A guest who is not on the calendar event cannot recover the address from us, and deleting the event
   deletes it.

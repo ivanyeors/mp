@@ -17,6 +17,7 @@ import { ensureCalendarWatch, type WatchResult } from "@/lib/appointments/calend
 import { cancelAppointment } from "@/lib/appointments/cancel";
 import { syncGuestContact } from "@/lib/appointments/contacts";
 import { sweepUpcomingContacts } from "@/lib/appointments/contacts-sweep";
+import { reminderTypeLabel } from "@/lib/appointments/home-visit";
 import { sendDayBeforeReminder, sendMorningOfReminder } from "@/lib/appointments/remind";
 import {
   LIVE_STATUSES,
@@ -165,7 +166,7 @@ export async function GET(req: Request) {
           phone,
           guestName: ev.guestName,
           startsAt: ev.startsAt,
-          typeLabel: ev.typeLabel,
+          typeLabel: reminderTypeLabel(ev.typeLabel, ev.visit),
           from,
         },
         now,

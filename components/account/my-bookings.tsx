@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { VisitKind } from "@/lib/appointments/home-visit";
 import { cn } from "@/lib/utils";
 
 export type MyBookingView = {
@@ -17,6 +18,8 @@ export type MyBookingView = {
   endsAt: string;
   locationId: string | null;
   locationName: string | null;
+  visit: VisitKind;
+  homeAddress: string | null;
   partySize: number;
   changeable: boolean;
   feeLine: string | null;
@@ -43,8 +46,10 @@ const whenLabel = (iso: string) =>
 const timeLabel = (iso: string) =>
   new Intl.DateTimeFormat("en-SG", { timeZone: SGT, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
-const slotTimes = (s: Slot, partySize: number) =>
-  partySize > 1 ? `${timeLabel(s.startIso)} – ${timeLabel(s.endIso)}` : timeLabel(s.startIso);
+const showsEnd = (b: Pick<MyBookingView, "partySize" | "visit">) => b.partySize > 1 || b.visit === "home";
+
+const slotTimes = (s: Slot, booking: MyBookingView) =>
+  showsEnd(booking) ? `${timeLabel(s.startIso)} – ${timeLabel(s.endIso)}` : timeLabel(s.startIso);
 
 const dayLabel = (ymd: string) =>
   new Intl.DateTimeFormat("en-SG", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(
@@ -100,6 +105,9 @@ export function MyBookings({
                 {b.locationName}
               </p>
             ) : null}
+            {b.visit === "home" && b.homeAddress ? (
+              <p className="pl-5.5 text-sm text-muted-foreground">{b.homeAddress}</p>
+            ) : null}
           </div>
           {changed === b.eventId ? (
             <p role="status" className="text-sm font-medium text-primary">
@@ -131,7 +139,7 @@ export function MyBookings({
                 setEditing(b.eventId);
               }}
             >
-              Change date, time or location
+              {b.visit === "home" ? "Change date or time" : "Change date, time or location"}
             </Button>
           ) : (
             <p className="text-sm text-muted-foreground">{closedNote}</p>
@@ -153,6 +161,7 @@ function ChangeBookingForm({
   onCancel: () => void;
   onChanged: (next: Pick<MyBookingView, "startsAt" | "endsAt" | "locationId" | "locationName">) => void;
 }) {
+  const home = booking.visit === "home";
   const [placeId, setPlaceId] = React.useState(
     places.some((p) => p.id === booking.locationId) ? (booking.locationId as string) : "",
   );
@@ -172,10 +181,20 @@ function ChangeBookingForm({
     setError(null);
     setLoading(true);
     try {
-      const res = await fetch(`/api/appointments/slots?date=${ymd}&exclude=${encodeURIComponent(booking.eventId)}`);
+      const visit = home ? `&visit=home&party=${booking.partySize}` : "";
+      const res = await fetch(
+        `/api/appointments/slots?date=${ymd}${visit}&exclude=${encodeURIComponent(booking.eventId)}`,
+      );
       const body = await res.json().catch(() => null);
       if (asked.current !== ymd) return;
-      setSlots(body?.ok ? withCurrentSlot(body.slots, booking, ymd) : []);
+      const free: Slot[] = body?.ok ? body.slots : [];
+      setSlots(
+        home
+          ? free.filter((s) => Date.parse(s.startIso) !== Date.parse(booking.startsAt))
+          : body?.ok
+            ? withCurrentSlot(free, booking, ymd)
+            : [],
+      );
       setSuggestions(body?.ok ? (body.suggestions ?? []) : []);
       if (!body?.ok) setError("We couldn't load times for that day. Please try again.");
     } catch {
@@ -185,8 +204,10 @@ function ChangeBookingForm({
     }
   }
 
+  const canSave = !!slot && (home || !!placeId);
+
   async function save() {
-    if (!slot || !placeId) return;
+    if (!canSave || !slot) return;
     setSaving(true);
     setError(null);
     try {
@@ -197,7 +218,7 @@ function ChangeBookingForm({
           event_id: booking.eventId,
           start_iso: slot.startIso,
           end_iso: slot.endIso,
-          location_id: placeId,
+          ...(home ? {} : { location_id: placeId }),
         }),
       });
       const body = await res.json().catch(() => null);
@@ -209,7 +230,7 @@ function ChangeBookingForm({
       onChanged({
         startsAt: body.starts_at,
         endsAt: body.ends_at,
-        locationId: placeId,
+        locationId: home ? null : placeId,
         locationName: body.location_name,
       });
     } catch {
@@ -221,24 +242,34 @@ function ChangeBookingForm({
 
   return (
     <div className="flex flex-col gap-4 border-t pt-4">
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={`place-${booking.eventId}`}>Location</Label>
-        <Select value={placeId} onValueChange={setPlaceId}>
-          <SelectTrigger id={`place-${booking.eventId}`} className="w-full">
-            <SelectValue placeholder="Choose a location" />
-          </SelectTrigger>
-          <SelectContent>
-            {places.map((p) => (
-              <SelectItem key={p.id} value={p.id} textValue={p.name}>
-                <span className="flex flex-col">
-                  <span>{p.name}</span>
-                  {p.address ? <span className="text-xs text-muted-foreground">{p.address}</span> : null}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {home ? (
+        <div className="space-y-1 text-sm">
+          <p className="font-medium">Home visit</p>
+          {booking.homeAddress ? <p>{booking.homeAddress}</p> : null}
+          <p className="text-muted-foreground">
+            To switch to a studio visit, cancel this one and book again, or message us.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={`place-${booking.eventId}`}>Location</Label>
+          <Select value={placeId} onValueChange={setPlaceId}>
+            <SelectTrigger id={`place-${booking.eventId}`} className="w-full">
+              <SelectValue placeholder="Choose a location" />
+            </SelectTrigger>
+            <SelectContent>
+              {places.map((p) => (
+                <SelectItem key={p.id} value={p.id} textValue={p.name}>
+                  <span className="flex flex-col">
+                    <span>{p.name}</span>
+                    {p.address ? <span className="text-xs text-muted-foreground">{p.address}</span> : null}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
 
       <div className="flex flex-col gap-2">
         <Label htmlFor={`date-${booking.eventId}`}>New date</Label>
@@ -279,7 +310,7 @@ function ChangeBookingForm({
             ) : null}
           </div>
         ) : (
-          <div className={cn("grid gap-2", booking.partySize > 1 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3 sm:grid-cols-4")}>
+          <div className={cn("grid gap-2", showsEnd(booking) ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3 sm:grid-cols-4")}>
             {slots.map((s) => (
               <Button
                 key={s.id}
@@ -288,7 +319,7 @@ function ChangeBookingForm({
                 className={cn("h-9 max-md:min-h-11", slot?.id === s.id && "ring-2 ring-ring")}
                 onClick={() => setSlot(s)}
               >
-                {s.id === CURRENT ? `${slotTimes(s, booking.partySize)} (now)` : slotTimes(s, booking.partySize)}
+                {s.id === CURRENT ? `${slotTimes(s, booking)} (now)` : slotTimes(s, booking)}
               </Button>
             ))}
           </div>
@@ -302,7 +333,7 @@ function ChangeBookingForm({
       ) : null}
 
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button type="button" disabled={!slot || !placeId || saving} onClick={() => void save()}>
+        <Button type="button" disabled={!canSave || saving} onClick={() => void save()}>
           {saving ? "Saving…" : "Save new time"}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
