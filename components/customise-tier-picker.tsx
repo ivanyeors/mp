@@ -5,7 +5,6 @@ import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { gsap } from 'gsap';
 import { ChevronRight, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Locale } from '@/lib/i18n/locales';
@@ -14,6 +13,29 @@ import './customise-tier-picker.css';
 
 const MOBILE_QUERY = '(max-width: 899px)';
 const ROTATIONS = [-6, 12] as const;
+
+const BACK_OUT = 'cubic-bezier(0.3333, 1.5, 0.6667, 1)';
+const EASE_OUT = 'cubic-bezier(0.165, 0.84, 0.44, 1)';
+const EASE_IN = 'cubic-bezier(0.895, 0.03, 0.685, 0.22)';
+const LABEL_HIDDEN = { transform: 'translateY(24px)', opacity: 0 };
+const LABEL_SHOWN = { transform: 'none', opacity: 1 };
+
+function tween(
+  el: HTMLElement,
+  from: Keyframe | null,
+  to: Keyframe,
+  options: KeyframeAnimationOptions,
+): Promise<boolean> {
+  if (!el.animate) return Promise.resolve(true);
+  const { transform, opacity } = getComputedStyle(el);
+  el.getAnimations().forEach((running) => {
+    if (!(running instanceof CSSTransition)) running.cancel();
+  });
+  return el.animate([from ?? { transform, opacity }, to], { fill: 'both', ...options }).finished.then(
+    () => true,
+    () => false,
+  );
+}
 
 function isMobileViewport() {
   return typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches;
@@ -137,37 +159,26 @@ export function CustomiseTierPicker({
 
     if (!overlay || !pills.length) return;
 
+    let superseded = false;
     if (open) {
-      gsap.set(overlay, { display: 'flex' });
-      gsap.killTweensOf([...pills, ...labels]);
-      gsap.set(pills, { scale: 0, transformOrigin: '50% 50%' });
-      gsap.set(labels, { y: 24, autoAlpha: 0 });
-
+      overlay.style.display = 'flex';
       pills.forEach((pill, i) => {
-        const delay = i * 0.12 + gsap.utils.random(-0.05, 0.05);
-        const tl = gsap.timeline({ delay });
-        tl.to(pill, { scale: 1, duration: 0.5, ease: 'back.out(1.5)' });
+        const delay = Math.max(0, i * 120 + (Math.random() - 0.5) * 100);
+        void tween(pill, { transform: 'scale(0)' }, { transform: 'scale(1)' }, { duration: 500, delay, easing: BACK_OUT });
         if (labels[i]) {
-          tl.to(
-            labels[i],
-            { y: 0, autoAlpha: 1, duration: 0.5, ease: 'power3.out' },
-            '-=0.45',
-          );
+          void tween(labels[i], LABEL_HIDDEN, LABEL_SHOWN, { duration: 500, delay: delay + 50, easing: EASE_OUT });
         }
       });
     } else if (showOverlay) {
-      gsap.killTweensOf([...pills, ...labels]);
-      gsap.to(labels, { y: 24, autoAlpha: 0, duration: 0.2, ease: 'power3.in' });
-      gsap.to(pills, {
-        scale: 0,
-        duration: 0.2,
-        ease: 'power3.in',
-        onComplete: () => {
-          gsap.set(overlay, { display: 'none' });
-          setShowOverlay(false);
-        },
+      labels.forEach((label) => void tween(label, null, LABEL_HIDDEN, { duration: 200, easing: EASE_IN }));
+      const shrunk = pills.map((pill) => tween(pill, null, { transform: 'scale(0)' }, { duration: 200, easing: EASE_IN }));
+      void Promise.all(shrunk).then((done) => {
+        if (!superseded && done.every(Boolean)) setShowOverlay(false);
       });
     }
+    return () => {
+      superseded = true;
+    };
   }, [open, showOverlay]);
 
   const handlePillClick = (

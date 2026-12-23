@@ -30,6 +30,7 @@ const TSX = path.join(ROOT, "node_modules/.bin/tsx");
 // you mean. explore-resize drives Chromium against the preview app
 // (`.claude/skills/preview/preview start`), or EXPLORE_URL, and so does
 // section-tree-fit, which also resets the preview's sample data.
+// home-page-loading drives Chromium against the preview app, or HOME_URL.
 const LIVE = new Set([
   "app/[lang]/mp-config/configurator-page-faq.check.ts",
   "app/[lang]/shop/[slug]/pdp-page-faq.check.ts",
@@ -54,6 +55,7 @@ const LIVE = new Set([
   "components/explore/star-catch-sheep.check.ts",
   "components/page-faq/page-faq-section.check.ts",
   "components/sections/landing/home-page-faq.check.ts",
+  "components/sections/landing/home-page-loading.check.ts",
   "components/settings/page-builder/section-tree-fit.check.ts",
   "components/settings/settings-faq.check.ts",
   "lib/crm/dropped-columns.check.ts",

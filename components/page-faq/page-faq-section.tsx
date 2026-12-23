@@ -1,6 +1,7 @@
 import Link from "next/link";
 
-import { PageFaqAccordion } from "@/components/page-faq/page-faq-accordion";
+import { FaqAnswer } from "@/components/marketing/faq-answer";
+import { PageFaqList } from "@/components/page-faq/page-faq-list";
 import { JsonLdScript } from "@/components/seo/json-ld-script";
 import { getPageFaq, stripMarkdownForSchema } from "@/lib/page-faq";
 import { buildFaqPageJsonLd } from "@/lib/seo";
@@ -55,7 +56,14 @@ export function PageFaqSectionView({
               {VIEW_ALL[locale]}
             </Link>
           </div>
-          <PageFaqAccordion items={items} locale={locale} />
+          <PageFaqList
+            items={items.map(({ id, slug, question, answer }) => ({
+              id,
+              slug,
+              question,
+              answer: <FaqAnswer answer={answer} locale={locale} />,
+            }))}
+          />
         </div>
       </section>
     </>

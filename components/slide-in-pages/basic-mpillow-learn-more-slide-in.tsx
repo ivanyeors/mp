@@ -12,28 +12,18 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
   sheetStickyBottomClassName,
   sheetStickyTopClassName,
 } from "@/components/ui/sheet";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
+import type { ControlledSheetProps } from "@/components/slide-in-pages/controlled-sheet";
 import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
-import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
 import { SheetScrollProgress } from "@/components/slide-in-pages/sheet-scroll-progress";
-import { cn } from "@/lib/utils";
 import { withLocale } from "@/lib/i18n/routing";
 import { BASIC_MPILLOW_CONFIGURATOR_PATH } from "@/lib/routing/basic-configurator";
 import { useI18n } from "@/lib/i18n/use-i18n";
 
-type Props = {
-  className?: string;
-  triggerLabel?: string;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  children?: React.ReactNode;
-};
-
-function BasicMpillowLearnMoreSheetInner() {
+function BasicMpillowLearnMoreSheetInner({ contentProps }: Pick<ControlledSheetProps, "contentProps">) {
   const { m, locale } = useI18n();
   const header = useSlideInHeader("basic-mpillow");
   const to = React.useCallback((href: string) => withLocale(href, locale), [locale]);
@@ -52,6 +42,7 @@ function BasicMpillowLearnMoreSheetInner() {
       animation="fade-up"
       hideClose
       className="w-full max-w-none sm:max-w-none p-0 md:p-6 bg-transparent border-0 shadow-none overflow-hidden"
+      {...contentProps}
     >
       <div className="flex h-[100dvh] flex-col overflow-hidden rounded-none border-0 bg-background md:rounded-2xl md:border md:shadow-sm">
         <div className={sheetStickyTopClassName}>
@@ -98,19 +89,10 @@ function BasicMpillowLearnMoreSheetInner() {
   );
 }
 
-export function BasicMpillowLearnMoreSheet({ open, onOpenChange, children, className, triggerLabel }: Props) {
-  const { m } = useI18n();
-  const label = triggerLabel ?? m.slides.basicMpillow.trigger;
+export function BasicMpillowLearnMoreSheet({ open, onOpenChange, contentProps }: ControlledSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      {open === undefined && (
-        <SheetTrigger asChild>
-          {children ?? (
-            <SlideInPageLink page="basic-mpillow" label={label} variant="secondary" className={cn("h-auto py-2.5", className)} />
-          )}
-        </SheetTrigger>
-      )}
-      <BasicMpillowLearnMoreSheetInner />
+      <BasicMpillowLearnMoreSheetInner contentProps={contentProps} />
     </Sheet>
   );
 }

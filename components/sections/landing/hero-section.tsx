@@ -39,6 +39,7 @@ export function HeroSection({ section, messages: m, locale, images }: HeroSectio
           alt={heroAlt}
           fill
           priority
+          fetchPriority="high"
           className="object-cover"
           sizes="100vw"
           data-hero-backdrop

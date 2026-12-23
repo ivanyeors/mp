@@ -1,5 +1,4 @@
-import dynamic from "next/dynamic";
-const MagicBento = dynamic(() => import("@/components/effects/MagicBento"));
+import { MagicBento } from "@/components/effects/magic-bento";
 import type { Messages } from "@/lib/i18n/messages/types";
 import type { LandingSection, WhyChooseContent } from "@/lib/types/landing-sections";
 
@@ -16,7 +15,6 @@ export function WhyChooseSection({ section, messages: m }: WhyChooseSectionProps
     label: card.label ?? "",
     title: card.title ?? "",
     description: card.description ?? "",
-    color: "var(--card)",
   }));
 
   return (
@@ -25,15 +23,6 @@ export function WhyChooseSection({ section, messages: m }: WhyChooseSectionProps
         <MagicBento
           className="card-grid--asymmetric rounded-2xl bg-card/40 p-2 shadow-sm backdrop-blur-sm"
           cards={cards}
-          textAutoHide={false}
-          enableTilt={false}
-          enableSpotlight
-          enableBorderGlow
-          enableStars
-          enableMagnetism
-          clickEffect
-          particleCount={10}
-          spotlightRadius={260}
         />
       </div>
     </section>

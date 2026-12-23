@@ -1,12 +1,7 @@
 "use client";
 
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
-import { FaqAnswer } from "@/components/marketing/faq-content";
+import { PageFaqList } from "@/components/page-faq/page-faq-list";
+import { FaqAnswer } from "@/components/marketing/faq-answer";
 import type { Locale } from "@/lib/i18n/locales";
 
 export type PageFaqAccordionItem = {
@@ -24,17 +19,8 @@ export function PageFaqAccordion({
   locale: Locale;
 }) {
   return (
-    <Accordion type="single" collapsible className="w-full">
-      {items.map((item) => (
-        <AccordionItem key={item.id} value={item.slug} id={item.slug}>
-          <AccordionTrigger className="text-base font-medium hover:no-underline">
-            {item.question}
-          </AccordionTrigger>
-          <AccordionContent forceMount>
-            <FaqAnswer answer={item.answer} locale={locale} />
-          </AccordionContent>
-        </AccordionItem>
-      ))}
-    </Accordion>
+    <PageFaqList
+      items={items.map((item) => ({ ...item, answer: <FaqAnswer answer={item.answer} locale={locale} /> }))}
+    />
   );
 }
