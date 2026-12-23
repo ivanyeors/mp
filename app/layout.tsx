@@ -29,6 +29,7 @@ import { DEFAULT_LOCALE, isSupportedLocale, LOCALE_COOKIE_NAME, LOCALE_HEADER_NA
 import { APPLE_SPLASH_IMAGES } from "@/lib/apple-splash";
 import { getSiteOrigin } from "@/lib/site-url";
 import { DEFAULT_OG_IMAGE } from "@/lib/seo/metadata";
+import { loadHomeVisitOffer } from "@/lib/appointments/home-visit-offer";
 import { getPublishedSlideInRows } from "@/lib/slide-in-pages/store";
 
 export const metadata: Metadata = {
@@ -94,7 +95,7 @@ export default async function RootLayout({
   const pageLocale = (await headers()).get(LOCALE_HEADER_NAME) ?? cookieLocale ?? "";
   const lang = localeLangTag(isSupportedLocale(pageLocale) ? pageLocale : DEFAULT_LOCALE);
   const isProd = process.env.NODE_ENV === "production";
-  const slideInRows = await getPublishedSlideInRows();
+  const [slideInRows, homeVisits] = await Promise.all([getPublishedSlideInRows(), loadHomeVisitOffer()]);
 
   return (
     <html lang={lang} className={figtree.variable} suppressHydrationWarning>
@@ -126,7 +127,7 @@ export default async function RootLayout({
                   <HomeHeader />
                   <RouteScope>{children}</RouteScope>
                   <MarketingFooter googlePlaceId={process.env.GOOGLE_PLACE_ID} />
-                  <BookAppointmentOverlay />
+                  <BookAppointmentOverlay homeVisits={homeVisits.enabled} />
                   <AppDock />
                   <CartShell />
                   <SupportChatRoot />

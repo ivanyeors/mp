@@ -63,7 +63,7 @@ async function studioPlace(id: string): Promise<{ location: { id: string; addres
   }
   if (!location.bookable) {
     return NextResponse.json(
-      { error: "This location is not taking bookings right now" },
+      { error: "This location is not taking bookings right now", code: "location_closed" },
       { status: 409 },
     );
   }
