@@ -16,6 +16,7 @@ let seq = 0;
 export function staffOrderAdmin(db: FakeDb) {
   const base = fakeSupabaseAdmin(db);
   return {
+    rpc: base.rpc,
     from(table: string) {
       const q = base.from(table) as unknown as Record<string, unknown> & { insert: (row: Row | Row[]) => unknown };
       const insertOne = q.insert.bind(q) as (row: Row) => unknown;

@@ -206,7 +206,6 @@ describe("marking a Staff order paid outside Stripe", () => {
     expect(ledger(id).every((row) => isSaleCharge(row as never))).toBe(true);
     expect(h.deduct).toHaveBeenCalledTimes(1);
     expect(h.deduct.mock.calls[0][0]).toBe(id);
-    expect(order(id).inventory_deducted_at).toBe(NOW.toISOString());
     expect(h.emails).toHaveBeenCalledTimes(1);
     expect(h.emails.mock.calls[0].slice(0, 2)).toEqual([
       id,
@@ -264,7 +263,6 @@ describe("a free Staff order", () => {
     expect(paidOutsideStripe(order(id) as never)).toBe(false);
     expect(ledger(id)).toEqual([]);
     expect(h.deduct).toHaveBeenCalledTimes(1);
-    expect(order(id).inventory_deducted_at).toBe(NOW.toISOString());
     expect(h.emails).toHaveBeenCalledTimes(1);
     const confirmed = h.db.order_timeline.find((t) => t.order_id === id && t.event_type === "payment_confirmed")!;
     expect(confirmed.message).toBe(
@@ -521,8 +519,29 @@ describe("when a step after the payment fails", () => {
     h.deduct.mockRejectedValueOnce(new Error("Ear Comfort Pad: 0 left"));
     const out = await markStaffOrderPaid(admin(), id, CASH, ACTOR, NOW);
     expect(out).toMatchObject({ ok: true, warnings: [expect.stringContaining("Ear Comfort Pad: 0 left")] });
-    expect(order(id)).toMatchObject({ status: "confirmed", needs_attention: true, inventory_deducted_at: null });
+    expect(order(id)).toMatchObject({ status: "confirmed", needs_attention: true });
     expect(timeline(id)).toContain("oversold");
+  });
+
+  it("does not flag it when the stock was taken and only the answer was lost", async () => {
+    const real = await vi.importActual<typeof import("@/lib/ecommerce/inventory-deduction")>("@/lib/ecommerce/inventory-deduction");
+    h.deduct.mockImplementationOnce(real.deductInventoryForOrder);
+    const id = await made();
+    order(id).order_items = h.db.order_items.filter((i) => i.order_id === id);
+    const base = staffOrderAdmin(h.db);
+    const losesTheAnswer = {
+      ...base,
+      rpc: async (fn: string, args: Row) => {
+        await base.rpc(fn, args);
+        return { data: null, error: { message: "fetch failed" } };
+      },
+    };
+    const out = await markStaffOrderPaid(losesTheAnswer as never, id, CASH, ACTOR, NOW);
+    expect(out).toMatchObject({ ok: true, warnings: [] });
+    expect(h.db.inventory_transactions.map((t) => [t.item_id, t.quantity_signed])).toEqual([[7, -2]]);
+    expect(order(id).inventory_deducted_at).toBeTruthy();
+    expect(order(id).needs_attention).not.toBe(true);
+    expect(timeline(id)).not.toContain("oversold");
   });
 
   it("keeps it paid, with no warning, when the invoice PDF cannot be made; the receipt goes without it", async () => {

@@ -131,7 +131,7 @@ jobs:
                 ;;
             esac
             case "$f" in
-              supabase/*|supabase/tests/chat-ai-replies/*|scripts/check-rls-open-policies-sql.sh|scripts/check-in-person-points-sql.sh|scripts/check-points-activity-sql.sh|scripts/check-points-customisation-earn-sql.sh|scripts/check-result-unlink-sql.sh|scripts/check-dropped-filter-sql.sh|scripts/check-result-link-marks-sql.sh|scripts/check-chat-ai-sender-sql.sh|scripts/check-chat-ai-testers-sql.sh|scripts/check-chat-ai-reply-sql.sh|scripts/check-chat-handoff-sql.sh|scripts/check-chat-router-sql.sh|scripts/check-chat-email-proof-sql.sh|scripts/check-chat-composer-sql.sh|scripts/check-chat-marks-sql.sh|scripts/check-chat-topic-months-sql.sh|scripts/check-chat-theme-months-sql.sh|scripts/check-star-catch-sql.sh|scripts/check-campaign-completion-sql.sh|scripts/check-material-chart-sql.sh|scripts/check-neck-support-made-of-sql.sh|scripts/check-neck-support-write-off-sql.sh|lib/results/result-stage.ts|lib/results/drop-reason*.ts|lib/results/__tests__/drop-rule-matrix.ts|lib/results/queue-pairs.ts|lib/crm/*.check.ts|lib/crm/customer-filters.ts|lib/crm/customer-overview.ts|lib/crm/segment-rules.ts|lib/email-campaigns/rules.ts|lib/email-campaigns/store.ts)
+              supabase/*|supabase/tests/chat-ai-replies/*|scripts/check-rls-open-policies-sql.sh|scripts/check-in-person-points-sql.sh|scripts/check-points-activity-sql.sh|scripts/check-points-customisation-earn-sql.sh|scripts/check-result-unlink-sql.sh|scripts/check-dropped-filter-sql.sh|scripts/check-result-link-marks-sql.sh|scripts/check-chat-ai-sender-sql.sh|scripts/check-chat-ai-testers-sql.sh|scripts/check-chat-ai-reply-sql.sh|scripts/check-chat-handoff-sql.sh|scripts/check-chat-router-sql.sh|scripts/check-chat-email-proof-sql.sh|scripts/check-chat-composer-sql.sh|scripts/check-chat-marks-sql.sh|scripts/check-chat-topic-months-sql.sh|scripts/check-chat-theme-months-sql.sh|scripts/check-star-catch-sql.sh|scripts/check-campaign-completion-sql.sh|scripts/check-material-chart-sql.sh|scripts/check-neck-support-made-of-sql.sh|scripts/check-neck-support-write-off-sql.sh|scripts/check-deduct-order-stock-sql.sh|lib/results/result-stage.ts|lib/results/drop-reason*.ts|lib/results/__tests__/drop-rule-matrix.ts|lib/results/queue-pairs.ts|lib/crm/*.check.ts|lib/crm/customer-filters.ts|lib/crm/customer-overview.ts|lib/crm/segment-rules.ts|lib/email-campaigns/rules.ts|lib/email-campaigns/store.ts)
                 echo "$f is exercised by the SQL checks"
                 sql=true
                 ;;
@@ -386,6 +386,9 @@ jobs:
 
       - name: Neck support counts written off
         run: ./scripts/check-neck-support-write-off-sql.sh
+
+      - name: An Order's stock leaves once
+        run: ./scripts/check-deduct-order-stock-sql.sh
 
   # Paused for minutes, verify succeeds without verifying anything. This puts
   # an action_required check on the head, which says so on the pull request
