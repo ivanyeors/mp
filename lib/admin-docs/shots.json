@@ -120,8 +120,8 @@
   "appointments-set-hours": {
     "w": 576,
     "h": 800,
-    "sig": "82-0dd8010e",
-    "hash": "d5549b65d1",
+    "sig": "102-4fd580dc",
+    "hash": "f7d845678b",
     "marks": []
   },
   "appointments-whatsapp-reminders": {
@@ -581,8 +581,8 @@
   "discounts-tour": {
     "w": 1024,
     "h": 800,
-    "sig": "58-4e0328b5",
-    "hash": "4d7ed8413f",
+    "sig": "60-2b5f4875",
+    "hash": "964bd26db3",
     "marks": [
       {
         "x": 0.8376,
@@ -1325,15 +1325,15 @@
   "product-builder-rules-engine-change-rule": {
     "w": 1024,
     "h": 800,
-    "sig": "101-1639c23c",
-    "hash": "189c025412",
+    "sig": "103-8c247f39",
+    "hash": "c17a78ae0e",
     "marks": []
   },
   "product-builder-rules-engine-simulate": {
     "w": 1024,
     "h": 800,
-    "sig": "83-b82d2407",
-    "hash": "1de2cf50d8",
+    "sig": "87-7630c4da",
+    "hash": "48d4732f8b",
     "marks": []
   },
   "product-builder-rules-engine-tour": {
@@ -1456,8 +1456,8 @@
   "results-finish-draft": {
     "w": 1024,
     "h": 800,
-    "sig": "116-bf618ecc",
-    "hash": "b8c3cf1e02",
+    "sig": "116-8dc904bb",
+    "hash": "ad4513e251",
     "marks": []
   },
   "results-link-customer": {
@@ -1521,31 +1521,31 @@
   "rma-tour": {
     "w": 1024,
     "h": 368,
-    "sig": "37-dfd355be",
-    "hash": "4af54ca9ed",
+    "sig": "39-fc7cffb3",
+    "hash": "bf4da87227",
     "marks": [
       {
         "x": 0.0787,
         "y": 0.4076,
-        "w": 0.1406,
+        "w": 0.2031,
         "h": 0.0978
       },
       {
-        "x": 0.2272,
+        "x": 0.2897,
         "y": 0.4076,
         "w": 0.0562,
         "h": 0.0978
       },
       {
-        "x": 0.5874,
+        "x": 0.5871,
         "y": 0.5734,
-        "w": 0.125,
+        "w": 0.1252,
         "h": 0.0978
       },
       {
         "x": 0.0479,
         "y": 0.7065,
-        "w": 0.1453,
+        "w": 0.1447,
         "h": 0.0462
       }
     ]

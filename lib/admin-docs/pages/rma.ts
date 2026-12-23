@@ -18,7 +18,7 @@ export const RMA_PAGE_GUIDE: PageGuide = {
     path: "/settings/rma",
     alt: "The Returns / RMA page: a status filter above the list of return requests.",
     marks: [
-      { find: "css:select#status", label: "Choose one status, such as Requested, to see only those returns." },
+      { find: "css:#status", label: "Choose one status, such as Requested, to see only those returns." },
       { find: "Filter", label: "Press Filter to apply the status you chose." },
       { find: "Resolution", label: "What the customer asked for: a refund, an exchange or a replacement." },
       { find: "css:tbody tr:first-child a", label: "Press the date to open the return." },
