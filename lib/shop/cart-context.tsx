@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { openWhenLoaded } from "@/lib/open-when-loaded";
+import { loadCartBody, loadCartButton } from "@/lib/shop/cart-parts";
 import type { CartItemClient } from "@/lib/types/ecommerce";
 
 const STORAGE_KEY = "mp_cart";
@@ -212,6 +214,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     };
   }, [state.items, state.customerEmail, hydrated]);
 
+  const showCart = useCallback(() => {
+    const open = () => setState((prev) => ({ ...prev, isOpen: true }));
+    if (window.matchMedia("(max-width: 767.98px)").matches) open();
+    else openWhenLoaded([loadCartButton, loadCartBody], open);
+  }, []);
+
   const addItem = useCallback((item: CartItemClient) => {
     setState((prev) => {
       const itemKey = item.variantId + (item.customizationId ?? "");
@@ -221,7 +229,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (existing) {
         return {
           ...prev,
-          isOpen: true,
           items: prev.items.map((i) =>
             i.variantId + (i.customizationId ?? "") === itemKey
               ? { ...i, quantity: i.quantity + item.quantity }
@@ -229,9 +236,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
           ),
         };
       }
-      return { ...prev, isOpen: true, items: [...prev.items, item] };
+      return { ...prev, items: [...prev.items, item] };
     });
-  }, []);
+    showCart();
+  }, [showCart]);
 
   const removeItem = useCallback((variantId: string, customizationId?: string) => {
     const key = variantId + (customizationId ?? "");
@@ -336,8 +344,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleCart = useCallback((open?: boolean) => {
-    setState((prev) => ({ ...prev, isOpen: open ?? !prev.isOpen }));
-  }, []);
+    if (open ?? !state.isOpen) showCart();
+    else setState((prev) => ({ ...prev, isOpen: false }));
+  }, [showCart, state.isOpen]);
 
   const itemCount = useMemo(
     () => state.items.reduce((sum, item) => sum + item.quantity, 0),

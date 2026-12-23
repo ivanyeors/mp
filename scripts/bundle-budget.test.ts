@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,45 +67,24 @@ it("says so when a build has no route it can read", () => {
   expect(result.stderr).toContain("Found no client reference manifests");
 });
 
-function buildWithDynamicParts(route: string) {
+it("counts the next/dynamic parts that the server HTML holds, not those that load later", () => {
   const root = buildOf(PLAIN, { "**": 100 });
   const chunks = path.join(root, ".next/static/chunks");
-  const declared = [
-    '(0,k.default)((0,p.persistently)(()=>a.A(1).then(a=>a.AdminDock)),{loadableGenerated:{modules:[11]}})',
-    '(0,k.default)(()=>a.A(2).then(a=>a.Picker),{loadableGenerated:{modules:[22]},loading:()=>{return null}})',
-    '(0,k.default)(()=>a.A(3).then(a=>a.Later),{loadableGenerated:{modules:[33]},ssr:!1})',
-  ].join(";");
-  writeFileSync(path.join(chunks, "shell.js"), declared);
-  for (const name of ["dock", "picker", "later"]) writeFileSync(path.join(chunks, `${name}.js`), chunk(5));
-  const from = path.join(root, ".next/server/app/[lang]/faq");
+  const parts = [["1", "dock"], ["2", "picker"], ["3", "later"]] as const;
   writeFileSync(
-    path.join(from, "page/react-loadable-manifest.json"),
-    JSON.stringify(
-      Object.fromEntries(
-        [["11", "dock"], ["22", "picker"], ["33", "later"]].map(([id, name]) => [id, { id, files: [`static/chunks/${name}.js`] }]),
-      ),
-    ),
+    path.join(chunks, "shell.js"),
+    [
+      "(0,k.default)((0,p.persistently)(()=>a.A(1).then(a=>a.Dock)),{loadableGenerated:{modules:[1]}})",
+      "(0,k.default)(()=>a.A(2).then(a=>a.Picker),{loadableGenerated:{modules:[2]},loading:()=>{return null}})",
+      "(0,k.default)(()=>a.A(3).then(a=>a.Later),{loadableGenerated:{modules:[3]},ssr:!1})",
+    ].join(";"),
   );
-  const to = path.join(root, ".next/server/app", route);
-  if (to !== from) {
-    mkdirSync(path.dirname(to), { recursive: true });
-    renameSync(from, to);
-  }
-  return root;
-}
-
-describe("parts loaded with next/dynamic", () => {
-  const counted = (route: string) => {
-    const [row] = JSON.parse(run(buildWithDynamicParts(route), "--json", "--files").stdout);
-    return (row.files as string[]).map((file) => path.basename(file, ".js")).filter((name) => ["dock", "picker", "later"].includes(name)).sort();
-  };
-
-  it.each([
-    ["[lang]/settings", ["dock", "picker"]],
-    ["[lang]/settings/orders", ["dock", "picker"]],
-    ["[lang]/settings/login", ["picker"]],
-    ["[lang]/faq", ["picker"]],
-  ])("on %s counts the ones its server HTML holds: %j", (route, names) => {
-    expect(counted(route)).toEqual(names);
-  });
+  for (const [, name] of parts) writeFileSync(path.join(chunks, `${name}.js`), chunk(5));
+  writeFileSync(
+    path.join(root, ".next/server/app/[lang]/faq/page/react-loadable-manifest.json"),
+    JSON.stringify(Object.fromEntries(parts.map(([id, name]) => [id, { id, files: [`static/chunks/${name}.js`] }]))),
+  );
+  const [row] = JSON.parse(run(root, "--json", "--files").stdout) as { files: string[] }[];
+  expect(row!.files).toEqual(expect.arrayContaining(["static/chunks/dock.js", "static/chunks/picker.js"]));
+  expect(row!.files).not.toContain("static/chunks/later.js");
 });

@@ -1,48 +1,67 @@
 const FIRST_WAIT_MS = 1000;
-const LONGEST_WAIT_MS = 30_000;
-const WORTH_ANOTHER_TRY = ["online", "focus", "pointerdown", "keydown"] as const;
+const BACKGROUND_TRIES = 5;
 
-export type PersistentLoad<T> = (() => Promise<T>) & { readonly value: T | undefined };
+export type PersistentLoad<T> = (() => Promise<T>) & {
+  readonly value: T | undefined;
+  now(): Promise<T>;
+};
 
 export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
-  let result: Promise<T> | null = null;
   let value: T | undefined;
-  let tryAgain: (() => void) | null = null;
+  let trying: Promise<T> | null = null;
+  let stopWaiting: (() => void) | null = null;
+  let triesLeft = BACKGROUND_TRIES;
+  let wait = FIRST_WAIT_MS;
+  let arrive: (value: T) => void = () => undefined;
+  const arrived = new Promise<T>((resolve) => {
+    arrive = resolve;
+  });
 
-  const nextTry = (wait: number) =>
-    new Promise<void>((resolve) => {
-      const onVisible = () => {
-        if (document.visibilityState === "visible") go();
-      };
-      const go = () => {
-        window.clearTimeout(timer);
-        for (const event of WORTH_ANOTHER_TRY) window.removeEventListener(event, go);
-        document.removeEventListener("visibilitychange", onVisible);
-        tryAgain = null;
-        resolve();
-      };
-      const timer = window.setTimeout(go, wait);
-      for (const event of WORTH_ANOTHER_TRY) window.addEventListener(event, go, { passive: true });
-      document.addEventListener("visibilitychange", onVisible);
-      tryAgain = go;
-    });
+  const now = () => {
+    stopWaiting?.();
+    trying ??= load().then(
+      (loaded) => {
+        value = loaded;
+        arrive(loaded);
+        return loaded;
+      },
+      (error: unknown) => {
+        trying = null;
+        if (typeof window !== "undefined") waitToRetry();
+        throw error;
+      },
+    );
+    return trying;
+  };
+  const inBackground = () => void now().catch(() => undefined);
 
-  const loadUntilItWorks = async (): Promise<T> => {
-    for (let wait = FIRST_WAIT_MS; ; wait = Math.min(wait * 2, LONGEST_WAIT_MS)) {
-      try {
-        value = await load();
-        return value;
-      } catch (error) {
-        if (typeof window === "undefined") throw error;
-        await nextTry(wait);
-      }
+  const waitToRetry = () => {
+    const gaveUp = triesLeft === 0;
+    const retry = () => {
+      if (document.hidden || !navigator.onLine) return;
+      if (!gaveUp) triesLeft -= 1;
+      inBackground();
+    };
+    const timer = gaveUp ? undefined : window.setTimeout(retry, wait);
+    wait *= 2;
+    window.addEventListener("online", retry);
+    if (!gaveUp) {
+      window.addEventListener("focus", retry);
+      document.addEventListener("visibilitychange", retry);
     }
+    stopWaiting = () => {
+      stopWaiting = null;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", retry);
+      window.removeEventListener("focus", retry);
+      document.removeEventListener("visibilitychange", retry);
+    };
   };
 
   const ask = () => {
-    if (result) tryAgain?.();
-    else result = loadUntilItWorks();
-    return result;
+    if (typeof window === "undefined") return now();
+    if (!trying && !stopWaiting) inBackground();
+    return arrived;
   };
-  return Object.defineProperty(ask, "value", { get: () => value }) as PersistentLoad<T>;
+  return Object.defineProperty(Object.assign(ask, { now }), "value", { get: () => value }) as PersistentLoad<T>;
 }

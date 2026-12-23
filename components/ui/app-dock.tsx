@@ -23,12 +23,14 @@ import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routi
 import { isNearDocumentBottom } from "@/components/ui/app-dock-visibility";
 import { watchSession } from "@/lib/supabase/session-watch";
 import { hostCervicalNeckSupportSheet } from "@/lib/slide-in-pages/cervical-sheet";
+import { PlainAdminDock } from "@/components/ui/app-dock-admin-plain";
+import { openWhenLoaded } from "@/lib/open-when-loaded";
 import { persistently } from "@/lib/persistent-load";
 import { warmUp } from "@/lib/warm-up";
 
 // The dock is on every page, so whatever is behind a tap loads apart from it:
 // the menu once the page has gone quiet, the learn-more sheets once the menu
-// that opens them is open. The Admin Panel's dock is server-rendered there.
+// that opens them is open. The Admin Panel's dock is plain until it can animate.
 const loadBasicSheet = persistently(() =>
   import("@/components/slide-in-pages/basic-mpillow-learn-more-slide-in").then((m) => m.BasicMpillowLearnMoreSheet),
 );
@@ -43,8 +45,27 @@ const loadCervicalSheet = persistently(() =>
 );
 const loadBubbleMenu = persistently(() => import("@/components/ui/bubble-menu").then((m) => m.BubbleMenu));
 
-const AdminDock = dynamic(persistently(() => import("@/components/ui/app-dock-admin").then((m) => m.AdminDock)));
-const ServerDockUntilLoaded = React.memo(AdminDock);
+const loadAdminDock = persistently(() => import("@/components/ui/app-dock-admin").then((m) => m.AdminDock));
+if (typeof window !== "undefined" && isAdminPanelDockPath(stripLocale(window.location.pathname))) void loadAdminDock();
+
+const whenAdminDockLoads = (changed: () => void) => {
+  void loadAdminDock().then(changed);
+  return () => undefined;
+};
+
+const AnimatedAdminDock = React.lazy(() => loadAdminDock().then((AnimatedDock) => ({ default: AnimatedDock })));
+
+function AdminDock(props: { basePathname: string; homeHref: string }) {
+  const loaded = React.useSyncExternalStore(whenAdminDockLoads, () => loadAdminDock.value !== undefined, () => false);
+  const plain = <PlainAdminDock homeHref={props.homeHref} />;
+  if (!loaded) return plain;
+  return (
+    <React.Suspense fallback={plain}>
+      <AnimatedAdminDock {...props} />
+    </React.Suspense>
+  );
+}
+
 const BubbleMenu = dynamic(loadBubbleMenu, { ssr: false });
 const BasicMpillowLearnMoreSheet = dynamic(loadBasicSheet, { ssr: false });
 const PremiumLearnMoreSheet = dynamic(loadPremiumSheet, { ssr: false });
@@ -88,10 +109,11 @@ export function AppDock() {
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [menuKind, setMenuKind] = React.useState<DockMenuKind>("main");
   const toggleMenu = (kind: DockMenuKind) => {
-    void loadBubbleMenu();
-    if (menuOpen && menuKind === kind && loadBubbleMenu.value) return setMenuOpen(false);
-    setMenuKind(kind);
-    setMenuOpen(true);
+    if (menuOpen && menuKind === kind) return setMenuOpen(false);
+    openWhenLoaded([loadBubbleMenu], () => {
+      setMenuKind(kind);
+      setMenuOpen(true);
+    });
   };
   const customiseOpen = menuOpen && menuKind === "customise";
   const mainMenuOpen = menuOpen && menuKind === "main";
@@ -106,10 +128,12 @@ export function AppDock() {
   const premiumMounted = useOpenedOnce(premiumOpen);
   const mbolsterMounted = useOpenedOnce(mbolsterOpen);
   const [cervicalMounted, setCervicalMounted] = React.useState(false);
-  React.useEffect(() => hostCervicalNeckSupportSheet(() => {
-    void loadCervicalSheet();
-    setCervicalMounted(true);
-  }), []);
+  React.useEffect(() => hostCervicalNeckSupportSheet((openOnMount) =>
+    openWhenLoaded([loadCervicalSheet], () => {
+      openOnMount();
+      setCervicalMounted(true);
+    }),
+  ), []);
 
   // Dock persists across navigation (root layout). Close any learn-more sheet on
   // route change so booking (pill overlay → /appointments) can't leave a drawer
@@ -231,7 +255,7 @@ export function AppDock() {
   }, [mainMenuOpen]);
   // Staff are one tap from the Admin Panel: have its dock ready for the switch.
   React.useEffect(() => {
-    if (role === "staff") void import("@/components/ui/app-dock-admin").catch(() => undefined);
+    if (role === "staff") void loadAdminDock();
   }, [role]);
 
   const isMenuActive =
@@ -245,18 +269,15 @@ export function AppDock() {
 
   const openBasic = React.useCallback(() => {
     setMenuOpen(false);
-    window.requestAnimationFrame(() => setBasicOpen(true));
-    void loadBasicSheet();
+    openWhenLoaded([loadBasicSheet], () => window.requestAnimationFrame(() => setBasicOpen(true)));
   }, []);
   const openPremium = React.useCallback(() => {
     setMenuOpen(false);
-    window.requestAnimationFrame(() => setPremiumOpen(true));
-    void loadPremiumSheet();
+    openWhenLoaded([loadPremiumSheet], () => window.requestAnimationFrame(() => setPremiumOpen(true)));
   }, []);
   const openMbolster = React.useCallback(() => {
     setMenuOpen(false);
-    window.requestAnimationFrame(() => setMbolsterOpen(true));
-    void loadMbolsterSheet();
+    openWhenLoaded([loadMbolsterSheet], () => window.requestAnimationFrame(() => setMbolsterOpen(true)));
   }, []);
 
   const authPill = landingAuthPill(role);
@@ -304,7 +325,7 @@ export function AppDock() {
         }}
       >
         {adminDock ? (
-          <ServerDockUntilLoaded basePathname={basePathname} homeHref={to("/")} />
+          <AdminDock basePathname={basePathname} homeHref={to("/")} />
         ) : (
           <div role="toolbar" aria-label="Application dock" className="mx-2 flex items-center pb-3">
             {marketing ? null : (

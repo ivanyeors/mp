@@ -15,7 +15,7 @@
  *
  *   - A `next/dynamic` part that is server-rendered is needed by the first HTML
  *     but sits only in `react-loadable-manifest.json`. It counts on every route
- *     whose own JS declares it, or on the routes in RENDERED_ONLY_WHERE.
+ *     whose own JS declares it.
  *     Parts with `ssr: false` load later and do not count.
  *
  * First-load JS = gzip size of that union. That is what a visitor downloads
@@ -89,10 +89,6 @@ function readEntryJSFiles(source) {
   return manifest?.entryJSFiles ?? null;
 }
 
-const onAdminPanel = (route) => /^\/\[lang\]\/settings(?!\/login)(\/|$)/.test(route);
-
-const RENDERED_ONLY_WHERE = { AdminDock: onAdminPanel };
-
 function objectAt(source, start) {
   let depth = 0;
   for (let i = start; i < source.length; i++) {
@@ -112,9 +108,7 @@ function serverRenderedParts(file) {
   const parts = [];
   for (const match of source.matchAll(/\{loadableGenerated:\{modules:\[([\d,]+)\]\}/g)) {
     if (/ssr:(!1|false)/.test(objectAt(source, match.index))) continue;
-    const loader = source.slice(Math.max(0, match.index - 200), match.index);
-    const name = [...loader.matchAll(/=>\s*\w+\.(\w+)\)/g)].at(-1)?.[1] ?? null;
-    parts.push({ name, ids: match[1].split(",") });
+    parts.push(...match[1].split(","));
   }
   serverRenderedCache.set(file, parts);
   return parts;
@@ -125,10 +119,7 @@ function addServerRenderedChunks(route, files, manifestPath) {
   if (!fs.existsSync(loadables)) return;
   const chunksOf = JSON.parse(fs.readFileSync(loadables, "utf8"));
   for (const file of [...files]) {
-    for (const { name, ids } of serverRenderedParts(file)) {
-      if (name && RENDERED_ONLY_WHERE[name]?.(route) === false) continue;
-      for (const id of ids) for (const chunk of chunksOf[id]?.files ?? []) files.add(chunk);
-    }
+    for (const id of serverRenderedParts(file)) for (const chunk of chunksOf[id]?.files ?? []) files.add(chunk);
   }
 }
 

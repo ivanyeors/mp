@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { FailedPartNotice } from "@/components/ui/failed-part-notice";
 import { persistently } from "@/lib/persistent-load";
 import { whenIdle } from "@/lib/warm-up";
 
@@ -15,5 +16,10 @@ const SonnerToaster = dynamic(persistently(() => import("./sonner-toaster").then
 export function SonnerProvider() {
   const [ready, setReady] = useState(false);
   useEffect(() => whenIdle(() => setReady(true)), []);
-  return ready ? <SonnerToaster /> : null;
+  return (
+    <>
+      <FailedPartNotice />
+      {ready ? <SonnerToaster /> : null}
+    </>
+  );
 }

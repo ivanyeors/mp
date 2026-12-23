@@ -1,23 +1,15 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/lib/shop/cart-context";
+import { loadCartBody } from "@/lib/shop/cart-parts";
 import { getLocaleOrDefault } from "@/lib/i18n/routing";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
-import { persistently } from "@/lib/persistent-load";
-import { warmUp } from "@/lib/warm-up";
+import { useWarmUp } from "@/hooks/use-warm-up";
 
-const loadBody = persistently(() => import("@/components/shop/cart-popover-body"));
-
-const loadBodyNow = (changed: () => void) => {
-  void loadBody().then(changed);
-  return () => undefined;
-};
-const loadBodyWhenQuiet = (changed: () => void) => {
-  warmUp(() => loadBody().then(changed));
-  return () => undefined;
-};
+const CartPopoverBody = dynamic(loadCartBody, { ssr: false });
 
 interface CartPopoverProps {
   trigger: ReactNode;
@@ -26,21 +18,14 @@ interface CartPopoverProps {
 export function CartPopover({ trigger }: CartPopoverProps) {
   const locale = getLocaleOrDefault(usePathname() ?? "/");
   const { isOpen, toggleCart } = useCart();
-  const body = useSyncExternalStore(
-    isOpen ? loadBodyNow : loadBodyWhenQuiet,
-    () => loadBody.value,
-    () => undefined,
-  );
-
-  const onOpenChange = (open: boolean) => {
-    if (open) void loadBody();
-    toggleCart(open);
-  };
+  const [opened, setOpened] = useState(isOpen);
+  if (isOpen && !opened) setOpened(true);
+  useWarmUp(loadCartBody);
 
   return (
-    <Popover open={isOpen && body !== undefined} onOpenChange={onOpenChange}>
+    <Popover open={isOpen} onOpenChange={toggleCart}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      {body ? <body.CartPopoverBody locale={locale} /> : null}
+      {opened ? <CartPopoverBody locale={locale} /> : null}
     </Popover>
   );
 }

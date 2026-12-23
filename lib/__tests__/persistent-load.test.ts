@@ -2,8 +2,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { persistently } from "../persistent-load";
 
-beforeEach(() => void vi.useFakeTimers());
-afterEach(() => void vi.useRealTimers());
+const browser = { hidden: false, onLine: true };
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  Object.assign(browser, { hidden: false, onLine: true });
+  vi.spyOn(document, "hidden", "get").mockImplementation(() => browser.hidden);
+  vi.spyOn(navigator, "onLine", "get").mockImplementation(() => browser.onLine);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 const failing = (times: number) => {
   let left = times;
@@ -12,14 +22,20 @@ const failing = (times: number) => {
     return "part";
   });
 };
-const flush = () => vi.advanceTimersByTimeAsync(0);
+const GONE = Number.POSITIVE_INFINITY;
+const HOUR = 3_600_000;
+const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+const fire = async (target: EventTarget, event: string) => {
+  target.dispatchEvent(new Event(event));
+  await pass();
+};
 
-describe("persistently", () => {
+describe("persistently, in the background", () => {
   it("downloads once however often it is asked", async () => {
     const load = failing(0);
     const part = persistently(load);
     expect(part.value).toBeUndefined();
-    expect(await Promise.all([part(), part()])).toEqual(["part", "part"]);
+    expect(await Promise.all([part(), part(), part.now()])).toEqual(["part", "part", "part"]);
     expect(load).toHaveBeenCalledOnce();
     expect(part.value).toBe("part");
   });
@@ -28,39 +44,85 @@ describe("persistently", () => {
     const load = failing(3);
     const done = vi.fn();
     void persistently(load)().then(done);
-    await vi.advanceTimersByTimeAsync(1000 + 2000);
+    await pass(1000 + 2000);
     expect(load).toHaveBeenCalledTimes(3);
     expect(done).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(4000);
+    await pass(4000);
     expect(done).toHaveBeenCalledWith("part");
   });
 
-  it("tries again at once when the part is needed again", async () => {
-    const load = failing(1);
-    const part = persistently(load);
-    void part();
-    await flush();
-    expect(load).toHaveBeenCalledTimes(1);
-    const second = part();
-    await flush();
-    expect(await second).toBe("part");
+  it("stops after five retries when the file is gone for good", async () => {
+    const load = failing(GONE);
+    void persistently(load)();
+    await pass(HOUR);
+    for (let i = 0; i < 20; i++) {
+      for (const event of ["focus", "pointerdown", "keydown"]) await fire(window, event);
+      await fire(document, "visibilitychange");
+    }
+    expect(load).toHaveBeenCalledTimes(1 + 5);
   });
 
-  it.each(["online", "focus", "pointerdown", "keydown"])("tries again at once on %s", async (event) => {
+  it("tries once more each time the browser comes back online after that", async () => {
+    const load = failing(6);
+    const done = vi.fn();
+    void persistently(load)().then(done);
+    await pass(HOUR);
+    await fire(window, "online");
+    expect(done).toHaveBeenCalledWith("part");
+  });
+
+  it("does not try while the tab is hidden, and does when it is shown", async () => {
     const load = failing(1);
     void persistently(load)();
-    await flush();
-    window.dispatchEvent(new Event(event));
-    await flush();
+    await pass();
+    browser.hidden = true;
+    await pass(HOUR);
+    await fire(window, "online");
+    expect(load).toHaveBeenCalledTimes(1);
+    browser.hidden = false;
+    await fire(document, "visibilitychange");
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it("waits at most 30 seconds between tries", async () => {
-    const load = failing(1000);
+  it("does not use up its retries while offline", async () => {
+    const load = failing(1);
     void persistently(load)();
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
-    const before = load.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(load.mock.calls.length).toBe(before + 1);
+    await pass();
+    browser.onLine = false;
+    await pass(HOUR);
+    expect(load).toHaveBeenCalledTimes(1);
+    browser.onLine = true;
+    await fire(window, "online");
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not ask again because the visitor types or taps", async () => {
+    const load = failing(GONE);
+    void persistently(load)();
+    await pass();
+    await fire(window, "keydown");
+    await fire(window, "pointerdown");
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("persistently, asked for directly", () => {
+  it("fails when that try fails, and may always try again", async () => {
+    const load = failing(7);
+    const part = persistently(load);
+    void part();
+    await pass(HOUR);
+    await expect(part.now()).rejects.toThrow("ChunkLoadError");
+    await expect(part.now()).resolves.toBe("part");
+    await expect(part()).resolves.toBe("part");
+  });
+
+  it("does not start a second download beside one that is running", async () => {
+    const load = vi.fn(() => new Promise<string>(() => undefined));
+    const part = persistently(load);
+    void part();
+    void part.now();
+    void part.now();
+    expect(load).toHaveBeenCalledOnce();
   });
 });

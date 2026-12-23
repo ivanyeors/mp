@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { MessageCircleMore } from "lucide-react";
+import { openWhenLoaded } from "@/lib/open-when-loaded";
 import { persistently } from "@/lib/persistent-load";
 import { useWarmUp } from "@/hooks/use-warm-up";
 import { useScreenBottomPin } from "@/hooks/use-screen-bottom-pin";
@@ -35,9 +36,11 @@ export function enableSupportChat() {
 
 export function openSupportChat() {
   if (state) return state.setView("open");
-  openOnLoad = true;
-  loadEngineSoon();
-  enableSupportChat();
+  openWhenLoaded([loadEngine], () => {
+    if (state) return state.setView("open");
+    openOnLoad = true;
+    enableSupportChat();
+  });
 }
 
 export function shouldOpenOnLoad() {

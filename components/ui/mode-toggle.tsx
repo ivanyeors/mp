@@ -5,6 +5,7 @@ import dynamic from "next/dynamic"
 import { Moon, Sun } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { openWhenLoaded } from "@/lib/open-when-loaded"
 import { persistently } from "@/lib/persistent-load"
 import { warmUp } from "@/lib/warm-up"
 
@@ -28,11 +29,11 @@ export function ModeToggle() {
 
   React.useEffect(() => warmUp(loadMenu), [])
 
-  const toggle = () => {
-    void loadMenu()
+  const show = () => {
     setMounted(true)
-    setOpen((wasOpen) => !wasOpen || !loadMenu.value)
+    openWhenLoaded([loadMenu], () => setOpen(true))
   }
+  const toggle = () => (open ? setOpen(false) : show())
 
   return (
     <>
@@ -62,9 +63,7 @@ export function ModeToggle() {
           event.preventDefault()
           openedByKeyRef.current = !open
           if (event.key !== "ArrowDown") return toggle()
-          void loadMenu()
-          setMounted(true)
-          setOpen(true)
+          show()
         }}
       >
         <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
