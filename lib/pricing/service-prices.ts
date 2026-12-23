@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export const SERVICE_KEYS = ["measurement_premium", "measurement_basic", "readjustment"] as const;
+export const SERVICE_KEYS = ["measurement_premium", "measurement_basic", "readjustment", "home_visit"] as const;
 export type ServiceKey = (typeof SERVICE_KEYS)[number];
 
 export type ServicePrice = { msrp: number; costPrice: number | null; currency: string };
@@ -12,13 +12,23 @@ export const SERVICE_LABELS: Record<ServiceKey, string> = {
   measurement_premium: "Measurement service (Premium)",
   measurement_basic: "Measurement service (Basic)",
   readjustment: "Re-adjustment service",
+  home_visit: "Home visit fee",
 };
 
 export const SERVICE_SKUS: Record<ServiceKey, string> = {
   measurement_premium: "SERVICE-MEASUREMENT-PREMIUM",
   measurement_basic: "SERVICE-MEASUREMENT-BASIC",
   readjustment: "SERVICE-READJUSTMENT",
+  home_visit: "SERVICE-HOME-VISIT",
 };
+
+const PRICE_WHEN_NO_ROW: Partial<Record<ServiceKey, ServicePrice>> = {
+  home_visit: { msrp: 0, costPrice: null, currency: "SGD" },
+};
+
+export function isServiceOffered(key: ServiceKey, msrp: number): boolean {
+  return key !== "home_visit" || msrp > 0;
+}
 
 export function isServiceKey(value: unknown): value is ServiceKey {
   return typeof value === "string" && (SERVICE_KEYS as readonly string[]).includes(value);
@@ -31,6 +41,11 @@ export function parseServicePrices(rows: Row[]): ServicePrices {
   const out = {} as ServicePrices;
   for (const key of SERVICE_KEYS) {
     const row = byKey.get(key);
+    const whenNoRow = PRICE_WHEN_NO_ROW[key];
+    if (!row && whenNoRow) {
+      out[key] = { ...whenNoRow };
+      continue;
+    }
     const msrp = row && row.msrp != null && row.msrp !== "" ? Number(row.msrp) : Number.NaN;
     if (!row || !Number.isFinite(msrp) || msrp < 0) {
       throw new Error(`service_prices is missing a valid price for "${key}"`);
@@ -58,6 +73,18 @@ export async function loadServiceFees(admin: SupabaseClient): Promise<ServiceFee
   const fees = {} as ServiceFees;
   for (const key of SERVICE_KEYS) fees[key] = { msrp: prices[key].msrp, currency: prices[key].currency };
   return fees;
+}
+
+export async function loadHomeVisitFee(admin: SupabaseClient): Promise<number> {
+  try {
+    const { data, error } = await admin.from("service_prices").select("msrp").eq("key", "home_visit").maybeSingle();
+    if (error) throw new Error(error.message);
+    const fee = Number(data?.msrp ?? 0);
+    return Number.isFinite(fee) && fee > 0 ? fee : 0;
+  } catch (e) {
+    console.error("[service-prices] the home visit fee could not be read; using $0:", e);
+    return 0;
+  }
 }
 
 export const READJUSTMENT_POLICY_KEYS = [

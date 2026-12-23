@@ -146,6 +146,7 @@ function serviceCopy(fees: ServiceFees, policy: ReadjustmentPolicy): ServiceCopy
     measurementPremium: copyMoney(fees.measurement_premium.msrp),
     measurementBasic: copyMoney(fees.measurement_basic.msrp),
     readjustmentFee: copyMoney(fees.readjustment.msrp),
+    homeVisitFee: copyMoney(fees.home_visit.msrp),
     freeWindowDays: String(policy.freeWindowDays),
   };
 }
