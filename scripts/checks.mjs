@@ -29,7 +29,11 @@ const TSX = path.join(ROOT, "node_modules/.bin/tsx");
 // inserts and deletes `landing_sections` rows: point --live at the database
 // you mean. explore-resize drives Chromium against the preview app
 // (`.claude/skills/preview/preview start`), or EXPLORE_URL, and so does
-// section-tree-fit, which also resets the preview's sample data.
+// section-tree-fit, which also resets the preview's sample data. saved-pages
+// runs freshness.mjs, static-pages-browser.mjs, staff-edit-browser.mjs and
+// tab-copy-browser.mjs against a production build on the preview's database
+// (SAVED_PAGES_URL, SAVED_PAGES_DB_URL). It makes that database fail and writes
+// to it, so run it by its name, not beside the others.
 const LIVE = new Set([
   "app/[lang]/mp-config/configurator-page-faq.check.ts",
   "app/[lang]/shop/[slug]/pdp-page-faq.check.ts",
@@ -63,7 +67,11 @@ const LIVE = new Set([
   "lib/rules-engine/api-roundtrip.check.ts",
   "lib/seo/answer-lede-coverage.check.ts",
   "lib/seo/page-faq-staging-signoff.check.ts",
+  "scripts/perf/saved-pages.check.ts",
 ]);
+
+// One check that runs four browser and database scripts, one after the other.
+const LONGER_MS = new Map([["scripts/perf/saved-pages.check.ts", 15 * 60_000]]);
 
 // These need a Postgres with every migration applied, named by
 // CRM_CHECK_DATABASE_URL. The sql job in CI (and
@@ -123,10 +131,11 @@ function runOne(file) {
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
-    const timer = setTimeout(() => child.kill("SIGKILL"), 120_000);
+    const limit = LONGER_MS.get(file) ?? 120_000;
+    const timer = setTimeout(() => child.kill("SIGKILL"), limit);
     child.on("close", (code, signal) => {
       clearTimeout(timer);
-      resolve({ file, ok: code === 0, out: signal ? `${out}\n(killed after 120s)` : out });
+      resolve({ file, ok: code === 0, out: signal ? `${out}\n(killed after ${limit / 1000}s)` : out });
     });
   });
 }

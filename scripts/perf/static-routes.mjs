@@ -9,10 +9,13 @@
  * query string changes). Also when a saved page read a table that
  * lib/cache/public-tables.ts does not name, so a change to it would not show.
  *
+ * static-routes.test.ts holds the pages on disk to the same list without a build,
+ * so a page that is on neither side is found by `pnpm test`, before a deployment.
+ *
  * WARNS, and lets the build pass, when a listed page is rendered per visit: it
  * is right, only slower.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const PRERENDERED = [
@@ -49,7 +52,11 @@ const root = path.resolve(import.meta.dirname, "../..");
 const build = path.resolve(process.argv[2] ?? path.join(root, ".next"));
 const manifest = JSON.parse(readFileSync(path.join(build, "prerender-manifest.json"), "utf8"));
 const saved = [...new Set([...Object.entries(manifest.routes).map(([address, r]) => r.srcRoute ?? address), ...Object.keys(manifest.dynamicRoutes)])].sort();
-const pages = saved.filter((r) => !FILES.includes(r));
+const appRoutes = path.join(build, "app-path-routes-manifest.json");
+const sources = existsSync(appRoutes) ? Object.entries(JSON.parse(readFileSync(appRoutes, "utf8"))) : [];
+/** An icon or share picture made by a metadata file, which is handed no request to read a person from. A page of that name is no picture. */
+const isPicture = (route) => /\/(icon|apple-icon|opengraph-image|twitter-image)\d?(-\w+)?(\.\w+)?(\/\[__metadata_id__\])?$/.test(route) && sources.some(([file, r]) => r === route && file.endsWith("/route"));
+const pages = saved.filter((r) => !FILES.includes(r) && !isPicture(r));
 
 const slower = PRERENDERED.filter((r) => !saved.includes(r)).map((r) => `${r} is rendered on every visit`);
 const problems = pages

@@ -53,7 +53,10 @@ const settled = async (path) => {
 };
 
 const mark = `Fresh${Date.now().toString(36)}`;
-const price = 10 + (Date.now() % 2000) / 100;
+/** Loose, since React writes quotes and points inside a page's text in more than one way. */
+const shownAs = (text) => new RegExp(text.replace(/[.'?]/g, ".{1,6}"));
+const shownBefore = (await Promise.all(["/en-sg/shop", "/en-sg/shop/accessory"].map((path) => open(path)))).map((page) => page.html).join();
+const price = Array.from({ length: 2000 }, (_, i) => 10 + ((Date.now() + i) % 2000) / 100).find((p) => !shownAs(p.toFixed(2)).test(shownBefore));
 const [product] = await rows("products?select=id,content&slug=eq.accessory");
 const [post] = await rows("blog_posts?select=id,content&slug=eq.how-to-choose-the-best-pillow-in-singapore");
 const [draft] = await rows("blog_posts?select=id,slug&status=eq.draft");
@@ -79,7 +82,7 @@ const report = (ok, line) => {
 };
 
 for (const [name, pages, text, write, before = 200] of cases) {
-  const shows = (page) => new RegExp(text.replace(/[.'?]/g, ".{1,6}")).test(page.html);
+  const shows = (page) => shownAs(text).test(page.html);
   const saved = await Promise.all(pages.map(settled));
   await write();
   for (const [i, path] of pages.entries()) {

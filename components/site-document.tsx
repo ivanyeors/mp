@@ -8,6 +8,7 @@ import { HomeHeader } from "@/components/ui/home-header";
 import { MarketingFooter } from "@/components/ui/marketing-footer";
 import { SignUpNoticeToast } from "@/components/auth/sign-up-notice";
 import { SonnerProvider } from "@/components/ui/sonner-provider";
+import { FollowedLinks } from "@/components/followed-links";
 import { RouteScope } from "@/components/route-scope";
 import { ApiRequestTracker } from "@/components/api-request-tracker";
 import { DropOffQuestionMount } from "@/components/analytics/drop-off-question-mount";
@@ -56,13 +57,15 @@ export async function SiteDocument({ locale, children }: { locale: Locale; child
             <CurrencyProvider>
               <CartProvider>
                 <TikTokPipProvider>
-                  <HomeHeader />
-                  <RouteScope>{children}</RouteScope>
-                  <MarketingFooter googlePlaceId={process.env.GOOGLE_PLACE_ID} />
-                  <BookAppointmentOverlay />
-                  <AppDock />
-                  <CartShell />
-                  <SupportChatRoot />
+                  <FollowedLinks>
+                    <HomeHeader />
+                    <RouteScope>{children}</RouteScope>
+                    <MarketingFooter googlePlaceId={process.env.GOOGLE_PLACE_ID} />
+                    <BookAppointmentOverlay />
+                    <AppDock />
+                    <CartShell />
+                    <SupportChatRoot />
+                  </FollowedLinks>
                 </TikTokPipProvider>
               </CartProvider>
             </CurrencyProvider>

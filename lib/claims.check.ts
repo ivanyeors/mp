@@ -91,6 +91,7 @@ const COPY_IN_CODE = [
   "app/[lang]/blog/(index)/layout.tsx",
   "app/[lang]/blog/(index)/blog-metadata.ts",
   "app/[lang]/blog/(index)/blog-results.tsx",
+  "app/[lang]/blog/(index)/blog-topics.tsx",
   "app/[lang]/mp-config/page.tsx",
   "lib/seo/guides-content.ts",
   "lib/ecommerce/inventory-sync.ts",

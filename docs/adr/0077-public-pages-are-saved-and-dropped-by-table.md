@@ -31,11 +31,19 @@ seconds after it was made.
 - `pnpm build` ends with `scripts/perf/static-routes.mjs`. It fails the build
   when a route not on its list is saved, because that route may show one
   person's data. A listed route that went per request is a warning.
+  `static-routes.test.ts` holds every page on disk to the same list without a
+  build.
 - A page keeps no `loading.tsx` of its own when it is saved: that would send its
   content after a placeholder. `components/skeletons/skeleton-on-click.tsx`
-  shows one when a followed link has to wait.
-- The Admin Panel empties the browser's own copies when Staff follow a link out
-  of it (`components/settings/fresh-public-pages.tsx`), so they see their edit.
+  shows one when a followed link has to wait. The per-request page beside it
+  has one, except while a filter is changed on the page itself: what is shown
+  then stays until the new results are in (`unless-filtering.tsx`).
+- A browser tab keeps its own copy of a saved page it fetched, for 30 seconds:
+  the least Next accepts (`staleTimes.static`). `components/followed-links.tsx`
+  empties those copies when Staff follow a link out of the Admin Panel, so they
+  see their edit. A page that shows a failure (a 404, the shop's error, an empty
+  blog) holds `AskAgainOnArrival`: it asks the server once more after the second the
+  server keeps a failure, and empties the copies when the page is left.
 
 ## To make another page saved
 
@@ -53,7 +61,13 @@ seconds after it was made.
   page is being remade, because the remake may have read the old value.
 - A page nobody has opened for a day is made before it is shown
   (`expireTime`), so a staged build promoted days later shows no old price.
+- A fallback that looks like a normal page (the home page's or the FAQ's built-in
+  copy) can stay in one browser tab for those 30 seconds after the database is
+  back. So can an old price, for a visitor who fetched it just before a change.
 - The one-second limit is set on a store inside Next, which has no public way to
-  do it. A Next upgrade needs a run of `freshness.mjs`.
-- `scripts/perf/freshness.mjs`, `static-pages-browser.mjs` and
-  `staff-edit-browser.mjs` prove this against a production build on the preview's database.
+  do it. `lib/supabase/next-version.check.ts` fails on a Next version that
+  `freshness.mjs` has not passed on.
+- `pnpm checks --live scripts/perf/saved-pages.check.ts` proves this against a
+  production build on the preview's database. It runs the four scripts:
+  `freshness.mjs`, `static-pages-browser.mjs`, `staff-edit-browser.mjs` and
+  `tab-copy-browser.mjs`.

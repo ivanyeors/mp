@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { AskAgainOnArrival } from "@/components/ask-again-on-arrival";
 import { getLocaleOrDefault, withLocale } from "@/lib/i18n/routing";
 
 const PLACES = [
@@ -16,6 +17,7 @@ export default function NotFound() {
   const homeHref = withLocale("/", locale);
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
+      <AskAgainOnArrival notFoundPage />
       <h1 className="text-6xl font-bold text-muted-foreground">404</h1>
       <h2 className="text-xl font-semibold">Page Not Found</h2>
       <p className="max-w-md text-muted-foreground">

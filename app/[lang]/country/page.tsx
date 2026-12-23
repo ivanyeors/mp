@@ -11,6 +11,8 @@ import { deliveryCountries } from "@/lib/shipping/countries";
 import { isSelfCollect } from "@/lib/shipping/self-collect";
 import { readShippingMethods } from "@/lib/shop/shipping-methods";
 
+export const dynamic = "force-dynamic";
+
 type Props = {
   params: Promise<{ lang: string }>;
   searchParams: Promise<{ from?: string }>;

@@ -1,5 +1,7 @@
 import { ShopResults, type ShopQuery } from "../shop-results";
 
+export const dynamic = "force-dynamic";
+
 interface Props {
   params: Promise<{ lang: string }>;
   searchParams: Promise<ShopQuery>;

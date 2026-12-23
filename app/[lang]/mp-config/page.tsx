@@ -29,6 +29,8 @@ import { readCollectStudios } from "@/lib/locations";
 import { publishedInputLimits } from "@/lib/rules-engine/recommend";
 import { MpConfigClient } from "./mp-config-client";
 
+export const dynamic = "force-dynamic";
+
 const INTRO: Record<Locale, { h1: string; lede: string }> = {
   "en-US": {
     h1: "Customise your Mpillow cervical pillow",

@@ -53,8 +53,8 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
   experimental: {
-    /** How long a browser tab reuses a saved page it already has: the pages' own 60 seconds, not Next's 5 minutes. */
-    staleTimes: { static: 60 },
+    /** How long a browser tab reuses a saved page it already has: the least Next accepts, not its 5 minutes. */
+    staleTimes: { static: 30 },
     optimizePackageImports: [
       "lucide-react",
       "@tabler/icons-react",

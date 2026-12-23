@@ -57,6 +57,13 @@ describe("a read", () => {
     expect([page.revalidate, page.expire]).toEqual([1, 1]);
   });
 
+  it("that failed never lengthens what a page set for itself: 0 stays 0", async () => {
+    answer.mockResolvedValue(new Response("", { status: 500 }));
+    const page = { ...savedPage(), revalidate: 0, expire: 0 };
+    await workUnitAsyncStorage.run(page, () => taggedFetch(`${REST}/products?select=id`));
+    expect([page.revalidate, page.expire]).toEqual([0, 0]);
+  });
+
   it.each([200, 404, 406])("answered %i leaves the page to be saved for its own time", async (status) => {
     answer.mockResolvedValue(new Response("", { status }));
     const page = savedPage();

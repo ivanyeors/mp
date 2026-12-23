@@ -49,13 +49,12 @@ const BRIEFLY = 1;
 
 export async function saveBriefly(): Promise<void> {
   if (typeof window !== "undefined") return;
-  // ponytail: Next has no public way to set a page's expiry from inside its own render, so this
-  // reaches for the store it keeps it in. freshness.mjs fails if a Next upgrade moves it.
+  // ponytail: a store inside Next; next-version.check.ts beside this file fails on any other Next version
   const { workUnitAsyncStorage } = await import("next/dist/server/app-render/work-unit-async-storage.external");
   const page = workUnitAsyncStorage.getStore();
   if (page?.type !== "prerender-legacy") return;
-  page.revalidate = BRIEFLY;
-  page.expire = BRIEFLY;
+  page.revalidate = Math.min(page.revalidate, BRIEFLY);
+  page.expire = Math.min(page.expire, BRIEFLY);
 }
 
 const didNotAnswer = (status: number) => status >= 500 || status === 401 || status === 403 || status === 408 || status === 429;

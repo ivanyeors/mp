@@ -49,6 +49,7 @@ describe("a saved page asked with a query string", () => {
     ["app/[lang]/blog/(index)/filtered/page.tsx", /\bquery\.(\w+)/g, "/blog", "/blog/filtered", ["label", "q"]],
     ["components/marketing/faq-page.tsx", /\bsp\.(\w+)/g, "/faq", "/faq/question", ["q"]],
     ["app/[lang]/shop/[slug]/variant/page.tsx", /\{ (\w+) \} = await searchParams/g, "/shop/slope-mattress", "/shop/slope-mattress/variant", ["variant"]],
+    ["app/[lang]/appointments/booking/page.tsx", /\{ (type)(?:, item)? \} = await searchParams/g, "/appointments", "/appointments/booking", ["type"]],
   ];
 
   it.each(READERS)("sends every parameter %s reads to the per-request page", (file, read, address, route, params) => {

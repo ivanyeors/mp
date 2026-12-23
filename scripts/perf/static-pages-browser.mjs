@@ -76,7 +76,7 @@ await visit("/en-sg/shop?sort=title", async (page) => {
 });
 await visit("/en-sg/shop?sort=price-asc", async (page) => {
   const got = await names(page);
-  check(got.length > 2 && got.join() === [...newestFirst].reverse().join(), "shop: another sort gives another order", got.join(", "));
+  check(got.length > 2 && got.join() === [...newestFirst].reverse().join(), "shop: ?sort=price-asc gives another order (the menu sends price_asc, which sorts nothing: a known bug, so this proves the address is read, not the menu's price sort)", got.join(", "));
 });
 
 await visit("/en-sg/shop?sort=price_asc", async (page) => {
@@ -157,6 +157,41 @@ async function waitsWithSkeleton(name, start, go, ready) {
   }
 }
 
+/** A filter changed on the page itself: what was on screen stays, with no skeleton, until the new results are in. */
+async function keepsWhatIsShown(name, start, changes, ...kept) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(origin + start, { waitUntil: "load" });
+    await page.waitForTimeout(1500);
+    for (const [change, go, address] of changes) {
+      await fetch(`${db}/__preview/fail?mode=slow`);
+      await go(page);
+      const began = Date.now();
+      let looks = 0;
+      const gone = [];
+      while (Date.now() - began < 25_000 && !(await page.evaluate((a) => location.search.includes(a), address))) {
+        const pulsing = await page.locator("main .animate-pulse, .container .animate-pulse, .animate-pulse.aspect-square, .animate-pulse.aspect-video").locator("visible=true").count();
+        const missing = (await Promise.all(kept.map((of) => of(page).first().isVisible()))).includes(false);
+        const landed = await page.evaluate((a) => location.search.includes(a), address);
+        if (!landed && (pulsing || missing)) gone.push(pulsing ? "a skeleton" : "nothing");
+        looks += 1;
+        await page.waitForTimeout(100);
+      }
+      const took = Date.now() - began;
+      await fetch(`${db}/__preview/fail?mode=off`);
+      await page.waitForTimeout(500);
+      const pulsingAfter = await page.locator(".animate-pulse.aspect-square, .animate-pulse.aspect-video").locator("visible=true").count();
+      check(took < 25_000 && looks > 3 && gone.length === 0 && pulsingAfter === 0, `filter on ${name}: ${change} keeps what is shown until the new results are in`, `${looks} looks in ${took} ms${gone.length ? `, ${gone.length} of them showed ${gone[0]}` : ""}`);
+    }
+  } catch (e) {
+    check(false, `filter on ${name}`, e.message.split("\n")[0]);
+  } finally {
+    await fetch(`${db}/__preview/fail?mode=off`);
+    await ctx.close();
+  }
+}
+
 if (db) {
   const rest = (path, init) => fetch(`${db}/rest/v1/${path}`, { headers: { "content-type": "application/json", prefer: "return=representation" }, ...init }).then((r) => r.json());
   const [like] = await rest("products?slug=eq.accessory");
@@ -177,12 +212,23 @@ if (db) {
   const savePost = () => staffSave(`/api/blogs/${post.id}`, { author: post.author });
   const results = (page) => page.getByText(/\d+ Results/);
 
-  await waitsWithSkeleton("choosing a sort on the shop", "/en-sg/shop", (page) => pick(page, "Price: Low to High"), card);
   await waitsWithSkeleton("following a link to a product nobody has opened", "/en-sg/shop?sort=title", (page) => page.locator(`a[href="/en-sg/shop/${slug}"]`).first().click(), (page) => page.locator('h1:visible'));
   await staffSave(`/api/shop/products/${like.id}`, { content: like.content });
   await waitsWithSkeleton("following a link to the shop just after a product was saved", "/en-sg/shop/accessory", (page) => page.locator('main a[href="/en-sg/shop"], nav a[href="/en-sg/shop"]').first().click(), card);
-  await savePost();
-  await waitsWithSkeleton("searching the blog just after a post was saved", "/en-sg/blog", async (page) => { await savePost(); await page.locator("main input").first().pressSequentially("pillow"); }, results);
+  const count = (page) => page.getByText(/^\d+ products?$/);
+  const search = (page, text) => page.getByPlaceholder("Search products...").fill(text).then(() => page.keyboard.press("Enter"));
+  await keepsWhatIsShown("the shop", "/en-sg/shop", [
+    ["the first sort", (page) => pick(page, "Price: Low to High"), "sort=price_asc"],
+    ["the second sort", (page) => pick(page, "Newest"), "sort=newest"],
+    ["a search", (page) => search(page, "slope"), "search=slope"],
+  ], card, count);
+  await keepsWhatIsShown("the shop, searched first", "/en-sg/shop", [["the first search", (page) => search(page, "slope"), "search=slope"]], card, count);
+  const article = (page) => page.locator("main article, article");
+  await keepsWhatIsShown("the blog", "/en-sg/blog", [
+    ["the first search", async (page) => { await savePost(); await page.getByPlaceholder("Search articles...").pressSequentially("pillow"); }, "q=pillow"],
+    ["a label", async (page) => { await savePost(); await page.getByRole("button", { name: "Sleep Health", exact: true }).click(); }, "label=Sleep"],
+  ], article);
+  await keepsWhatIsShown("the blog, by a label first", "/en-sg/blog", [["the first label", async (page) => { await savePost(); await page.getByRole("button", { name: "Sleep Health", exact: true }).click(); }, "label=Sleep"]], article);
   await savePost();
   await waitsWithSkeleton("opening a filtered blog address", null, (page) => page.goto(`${origin}/en-sg/blog?label=Pillow%20Guide`), results);
   await waitsWithSkeleton("opening a filtered shop address", null, (page) => page.goto(`${origin}/en-sg/shop?sort=title`), card);

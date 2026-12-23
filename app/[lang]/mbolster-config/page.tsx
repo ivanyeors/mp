@@ -18,6 +18,8 @@ import { publishedInputLimits } from "@/lib/rules-engine/recommend";
 import type { InputLimits } from "@/lib/rules-engine/types";
 import { MbolsterConfigClient } from "./mbolster-config-client";
 
+export const dynamic = "force-dynamic";
+
 const INTRO: Record<Locale, { h1: string; lede: string }> = {
   "en-US": {
     h1: "Customise your Mbolster",

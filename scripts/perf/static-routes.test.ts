@@ -1,19 +1,21 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { isPerRequestRoute } from "@/lib/routing/search-param-pages";
 
 const script = path.join(import.meta.dirname, "static-routes.mjs");
 const listed = [...readFileSync(script, "utf8").split("const PRERENDERED = [")[1]!.split("];")[0]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
 
-function guard(saved: string[], tags = "db:products") {
+function guard(saved: string[], tags = "db:products", files: Record<string, string> = {}) {
   const build = mkdtempSync(path.join(tmpdir(), "static-routes-"));
   mkdirSync(path.join(build, "server/app"), { recursive: true });
   const routes = Object.fromEntries(saved.map((srcRoute) => [srcRoute.replace("[lang]", "en-US"), { srcRoute }]));
   writeFileSync(path.join(build, "prerender-manifest.json"), JSON.stringify({ routes, dynamicRoutes: {} }));
   writeFileSync(path.join(build, "server/app/en-US.meta"), JSON.stringify({ headers: { "x-next-cache-tags": tags } }));
+  writeFileSync(path.join(build, "app-path-routes-manifest.json"), JSON.stringify(files));
   const run = spawnSync(process.execPath, [script, build], { encoding: "utf8" });
   return { status: run.status, said: run.stdout + run.stderr };
 }
@@ -57,5 +59,40 @@ describe("the build guard", () => {
 
   it("fails a saved page that read a table nothing drops it for", () => {
     expect(guard(listed, "db:products,db:customers")).toMatchObject({ status: 1 });
+  });
+
+  it("passes a share picture made by a metadata file, and still fails a page of that name", () => {
+    const route = "/[lang]/blog/[slug]/opengraph-image";
+    expect(guard([...listed, route], "db:products", { "/[lang]/blog/[slug]/opengraph-image/route": route }).status).toBe(0);
+    expect(guard([...listed, route], "db:products", { "/[lang]/blog/[slug]/opengraph-image/page": route }).status).toBe(1);
+  });
+
+  it("still fails a saved GET handler that is not on its list", () => {
+    expect(guard([...listed, "/api/me"], "db:products", { "/api/me/route": "/api/me" }).status).toBe(1);
+  });
+});
+
+describe("the pages on disk", () => {
+  const app = path.resolve(import.meta.dirname, "../../app");
+  const perRequest = (file: string) => existsSync(file) && /^export const dynamic = "force-dynamic";?$/m.test(readFileSync(file, "utf8"));
+  const pages = readdirSync(path.join(app, "[lang]"), { recursive: true, encoding: "utf8" })
+    .filter((file) => path.basename(file) === "page.tsx" && !file.includes("@"))
+    .map((file) => path.dirname(file).split(path.sep).filter((part) => part !== "."))
+    .map((parts) => ({ parts, route: ["/[lang]", ...parts.filter((part) => !/^\(.*\)$/.test(part))].join("/") }));
+
+  const saysPerRequest = (parts: string[]) =>
+    perRequest(path.join(app, "[lang]", ...parts, "page.tsx")) ||
+    [...parts.keys(), parts.length].some((depth) => perRequest(path.join(app, "[lang]", ...parts.slice(0, depth), "layout.tsx")));
+
+  it.each(pages)("$route is on the saved list, or says it is made per request", ({ parts, route }) => {
+    const sides = { saved: listed.includes(route), perRequest: saysPerRequest(parts) || isPerRequestRoute(route.slice("/[lang]".length)) };
+    expect(sides, 'a page that depends on who asks says `export const dynamic = "force-dynamic"`; one that does not goes in PRERENDERED in static-routes.mjs').toEqual(
+      sides.saved ? { saved: true, perRequest: false } : { saved: false, perRequest: true },
+    );
+  });
+
+  it("has a page for every address on the saved list", () => {
+    const routes = pages.map(({ route }) => route);
+    expect(listed.filter((route) => !routes.includes(route))).toEqual([]);
   });
 });

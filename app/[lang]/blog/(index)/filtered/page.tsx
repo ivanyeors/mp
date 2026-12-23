@@ -3,6 +3,8 @@ import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
 import { blogIndexMetadata } from "../blog-metadata";
 import { BlogResults } from "../blog-results";
 
+export const dynamic = "force-dynamic";
+
 type Props = {
     params: Promise<{ lang: string }>;
     searchParams: Promise<{ [key: string]: string | string[] | undefined }>;

@@ -1,13 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { use, type ReactNode } from "react";
 
+import { WaitingForPage } from "@/components/followed-links";
 import { BlogSkeleton, ProductSkeleton, ShopSkeleton } from "@/components/skeletons/page-skeletons";
-import { useFollowedLink } from "@/hooks/use-followed-link";
 import { stripLocale } from "@/lib/i18n/routing";
-
-const SHOW_AFTER_MS = 100;
 
 export function skeletonFor(pathname: string): ReactNode {
   const path = stripLocale(pathname);
@@ -24,7 +21,7 @@ export function skeletonFor(pathname: string): ReactNode {
 }
 
 export function SkeletonOnClick() {
-  const waitingFor = useFollowedLink(usePathname(), SHOW_AFTER_MS);
+  const waitingFor = use(WaitingForPage);
   const skeleton = waitingFor ? skeletonFor(waitingFor) : null;
   if (!skeleton) return null;
   return (
