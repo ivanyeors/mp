@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { answeredFaqItems } from "@/components/page-faq/answered-faq-items";
 import { PageFaqAccordion } from "@/components/page-faq/page-faq-accordion";
 import { JsonLdScript } from "@/components/seo/json-ld-script";
 import { getPageFaq, stripMarkdownForSchema } from "@/lib/page-faq";
@@ -55,7 +56,7 @@ export function PageFaqSectionView({
               {VIEW_ALL[locale]}
             </Link>
           </div>
-          <PageFaqAccordion items={items} locale={locale} />
+          <PageFaqAccordion items={answeredFaqItems(items, locale)} />
         </div>
       </section>
     </>
@@ -65,11 +66,13 @@ export function PageFaqSectionView({
 export async function PageFaqSection({
   surfaceKey,
   locale,
+  alreadyRead,
 }: {
   surfaceKey: string;
   locale: Locale;
+  alreadyRead?: Awaited<ReturnType<typeof getPageFaq>>;
 }) {
-  const set = await getPageFaq(surfaceKey, locale);
+  const set = alreadyRead === undefined ? await getPageFaq(surfaceKey, locale) : alreadyRead;
   if (!set?.items.length) return null;
   return <PageFaqSectionView title={set.title} items={set.items} locale={locale} />;
 }

@@ -1,3 +1,4 @@
+import { answeredFaqItems } from "@/components/page-faq/answered-faq-items";
 import { PageFaqSection } from "@/components/page-faq/page-faq-section";
 import { ConfiguratorSeoIntro } from "@/components/seo/configurator-seo-intro";
 import { getPageFaq } from "@/lib/page-faq";
@@ -21,7 +22,6 @@ import {
   DEFAULT_READJUSTMENT_POLICY,
   loadReadjustmentPolicy,
   loadServiceFees,
-  type ServiceFees,
 } from "@/lib/pricing/service-prices";
 import { actingProfile, memberProfiles } from "@/lib/staff/working-as";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -51,6 +51,8 @@ type Props = {
     token?: string;
     edit?: string;
     draft?: string;
+    hold_cancelled?: string;
+    paired?: string;
   }>;
 };
 
@@ -63,15 +65,26 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
     token: resultToken,
     edit: editFlag,
     draft: draftId,
+    hold_cancelled: holdCancelled,
+    paired,
   } = await searchParams;
   const staffEditRequested = editFlag === "1";
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const intro = INTRO[locale];
+  const readStaff = getAdminContext();
+  const readCustomer = readStaff.then((staff) => (staff ? null : loadSignedInCustomer()));
+  const readFees = loadServiceFees(supabaseAdmin()).catch(() => null);
+  const readReadjustmentPolicy = loadReadjustmentPolicy(supabaseAdmin()).catch(() => DEFAULT_READJUSTMENT_POLICY);
+  const readPointsPerDollar = readCustomer.then((asker) => readEarnRateToPromise(supabaseAdmin(), asker?.id ?? null));
+  const readPremiumLimits = publishedInputLimits("premium-mpillow").catch(() => ({}));
+  const readBasicLimits = publishedInputLimits("basic-mpillow").catch(() => ({}));
+  const later = Promise.all([readCustomer, readFees, readReadjustmentPolicy, readPointsPerDollar, readPremiumLimits, readBasicLimits]);
+  later.catch(() => undefined);
   const [offer, faq, staffCtx, partner, assistStaff, resumeFinish, staffEdit, resumeDraft, discoverySourceOptions] =
     await Promise.all([
       getConfiguratorOfferRange("pillow"),
       getPageFaq("mp-config", locale),
-      getAdminContext(),
+      readStaff,
       partnerCode ? getPartnerByCode(partnerCode) : Promise.resolve(null),
       assistCode ? getStaffByAssistCode(assistCode) : Promise.resolve(null),
       resultId && !staffEditRequested
@@ -83,39 +96,43 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
         : Promise.resolve(null),
       readDiscoverySourceCatalog().then((catalog) => discoverySourceChoices(catalog, locale)),
     ]);
-  const servicePrices: ServiceFees | null = await loadServiceFees(supabaseAdmin()).catch(() => null);
   const liveResultId = staffEdit || resumeFinish ? resultId : resumeDraft?.id;
-  const measuring = !liveResultId && staffCtx ? await actingProfile(staffCtx.memberId) : null;
-  const measuredByStaff = liveResultId
-    ? await supabaseAdmin()
-        .from("mp_config_responses")
-        .select("measured_by_type")
-        .eq("id", liveResultId)
-        .maybeSingle()
-        .then(({ data }) => data?.measured_by_type === "staff")
-    : Boolean(measuring);
-  const measurerProfiles =
-    staffCtx && !liveResultId && !measuring && !partner && !assistStaff
-      ? await memberProfiles(staffCtx.memberId)
-      : [];
-  const pickMeasurer = measurerProfiles.length > 1 ? measurerProfiles : null;
-  const customer = staffCtx ? null : await loadSignedInCustomer();
-  const pillowOwner = !assistStaff && !staffEdit && !resumeFinish ? await loadPillowForAsker(supabaseAdmin(), customer) : null;
-  const [readjustmentPolicy, pointsPerDollar, premiumLimits, basicLimits] = await Promise.all([
-    loadReadjustmentPolicy(supabaseAdmin()).catch(() => DEFAULT_READJUSTMENT_POLICY),
-    readEarnRateToPromise(supabaseAdmin(), customer?.id ?? null),
-    publishedInputLimits("premium-mpillow").catch(() => ({})),
-    publishedInputLimits("basic-mpillow").catch(() => ({})),
-  ]);
-  const inputLimits = { "premium-mpillow": premiumLimits, "basic-mpillow": basicLimits };
   const canTakePayment = Boolean(staffCtx && hasPermission(staffCtx, "results-edit") && hasPermission(staffCtx, "orders-edit"));
-  const studios = canTakePayment ? await readCollectStudios() : [];
+  const [
+    [customer, servicePrices, readjustmentPolicy, pointsPerDollar, premiumLimits, basicLimits],
+    { measuredByStaff, measurerProfiles },
+    studios,
+  ] = await Promise.all([
+    later,
+    readMeasuring(),
+    canTakePayment ? readCollectStudios() : Promise.resolve([]),
+  ]);
+  const pickMeasurer = measurerProfiles.length > 1 ? measurerProfiles : null;
+  const pillowOwner = !assistStaff && !staffEdit && !resumeFinish ? await loadPillowForAsker(supabaseAdmin(), customer) : null;
+
+  async function readMeasuring() {
+    const measuring = !liveResultId && staffCtx ? await actingProfile(staffCtx.memberId) : null;
+    const measuredByStaff = liveResultId
+      ? await supabaseAdmin()
+          .from("mp_config_responses")
+          .select("measured_by_type")
+          .eq("id", liveResultId)
+          .maybeSingle()
+          .then(({ data }) => data?.measured_by_type === "staff")
+      : Boolean(measuring);
+    const measurerProfiles =
+      staffCtx && !liveResultId && !measuring && !partner && !assistStaff
+        ? await memberProfiles(staffCtx.memberId)
+        : [];
+    return { measuredByStaff, measurerProfiles };
+  }
+  const inputLimits = { "premium-mpillow": premiumLimits, "basic-mpillow": basicLimits };
 
   const info = {
     h1: intro.h1,
     lede: intro.lede,
     faqTitle: faq?.title ?? null,
-    faqItems: faq?.items ?? [],
+    faqItems: answeredFaqItems(faq?.items ?? [], locale),
   };
 
   const jsonLd = buildConfiguratorProductJsonLd({
@@ -131,7 +148,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
     <>
       <div className="sr-only">
         <ConfiguratorSeoIntro h1={intro.h1} answerLede={intro.lede} jsonLd={jsonLd} />
-        <PageFaqSection surfaceKey="mp-config" locale={locale} />
+        <PageFaqSection surfaceKey="mp-config" locale={locale} alreadyRead={faq} />
       </div>
       {staffEdit ? (
         <MpConfigClient
@@ -162,6 +179,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
         askEmailFirst={!staffCtx}
         staffDevice={Boolean(staffCtx)}
         resumeDraft={resumeDraft}
+        returning={holdCancelled === "1" || paired === "details"}
         pillowOwner={pillowOwner}
         readjustmentPolicy={readjustmentPolicy}
         pointsPerDollar={pointsPerDollar}

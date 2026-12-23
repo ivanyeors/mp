@@ -25,12 +25,10 @@ import {
   type SizeTier,
 } from "@/lib/configurator/staff-assist";
 import {
-  asSuggestions,
   pillowPlacementsToRows,
-  rowsToPillowPlacements,
   type PillowPlacement,
-  type PillowPlacementRow,
 } from "@/lib/spatial-fillings/core";
+import { fetchPillowTemplate } from "@/lib/configurator/pillow-template";
 import type { ColorOverrideRow } from "@/lib/spatial-fillings/color-overrides";
 import type { DimensionOverridesPayload } from "@/lib/spatial-fillings/dimension-overrides";
 
@@ -49,14 +47,7 @@ export type FillingItem = {
 };
 type TemplateRow = { id: number; name: string };
 
-export async function fetchPillowTemplate(
-  templateId: number,
-): Promise<{ id: number; placements: PillowPlacement[] }> {
-  const res = await fetch(`/api/mp-config/assist?templateId=${templateId}`);
-  const data = (await res.json()) as { placements?: PillowPlacementRow[]; error?: string };
-  if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : "Load failed");
-  return { id: templateId, placements: asSuggestions(rowsToPillowPlacements(data.placements ?? [])) };
-}
+export { fetchPillowTemplate };
 
 export function StaffAssistPanel({
   current,

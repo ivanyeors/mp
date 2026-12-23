@@ -5,8 +5,8 @@ import Link from "next/link";
 
 import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
 import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
-import { PageFaqAccordion } from "@/components/page-faq/page-faq-accordion";
-import type { PageFaqSectionItem } from "@/components/page-faq/page-faq-section";
+import { answeredFaqItems } from "@/components/page-faq/answered-faq-items";
+import { PageFaqAccordion, type PageFaqAccordionItem } from "@/components/page-faq/page-faq-accordion";
 import { openBookAppointment } from "@/lib/book-appointment";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -20,7 +20,7 @@ import { useI18n } from "@/lib/i18n/use-i18n";
 
 export type MbolsterLearnMoreFaq = {
   title: string;
-  items: PageFaqSectionItem[];
+  items: PageFaqAccordionItem[];
 };
 
 type Props = {
@@ -47,19 +47,22 @@ function resolveMbolsterFaq(locale: Locale, faq?: MbolsterLearnMoreFaq | null): 
   if (!def?.items.length) return null;
   return {
     title: def.titles[locale] ?? def.titles["en-US"],
-    items: def.items.map((item) => {
-      const localized = item.content[locale] ?? item.content["en-US"];
-      return {
-        id: item.slug,
-        slug: item.slug,
-        question: localized.question,
-        answer: localized.answer,
-      };
-    }),
+    items: answeredFaqItems(
+      def.items.map((item) => {
+        const localized = item.content[locale] ?? item.content["en-US"];
+        return {
+          id: item.slug,
+          slug: item.slug,
+          question: localized.question,
+          answer: localized.answer,
+        };
+      }),
+      locale,
+    ),
   };
 }
 
-function MbolsterLearnMoreSheetInner({ faq }: { faq?: MbolsterLearnMoreFaq | null }) {
+export function MbolsterLearnMoreSheetInner({ faq }: { faq?: MbolsterLearnMoreFaq | null }) {
   const { m, locale } = useI18n();
   const header = useSlideInHeader("mbolster");
   const to = React.useCallback((href: string) => withLocale(href, locale), [locale]);
@@ -143,7 +146,7 @@ function MbolsterLearnMoreSheetInner({ faq }: { faq?: MbolsterLearnMoreFaq | nul
                     {FAQ_VIEW_ALL[locale]}
                   </Link>
                 </div>
-                <PageFaqAccordion items={resolvedFaq.items} locale={locale} />
+                <PageFaqAccordion items={resolvedFaq.items} />
               </section>
             ) : null}
           </div>

@@ -1,3 +1,4 @@
+import { answeredFaqItems } from "@/components/page-faq/answered-faq-items";
 import { PageFaqSection } from "@/components/page-faq/page-faq-section";
 import { ConfiguratorSeoIntro } from "@/components/seo/configurator-seo-intro";
 import { getAdminContext } from "@/lib/auth/admin";
@@ -33,12 +34,12 @@ const INTRO: Record<Locale, { h1: string; lede: string }> = {
 
 type Props = {
   params: Promise<{ lang: string }>;
-  searchParams: Promise<{ partner?: string }>;
+  searchParams: Promise<{ partner?: string; hold_cancelled?: string; paired?: string }>;
 };
 
 export default async function MbolsterConfigPage({ params, searchParams }: Props) {
   const { lang } = await params;
-  const { partner: partnerCode } = await searchParams;
+  const { partner: partnerCode, hold_cancelled: holdCancelled, paired } = await searchParams;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const intro = INTRO[locale];
   const [offer, faq, staffCtx, partner, discoverySourceOptions] = await Promise.all([
@@ -70,19 +71,20 @@ export default async function MbolsterConfigPage({ params, searchParams }: Props
     <>
       <div className="sr-only">
         <ConfiguratorSeoIntro h1={intro.h1} answerLede={intro.lede} jsonLd={jsonLd} />
-        <PageFaqSection surfaceKey="mbolster-config" locale={locale} />
+        <PageFaqSection surfaceKey="mbolster-config" locale={locale} alreadyRead={faq} />
       </div>
       <MbolsterConfigClient
         info={{
           h1: intro.h1,
           lede: intro.lede,
           faqTitle: faq?.title ?? null,
-          faqItems: faq?.items ?? [],
+          faqItems: answeredFaqItems(faq?.items ?? [], locale),
         }}
         staffAssist={Boolean(staffCtx && hasPermission(staffCtx, "results-edit"))}
         staffDevice={Boolean(staffCtx)}
         canTakePayment={canTakePayment}
         studios={studios}
+        returning={holdCancelled === "1" || paired === "1"}
         servicePrices={servicePrices}
         measuredByStaff={Boolean(measuringProfile)}
         discoverySourceOptions={discoverySourceOptions}

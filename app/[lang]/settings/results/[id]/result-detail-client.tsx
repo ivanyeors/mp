@@ -112,7 +112,7 @@ import {
 } from "@/lib/rules-engine";
 import { InfoTip } from "@/components/ui/info-tip";
 import { answersLabel, hasMeasurements } from "@/lib/results/draft-progress";
-import type { AddonDisplayRow } from "@/lib/results/addons";
+import type { AddonDisplayRow } from "@/lib/results/addon-display-rows";
 
 function formatOrderMoney(amount: number | null, currency: string | null): string {
   if (amount == null) return "—";

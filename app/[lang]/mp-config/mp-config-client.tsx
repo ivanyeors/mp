@@ -5,6 +5,7 @@ import { resultServiceLines, sumServiceLines, type ServiceLine } from "@/lib/pri
 import type { ServiceFees } from "@/lib/pricing/service-prices";
 
 import {
+  use,
   useEffect,
   useMemo,
   useRef,
@@ -77,14 +78,41 @@ import Link from "next/link";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { PageFaqAccordion } from "@/components/page-faq/page-faq-accordion";
-import type { PageFaqSectionItem } from "@/components/page-faq/page-faq-section";
+import type { PageFaqAccordionItem } from "@/components/page-faq/page-faq-accordion";
+import type { RecommendationResponseData } from "@/components/shop/customization-steps";
 import {
+  addonDiscountsOf,
+  AddonOptionList,
+  AddonReviewNotice,
+  BuyerEmailNote,
+  CoBrandBanner,
+  ConfigImageUpload,
+  CounterPayDialog,
   CustomizationStepComponents,
-  type RecommendationResponseData,
-} from "@/components/shop/customization-steps";
-import { RecommendationReveal } from "@/components/rules-engine/recommendation-reveal";
-import { PairedStepperBar } from "@/components/configurator/paired-stepper";
-import { BuyerEmailNote, ReviewCard, ReviewNote } from "@/components/configurator/review-card";
+  DiscountedLinePrice,
+  FulfilmentChoice,
+  hasHoldCancelDraft,
+  NeckFillingAnswers,
+  NeckFillingReason,
+  PairedStepperBar,
+  PreviewContactFields,
+  previewParts,
+  PreviewPartsHint,
+  readHoldCancelDraft,
+  readPairedHandoff,
+  RecommendationReveal,
+  ReviewCard,
+  ReviewNote,
+  SelectedAddonPreviews,
+  StaffAssistPanel,
+  TierSuggestion,
+  UpsellCard,
+  XrayCrossSection,
+  XrayFrame,
+  XrayPackList,
+  XrayPillow,
+  XraySectionDock,
+} from "./late-preview";
 import { bolsterPromises, pillowPromises, pointsPromise } from "@/lib/configurator/review-promises";
 import { DEFAULT_READJUSTMENT_POLICY, type ReadjustmentPolicy } from "@/lib/pricing/service-prices";
 import {
@@ -93,35 +121,28 @@ import {
   opensPairedDetails,
   PAIRED_MBOLSTER_PATH,
   pairedHoldBody,
-  readPairedHandoff,
   reanchorPairedHandoff,
   runsPairedStepper,
   writePairedHandoff,
   type PairedChoice,
   type PairedHandoff,
-} from "@/lib/configurator/paired-mbolster";
+} from "@/lib/configurator/paired-handoff";
 import { deriveSleepPosition } from "@/lib/shop/recommendation/rules";
-import { UpsellCard } from "@/components/rules-engine/upsell-card";
-import { TierSuggestion } from "@/components/rules-engine/tier-suggestion";
 import {
   assertPreStripeRouteResolved,
-  carryOverAnswers,
-  HEAD_TO_BACK_MIN_CM,
-  incompleteEngineInputs,
   isFlowRoutePending,
-  missingStepsAfterCarryOver,
-  parseRecommendationRecord,
-  shouldRevealRecommendation,
   stampAcceptedTargetRecord,
-  wizardToEngineInputs,
   withJourneyOnAccept,
   withJourneyOnDecline,
-  type InputLimits,
-  type RecommendationRecord,
-  type RuleFlow,
-} from "@/lib/rules-engine";
+} from "@/lib/rules-engine/journey";
+import { carryOverAnswers, missingStepsAfterCarryOver } from "@/lib/rules-engine/carry-over";
+import { incompleteEngineInputs, wizardToEngineInputs } from "@/lib/rules-engine/legacy-inputs";
+import { parseRecommendationRecord, type RecommendationRecord } from "@/lib/rules-engine/recommendation-record";
+import { shouldRevealRecommendation } from "@/lib/rules-engine/reveal";
+import type { InputLimits, RuleFlow } from "@/lib/rules-engine/types";
+import { HEAD_TO_BACK_MIN_CM } from "@/lib/rules-engine/units";
 import { previewMixMode } from "@/lib/rules-engine/preview-xray";
-import { overlayFrame } from "@/lib/product-builder/overlays";
+import { overlayFrame } from "@/lib/product-builder/overlay-frame";
 import {
   NEW_ADDRESS,
   useSavedShippingPrefill,
@@ -164,18 +185,15 @@ import {
   HOLD_CANCELLED_NOTICE,
   clearHoldCancelDraft,
   isHoldCancelledQuery,
-  readHoldCancelDraft,
   shouldRestorePreview,
   type SessionCheck,
   stripHoldCancelledFromSearch,
   writeHoldCancelDraft,
   type HoldCancelSurface,
-} from "@/lib/configurator/hold-cancel-restore";
+} from "@/lib/configurator/hold-cancel-draft";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
 import { checkStoredResult, storedResultCheckUrl } from "@/lib/configurator/stored-result-check";
-import { CounterPayDialog } from "@/components/results/counter-pay-dialog";
 import { WaitingOrderPanel } from "@/components/results/waiting-order-panel";
-import { FulfilmentChoice } from "@/components/configurator/fulfilment-choice";
 import {
   DEFAULT_FULFILMENT,
   counterShippingAmount,
@@ -215,11 +233,8 @@ import {
   painAreasAnswered,
   togglePainArea,
 } from "@/lib/configurator/pain-areas";
-import {
-  PreviewContactFields,
-  previewContactFieldChecks,
-  type DiscoverySourceChoice,
-} from "@/components/configurator/preview-contact-fields";
+import type { DiscoverySourceChoice } from "@/components/configurator/preview-contact-fields";
+import { previewContactFieldChecks } from "@/lib/configurator/preview-contact-checks";
 import {
   checkoutCodeDiscount,
   checkoutCodeDiscountLabel,
@@ -231,15 +246,7 @@ import {
 import { resultCouponPricing } from "@/lib/results/discount";
 
 const NO_ORDER_CODE_CONTEXT: CheckoutCodeContext = { flow: "none" };
-import { DiscountedLinePrice } from "@/components/line-discount/line-discount-menu";
-import {
-  AddonOptionList,
-  AddonReviewNotice,
-  SelectedAddonPreviews,
-  type AddonOption,
-} from "@/components/configurator/addon-cards";
-import { CoBrandBanner } from "@/components/configurator/co-brand-banner";
-import { ConfigImageUpload } from "@/components/configurator/config-image-upload";
+import type { AddonOption } from "@/components/configurator/addon-cards";
 import {
   holdCtaLabel,
   isPreOrder,
@@ -263,19 +270,11 @@ import {
   pillowAssistDraft,
   restorePillowAssist,
 } from "@/lib/configurator/staff-assist-draft";
-import {
-  fetchPillowTemplate,
-  StaffAssistPanel,
-  type FillingItem,
-} from "@/components/configurator/staff-assist-panel";
+import type { FillingItem } from "@/components/configurator/staff-assist-panel";
+import { fetchPillowTemplate } from "@/lib/configurator/pillow-template";
 import { isInPillowAccessory, isNeckSupportItem } from "@/lib/spatial-fillings/filling-groups";
-import { XrayFrame } from "@/components/spatial/xray-frame";
-import { XrayPillow } from "@/components/spatial/xray-pillow";
 import { confirmSaveWithOverCells } from "@/components/spatial/xray-fit-banner";
-import { useCut, XrayCrossSection } from "@/components/spatial/xray-cross-section";
-import { NeckFillingAnswers, NeckFillingReason } from "@/components/spatial/neck-filling-answers";
-import { XrayPackList } from "@/components/spatial/xray-pack-list";
-import { XraySectionDock } from "@/components/spatial/xray-section-dock";
+import { useCut } from "@/components/spatial/use-pillow-fit";
 import { fitPillow } from "@/lib/spatial-fillings/fit";
 import { fillingDescriptor } from "@/lib/spatial-fillings/filling-groups";
 import { stageGeometry } from "@/components/spatial/xray-assets";
@@ -308,13 +307,12 @@ import {
   keepOfferedAddons,
 } from "@/lib/results/addons";
 import {
-  addonDiscountsOf,
   addonLinesToSave,
   cappedAddon,
   setAddonDiscount,
   type AddonDiscounts,
   type AddonLine,
-} from "@/lib/results/addon-discounts";
+} from "@/lib/results/addon-discount-lines";
 import { priceAddonLine, priceAddonLines, withDiscountLabel } from "@/lib/pricing/addon-lines";
 import type { StaffEditResult } from "@/lib/results/staff-edit";
 import { trackGaEventThen } from "@/lib/analytics/ga-events";
@@ -385,6 +383,8 @@ type Step =
   | "photos"
   | "preview";
 
+const stepNeedsPreviewParts = (step: Step) => step === "photos" || step === "preview";
+
 interface MeasurementData {
   name: string;
   gender: string;
@@ -420,7 +420,7 @@ type MpConfigInfo = {
   h1: string;
   lede: string;
   faqTitle: string | null;
-  faqItems: PageFaqSectionItem[];
+  faqItems: PageFaqAccordionItem[];
 };
 
 const FAQ_VIEW_ALL: Record<Locale, string> = {
@@ -516,6 +516,7 @@ export function MpConfigClient({
   askEmailFirst = false,
   staffDevice = false,
   resumeDraft = null,
+  returning = false,
   pillowOwner = null,
   readjustmentPolicy = DEFAULT_READJUSTMENT_POLICY,
   pointsPerDollar = null,
@@ -546,6 +547,7 @@ export function MpConfigClient({
     description: string | null;
   } | null;
   assistCode?: string | null;
+  returning?: boolean;
   resumeFinish?: ResumeFinish | null;
   staffEdit?: StaffEditResult | null;
 }) {
@@ -578,7 +580,7 @@ export function MpConfigClient({
   const isMobile = useIsMobile();
   useReloadOnBackCache();
   const [mobileActionsSlot, setMobileActionsSlot] = useState<HTMLDivElement | null>(null);
-  const [currentStep, setCurrentStep] = useState<Step>(() =>
+  const [askedStep, setCurrentStep] = useState<Step>(() =>
     resumeFinish || staffEdit
       ? "preview"
       : resumeDraft
@@ -588,6 +590,9 @@ export function MpConfigClient({
           : resumeStepFor(variant, resumeDraft.answers)
         : "welcome",
   );
+  const [opensOnPreviewParts] = useState(() => returning || stepNeedsPreviewParts(askedStep));
+  if (opensOnPreviewParts && !previewParts.isLoaded()) use(previewParts.preload());
+  const currentStep = previewParts.useShownStep(askedStep, stepNeedsPreviewParts);
   const [restoringHoldCancel, setRestoringHoldCancel] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [gridSpeed, setGridSpeed] = useState<"slow" | "fast" | "reverse">("slow");
@@ -949,6 +954,7 @@ export function MpConfigClient({
   };
 
   const goToNextStep = () => {
+    previewParts.warm();
     const currentIndex = stepOrder.indexOf(currentStep);
     if (currentIndex < stepOrder.length - 1) {
       clearTransitionTimers();
@@ -1305,8 +1311,12 @@ export function MpConfigClient({
       return;
     }
     const resolved = (check: SessionCheck) => {
-      sessionCheckedRef.current = true;
-      setSessionCheck(check);
+      const settle = () => {
+        sessionCheckedRef.current = true;
+        setSessionCheck(check);
+      };
+      if (hasHoldCancelDraft(holdSurface)) previewParts.whenLoaded(settle);
+      else settle();
     };
     const stored = window.localStorage.getItem(sessionStorageKey);
     if (!stored) {
@@ -1343,7 +1353,7 @@ export function MpConfigClient({
       }
       resolved({ id, kept: !waiting });
     })();
-  }, [sessionStorageKey, tokenStorageKey, staffEdit, resumeDraft]);
+  }, [holdSurface, sessionStorageKey, tokenStorageKey, staffEdit, resumeDraft]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -2270,6 +2280,7 @@ export function MpConfigClient({
   ]);
 
   const finishPostUpsell = useCallback(async () => {
+    previewParts.warm();
     const rec = await fetchShopRecommendation({ preserveSelections: false });
     if (rec?.recommendation_record && entryJourneyRef.current) {
       const stamped = stampAcceptedTargetRecord(
@@ -3279,6 +3290,7 @@ export function MpConfigClient({
     return (
       <>
         {completionDialog}
+        {opensOnPreviewParts ? <PreviewPartsHint /> : null}
         {waitingPanel}
         <ConfiguratorExitDialog
           open={exitDialogOpen}
@@ -3990,6 +4002,7 @@ export function MpConfigClient({
         aria-hidden
       />
       {completionDialog}
+      {opensOnPreviewParts ? <PreviewPartsHint /> : null}
       {waitingPanel}
       <ConfiguratorExitDialog
         open={exitDialogOpen}
@@ -4126,7 +4139,7 @@ export function MpConfigClient({
                           {FAQ_VIEW_ALL[locale]}
                         </Link>
                       </div>
-                      <PageFaqAccordion items={info.faqItems} locale={locale} />
+                      <PageFaqAccordion items={info.faqItems} />
                     </div>
                   )}
                   <div className="flex justify-end">

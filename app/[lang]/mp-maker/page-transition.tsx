@@ -1,23 +1,9 @@
-"use client";
-
-import { AnimatePresence, motion } from "framer-motion";
-import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 export function MpMakerPageTransition({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={pathname}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.3, ease: "easeInOut" }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <div className="opacity-100 transition-opacity duration-300 ease-[cubic-bezier(0.42,0,0.58,1)] starting:opacity-0">
+      {children}
+    </div>
   );
 }

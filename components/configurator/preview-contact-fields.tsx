@@ -15,29 +15,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { isValidPhone } from "@/lib/appointments/phone";
-import {
-  OTHER_DISCOVERY_SOURCE_ID,
-  OTHER_TEXT_MIN_LENGTH,
-} from "@/lib/discovery-source";
-import {
-  isNonEmptyString,
-  type FieldCheck,
-} from "@/lib/configurator/step-validation";
+import { OTHER_DISCOVERY_SOURCE_ID } from "@/lib/discovery-source/types";
+import type { PreviewContactValues } from "@/lib/configurator/preview-contact-checks";
 import type { CheckoutCodeContext, CheckoutCodeStatus } from "@/lib/checkout-code/shared";
 import { useCheckoutCode } from "@/lib/checkout-code/use-checkout-code";
 import { fieldErrorId, fieldErrorProps } from "@/lib/configurator/focus-first-field-error";
 import { MARKETING_BOX_LABEL } from "@/lib/marketing-consent/state";
 
-export type PreviewContactValues = {
-  email: string;
-  phone: string;
-  discoverySource: string;
-  discoverySourceOther: string;
-  notes: string;
-  code: string;
-  marketingEmail: boolean;
-};
+export { previewContactFieldChecks, type PreviewContactValues } from "@/lib/configurator/preview-contact-checks";
 
 export type DiscoverySourceChoice = { id: string; label: string };
 
@@ -51,39 +36,6 @@ type Props = {
   formatAmount: (amount: number) => string;
   hideTitle?: boolean;
 };
-
-export function previewContactFieldChecks(
-  values: Omit<PreviewContactValues, "marketingEmail">,
-): FieldCheck[] {
-  const otherSelected = values.discoverySource === OTHER_DISCOVERY_SOURCE_ID;
-  const otherText = values.discoverySourceOther.trim();
-  return [
-    {
-      key: "email",
-      touched: isNonEmptyString(values.email),
-      valid: isNonEmptyString(values.email) && values.email.includes("@"),
-      message: "Email is required",
-    },
-    {
-      key: "phone",
-      touched: isNonEmptyString(values.phone),
-      valid: isValidPhone(values.phone),
-      message: "Enter a valid mobile number",
-    },
-    {
-      key: "discoverySource",
-      touched: isNonEmptyString(values.discoverySource),
-      valid: isNonEmptyString(values.discoverySource),
-      message: "Select how you heard about us",
-    },
-    {
-      key: "discoverySourceOther",
-      touched: otherSelected ? isNonEmptyString(values.discoverySourceOther) : true,
-      valid: otherSelected ? otherText.length >= OTHER_TEXT_MIN_LENGTH : true,
-      message: "Please tell us how you found us",
-    },
-  ];
-}
 
 export function PreviewContactFields({
   values,

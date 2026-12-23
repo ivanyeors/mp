@@ -4,7 +4,6 @@ import {
   addonMatchRank,
   addonsForAnswers,
   addonCategoryAllowed,
-  addonDisplayRows,
   addonLinesAtCustomerFinish,
   addonLinesOf,
   addonTotals,
@@ -14,6 +13,7 @@ import {
   staffSparesKeptAtFinish,
   suggestAddons,
 } from "@/lib/results/addons";
+import { addonDisplayRows } from "@/lib/results/addon-display-rows";
 
 const prices = new Map([
   [1, { msrp: 20, currency: "SGD" }],

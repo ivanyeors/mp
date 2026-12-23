@@ -1,4 +1,4 @@
-import { isSelfCollectAddress } from "@/lib/shipping/self-collect";
+import { isSelfCollectAddress } from "@/lib/shipping/self-collect-address";
 import { getApiErrorMessage } from "@/lib/utils";
 
 export const COUNTER_PAY_PATH = "/api/staff-orders/from-result";

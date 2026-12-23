@@ -98,9 +98,7 @@ export function inputsFromBasicShoulder(shoulderLengthCm: number): EngineInputs 
   return { shoulder_length_cm: shoulderLengthCm };
 }
 
-export function inputsFromBolsterHeight(heightCm: number): EngineInputs {
-  return { height_cm: heightCm };
-}
+export { inputsFromBolsterHeight } from "./bolster-inputs";
 
 export function bolsterSizeToLength(size: string): SizeOrLength {
   if (size === "S" || size === "short") return "short";

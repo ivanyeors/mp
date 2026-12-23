@@ -1,10 +1,5 @@
-import {
-  lineDiscountLabel,
-  lineDiscountOff,
-  round2,
-  type LineDiscount,
-  type StaffOrderLineDiscount,
-} from "@/lib/staff-orders/shared";
+import { lineDiscountLabel, lineDiscountOff, round2 } from "@/lib/staff-orders/line-discount";
+import type { LineDiscount, StaffOrderLineDiscount } from "@/lib/staff-orders/shared";
 
 export type AddonCharge = { msrp: number | null; quantity: number; discount?: LineDiscount | null };
 

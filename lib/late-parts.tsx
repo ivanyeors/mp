@@ -1,0 +1,81 @@
+"use client";
+
+import { use, useState, useSyncExternalStore, type ComponentType } from "react";
+
+const TRIES = 3;
+const PAUSE_MS = 600;
+
+async function withRetries<T>(load: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await load();
+    } catch (error) {
+      if (attempt >= TRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS * attempt));
+    }
+  }
+}
+
+export function lateParts<Parts extends object>(load: () => Promise<Parts>, onFailure?: () => void) {
+  let loaded: Parts | null = null;
+  let loading: Promise<Parts> | null = null;
+  const listeners = new Set<() => void>();
+
+  const isLoaded = () => loaded !== null;
+
+  const preload = (): Promise<Parts> => {
+    loading ??= withRetries(load).then(
+      (parts) => {
+        loaded = parts;
+        listeners.forEach((tell) => tell());
+        return parts;
+      },
+      (error) => {
+        loading = null;
+        throw error;
+      },
+    );
+    return loading;
+  };
+
+  const subscribe = (tell: () => void) => {
+    listeners.add(tell);
+    return () => void listeners.delete(tell);
+  };
+
+  const subscribeAndLoad = (tell: () => void) => {
+    preload().catch(() => onFailure?.());
+    return subscribe(tell);
+  };
+
+  return {
+    preload,
+    isLoaded,
+    warm: () => void preload().catch(() => undefined),
+    whenLoaded(then: () => void) {
+      if (isLoaded()) then();
+      else preload().then(then, () => onFailure?.());
+    },
+    useShownStep<Step extends string>(asked: Step, needsParts: (step: Step) => boolean): Step {
+      const needed = needsParts(asked);
+      const ready = useSyncExternalStore(needed ? subscribeAndLoad : subscribe, isLoaded, isLoaded) || !needed;
+      const [shown, setShown] = useState(asked);
+      if (ready && shown !== asked) setShown(asked);
+      return ready ? asked : shown;
+    },
+    part<Name extends keyof Parts>(name: Name): Parts[Name] {
+      function LatePart(props: object) {
+        const Part = (loaded ?? use(preload()))[name] as ComponentType<object>;
+        return <Part {...props} />;
+      }
+      return LatePart as Parts[Name];
+    },
+    call<Name extends keyof Parts>(name: Name): Parts[Name] {
+      const lateCall = (...args: unknown[]) => {
+        if (!loaded) throw new Error(`${String(name)} was called before its part of the page loaded`);
+        return (loaded[name] as (...a: unknown[]) => unknown)(...args);
+      };
+      return lateCall as Parts[Name];
+    },
+  };
+}

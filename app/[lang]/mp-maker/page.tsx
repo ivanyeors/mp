@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, Suspense } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -17,9 +18,7 @@ import {
   DialogTrigger,
   DialogClose,
 } from "@/components/ui/dialog";
-import { Particles } from "@/components/ui/particles";
-import { DotPattern } from "@/components/ui/shadcn-io/dot-pattern";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useMediaQuery } from "@/hooks/use-media-query";
 
 import { BuilderProvider, useBuilder, type ProductType } from "./components/BuilderProvider";
 import { ProductVisual } from "./components/ProductVisual";
@@ -41,6 +40,7 @@ import {
   computeComponentLines,
 } from "@/components/shop/customization-steps";
 
+const MakerBackdrop = dynamic(() => import("./components/MakerBackdrop").then((m) => m.MakerBackdrop), { ssr: false });
 
 function BuilderSteps() {
   const builder = useBuilder();
@@ -155,7 +155,7 @@ function MakerContent() {
   const router = useRouter();
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const builder = useBuilder();
-  const isMobile = useIsMobile();
+  const isWide = useMediaQuery("(min-width: 768px)");
 
   return (
     <div className="min-h-dvh bg-background">
@@ -193,28 +193,7 @@ function MakerContent() {
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_460px] min-h-[calc(100dvh-56px)]">
         <div className="relative lg:sticky lg:top-[56px] lg:h-[calc(100vh-56px)] max-h-[40vh] lg:max-h-none overflow-hidden">
-          {!isMobile && (
-            <>
-              <Particles
-                className="absolute inset-0 z-[1]"
-                quantity={100}
-                ease={80}
-                staticity={50}
-                color="#ffffff"
-                size={0.8}
-              />
-
-              <DotPattern
-                dotSize={3}
-                gap={32}
-                baseColor="#3992C3"
-                activeColor="#3992C3"
-                proximity={80}
-                shockRadius={250}
-                className="absolute inset-0 opacity-60 z-[2]"
-              />
-            </>
-          )}
+          {isWide && <MakerBackdrop />}
 
           <div className="relative z-10 flex items-center justify-center h-full">
             <ProductVisual />
@@ -230,17 +209,19 @@ function MakerContent() {
             <Suspense>
               <ConfigLoader />
             </Suspense>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={builder.step}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
-              >
-                <BuilderSteps />
-              </motion.div>
-            </AnimatePresence>
+            <div className="transition duration-200 ease-out starting:translate-y-3 starting:opacity-0">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={builder.step}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -12 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                >
+                  <BuilderSteps />
+                </motion.div>
+              </AnimatePresence>
+            </div>
           </div>
 
           <AddToCartHandler>

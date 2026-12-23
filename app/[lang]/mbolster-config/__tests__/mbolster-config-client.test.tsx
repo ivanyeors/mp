@@ -51,6 +51,8 @@ vi.mock("@/components/configurator/staff-assist-bolster-panel", () => ({
 }));
 
 const { MbolsterConfigClient } = await import("../mbolster-config-client");
+const { previewParts } = await import("../late-preview");
+await previewParts.preload();
 const { PAIRED_HANDOFF_KEY } = await import("@/lib/configurator/paired-mbolster");
 
 const INFO = { h1: "Customise your Mbolster", lede: "", faqTitle: null, faqItems: [] };

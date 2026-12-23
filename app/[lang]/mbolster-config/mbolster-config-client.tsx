@@ -4,9 +4,35 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
+  AddonOptionList,
+  AddonReviewNotice,
+  BuyerEmailNote,
+  BuyFlowBarTotal,
+  BuyFlowChoice,
+  BuyFlowInfoRow,
+  BuyFlowNote,
+  BuyFlowSection,
+  BuyFlowSummary,
+  BuyFlowSummaryRow,
+  CoBrandBanner,
+  ConfigImageUpload,
+  CounterPayDialog,
+  CustomizationStepComponents,
+  FulfilmentChoice,
+  hasHoldCancelDraft,
   MbolsterLearnMoreSheet,
-  MbolsterLearnMoreSlideIn,
-} from "@/components/slide-in-pages/mbolster-learn-more-slide-in";
+  PreviewContactFields,
+  previewParts,
+  PreviewPartsHint,
+  readHoldCancelDraft,
+  readPairedHandoff,
+  RecommendationReveal,
+  SelectedAddonPreviews,
+  StaffAssistBolsterPanel,
+  XrayBolster,
+  XraySectionDock,
+} from "./late-preview";
+import { LearnMoreButton } from "./learn-more-button";
 import { ArrowLeft, ArrowRight, Clock, Info, ShieldCheck, Truck, UserCheck, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -41,24 +67,20 @@ import {
   configuratorPreviewPadClassName,
   configuratorStickyHeaderClassName,
 } from "@/components/configurator/configurator-mobile-chrome";
-import { PageFaqAccordion } from "@/components/page-faq/page-faq-accordion";
-import type { PageFaqSectionItem } from "@/components/page-faq/page-faq-section";
+import { PageFaqAccordion, type PageFaqAccordionItem } from "@/components/page-faq/page-faq-accordion";
 import {
   HOLD_CANCELLED_NOTICE,
   clearHoldCancelDraft,
   isHoldCancelledQuery,
-  readHoldCancelDraft,
   shouldRestorePreview,
   type SessionCheck,
   stripHoldCancelledFromSearch,
   writeHoldCancelDraft,
-} from "@/lib/configurator/hold-cancel-restore";
+} from "@/lib/configurator/hold-cancel-draft";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
 import { checkStoredResult, storedResultCheckUrl } from "@/lib/configurator/stored-result-check";
-import { CounterPayDialog } from "@/components/results/counter-pay-dialog";
 import { WaitingOrderPanel } from "@/components/results/waiting-order-panel";
 import { newResponseId } from "@/lib/mp-config/flow-variant";
-import { FulfilmentChoice } from "@/components/configurator/fulfilment-choice";
 import {
   DEFAULT_FULFILMENT,
   counterShippingAmount,
@@ -71,7 +93,6 @@ import {
   type Fulfilment,
   type Studio,
 } from "@/lib/configurator/counter-pay";
-import { BuyerEmailNote } from "@/components/configurator/review-card";
 import {
   buildFieldErrorMap,
   hybridCtaEnabled,
@@ -81,11 +102,8 @@ import {
 } from "@/lib/configurator/step-validation";
 import { fieldErrorId, focusFirstFieldErrorAfterRender } from "@/lib/configurator/focus-first-field-error";
 import { enterContinues } from "@/lib/configurator/continue-on-enter";
-import {
-  PreviewContactFields,
-  previewContactFieldChecks,
-  type DiscoverySourceChoice,
-} from "@/components/configurator/preview-contact-fields";
+import type { DiscoverySourceChoice } from "@/components/configurator/preview-contact-fields";
+import { previewContactFieldChecks } from "@/lib/configurator/preview-contact-checks";
 import {
   checkoutCodeDiscount,
   checkoutCodeFreeShipping,
@@ -93,24 +111,8 @@ import {
   type CheckoutCodeContext,
   type CheckoutCodeStatus,
 } from "@/lib/checkout-code/shared";
-import { ConfigImageUpload } from "@/components/configurator/config-image-upload";
-import {
-  AddonOptionList,
-  AddonReviewNotice,
-  SelectedAddonPreviews,
-  type AddonOption,
-} from "@/components/configurator/addon-cards";
-import { CoBrandBanner } from "@/components/configurator/co-brand-banner";
-import {
-  BuyFlowBarTotal,
-  BuyFlowChoice,
-  BuyFlowInfoRow,
-  BuyFlowNote,
-  BuyFlowSection,
-  BuyFlowSummary,
-  BuyFlowSummaryRow,
-} from "@/components/configurator/buy-flow";
-import { setAddonDiscount, type AddonDiscounts } from "@/lib/results/addon-discounts";
+import type { AddonOption } from "@/components/configurator/addon-cards";
+import { setAddonDiscount, type AddonDiscounts } from "@/lib/results/addon-discount-lines";
 import {
   addonLinesOf,
   addonNameWithQuantity,
@@ -128,31 +130,22 @@ import {
 } from "@/lib/configurator/pre-order-trigger";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
-import {
-  type RecommendationResponseData,
-  CustomizationStepComponents,
-} from "@/components/shop/customization-steps";
-import { RecommendationReveal } from "@/components/rules-engine/recommendation-reveal";
+import type { RecommendationResponseData } from "@/components/shop/customization-steps";
 import { UpsellCard } from "@/components/rules-engine/upsell-card";
 import { TierSuggestion } from "@/components/rules-engine/tier-suggestion";
+import { carryOverAnswers, FLOW_ROUTE_EXPECTATION, missingStepsAfterCarryOver } from "@/lib/rules-engine/carry-over";
 import {
-  FLOW_ROUTE_EXPECTATION,
   assertPreStripeRouteResolved,
-  carryOverAnswers,
-  inputsFromBolsterHeight,
   isFlowRoutePending,
-  missingStepsAfterCarryOver,
-  parseRecommendationRecord,
-  shouldRevealRecommendation,
   withJourneyOnAccept,
   withJourneyOnDecline,
-  type RecommendationRecord,
-  type RuleFlow,
-} from "@/lib/rules-engine";
-import { overlayFrame } from "@/lib/product-builder/overlays";
+} from "@/lib/rules-engine/journey";
+import { parseRecommendationRecord, type RecommendationRecord } from "@/lib/rules-engine/recommendation-record";
+import { inputsFromBolsterHeight } from "@/lib/rules-engine/bolster-inputs";
+import { shouldRevealRecommendation } from "@/lib/rules-engine/reveal";
+import type { RuleFlow } from "@/lib/rules-engine/types";
+import { overlayFrame } from "@/lib/product-builder/overlay-frame";
 import { previewMixMode } from "@/lib/rules-engine/preview-xray";
-import { XrayBolster } from "@/components/spatial/xray-bolster";
-import { XraySectionDock } from "@/components/spatial/xray-section-dock";
 import { confirmSaveWithBolsterFit } from "@/components/spatial/xray-fit-banner";
 import { fitBolster } from "@/lib/spatial-fillings/fit";
 import { fillingDescriptor } from "@/lib/spatial-fillings/filling-groups";
@@ -195,18 +188,16 @@ import {
 } from "@/lib/configurator/height-draft";
 import type { CmLimit } from "@/lib/rules-engine/types";
 import { soleCaseId } from "@/lib/configurator/preference-policy";
-import { StaffAssistBolsterPanel } from "@/components/configurator/staff-assist-bolster-panel";
 import { PairedStepperBar } from "@/components/configurator/paired-stepper";
 import {
   clearPairedHandoff,
   pairedDetailsPath,
   pairedPillowRows,
-  readPairedHandoff,
   writePairedHandoff,
   type PairedBolsterAnswers,
   type PairedChoice,
   type PairedHandoff,
-} from "@/lib/configurator/paired-mbolster";
+} from "@/lib/configurator/paired-handoff";
 import {
   carrySelectionsToLength,
   sessionTemplateId,
@@ -342,6 +333,8 @@ const STEP_ORDER: Step[] = [
   "preview",
 ];
 
+const stepNeedsPreviewParts = (step: Step) => step === "preview";
+
 function stepIndex(step: Step): number {
   return STEP_ORDER.indexOf(step);
 }
@@ -350,7 +343,7 @@ type MbolsterConfigInfo = {
   h1: string;
   lede: string;
   faqTitle: string | null;
-  faqItems: PageFaqSectionItem[];
+  faqItems: PageFaqAccordionItem[];
 };
 
 const FAQ_VIEW_ALL: Record<Locale, string> = {
@@ -369,9 +362,11 @@ export function MbolsterConfigClient({
   discoverySourceOptions,
   heightEngineLimit,
   studios = [],
+  returning = false,
 }: {
   info: MbolsterConfigInfo;
   studios?: Studio[];
+  returning?: boolean;
   discoverySourceOptions: DiscoverySourceChoice[];
   heightEngineLimit?: CmLimit;
   servicePrices?: ServiceFees | null;
@@ -401,12 +396,15 @@ export function MbolsterConfigClient({
   const [restoringHoldCancel, setRestoringHoldCancel] = React.useState(false);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
 
-  const [state, setState] = React.useState<State>({
+  if (returning && !previewParts.isLoaded()) React.use(previewParts.preload());
+  const [asked, setState] = React.useState<State>({
     step: "welcome",
     heightUnit: "in",
     heightCm: "",
     sleepPosition: null,
   });
+  const shownStep = previewParts.useShownStep(asked.step, stepNeedsPreviewParts);
+  const state = React.useMemo(() => (shownStep === asked.step ? asked : { ...asked, step: shownStep }), [asked, shownStep]);
   const [heightDraft, setHeightDraft] = React.useState("");
   const [paired, setPaired] = React.useState<PairedHandoff | null>(null);
   const reopenPairedPreviewRef = React.useRef(false);
@@ -503,8 +501,12 @@ export function MbolsterConfigClient({
       token = window.localStorage.getItem(CONFIG_TOKEN_KEY);
     } catch {}
     const resolved = (check: SessionCheck) => {
-      sessionCheckedRef.current = true;
-      setSessionCheck(check);
+      const settle = () => {
+        sessionCheckedRef.current = true;
+        setSessionCheck(check);
+      };
+      if (hasHoldCancelDraft("mbolster")) previewParts.whenLoaded(settle);
+      else settle();
     };
     const startFresh = (previous: string | null) => {
       const fresh = newResponseId();
@@ -1032,6 +1034,7 @@ export function MbolsterConfigClient({
   }, [state.step]);
 
   const goNext = () => {
+    previewParts.warm();
     setState((s) => {
       const idx = STEP_ORDER.indexOf(s.step);
       const next = idx < STEP_ORDER.length - 1 ? STEP_ORDER[idx + 1] : s.step;
@@ -1646,6 +1649,7 @@ export function MbolsterConfigClient({
           className="pointer-events-none absolute left-0 top-0 z-30 h-4 w-full"
           aria-hidden
         />
+        {returning ? <PreviewPartsHint /> : null}
         {waitingPanel}
         <ConfiguratorExitDialog
           open={exitDialogOpen}
@@ -2283,6 +2287,7 @@ export function MbolsterConfigClient({
         className="pointer-events-none absolute left-0 top-0 z-30 h-4 w-full"
         aria-hidden
       />
+      {returning ? <PreviewPartsHint /> : null}
       {waitingPanel}
       <ConfiguratorExitDialog
         open={exitDialogOpen}
@@ -2353,7 +2358,7 @@ export function MbolsterConfigClient({
                         {FAQ_VIEW_ALL[locale]}
                       </Link>
                     </div>
-                    <PageFaqAccordion items={info.faqItems} locale={locale} />
+                    <PageFaqAccordion items={info.faqItems} />
                   </div>
                 )}
                 <div className="flex justify-end">
@@ -2388,9 +2393,9 @@ export function MbolsterConfigClient({
                 Get Started
                 <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
               </Button>
-              <MbolsterLearnMoreSlideIn
-                className="h-11 px-8 text-base"
-                triggerLabel="Learn more"
+              <LearnMoreButton
+                className="h-11 px-8 py-3 text-base"
+                label="Learn more"
                 faq={
                   info.faqItems.length > 0
                     ? { title: info.faqTitle ?? "FAQs", items: info.faqItems }
