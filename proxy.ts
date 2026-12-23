@@ -19,7 +19,7 @@ import { withLocale } from "@/lib/i18n/routing";
 import { INDEXNOW_KEY_PATH, indexNowKeyFilePath } from "@/lib/seo/indexnow";
 import { isSiteSection } from "@/lib/routing/site-pages";
 import { shopifyRedirect, shopifyRedirectUrl } from "@/lib/shopify-redirects";
-import { getSiteOrigin } from "@/lib/site-url";
+import { getSiteOrigin, MOVED_HOSTS, OUR_HOSTS } from "@/lib/site-url";
 import { refreshSupabaseSession } from "@/lib/supabase/middleware";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -56,9 +56,6 @@ function blogGoneResponse(locale: Locale): NextResponse {
 const RETIRED_PAGES: Readonly<Record<string, string>> = {
   "/shop/cervical-neck-support": "/mpillow-premium",
 };
-
-const MOVED_HOSTS: ReadonlySet<string> = new Set(["mpillow.com", "custom.mpillow.com", "work.mpillow.com"]);
-const OUR_HOSTS: ReadonlySet<string> = new Set([...MOVED_HOSTS, "www.mpillow.com"]);
 
 function canonicalOrigin(): URL | null {
   try {

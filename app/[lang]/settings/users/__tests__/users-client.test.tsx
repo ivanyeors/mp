@@ -51,7 +51,7 @@ const SOCIAL_STATUS = {
     pageId: "pg1",
     instagramId: null,
     humanAgent: false,
-    setup: { ok: true, page: { id: "pg1", name: "Mpillow" }, instagram: null, problems: [] },
+    setup: { ok: true, page: { id: "pg1", name: "Mpillow" }, instagram: null, problems: [], notes: [] },
     webhookUrl: "https://example.test/api/social-inbox/meta/webhook",
   },
   tiktok: { appConfigured: true, connected: false, accountName: null, accessExpiresAt: null, refreshExpiresAt: null, lastError: null },
