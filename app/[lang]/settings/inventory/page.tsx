@@ -24,7 +24,8 @@ import { isNeckSupportItem, neckSupportsIn } from "@/lib/spatial-fillings/fillin
 import { NOT_COUNTED } from "@/lib/inventory/neck-supports";
 import { soldOnItsOwn } from "@/lib/ecommerce/sold-on-its-own";
 import { NeckFillingQuestions, fillingName, neckSupportName } from "./neck-filling-questions";
-import { conversionPlan, type BaseConversion } from "@/lib/inventory/alteration-stock";
+import { alterationBaseId, conversionPlan, type BaseConversion } from "@/lib/inventory/alteration-stock";
+import { buildableFrom, madeWhenUsedText, stockOutDraws, type StockOutDraw } from "@/lib/inventory/made-when-used";
 import { ITEM_USE_GROUPS, type ItemUse } from "@/lib/inventory/item-uses";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -160,6 +161,11 @@ const createDefaultEntry = (): AddInventoryEntry => ({
   msrp: "",
 });
 
+const baseLookup = (items: Item[]) => {
+  const bases = new Map(items.map((item) => [item.id, alterationBaseId(item)]));
+  return (itemId: number) => bases.get(itemId) ?? null;
+};
+
 export default function InventoryPage() {
   const canEdit = usePageCanEdit();
   const pathname = usePathname() ?? "/";
@@ -259,11 +265,9 @@ export default function InventoryPage() {
       linesByProduct.set(productId, bucket);
     });
 
-    const computeBuildable = (lines: Array<{ item_id: number; quantity: number }>) => {
-      if (!lines.length) return 0;
-      const counts = lines.map((l) => Math.floor(getEffectiveOnHand(l.item_id) / Math.max(1, Number(l.quantity))));
-      return counts.length ? Math.max(0, Math.min(...counts)) : 0;
-    };
+    const nextBaseOf = baseLookup(nextItems);
+    const computeBuildable = (lines: Array<{ item_id: number; quantity: number }>) =>
+      buildableFrom(lines, getEffectiveOnHand, nextBaseOf);
 
     const nextBuildable: Record<string, number> = {};
     const nextPremiumBuildable: Record<string, number> = {};
@@ -373,11 +377,11 @@ export default function InventoryPage() {
 
   const getEffectiveOnHand = useCallback((itemId: number) => Number(balances[Number(itemId)] ?? 0), [balances]);
 
-  const computeBuildableFromLines = useCallback((lines: Array<{ item_id: number; quantity: number }>) => {
-    if (!lines.length) return 0;
-    const counts = lines.map((l) => Math.floor(getEffectiveOnHand(l.item_id) / Math.max(1, Number(l.quantity))));
-    return counts.length ? Math.max(0, Math.min(...counts)) : 0;
-  }, [getEffectiveOnHand]);
+  const baseOf = useMemo(() => baseLookup(items), [items]);
+  const computeBuildableFromLines = useCallback(
+    (lines: Array<{ item_id: number; quantity: number }>) => buildableFrom(lines, getEffectiveOnHand, baseOf),
+    [getEffectiveOnHand, baseOf],
+  );
 
   const neckSupports = useMemo(() => neckSupportsIn(items), [items]);
   const countedLines = (lines: Array<{ item_id: number; quantity: number }>) => lines.filter((l) => !neckSupports.has(l.item_id));
@@ -2412,6 +2416,11 @@ function conversionHint(conversion: BaseConversion, baseName: string): string {
   return `Takes ${conversion.converting} out of ${baseName} (${available} → ${conversion.after})${counting}.`;
 }
 
+function stockOutHint(draw: StockOutDraw, baseName: string): string {
+  const own = draw.own > 0 ? `${draw.own} of its own and ` : "";
+  return `Stock out takes ${own}${draw.made} from ${baseName}, which will have ${draw.baseAfter} left.`;
+}
+
 type DeleteOutcome = { status: "deleted" } | { status: "failed" } | { status: "in_use"; uses: ItemUse[] };
 type ItemInUse = { itemId: number; description: string; uses: ItemUse[]; changed?: boolean };
 
@@ -2629,9 +2638,11 @@ function PartDrawer({ open, onOpenChange, group, balances, onSaveStock, onSelect
     }
   };
 
-  const stockInLines = (group?.items ?? [])
-    .map((item) => ({ item, quantity: parseInt(qtyByItem[item.id] || "0", 10) }))
-    .filter((line) => line.quantity > 0);
+  const typedLines = (typed: Record<number, string>) =>
+    (group?.items ?? [])
+      .map((item) => ({ item, quantity: parseInt(typed[item.id] || "0", 10) }))
+      .filter((line) => line.quantity > 0);
+  const stockInLines = typedLines(qtyByItem);
 
   const onSaveAll = async () => {
     const stockIn = stockInLines.map(({ item, quantity }) => ({ itemId: item.id, quantity }));
@@ -2657,6 +2668,7 @@ function PartDrawer({ open, onOpenChange, group, balances, onSaveStock, onSelect
     Object.values(outQtyByItem).some(v => (parseInt((v || '0'), 10) > 0));
 
   const conversions = conversionPlan(stockInLines, (itemId) => balances[itemId] ?? 0);
+  const draws = stockOutDraws(stockInLines, typedLines(outQtyByItem), (itemId) => balances[itemId] ?? 0);
   const overdrawsBase = [...conversions.values()].some((conversion) => conversion.short);
 
   return (
@@ -2743,14 +2755,13 @@ function PartDrawer({ open, onOpenChange, group, balances, onSaveStock, onSelect
                       const defaultRenameValue = variant.name?.trim() ? variant.name.trim() : labelParts.variant;
                       const counted = !isNeckSupportItem(variant);
                       const onHand = balances[variant.id] ?? 0;
-                      const baseId =
-                        variant.category === "filling" && variant.alteration_of_item_id ? variant.alteration_of_item_id : null;
+                      const baseId = alterationBaseId(variant);
                       const baseItem = baseId ? group?.items.find((it) => it.id === baseId) : undefined;
                       const baseName = baseItem ? getInventoryItemDisplayLabel(baseItem) : "the base filling";
                       const baseOnHand = baseId ? (balances[baseId] ?? 0) : 0;
                       const conversion = baseId ? conversions.get(baseId) : undefined;
                       const baseShort = conversion?.short ?? false;
-                      const baseHint = conversion ? conversionHint(conversion, baseName) : `Made from ${baseName} (${baseOnHand} on hand). Stock in converts from it.`;
+                      const draw = draws.get(variant.id);
                       const isRenaming = renamingId === variant.id;
                       return (
                         <div key={variant.id} className="group relative rounded border p-3">
@@ -2776,7 +2787,10 @@ function PartDrawer({ open, onOpenChange, group, balances, onSaveStock, onSelect
                               ) : (
                                 <InventoryItemLabel item={variant} />
                               )}
-                              <div className="mt-1 text-xs text-muted-foreground">{counted ? `On hand: ${onHand}` : NOT_COUNTED}</div>
+                              <div className="mt-1 text-xs text-muted-foreground">
+                                <div>{counted ? `On hand: ${onHand}` : NOT_COUNTED}</div>
+                                {baseId ? <div>{madeWhenUsedText(baseName, baseOnHand)}</div> : null}
+                              </div>
                               {costing ? <CostingLine item={variant} prices={costing.prices[variant.id] ?? NO_PRICES} /> : null}
                             </div>
                             {canEdit ? (
@@ -2850,12 +2864,17 @@ function PartDrawer({ open, onOpenChange, group, balances, onSaveStock, onSelect
                               />
                             </div>
                           ) : null}
-                          {baseId ? (
+                          {conversion ? (
                             <div
                               role={baseShort ? "alert" : undefined}
                               className={`mt-2 pr-12 text-xs ${baseShort ? "text-destructive" : "text-muted-foreground"}`}
                             >
-                              {baseHint}
+                              {conversionHint(conversion, baseName)}
+                            </div>
+                          ) : null}
+                          {draw ? (
+                            <div className={`mt-2 pr-12 text-xs ${draw.baseAfter < 0 ? "text-destructive" : "text-muted-foreground"}`}>
+                              {stockOutHint(draw, baseName)}
                             </div>
                           ) : null}
                           {canEdit ? (

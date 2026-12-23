@@ -7,6 +7,9 @@ import { handleInboxUpdate, isInboxUpdate } from '@/lib/social-inbox/telegram-ha
 import { handleChatReplyUpdate, isChatReplyCandidate } from '@/lib/support/chat-telegram'
 import { loadNeckSupports, NOT_COUNTED } from '@/lib/inventory/neck-supports'
 import { isNeckSupportItem } from '@/lib/spatial-fillings/filling-groups'
+import { loadAlterationBases } from '@/lib/inventory/alteration-bases'
+import { buildableFrom, madeWhenUsedText } from '@/lib/inventory/made-when-used'
+import { getInventoryItemDisplayLabel } from '@/app/[lang]/settings/inventory/item-label'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
@@ -195,6 +198,25 @@ async function resolveItemId(admin: ReturnType<typeof supabaseAdmin>, ident: Res
   return null
 }
 
+async function onHandText(admin: ReturnType<typeof supabaseAdmin>, itemId: number): Promise<string> {
+  const baseId = (await loadAlterationBases(admin, [itemId])).get(itemId)
+  const { data: balances, error } = await admin
+    .from('inventory_balances')
+    .select('item_id,on_hand')
+    .in('item_id', baseId === undefined ? [itemId] : [itemId, baseId])
+  if (error) throw new Error(error.message)
+  const onHand = (id: number) => Number(balances?.find((b) => Number(b.item_id) === id)?.on_hand ?? 0)
+  const own = `On hand: ${onHand(itemId)}`
+  if (baseId === undefined) return own
+  const { data: base, error: baseErr } = await admin
+    .from('items')
+    .select('category,name,subtype,size')
+    .eq('id', baseId)
+    .maybeSingle()
+  if (baseErr) throw new Error(baseErr.message)
+  return `${own}\n${madeWhenUsedText(base ? getInventoryItemDisplayLabel(base) : 'the base filling', onHand(baseId))}`
+}
+
 async function handleCommand(chatId: number, text: string) {
   const [cmd, ...args] = text.trim().split(/\s+/)
   const name = normalizeTelegramCommand(cmd)
@@ -267,14 +289,7 @@ async function handleCommand(chatId: number, text: string) {
       if (itemErr) throw new Error(itemErr.message)
       const label = item ? [item.category, item.name, item.subtype, item.size].filter(Boolean).join(' ') : `Item #${itemId}`
       if (item && isNeckSupportItem(item)) return sendTelegramMessage(chatId, `${label}\n${NOT_COUNTED}`)
-      const { data: bal, error: balErr } = await admin
-        .from('inventory_balances')
-        .select('on_hand')
-        .eq('item_id', itemId)
-        .maybeSingle()
-      if (balErr) throw new Error(balErr.message)
-      const onHand = bal?.on_hand ?? 0
-      await sendTelegramMessage(chatId, `${label}\nOn hand: ${onHand}`)
+      await sendTelegramMessage(chatId, `${label}\n${await onHandText(admin, itemId)}`)
       return
     }
 
@@ -391,18 +406,18 @@ async function handleCallback(update: TelegramUpdate) {
       const items = lines.map(l => l.item_id)
       let buildable = 0
       if (items.length > 0) {
+        const bases = await loadAlterationBases(admin, items.map(Number))
         const { data: bals } = await admin
           .from('inventory_balances')
           .select('item_id,on_hand')
-          .in('item_id', items)
+          .in('item_id', [...items, ...bases.values()])
         const map = new Map<number, number>()
         ;(bals ?? []).forEach(r => map.set(Number(r.item_id), Number(r.on_hand)))
-        const counts = lines.map(l => {
-          const onHand = Number(map.get(Number(l.item_id)) ?? 0)
-          const qty = Math.max(1, Number(l.quantity))
-          return Math.floor(onHand / qty)
-        })
-        buildable = counts.length ? Math.max(0, Math.min(...counts)) : 0
+        buildable = buildableFrom(
+          lines.map(l => ({ item_id: Number(l.item_id), quantity: Number(l.quantity) })),
+          id => map.get(id) ?? 0,
+          id => bases.get(id) ?? null,
+        )
       }
       const label = variant === 'short' ? 'Short (0.8m)' : variant === 'long' ? 'Long (1.2m)' : 'Medium (1.0m)'
       const kb: InlineKeyboardMarkup = {
@@ -472,18 +487,14 @@ async function handleCallback(update: TelegramUpdate) {
       const subtype = data.substring(5)
       const { data: item } = await admin.from('items').select('id').eq('category', 'filling').eq('subtype', subtype).maybeSingle()
       const itemId = item?.id
-      let onHand = 0
-      if (itemId) {
-        const { data: bal } = await admin.from('inventory_balances').select('on_hand').eq('item_id', itemId).maybeSingle()
-        onHand = bal?.on_hand ?? 0
-      }
+      const stock = itemId ? await onHandText(admin, Number(itemId)) : 'On hand: 0'
       const kb: InlineKeyboardMarkup = {
         inline_keyboard: [
           [ { text: '« Back', callback_data: 'pcat:filling' } ],
           [ { text: '« Main', callback_data: 'menu' } ],
         ],
       }
-      await editTelegramMessage(chatId, messageId, `Filling ${subtype}\nOn hand: ${onHand}`, kb)
+      await editTelegramMessage(chatId, messageId, `Filling ${subtype}\n${stock}`, kb)
       await answerCallback(cq.id)
       return
     }

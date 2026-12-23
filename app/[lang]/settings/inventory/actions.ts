@@ -12,7 +12,9 @@ import { isNeckSupportItem } from '@/lib/spatial-fillings/filling-groups'
 import { itemsNotSoldAlone, NOT_SOLD_ALONE } from '@/lib/ecommerce/sold-on-its-own'
 import { lookupItemCategories } from '@/lib/bom-sanitizer'
 import { loadFillingTemplatePack } from '@/lib/filling-templates/pack'
-import { alterationBaseId, assertConvertible, stockInOrder, stockInRows, type StockItem } from '@/lib/inventory/alteration-stock'
+import { alterationBaseId, assertConvertible, drawOnBases, madeWhenUsedRows, stockInOrder, stockInRows, type StockItem } from '@/lib/inventory/alteration-stock'
+import { loadAlterationBases } from '@/lib/inventory/alteration-bases'
+import { needsOf } from '@/lib/inventory/made-when-used'
 import { findItemUses, removeItemUses } from '@/lib/inventory/item-uses'
 import { setProductBaseImage, syncItemImageToProducts } from '@/lib/ecommerce/item-image-sync'
 import { resolveAddonImageUrls } from '@/lib/results/addon-images'
@@ -153,17 +155,15 @@ export async function saveStockLines(input: z.input<typeof StockLinesSchema>) {
   const lines = stockInOrder(stockIn.map((l) => ({ item: itemOf(l.itemId), quantity: l.quantity })))
   const sales = stockOut.map((l) => ({ item_id: itemOf(l.itemId).id, quantity_signed: -l.quantity, reason: 'sale' }))
 
-  const onHand = new Map<number, number>()
-  for (const { item } of lines) {
-    const baseId = alterationBaseId(item)
-    if (baseId !== null && !onHand.has(baseId)) onHand.set(baseId, await onHandOf(admin, baseId))
-  }
+  const alteredOut = outIds.filter((id) => alterationBaseId(itemOf(id)) !== null)
+  const onHand = await onHandOfAll(admin, [...lines.flatMap(({ item }) => alterationBaseId(item) ?? []), ...alteredOut])
   const received = lines.flatMap(({ item, quantity }) => {
     const rows = stockInRows(item, quantity, onHand.get(alterationBaseId(item) ?? 0) ?? 0)
     for (const r of rows) onHand.set(r.item_id, (onHand.get(r.item_id) ?? 0) + r.quantity_signed)
     return rows
   })
-  const rows = [...received, ...sales].map((r) => ({ metadata: {}, ...r }))
+  const { made } = drawOnBases(needsOf(stockOut), (id) => onHand.get(id) ?? 0, (id) => alterationBaseId(itemOf(id)))
+  const rows = [...received, ...sales, ...madeWhenUsedRows(made)].map((r) => ({ metadata: {}, ...r }))
   if (rows.length === 0) return { ok: true }
   const { error: insertErr } = await admin.from('inventory_transactions').insert(rows)
   if (insertErr) throw new Error(insertErr.message)
@@ -174,6 +174,14 @@ async function onHandOf(admin: ReturnType<typeof supabaseAdmin>, itemId: number)
   const { data, error } = await admin.from('inventory_balances').select('on_hand').eq('item_id', itemId).maybeSingle()
   if (error) throw new Error(error.message)
   return Number(data?.on_hand ?? 0)
+}
+
+async function onHandOfAll(admin: ReturnType<typeof supabaseAdmin>, itemIds: number[]) {
+  const ids = [...new Set(itemIds)]
+  if (ids.length === 0) return new Map<number, number>()
+  const { data, error } = await admin.from('inventory_balances').select('item_id,on_hand').in('item_id', ids)
+  if (error) throw new Error(error.message)
+  return new Map((data ?? []).map((r) => [Number(r.item_id), Number(r.on_hand)]))
 }
 
 async function clearStockLeftOnDelete(admin: ReturnType<typeof supabaseAdmin>, itemId: number) {
@@ -290,7 +298,7 @@ export async function sellCart(input: z.input<typeof SellCartSchema>) {
 
   await assertSoldAlone(admin, parsed.parts.map((p) => p.itemId))
 
-  const rows: Array<Record<string, unknown>> = []
+  const rows: Array<{ item_id: number; quantity_signed: number; reason: string; metadata: Record<string, unknown> }> = []
   for (const [line, build] of parsed.builds.entries()) {
     for (const row of await templateBuildSaleRows(admin, build)) {
       rows.push({ ...row, reason: 'sale', metadata: { ...row.metadata, sale_id: parsed.saleId, sale_line: line } })
@@ -305,7 +313,16 @@ export async function sellCart(input: z.input<typeof SellCartSchema>) {
     })
   })
 
-  const { error } = await admin.from('inventory_transactions').insert(rows)
+  const bases = await loadAlterationBases(admin, rows.map((r) => r.item_id))
+  const onHand = await onHandOfAll(admin, [...bases.keys()])
+  const { made } = drawOnBases(
+    needsOf(rows.map((r) => ({ itemId: r.item_id, quantity: -r.quantity_signed }))),
+    (id) => onHand.get(id) ?? 0,
+    (id) => bases.get(id) ?? null,
+  )
+  const { error } = await admin
+    .from('inventory_transactions')
+    .insert([...rows, ...madeWhenUsedRows(made, { sale_id: parsed.saleId })])
   if (error) {
     if (error.code === '23505') return { ok: true, alreadySold: true }
     throw new Error(error.message)

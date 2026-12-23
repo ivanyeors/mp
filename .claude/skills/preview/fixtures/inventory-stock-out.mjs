@@ -3,6 +3,24 @@
 // filling the Neck support is made of. Only in its own scenario:
 //   preview shoot --scenario inventory-stock-out /settings/inventory --click <Premium M> ...
 
+//
+// And, in its own scenario, a base filling with 5 on hand and two altered
+// fillings made from it, one with 2 of its own and one with none:
+//   preview shoot --scenario altered-fillings /settings/inventory --click Fillings \
+//     --click "fill:Stock out for 8D Fold Fillings (S)=3" --viewport-only
+
+const eightD = (id, name, alteration_name) => ({
+  id,
+  category: "filling",
+  name,
+  size: "S",
+  subtype: null,
+  alteration_of_item_id: alteration_name ? 9067 : null,
+  alteration_name,
+  is_active: true,
+});
+const received = (id, item_id, quantity_signed) => ({ id, item_id, quantity_signed, reason: "receive", metadata: {}, created_at: "2026-12-01T02:00:00Z" });
+
 const piece = (section, slot, item_id, made_of_item_id = null) => ({
   template_id: 212,
   section,
@@ -14,6 +32,14 @@ const piece = (section, slot, item_id, made_of_item_id = null) => ({
 });
 
 export default function inventoryStockOut({ scenario }) {
+  if (scenario === "altered-fillings") {
+    return {
+      tables: {
+        items: [eightD(9067, "8D", null), eightD(9073, "8D Fold", "Fold"), eightD(9110, "8D Home", "Home")],
+        inventory_transactions: [received(990001, 9067, 5), received(990002, 9073, 2)],
+      },
+    };
+  }
   if (scenario !== "inventory-stock-out") return {};
   return {
     tables: {
