@@ -47,7 +47,7 @@ const PRICES = [
   { item_id: EAR_PAD, msrp: EAR_PAD_MSRP, cost_price: 15 },
 ];
 
-function fakeAdmin(): SupabaseClient {
+function fakeAdmin(failing?: (table: string, columns: string) => boolean): SupabaseClient {
   const tables: Record<string, Array<Record<string, unknown>>> = {
     items: ITEMS,
     item_prices: PRICES,
@@ -55,11 +55,11 @@ function fakeAdmin(): SupabaseClient {
   };
   return {
     from: (table: string) => ({
-      select: () => ({
-        in: async (column: string, ids: number[]) => ({
-          data: (tables[table] ?? []).filter((r) => ids.includes(r[column] as number)),
-          error: null,
-        }),
+      select: (columns: string) => ({
+        in: async (column: string, ids: number[]) =>
+          failing?.(table, columns)
+            ? { data: null, error: { message: "connection reset" } }
+            : { data: (tables[table] ?? []).filter((r) => ids.includes(r[column] as number)), error: null },
       }),
     }),
   } as unknown as SupabaseClient;
@@ -142,5 +142,28 @@ describe("premium pricing: neck support inside, ear pad on top", () => {
     const chosen = await build([at(1, FILL_6D), at(2, FILL_6D), at(3, NECK_S, FILL_6D)]);
     expect(chosen.cogs).toBe(24);
     expect(chosen.pricing).toEqual((await build(withNeck)).pricing);
+  });
+});
+
+describe("a stock read that fails", () => {
+  const reads: Array<[string, (table: string, columns: string) => boolean]> = [
+    ["the counts", (table) => table === "inventory_balances"],
+    ["the bases", (table, columns) => table === "items" && columns.includes("alteration_of_item_id")],
+    ["the names", (table, columns) => table === "items" && columns === "id, name, subtype, size, category"],
+  ];
+
+  it.each(reads)("of %s still loads the build at its price, with every Item short", async (_what, failing) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const good = await build(withoutNeck);
+    const result = await loadAssignedBuild(fakeAdmin(failing), row([]), { fillingPlacements: withoutNeck });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.shortages).toEqual([
+      { item_id: PROTECTOR, name: "Waterproof Inner", needed: 1, available: 0 },
+      { item_id: FILL_6D, name: "6D", needed: 2, available: 0 },
+    ]);
+    expect(good.shortages).toEqual([]);
+    expect([result.pricing, result.cogs, result.lines]).toEqual([good.pricing, good.cogs, good.lines]);
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("connection reset"));
+    logged.mockRestore();
   });
 });

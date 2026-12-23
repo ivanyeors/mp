@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { findStockShortages } from "@/lib/build-assembly";
 import { shelfShortages } from "./build-stock";
 
@@ -54,13 +54,28 @@ function skipsThePooledPath(files: readonly Source[]): string[] {
   return faults;
 }
 
-const files: Source[] = execSync(
-  "git ls-files --cached --others --exclude-standard 'app/**/*.ts' 'app/**/*.tsx' 'lib/**/*.ts' 'lib/**/*.tsx' 'components/**/*.ts' 'components/**/*.tsx'",
-  { encoding: "utf8" },
-)
+const ROOTS = ["app", "lib", "components", "hooks"];
+const isSource = (path: string) =>
+  /\.tsx?$/.test(path) && !/\.(check|test)\.tsx?$/.test(path) && !path.includes("__tests__");
+
+const files: Source[] = execSync(`git ls-files --cached --others --exclude-standard -- ${ROOTS.join(" ")}`, { encoding: "utf8" })
   .split("\n")
-  .filter((path) => path && !path.endsWith(".check.ts") && !path.includes("__tests__"))
+  .filter(isSource)
   .map((path) => ({ path, src: readFileSync(path, "utf8") }));
+
+const onDisk = ROOTS.flatMap((root) =>
+  (readdirSync(root, { recursive: true }) as string[]).map((path) => `${root}/${path}`).filter(isSource),
+);
+for (const root of ROOTS) {
+  const topLevel = onDisk.filter((path) => path.startsWith(`${root}/`) && path.split("/").length === 2);
+  assert.ok(topLevel.length > 0, `expected source files directly under ${root}/`);
+}
+const listed = new Set(files.map((f) => f.path));
+assert.deepEqual(
+  onDisk.filter((path) => !listed.has(path)),
+  [],
+  "every source file under app, lib, components and hooks must be scanned, those directly under each folder too",
+);
 
 assert.deepEqual(
   skipsThePooledPath(files),
