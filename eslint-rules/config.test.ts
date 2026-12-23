@@ -220,6 +220,12 @@ describe("mp/no-native-date-input in the config", () => {
       expect(await rules(file, native), file).toContain("mp/no-native-date-input");
     }
   });
+  it("reports a browser time input in the same places", async () => {
+    const time = 'export const F = () => <input type="time" />;\n';
+    for (const file of ["app/[lang]/account/x.tsx", "components/x.tsx", "components/ui/x.tsx"]) {
+      expect(await rules(file, time), file).toContain("mp/no-native-date-input");
+    }
+  });
 });
 
 describe("mp/brand-name in the config", () => {

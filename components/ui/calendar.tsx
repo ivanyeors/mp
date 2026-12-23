@@ -10,10 +10,62 @@ import {
   DayPicker,
   getDefaultClassNames,
   type DayButton,
+  type DropdownProps,
 } from "react-day-picker"
 
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select"
+
+/** A long list (a hundred years) opens at the chosen one, as a browser select does. */
+function showChosen(item: HTMLElement | null) {
+  if (!item) return
+  // A frame later: the menu has no height limit, so nothing to scroll, until it is placed.
+  requestAnimationFrame(() => {
+    for (let box = item.parentElement; box; box = box.parentElement) {
+      const overflow = getComputedStyle(box).overflowY
+      if (overflow !== "auto" && overflow !== "scroll") continue
+      const gap = item.getBoundingClientRect().top - box.getBoundingClientRect().top
+      box.scrollTop += gap - (box.clientHeight - item.offsetHeight) / 2
+      return
+    }
+  })
+}
+
+// The month and year menus are our Select (a sheet on a phone), not the
+// browser <select> react-day-picker draws by default, which a phone shows as
+// its own wheel.
+function CalendarDropdown({ options, value, onChange, disabled, "aria-label": ariaLabel }: DropdownProps) {
+  const chosen = options?.find((option) => option.value === value)
+  return (
+    <Select
+      value={chosen ? String(chosen.value) : undefined}
+      onValueChange={(next) => onChange?.({ target: { value: next } } as React.ChangeEvent<HTMLSelectElement>)}
+    >
+      <SelectTrigger
+        disabled={disabled}
+        aria-label={ariaLabel}
+        data-slot="calendar-dropdown"
+        className="h-8 w-auto min-w-0 gap-0 px-2 font-medium has-[>svg]:px-2"
+      >
+        {chosen?.label}
+      </SelectTrigger>
+      <SelectContent sheetTitle={ariaLabel} className="w-auto min-w-28">
+        {options?.map((option) => (
+          <SelectItem
+            key={option.value}
+            value={String(option.value)}
+            disabled={option.disabled}
+            ref={option === chosen ? showChosen : undefined}
+            className="tabular-nums"
+          >
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
 
 // Defined once: a component made during render is a new type each time, so React
 // would rebuild the whole grid, and lose focus and hover, on every update.
@@ -27,6 +79,7 @@ const CALENDAR_COMPONENTS: NonNullable<React.ComponentProps<typeof DayPicker>["c
     return <Icon className={cn("size-4", className)} {...props} />
   },
   DayButton: (props) => <CalendarDayButton {...props} />,
+  Dropdown: CalendarDropdown,
   WeekNumber: ({ children, ...props }) => (
     <td {...props}>
       <div className="flex size-(--cell-size) items-center justify-center text-center">{children}</div>
@@ -85,28 +138,14 @@ function Calendar({
           defaultClassNames.button_next
         ),
         month_caption: cn(
-          "flex items-center justify-center h-(--cell-size) w-full px-(--cell-size)",
+          "flex items-center justify-center h-(--cell-size) max-md:min-h-11 w-full px-(--cell-size)",
           defaultClassNames.month_caption
         ),
         dropdowns: cn(
-          "w-full flex items-center text-sm font-medium justify-center h-(--cell-size) gap-1.5",
+          "w-full flex items-center text-sm font-medium justify-center h-(--cell-size) max-md:min-h-11 gap-1.5",
           defaultClassNames.dropdowns
         ),
-        dropdown_root: cn(
-          "relative has-focus:border-ring border border-input shadow-xs has-focus:ring-ring/50 has-focus:ring-[3px] rounded-md",
-          defaultClassNames.dropdown_root
-        ),
-        dropdown: cn(
-          "absolute bg-popover inset-0 opacity-0",
-          defaultClassNames.dropdown
-        ),
-        caption_label: cn(
-          "select-none font-medium",
-          captionLayout === "label"
-            ? "text-sm"
-            : "rounded-md pl-2 pr-1 flex items-center gap-1 text-sm h-8 [&>svg]:text-muted-foreground [&>svg]:size-3.5",
-          defaultClassNames.caption_label
-        ),
+        caption_label: cn("select-none font-medium text-sm", defaultClassNames.caption_label),
         weekdays: cn("flex", defaultClassNames.weekdays),
         weekday: cn(
           "text-muted-foreground rounded-md flex-1 font-normal text-[0.8rem] select-none",

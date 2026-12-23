@@ -189,11 +189,12 @@ tester.run("mp/positioned-scroller", positionedScroller, {
 });
 
 const nativeDate = (type: string) => ({ messageId: "nativeDate", line: 1, data: { type } });
+const nativeTime = (type: string) => ({ messageId: "nativeTime", line: 1, data: { type } });
 
 tester.run("mp/no-native-date-input", noNativeDateInput, {
   valid: [
     '<DatePicker value={day} onChange={setDay} />;',
-    '<Input type="time" value={start} />;',
+    '<TimePicker value={start} onChange={setStart} />;',
     '<input type="text" name="date" />;',
     '<Input type="number" />;',
     "<input type={kind} />;",
@@ -205,6 +206,8 @@ tester.run("mp/no-native-date-input", noNativeDateInput, {
     { code: "<Input type={'month'} />;", errors: [nativeDate("month")] },
     { code: "<input type={`week`} />;", errors: [nativeDate("week")] },
     { code: '<input type="Date" />;', errors: [nativeDate("Date")] },
+    { code: '<Input type="time" value={start} />;', errors: [nativeTime("time")] },
+    { code: "<input type={`time`} step={900} />;", errors: [nativeTime("time")] },
   ],
 });
 

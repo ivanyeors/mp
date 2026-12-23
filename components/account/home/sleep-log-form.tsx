@@ -4,7 +4,7 @@ import { startTransition, useActionState, useId, useState, useTransition, type F
 import { useRouter } from "next/navigation";
 import { deleteSleepLog, logSleep, type ActivityResult } from "@/app/[lang]/account/activity-actions";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { TimePicker } from "@/components/ui/time-picker";
 import { dayLabel } from "@/lib/account-home/dates";
 import { FEEL_LABELS, savedLine, type SleepChoice } from "@/lib/account-home/sleep";
 import { NOT_LOGGABLE_NIGHT, SLEEP_FEELS, type SleepNight } from "@/lib/sleep/nights";
@@ -76,13 +76,13 @@ export function SleepLogForm({
             <label htmlFor={`${id}-bed`} className="block text-xs font-medium text-muted-foreground">
               Bedtime
             </label>
-            <Input id={`${id}-bed`} type="time" name="bedtime" required defaultValue={choice.saved?.bedtime ?? usual?.bedtime ?? ""} />
+            <TimePicker id={`${id}-bed`} name="bedtime" openAt="22:00" defaultValue={choice.saved?.bedtime ?? usual?.bedtime ?? ""} />
           </div>
           <div className="space-y-1">
             <label htmlFor={`${id}-woke`} className="block text-xs font-medium text-muted-foreground">
               Woke up
             </label>
-            <Input id={`${id}-woke`} type="time" name="wokeAt" required defaultValue={choice.saved?.wokeAt ?? usual?.wokeAt ?? ""} />
+            <TimePicker id={`${id}-woke`} name="wokeAt" openAt="07:00" defaultValue={choice.saved?.wokeAt ?? usual?.wokeAt ?? ""} />
           </div>
         </div>
         <fieldset>

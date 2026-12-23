@@ -1,14 +1,16 @@
-// mp/no-native-date-input: every date is picked with our own components,
-// DatePicker, DateRangePicker or DateTimePicker from
-// components/ui/date-picker.tsx, never the browser's own date control (owner,
-// 2026-12-19: "audit all date selection, to *always* use our date / date range
-// components"). Each browser draws <input type="date"> differently, and none
-// match the calendar the rest of the platform uses.
+// mp/no-native-date-input: every date and every time of day is picked with
+// our own components, never the browser's own control: DatePicker,
+// DateRangePicker or DateTimePicker from components/ui/date-picker.tsx for a
+// date (owner, 2026-12-19: "audit all date selection, to *always* use our date
+// / date range components"), and TimePicker from components/ui/time-picker.tsx
+// for a time (owner, 2026-12-23, on a phone's own time wheel in the sleep log:
+// "ensure all our date selection components are using from our UI components
+// and not using the default component"). Each browser draws these inputs
+// differently, and none match the rest of the platform.
 //
-// Reported: a JSX `type` attribute set to date, datetime-local, month or week,
-// written as a string, or as a string or plain template literal in braces.
-// Not reported: type="time" (a time of day is not a date; DateTimePicker uses
-// one beside its calendar).
+// Reported: a JSX `type` attribute set to date, datetime-local, month, week or
+// time, written as a string, or as a string or plain template literal in
+// braces.
 // ponytail: reads only literal JSX attributes, so a computed type
 // (`type={kind}`) or createElement("input", { type: "date" }) gets through;
 // widen to those if one ever turns up.
@@ -31,12 +33,15 @@ function literalValue(value) {
 const rule = {
   meta: {
     type: "problem",
-    docs: { description: "Dates are picked with our DatePicker components, not a browser date input" },
+    docs: { description: "Dates and times are picked with our picker components, not a browser date or time input" },
     schema: [],
     messages: {
       nativeDate:
         'A browser <input type="{{type}}"> draws its own date control. Use DatePicker, DateRangePicker or ' +
         "DateTimePicker from @/components/ui/date-picker; they take and give the same yyyy-MM-dd strings.",
+      nativeTime:
+        'A browser <input type="{{type}}"> draws its own time control. Use TimePicker from ' +
+        "@/components/ui/time-picker; it takes and gives the same HH:mm string.",
     },
   },
   create(context) {
@@ -44,9 +49,9 @@ const rule = {
       JSXAttribute(node) {
         if (node.name.type !== "JSXIdentifier" || node.name.name !== "type") return;
         const type = literalValue(node.value);
-        if (type && DATE_TYPES.has(type.toLowerCase())) {
-          context.report({ node, messageId: "nativeDate", data: { type } });
-        }
+        const kind = type?.toLowerCase();
+        if (type && kind === "time") context.report({ node, messageId: "nativeTime", data: { type } });
+        else if (type && DATE_TYPES.has(kind)) context.report({ node, messageId: "nativeDate", data: { type } });
       },
     };
   },

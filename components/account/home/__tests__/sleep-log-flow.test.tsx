@@ -69,9 +69,21 @@ const button = (label: string) => [...document.querySelectorAll<HTMLButtonElemen
 const saved = () => q('[data-section="sleep-saved"]')?.textContent ?? "";
 const pointsBySave = () => q('[data-section="sleep-form"]')?.textContent?.includes("+1 points") ?? false;
 
+async function pickTime(label: string, clock: string) {
+  const field = [...document.querySelectorAll("label")].find((l) => l.textContent?.trim() === label)!;
+  await click(document.getElementById(field.htmlFor)!);
+  const [hour, minute] = clock.split(":").map(Number) as [number, number];
+  const tap = (column: string, text: string) =>
+    click([...document.querySelectorAll<HTMLButtonElement>(`[data-column="${column}"] button`)].find((b) => b.textContent === text)!);
+  await tap("AM or PM", hour < 12 ? "am" : "pm");
+  await tap("Hour", String(hour % 12 || 12));
+  await tap("Minute", String(minute).padStart(2, "0"));
+  await click(button("Done")!);
+}
+
 async function logNight(bedtime: string, wokeAt: string, feel: string) {
-  q<HTMLInputElement>('input[name="bedtime"]')!.value = bedtime;
-  q<HTMLInputElement>('input[name="wokeAt"]')!.value = wokeAt;
+  await pickTime("Bedtime", bedtime);
+  await pickTime("Woke up", wokeAt);
   await click(q(`input[name="feel"][value="${feel}"]`)!);
   await click(button("Save")!);
   await settle();

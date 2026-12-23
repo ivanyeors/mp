@@ -102,12 +102,63 @@ describe("DateTimePicker", () => {
     expect(onChange).toHaveBeenLastCalledWith("2026-12-12T14:30");
 
     act(() => root.render(<DateTimePicker value="" onChange={onChange} defaultTime="23:59" aria-label="End date" />));
-    expect(host.querySelector('input[type="time"]')?.getAttribute("aria-label")).toBe("End date, time");
-    expect((host.querySelector('input[type="time"]') as HTMLInputElement).disabled).toBe(true);
+    const time = host.querySelector<HTMLButtonElement>('[data-slot="time-picker"]');
+    expect(time?.getAttribute("aria-label")).toBe("End date, time");
+    expect(time?.disabled).toBe(true);
     click(host.querySelector('[data-slot="date-picker"]'));
     click(document.querySelector('td[data-today] button'));
     expect(onChange.mock.lastCall?.[0]).toMatch(/^\d{4}-\d{2}-\d{2}T23:59$/);
   });
+
+  it("picks the time with our TimePicker, never a browser time input", () => {
+    const onChange = vi.fn();
+    act(() => root.render(<DateTimePicker value="2026-12-10T14:30" onChange={onChange} aria-label="Start date" />));
+    expect(host.querySelector('input[type="time"]')).toBeNull();
+    const time = host.querySelector('[data-slot="time-picker"]');
+    expect(time?.textContent).toBe("2:30 pm");
+    click(time);
+    click([...document.querySelectorAll('[data-column="Hour"] button')].find((b) => b.textContent === "5"));
+    expect(onChange).toHaveBeenLastCalledWith("2026-12-10T17:30");
+  });
+
+  it("always offers defaultTime's minute, so an end of day can be chosen again", () => {
+    act(() => root.render(<DateTimePicker value="2026-12-10T18:00" onChange={() => {}} defaultTime="23:59" aria-label="End date" />));
+    click(host.querySelector('[data-slot="time-picker"]'));
+    expect([...document.querySelectorAll('[data-column="Minute"] button')].map((b) => b.textContent)).toContain("59");
+  });
+});
+
+describe("Calendar month and year menus", () => {
+  const menus = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot="calendar-dropdown"]')];
+  const item = (text: string) => [...document.querySelectorAll("[data-value]")].find((el) => el.textContent === text);
+  const openMenu = (el: Element | undefined) => {
+    if (!el) throw new Error("no menu");
+    act(() => {
+      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, ctrlKey: false }));
+      if (!document.querySelector("[data-value]")) (el as HTMLElement).click();
+    });
+  };
+
+  for (const mobile of [false, true]) {
+    it(`are our Select, not a browser select (${mobile ? "phone" : "desktop"})`, () => {
+      viewport.mobile = mobile;
+      act(() => root.render(<DatePicker value="2026-12-10" onChange={() => {}} />));
+      click(host.querySelector('[data-slot="date-picker"]'));
+      expect(document.querySelector("select")).toBeNull();
+      expect(menus().map((m) => m.textContent)).toEqual(["Dec", "2026"]);
+      expect(menus().map((m) => m.getAttribute("aria-label"))).toEqual(["Choose the Month", "Choose the Year"]);
+
+      openMenu(menus()[1]);
+      click(item("2027"));
+      expect(menus().map((m) => m.textContent)).toEqual(["Dec", "2027"]);
+      expect(calendarOpen()).toBe(true);
+
+      openMenu(menus()[0]);
+      click(item("Mar"));
+      expect(menus().map((m) => m.textContent)).toEqual(["Mar", "2027"]);
+      expect(day("2027-03-15")).not.toBeNull();
+    });
+  }
 });
 
 describe("DateRangePicker", () => {
@@ -159,12 +210,20 @@ describe("DateRangePicker", () => {
       document.body.click();
     });
   };
-  const jump = (label: RegExp, index: number, value: number) => {
-    const select = [...document.querySelectorAll("select")].filter((el) => label.test(el.getAttribute("aria-label") ?? ""))[index];
+  // The month and year menus are our Select: open one, then read or choose from its list.
+  const openMenu = (label: RegExp, index: number) => {
+    const menu = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="calendar-dropdown"]')].filter((el) =>
+      label.test(el.getAttribute("aria-label") ?? ""),
+    )[index];
     act(() => {
-      select.value = String(value);
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      menu.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, ctrlKey: false }));
+      if (!document.querySelector("[data-value]")) menu.click();
     });
+    return [...document.querySelectorAll("[data-value]")].map((el) => el.getAttribute("data-value"));
+  };
+  const jump = (label: RegExp, index: number, value: number) => {
+    openMenu(label, index);
+    click(document.querySelector(`[data-value="${value}"]`));
   };
 
   const DECEMBER = { from: "2026-12-10", to: "2026-12-20" };
@@ -335,8 +394,8 @@ describe("DateRangePicker", () => {
     expect(nav(/previous/i)?.getAttribute("aria-disabled")).toBe("true");
     expect(day("2026-10-04")?.disabled).toBe(true);
     expect(day("2026-10-05")?.disabled).toBe(false);
-    const years = [...document.querySelectorAll("select")].filter((s) => /year/i.test(s.getAttribute("aria-label") ?? ""));
-    expect([...years[0].options].map((o) => o.value)).toEqual(["2026"]);
+    expect(openMenu(/year/i, 0)).toEqual(["2026"]);
+    click(document.querySelector('[data-value="2026"]'));
     // The last month always sits on the right, never alone.
     jump(/month/i, 0, 11);
     expect(document.querySelectorAll("table")).toHaveLength(2);
