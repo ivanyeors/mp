@@ -11,6 +11,7 @@ import { withPairedBuild } from "@/lib/results/staff-work-vocabulary";
 import {
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
+  placedItemIds,
   rowsToPillowPlacements,
   validatePillowPlacements,
   type PillowPlacement,
@@ -36,6 +37,7 @@ const BodySchema = z.object({
       insert_order: z.number().int().min(1).nullable().optional(),
       offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
       offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+      made_of_item_id: z.number().int().positive().nullable().optional(),
     }),
   ),
 });
@@ -85,9 +87,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   const placements = rowsToPillowPlacements(input.placements as PillowPlacementRow[]);
   if (placements.length) {
-    const kinds = await lookupPlacementKinds(admin, [...new Set(placements.map((p) => p.itemId))]);
+    const kinds = await lookupPlacementKinds(admin, placedItemIds(input.placements));
     if (!kinds.ok) return NextResponse.json({ error: kinds.error }, { status: 400 });
-    const valid = validatePillowPlacements(placements, kinds.byId, { tier: input.tier });
+    const valid = validatePillowPlacements(placements, kinds.byId, { tier: input.tier, requireNeckFilling: true });
     if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 });
   }
 
@@ -96,7 +98,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (claimedTemplateId != null) {
     const { data: tplRows, error: tplErr } = await admin
       .from("filling_template_placements")
-      .select("section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm")
+      .select("section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm, made_of_item_id")
       .eq("template_id", claimedTemplateId);
     if (tplErr) return NextResponse.json({ error: tplErr.message }, { status: 500 });
     templatePlacements = rowsToPillowPlacements((tplRows ?? []) as PillowPlacementRow[]);

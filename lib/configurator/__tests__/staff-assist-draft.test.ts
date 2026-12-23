@@ -50,6 +50,29 @@ describe("Mpillow Staff session", () => {
     expect(restorePillowAssist(scratch!).loadedTemplate).toBeNull();
   });
 
+  it("keeps what a Neck support is made of, and still loads a draft kept before that was recorded", () => {
+    const chosen = mix.map((p) => (p.itemId === 13 ? { ...p, madeOfItemId: 12 } : p));
+    const kept = stored(pillowAssistDraft({ size: "L", tier: "premium" }, chosen, template)) as { placements: Record<string, unknown>[] };
+    expect(restorePillowAssist(parsePillowAssistDraft(kept)!).placements).toEqual(chosen);
+
+    const old = { ...kept, placements: kept.placements.map((p) => ({ ...p, made_of_item_id: undefined })) };
+    expect(restorePillowAssist(parsePillowAssistDraft(stored(old))!).placements).toEqual(mix);
+    for (const bad of [0, 1.5, "12"]) {
+      expect(parsePillowAssistDraft({ ...kept, placements: [{ ...kept.placements[2], made_of_item_id: bad }] })).toBeNull();
+    }
+  });
+
+  it("keeps a recipe's suggestion as a suggestion, never as the answer", () => {
+    const asked = mix.map((p) => (p.itemId === 13 ? { ...p, suggestedMadeOfItemId: 12 } : p));
+    const kept = stored(pillowAssistDraft({ size: "L", tier: "premium" }, asked, { id: 7, placements: asked })) as {
+      placements: Record<string, unknown>[];
+    };
+    const restored = restorePillowAssist(parsePillowAssistDraft(kept)!);
+    expect(restored.placements).toEqual(asked);
+    expect(restored.loadedTemplate).toEqual({ id: 7, placements: asked });
+    expect(parsePillowAssistDraft({ ...kept, placements: [{ ...kept.placements[2], suggested_made_of_item_id: "12" }] })).toBeNull();
+  });
+
   it("refuses anything it did not write", () => {
     const good = stored(pillowAssistDraft({ size: "S", tier: "premium" }, mix, template)) as Record<string, unknown>;
     expect(parsePillowAssistDraft({ ...good, size: "XXL" })).toBeNull();

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { transitionResult } from "@/lib/result-lifecycle";
 import { filterSelectableFillingTemplates } from "@/lib/filling-templates";
 import { assembleBuild, findStockShortages } from "@/lib/build-assembly";
+import { toStockLines } from "@/lib/spatial-fillings/core";
 import { priceResult } from "@/lib/result-pricing";
 
 describe("slice 06 assign path", () => {
@@ -50,7 +51,7 @@ describe("slice 06 assign path", () => {
     expect(assembled.ok).toBe(true);
     if (!assembled.ok) return;
     const shortages = findStockShortages(
-      assembled.lines,
+      toStockLines(assembled.lines, new Set()),
       new Map([
         [1, 10],
         [2, 1],

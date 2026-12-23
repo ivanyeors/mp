@@ -9,6 +9,7 @@ import {
 } from "@/lib/ecommerce/inventory-deduction";
 import { filterSelectableFillingTemplates } from "@/lib/filling-templates";
 import { templateIdsForKey } from "@/lib/filling-templates/membership";
+import { loadNeckSupports } from "@/lib/inventory/neck-supports";
 import { loadXrayOverrides, type FillingMixItem } from "@/lib/results/admin/filling-mix";
 import { placedChargeLines, priceComposedBuild, type PricedComponent } from "@/lib/pricing/composed-price";
 import {
@@ -22,10 +23,13 @@ import type { ColorOverrideRow } from "@/lib/spatial-fillings/color-overrides";
 import {
   bolsterPlacementsToRows,
   flattenToPackList,
+  madeOf,
+  placedItemIds,
   pillowPlacementsToRows,
   placementsExactMatch,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
+  toStockLines,
   validateBolsterPlacements,
   validatePillowPlacements,
   type AnyPlacement,
@@ -33,7 +37,7 @@ import {
   type PillowPlacementRow,
 } from "@/lib/spatial-fillings/core";
 import type { DimensionOverridesPayload } from "@/lib/spatial-fillings/dimension-overrides";
-import { PLACEABLE_ITEMS_OR, fillingLabel, isEarPadItem } from "@/lib/spatial-fillings/filling-groups";
+import { PLACEABLE_ITEMS_OR, fillingLabel, isEarPadItem, neckNames } from "@/lib/spatial-fillings/filling-groups";
 import {
   STAFF_BUILD_SOURCE,
   buildPartsLabel,
@@ -113,7 +117,7 @@ type Refusal = { ok: false; status: number; error: string };
 const refuse = (error: string, status = 400): Refusal => ({ ok: false, status, error });
 
 const PILLOW_PLACEMENT_COLUMNS =
-  "template_id, section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm";
+  "template_id, section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm, made_of_item_id";
 
 export async function resolveBuildSellable(admin: SupabaseClient, variant: BuildVariant): Promise<BuildSellable | null> {
   const productType = variant.products?.product_type;
@@ -333,6 +337,7 @@ async function templatePlacements(
         insert_order: r.insert_order ?? null,
         offset_x_mm: r.offset_x_mm ?? null,
         offset_y_mm: r.offset_y_mm ?? null,
+        ...madeOf(r),
       });
     }
     return byTemplate;
@@ -401,7 +406,7 @@ export async function loadBuildOptions(
   });
   const placeable = ((itemsRes.data ?? []) as Array<Record<string, unknown>>).map(toItem);
   const byId = new Map(placeable.map((i) => [i.id, i]));
-  const placed = [...new Set([...placements.values()].flatMap((rows) => rows.map((p) => p.item_id)))];
+  const placed = placedItemIds([...placements.values()].flat());
   const retired = placed.filter((id) => !byId.has(id));
   if (retired.length > 0) {
     const { data: extra, error: extraError } = await admin
@@ -419,7 +424,7 @@ export async function loadBuildOptions(
   const laidOut = templates
     .map((t) => ({ ...t, placements: placements.get(t.id) ?? [] }))
     .filter((t) => t.placements.length > 0 && t.placements.every((p) => allowed(p.item_id)));
-  const inTemplates = new Set(laidOut.flatMap((t) => t.placements.map((p) => p.item_id)));
+  const inTemplates = new Set(placedItemIds(laidOut.flatMap((t) => t.placements)));
   const items = [
     ...placeable.filter((i) => allowed(i.id)),
     ...retired.filter((id) => inTemplates.has(id)).flatMap((id) => byId.get(id) ?? []),
@@ -489,7 +494,7 @@ async function parsePlacements(
   key: ComposedSellableKey,
   rows: StaffOrderBuildPlacement[],
 ): Promise<{ ok: true; placements: AnyPlacement[]; rows: PlacementRows } | { ok: false; error: string }> {
-  const kinds = await lookupPlacementKinds(admin, [...new Set(rows.map((r) => r.item_id))]);
+  const kinds = await lookupPlacementKinds(admin, placedItemIds(rows));
   if (!kinds.ok) return kinds;
 
   if (key.productType === "bolster") {
@@ -502,7 +507,7 @@ async function parsePlacements(
     return { ok: false, error: "Every filling in a pillow needs a Section and a sub-section." };
   }
   const placements = rowsToPillowPlacements(rows as PillowPlacementRow[]);
-  const valid = validatePillowPlacements(placements, kinds.byId, { tier: key.tier });
+  const valid = validatePillowPlacements(placements, kinds.byId, { tier: key.tier, requireNeckFilling: true });
   return valid.ok ? { ok: true, placements, rows: pillowPlacementsToRows(placements) } : valid;
 }
 
@@ -531,7 +536,7 @@ async function fillingLinesFor(admin: SupabaseClient, placements: AnyPlacement[]
     .select("id, name, subtype, size")
     .in(
       "id",
-      pack.map((l) => l.item_id),
+      placedItemIds(pack),
     );
   if (error) throw new Error(error.message);
   type ItemRow = { id: number; name: string; subtype: string | null; size: string | null };
@@ -540,8 +545,10 @@ async function fillingLinesFor(admin: SupabaseClient, placements: AnyPlacement[]
     const item = byId.get(l.item_id);
     return {
       item_id: l.item_id,
+      ...madeOf(l),
       subtype: item?.subtype ?? "",
       name: item ? fillingLabel(item) : `Item #${l.item_id}`,
+      ...neckNames(l, byId),
       quantity: l.count,
     };
   });
@@ -552,17 +559,18 @@ export async function buildShortage(
   build: {
     ref: ComposedSellableRef;
     configLines: ReadonlyArray<{ item_id: number; quantity: number; category: string }>;
-    fillingLines: ReadonlyArray<{ item_id: number; quantity: number }>;
+    fillingLines: ReadonlyArray<{ item_id: number; made_of_item_id?: number | null; quantity: number }>;
     quantity: number;
   },
   reserved: Map<number, number>,
 ): Promise<string | null> {
   const lines = await composedBuildLines(admin, build.ref, [
     ...build.configLines.map((l) => ({ item_id: Number(l.item_id), quantity: Number(l.quantity), category: String(l.category) })),
-    ...build.fillingLines.map((l) => ({ item_id: Number(l.item_id), quantity: Number(l.quantity), category: "filling" })),
+    ...build.fillingLines.map((l) => ({ item_id: Number(l.item_id), ...madeOf(l), quantity: Number(l.quantity), category: "filling" })),
   ]);
   const needed = new Map<number, number>();
-  for (const l of lines) needed.set(l.item_id, (needed.get(l.item_id) ?? 0) + l.quantity * build.quantity);
+  const necks = await loadNeckSupports(admin, lines.map((l) => l.item_id));
+  for (const l of toStockLines(lines, necks)) needed.set(l.item_id, (needed.get(l.item_id) ?? 0) + l.quantity * build.quantity);
   const ids = [...needed.keys()];
   if (ids.length === 0) return null;
 

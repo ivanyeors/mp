@@ -35,7 +35,7 @@ assert.equal(ringSelfIntersects([[0, 0], [10, 0], [10, 10], [0, 10]]), false, "s
 const renderer = readFileSync(join(process.cwd(), "components", "spatial", "xray-pillow.tsx"), "utf8");
 const LAYER_ICON_BUTTON = renderer.match(/const LAYER_ICON_BUTTON_CLASS =\s*\n?\s*"([^"]*)"/)?.[1] ?? "";
 assert.match(renderer, /from "@\/lib\/configurator\/staff-assist"/, "edits go through the shared lib");
-assert.match(renderer, /addPiece\(placements, cell, itemId, layer\)/, "add uses addPiece (layer + cap + slot rules)");
+assert.match(renderer, /addPiece\(placements, cell, itemId, layer, madeOfItemId\)/, "add uses addPiece (layer + cap + slot rules)");
 assert.match(renderer, /removePiece\(placements, cell, lastSlot\)/, "remove uses removePiece (collated chip → last slot)");
 assert.match(renderer, /setCellArrangement\(placements, cell, mode\)/, "arrangement toggle writes through the shared lib");
 assert.match(renderer, /moveLayer\(placements, cell, from, to\)/, "drag reorders layers through the lib");
@@ -115,7 +115,7 @@ for (const fn of ["movePiece(before, ref, { cell })", "reorderInLayer(before, re
   assert.ok(renderer.includes(fn), `moves go through the pure lib: ${fn}`);
 }
 assert.match(renderer, /if \(error\) \{\s*toast\.error\(error\);\s*return;\s*\}\s*if \(next === before\) return;\s*commitMove\(/, "a refused move uses the add's toast path and commits nothing");
-assert.equal(renderer.match(/label: "Undo"/g)?.length, 3, "Undo on the move and remove toasts, the Mirror pattern (and on Mirror's own)");
+assert.equal(renderer.match(/label: "Undo"/g)?.length, 4, "Undo on the move, remove and Change filling toasts, the Mirror pattern (and on Mirror's own)");
 assert.match(renderer, /const next = removePiece\(before, ref, ref\.slot\);/, "every remove on the pillow goes through removePiece, with Undo");
 assert.match(renderer, /data-xray-remove-piece/, "the selected pouch carries a bin");
 assert.match(renderer, /e\.key === "Delete" \|\| e\.key === "Backspace"/, "Delete takes the selected pouch out, as its bin does");
@@ -130,7 +130,7 @@ assert.equal(renderer.match(/<DragDropProvider/g)?.length, 2, "still one sortabl
 assert.match(renderer, /onPointerDown: \(e: React\.PointerEvent<Element>\) => startDrag\(e, ref, fromPouch\),\s+onPointerMove: moveDrag,\s+onPointerUp: \(e: React\.PointerEvent<Element>\) => endDrag\(e, false, onTap\),\s+onPointerCancel: \(e: React\.PointerEvent<Element>\) => endDrag\(e, true\),/, "one set of pointer handlers makes an element a pouch's drag handle");
 assert.match(renderer, /\{\.\.\.dragHandle\(ref, true, \(\) => tapPouch\(ref, inDive\)\)\}/, "the pouch's own hit path is the drag handle, in every Section");
 assert.match(renderer, /\{\.\.\.dragHandle\(ref\)\}/, "the centroid chip over a pouch picks it up too");
-assert.match(renderer, /\{\.\.\.pieceDragHandle\(piece\.slot\)\}/, "a layer row's label picks its pouch up too");
+assert.match(renderer, /\{\.\.\.pieceDragHandle\(slot\)\}/, "a layer row's label picks its pouch up too");
 assert.match(renderer, /const plan = planPouchDrop\(/, "the drop resolves through the pure planner");
 assert.doesNotMatch(renderer, /chooseLayer|layerPick/, "no Layer picker between drag and drop (8-11-2026): a pouch dropped on a stacked cell joins its top Layer, shown live in both views");
 assert.match(renderer, /touchAction: "none"/, "a finger drag on a pouch does not scroll the page");
@@ -169,9 +169,13 @@ assert.match(
   "add hit area is the whole cell region",
 );
 assert.match(renderer, /clipPath=\{`url\(#\$\{clipId\("sil"\)\}\)`\}/, "hit area clipped to the silhouette");
-assert.match(renderer, /<SunburstMenu\s+open\b/, "the cell opens the bloom — the menu has no trigger of its own");
-assert.equal(renderer.match(/<SunburstMenu/g)?.length, 1, "one add picker, at the cell you opened (the drop's Layer picker went 8-11-2026)");
+assert.match(renderer, /<FillingPicker\b/, "the cell opens the shared bloom — the menu has no trigger of its own");
+assert.equal(renderer.match(/<FillingPicker/g)?.length, 1, "one add picker, at the cell you opened (the drop's Layer picker went 8-11-2026)");
 const sunburst = readFileSync(join(process.cwd(), "components", "ui", "sunburst-menu.tsx"), "utf8");
+const picker = readFileSync(join(process.cwd(), "components", "spatial", "filling-picker.tsx"), "utf8");
+assert.match(picker, /<SunburstMenu\s+open\b/, "the shared picker opens the bloom itself");
+assert.doesNotMatch(renderer, /<SunburstMenu/, "no second picker beside the shared one, or a Neck support could be placed unasked");
+assert.doesNotMatch(readFileSync(join(process.cwd(), "components", "spatial", "xray-cross-section.tsx"), "utf8"), /<SunburstMenu/, "the Cross-section uses the shared picker too");
 assert.match(sunburst, /open: openProp/, "SunburstMenu accepts a controlled open for external triggers");
 assert.match(sunburst, /onOpenChangeRef\.current\?\.\(next\)/, "a controlled parent still hears an internal close");
 

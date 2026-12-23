@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { resolveShippingContent } from "@/lib/ecommerce/shipping";
 import { getLocations } from "@/lib/locations";
+import { itemsNotSoldAlone } from "@/lib/ecommerce/sold-on-its-own";
 import { SERVICE_KEYS, SERVICE_LABELS, loadServicePrices, type ServiceKey } from "@/lib/pricing/service-prices";
 import { isSelfCollect } from "@/lib/shipping/self-collect";
 import { BUILT_TO_ORDER } from "@/lib/staff-orders/builds";
@@ -57,6 +58,7 @@ function variantRank(title: string | null): number {
 
 type VariantRow = {
   id: string;
+  item_id: number | null;
   sku: string | null;
   title: string | null;
   price: number | string;
@@ -69,7 +71,7 @@ export async function loadStaffOrderOptions(admin: SupabaseClient, customerId: s
   const [variantsRes, methodsRes, addressesRes, studios, services] = await Promise.all([
     admin
       .from("product_variants")
-      .select("id, sku, title, price, currency, image_url, products!inner(slug, content, product_type, status)")
+      .select("id, item_id, sku, title, price, currency, image_url, products!inner(slug, content, product_type, status)")
       .eq("is_active", true)
       .neq("products.status", "archived"),
     admin.from("shipping_methods").select("*").eq("is_active", true).order("position"),
@@ -86,8 +88,13 @@ export async function loadStaffOrderOptions(admin: SupabaseClient, customerId: s
   ]);
   if (variantsRes.error) throw new Error(variantsRes.error.message);
 
-  const variants = ((variantsRes.data ?? []) as unknown as VariantRow[]).filter(
-    (v) => v.products && (v.currency ?? "SGD").toUpperCase() === "SGD",
+  const rows = (variantsRes.data ?? []) as unknown as VariantRow[];
+  const notSoldAlone = await itemsNotSoldAlone(admin, rows.map((v) => v.item_id));
+  const variants = rows.filter(
+    (v) =>
+      v.products &&
+      (v.currency ?? "SGD").toUpperCase() === "SGD" &&
+      !(v.item_id != null && notSoldAlone.has(v.item_id)),
   );
   const stock = new Map<string, number>();
   if (variants.length > 0) {

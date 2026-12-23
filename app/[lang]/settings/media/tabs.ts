@@ -1,4 +1,4 @@
-export const MEDIA_TABS = ["library", "duplicates", "landing"] as const;
+export const MEDIA_TABS = ["library", "duplicates", "landing", "google"] as const;
 export type MediaTab = (typeof MEDIA_TABS)[number];
 
 export function parseMediaTab(value: unknown): MediaTab {

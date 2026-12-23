@@ -15,14 +15,14 @@ export function PlacementBreakdown({
 }: {
     placements: ReadonlyArray<PillowPlacementRow | BolsterPlacementRow>;
     bolster: boolean;
-    nameOf: (itemId: number) => string;
+    nameOf: (piece: { item_id: number; made_of_item_id?: number | null }) => string;
     open: boolean;
     onToggle: () => void;
 }) {
     if (placements.length === 0) return null;
 
     if (bolster) {
-        const pieces = [...placements].sort((a, b) => a.slot - b.slot).map((p) => nameOf(p.item_id));
+        const pieces = [...placements].sort((a, b) => a.slot - b.slot).map((p) => nameOf(p));
         return (
             <div>
                 <div className="text-xs font-medium text-muted-foreground mb-1">Placement breakdown</div>
@@ -53,13 +53,13 @@ export function PlacementBreakdown({
                     const pieces = cells
                         .filter((p) => p.section === section && p.sub_section === subSection)
                         .sort((a, b) => a.slot - b.slot)
-                        .map((p) => nameOf(p.item_id));
+                        .map((p) => nameOf(p));
                     return (
                         <div key={`${section}-${subSection}`} className="flex justify-between text-xs gap-2">
                             <span className="capitalize text-muted-foreground">
                                 {section}, {subSection}
                             </span>
-                            <span className="text-right">{pieces.length ? pieces.join(", ") : "—"}</span>
+                            <span className="text-right">{pieces.length ? pieces.join(pieces.some((p) => p.includes(",")) ? "; " : ", ") : "—"}</span>
                         </div>
                     );
                 })}

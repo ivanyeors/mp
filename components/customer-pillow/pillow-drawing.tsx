@@ -11,6 +11,7 @@ import type { ColorOverrideRow } from "@/lib/spatial-fillings/color-overrides";
 import { softBodyFromPayload } from "@/lib/spatial-fillings/soft-body-settings";
 import type { PillowPlacement } from "@/lib/spatial-fillings/core";
 import type { DimensionOverridesPayload } from "@/lib/spatial-fillings/dimension-overrides";
+import { pieceLabel } from "@/lib/spatial-fillings/filling-groups";
 import type { FillingMixItem } from "@/lib/results/admin/filling-mix";
 
 const XrayEditor = dynamic(() => import("@/components/spatial/xray-editor").then((m) => m.XrayEditor), {
@@ -68,12 +69,15 @@ export function PillowContents({
     label,
     placements,
     items,
+    forStaff = false,
 }: {
     label: string;
     placements: PillowPlacement[];
     items: FillingMixItem[];
+    forStaff?: boolean;
 }) {
     const pieces = placements.length;
+    const named = useMemo(() => items.map((i) => ({ ...i, label: pieceLabel(i) })), [items]);
     return (
         <Collapsible className="rounded-md border">
             <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm font-medium transition-colors hover:bg-muted/50 max-md:min-h-11 [&[data-state=open]>svg]:rotate-180">
@@ -86,7 +90,7 @@ export function PillowContents({
                 <ChevronDown className="size-4 transition-transform" aria-hidden />
             </CollapsibleTrigger>
             <CollapsibleContent className="border-t">
-                <XrayPackList placements={placements} items={items} />
+                <XrayPackList placements={placements} items={named} markNotChosen={forStaff} />
             </CollapsibleContent>
         </Collapsible>
     );

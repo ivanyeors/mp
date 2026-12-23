@@ -5,6 +5,7 @@ import {
   CUSTOM_COMPOSED_PRODUCT_TYPES,
   isListedShopProduct,
 } from "@/lib/ecommerce/products";
+import { NOT_FOR_THE_SHOP, shopListingRefusal, soldOnItsOwn } from "./sold-on-its-own";
 import { addSizesToProduct, publishAccessoryFamily, type AccessoryFamilyItem } from "./from-inventory";
 import {
   SHOP_LISTABLE_ITEM_CATEGORIES,
@@ -124,7 +125,7 @@ export async function listInventoryFamilies(): Promise<InventoryFamily[]> {
     .eq("is_active", true)
     .in("category", SHOP_LISTABLE_ITEM_CATEGORIES as unknown as string[]);
 
-  const items = (data ?? []) as ItemRow[];
+  const items = ((data ?? []) as ItemRow[]).filter(soldOnItsOwn);
   if (items.length === 0) return [];
   const { sizes, products } = await loadFamilySizes(items);
   return toFamilies(items, sizes, products);
@@ -164,6 +165,7 @@ export async function pushFamilyToProducts(
   if (!isShopListableCategory(category)) {
     return { ok: false, error: "Packaging is not sold on its own.", status: 400 };
   }
+  if (!soldOnItsOwn({ category, name })) return { ok: false, error: NOT_FOR_THE_SHOP, status: 400 };
 
   const { data: familyRows } = await admin
     .from("items")
@@ -310,6 +312,8 @@ export async function setProductListed(productId: string, listed: boolean): Prom
   if ((CUSTOM_COMPOSED_PRODUCT_TYPES as readonly string[]).includes(product.product_type)) {
     return { ok: false, error: "Pillows and bolsters are sold through the configurator.", status: 400 };
   }
+  const refused = listed ? await shopListingRefusal(admin, { productId }) : null;
+  if (refused) return { ok: false, ...refused };
   if (product.status === "archived") {
     return { ok: false, error: "This product is archived. Restore it in the product editor first.", status: 409 };
   }

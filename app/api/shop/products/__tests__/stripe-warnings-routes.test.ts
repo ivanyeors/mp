@@ -24,7 +24,7 @@ vi.mock("@/lib/ecommerce/shop-listings", async (orig) => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: () => ({
-    from() {
+    from(table: string) {
       const q = {
         op: "select",
         select: () => q,
@@ -35,7 +35,7 @@ vi.mock("@/lib/supabase/server", () => ({
         },
         maybeSingle: () => q,
         then: (resolve: (v: unknown) => void) =>
-          resolve(q.op === "update" ? { data: null, error: null } : { data: h.product, error: null }),
+          resolve({ data: q.op === "update" ? null : table === "product_variants" ? [] : h.product, error: null }),
       };
       return q;
     },

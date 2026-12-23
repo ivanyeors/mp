@@ -18,24 +18,27 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCut, useItemMaps, usePillowFit } from "@/components/spatial/use-pillow-fit";
 import { confirmSaveWithOverCells } from "@/components/spatial/xray-fit-banner";
+import { NeckFillingAnswers, NeckFillingReason } from "@/components/spatial/neck-filling-answers";
 import { InsertOrderList } from "@/components/spatial/insert-order-list";
 import { XraySectionDock } from "@/components/spatial/xray-section-dock";
 import { DraftNotice, DraftSavedHint } from "@/components/spatial/draft-notice";
 import { useAutosaveDraft } from "@/hooks/use-autosave-draft";
+import { unansweredNecks, unansweredNecksReason } from "@/lib/configurator/staff-assist";
 import { readDraft } from "@/lib/editor-drafts";
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
 import { PILLOW_TEMPLATE_KEYS } from "@/lib/filling-templates/keys";
 import type { PillowSizeKey } from "@/lib/customer-pillow/match";
 import type { CustomerPillowReadjustInput, CustomerPillowView } from "@/lib/customer-pillow/view";
 import {
+    draftRowsToPillowPlacements,
     flattenToPackList,
+    pillowPlacementsToDraftRows,
     pillowPlacementsToRows,
-    rowsToPillowPlacements,
     type PillowPlacement,
-    type PillowPlacementRow,
+    type PillowDraftRow,
     type Section,
 } from "@/lib/spatial-fillings/core";
-import { fillingLabel } from "@/lib/spatial-fillings/filling-groups";
+import { placedPieceName, placedPieceText } from "@/lib/spatial-fillings/filling-groups";
 import { softBodyFromPayload } from "@/lib/spatial-fillings/soft-body-settings";
 
 const XrayEditor = dynamic(() => import("@/components/spatial/xray-editor").then((m) => m.XrayEditor), {
@@ -47,22 +50,65 @@ const XrayCrossSectionStrip = dynamic(
     { ssr: false },
 );
 
-type ReadjustDraft = { base: string; size: PillowSizeKey; placements: PillowPlacementRow[] };
+type ReadjustDraft = { base: string; size: PillowSizeKey; placements: PillowDraftRow[] };
 
-function pillowBase(size: PillowSizeKey, placements: PillowPlacement[]): string {
-    return JSON.stringify({ size, placements: pillowPlacementsToRows(placements) });
+export function pillowBase(size: PillowSizeKey, placements: PillowPlacement[]): string {
+    return JSON.stringify({ size, placements: pillowPlacementsToRows(placements) }, (key, value) =>
+        key === "made_of_item_id" && value === null ? undefined : value,
+    );
 }
 
-type CountChange = { itemId: number; label: string; was: number; now: number };
+type Change = { key: string; label: string; from: string; to: string; tone: "more" | "less" | "swap" };
 
-function countChanges(before: PillowPlacement[], after: PillowPlacement[], labelOf: (id: number) => string): CountChange[] {
-    const was = new Map(flattenToPackList(before).map((l) => [l.item_id, l.count]));
-    const now = new Map(flattenToPackList(after).map((l) => [l.item_id, l.count]));
-    return [...new Set([...was.keys(), ...now.keys()])]
-        .map((itemId) => ({ itemId, label: labelOf(itemId), was: was.get(itemId) ?? 0, now: now.get(itemId) ?? 0 }))
-        .filter((c) => c.was !== c.now)
-        .sort((a, b) => a.label.localeCompare(b.label));
+export function mixChanges(before: PillowPlacement[], after: PillowPlacement[], items: FillingItem[]): Change[] {
+    const counts = (mix: PillowPlacement[]) =>
+        new Map(flattenToPackList(mix).map((l) => [`${l.item_id}:${l.made_of_item_id ?? ""}`, l] as const));
+    const was = counts(before);
+    const now = counts(after);
+    const lines = [...new Map([...was, ...now])].map(([key, l]) => ({
+        key,
+        itemId: l.item_id,
+        madeOf: l.made_of_item_id ?? null,
+        was: was.get(key)?.count ?? 0,
+        now: now.get(key)?.count ?? 0,
+    }));
+    const nameOf = (itemId: number, madeOfItemId: number | null) =>
+        placedPieceText(placedPieceName(items, { itemId, madeOfItemId }));
+    const swaps: Change[] = [];
+    for (const less of lines) {
+        for (const more of lines) {
+            const n = more.itemId === less.itemId ? Math.min(less.was - less.now, more.now - more.was) : 0;
+            if (n <= 0) continue;
+            less.was -= n;
+            more.now -= n;
+            const [neck, ...from] = nameOf(less.itemId, less.madeOf).split(" · ");
+            const [, ...to] = nameOf(more.itemId, more.madeOf).split(" · ");
+            swaps.push({
+                key: `${less.key}>${more.key}`,
+                label: n === 1 ? neck : `${neck} ×${n}`,
+                from: from.join(" · "),
+                to: to.join(" · "),
+                tone: "swap",
+            });
+        }
+    }
+    const counted = lines
+        .filter((l) => l.was !== l.now)
+        .map((l): Change => ({
+            key: l.key,
+            label: nameOf(l.itemId, l.madeOf),
+            from: String(l.was),
+            to: String(l.now),
+            tone: l.now > l.was ? "more" : "less",
+        }));
+    return [...swaps, ...counted].sort((x, y) => x.label.localeCompare(y.label));
 }
+
+const TONE_CLASS: Record<Change["tone"], string> = {
+    more: "text-emerald-700 dark:text-emerald-400",
+    less: "text-amber-700 dark:text-amber-400",
+    swap: "text-foreground",
+};
 
 export function ReadjustDialog({
     customerId,
@@ -85,13 +131,13 @@ export function ReadjustDialog({
     catalog: FillingItem[] | null;
     onCatalog: (items: FillingItem[]) => void;
 }) {
-    const initial = useMemo(() => rowsToPillowPlacements(pillow.placements), [pillow.placements]);
+    const initial = useMemo(() => draftRowsToPillowPlacements(pillow.placements), [pillow.placements]);
     const savedSize: PillowSizeKey = pillow.size ?? "M";
     const base = useMemo(() => pillowBase(savedSize, initial), [savedSize, initial]);
     const [kept, setKept] = useState(() => readDraft<ReadjustDraft>(draftKey));
     const keptFits = kept !== null && kept.data.base === base;
     const [placements, setPlacements] = useState<PillowPlacement[]>(() =>
-        keptFits ? rowsToPillowPlacements(kept.data.placements) : initial,
+        keptFits ? draftRowsToPillowPlacements(kept.data.placements) : initial,
     );
     const [size, setSize] = useState<PillowSizeKey>(() => (keptFits ? kept.data.size : savedSize));
     const [restored, setRestored] = useState<number | null>(() => (keptFits ? kept.savedAt : null));
@@ -128,13 +174,10 @@ export function ReadjustDialog({
         const extra = pillow.items.filter((i) => !known.has(i.id));
         return extra.length ? [...catalog, ...extra] : catalog;
     }, [catalog, pillow.items]);
-    const labelItems = items ?? pillow.items;
-    const labelOf = useCallback(
-        (id: number) => {
-            const item = labelItems.find((i) => i.id === id);
-            return item ? fillingLabel(item) : `Item #${id}`;
-        },
-        [labelItems],
+    const labelItems: FillingItem[] = items ?? pillow.items;
+    const neckReason = useMemo(
+        () => (items ? unansweredNecksReason(unansweredNecks(placements, items)) : null),
+        [placements, items],
     );
 
     const fit = usePillowFit(placements, size, items ?? pillow.items, pillow.dimensionOverrides);
@@ -151,7 +194,7 @@ export function ReadjustDialog({
         [onDiveChange],
     );
 
-    const changes = useMemo(() => countChanges(initial, placements, labelOf), [initial, placements, labelOf]);
+    const changes = useMemo(() => mixChanges(initial, placements, labelItems), [initial, placements, labelItems]);
     const dirty = useMemo(
         () =>
             size !== savedSize ||
@@ -159,7 +202,7 @@ export function ReadjustDialog({
         [size, savedSize, placements, initial],
     );
     const draft = useMemo<ReadjustDraft>(
-        () => ({ base, size, placements: pillowPlacementsToRows(placements) }),
+        () => ({ base, size, placements: pillowPlacementsToDraftRows(placements) }),
         [base, size, placements],
     );
     const autosave = useAutosaveDraft(offered ? null : draftKey, draft, dirty);
@@ -170,7 +213,7 @@ export function ReadjustDialog({
     };
     const restoreOffered = () => {
         if (!offered) return;
-        setPlacements(rowsToPillowPlacements(offered.data.placements));
+        setPlacements(draftRowsToPillowPlacements(offered.data.placements));
         setSize(offered.data.size);
         setRestored(offered.savedAt);
         setKept(null);
@@ -285,6 +328,11 @@ export function ReadjustDialog({
                 )}
 
                 <div className="flex flex-col gap-4">
+                    <NeckFillingAnswers
+                        placements={placements}
+                        onPlacementsChange={editable ? setPlacements : undefined}
+                        items={items}
+                    />
                     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
                         <div className="mx-auto w-full min-w-0 max-w-[52rem]">
                             <XrayEditor
@@ -336,12 +384,10 @@ export function ReadjustDialog({
                             ) : (
                                 <ul className="grid gap-x-6 px-3 py-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
                                     {changes.map((c) => (
-                                        <li key={c.itemId} className="flex items-center justify-between gap-2 py-1.5">
+                                        <li key={c.key} className="flex items-center justify-between gap-2 py-1.5">
                                             <span className="min-w-0 truncate">{c.label}</span>
-                                            <span
-                                                className={`shrink-0 tabular-nums ${c.now > c.was ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}
-                                            >
-                                                {c.was} → {c.now}
+                                            <span className={`shrink-0 tabular-nums ${TONE_CLASS[c.tone]}`}>
+                                                {c.from} → {c.to}
                                             </span>
                                         </li>
                                     ))}
@@ -366,6 +412,7 @@ export function ReadjustDialog({
 
                 <div className="space-y-2 md:sticky md:-bottom-6 md:z-10 md:-mx-6 md:-mb-6 md:border-t md:bg-background md:px-6 md:py-4">
                     {error && <p className="text-sm text-destructive">{error}</p>}
+                    <NeckFillingReason reason={neckReason} />
                     {dirty && !offered && <DraftSavedHint savedAt={autosave.savedAt} className="block" />}
                     <DialogFooter className="gap-2 sm:justify-between">
                         <Button variant="ghost" onClick={startOver} disabled={saving || !dirty}>
@@ -376,7 +423,7 @@ export function ReadjustDialog({
                             <Button variant="outline" onClick={() => close(false)} disabled={saving}>
                                 Cancel
                             </Button>
-                            <Button onClick={() => void save()} disabled={saving || !dirty || pieces === 0 || !items}>
+                            <Button onClick={() => void save()} disabled={saving || !dirty || pieces === 0 || !items || neckReason !== null}>
                                 {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
                                 Save re-adjustment
                             </Button>

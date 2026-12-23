@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { checkCoupon, findActiveCoupon } from "@/lib/ecommerce/discounts";
 import { calculateShippingRate, resolveShippingContent } from "@/lib/ecommerce/shipping";
+import { itemsNotSoldAlone, NOT_SOLD_ALONE } from "@/lib/ecommerce/sold-on-its-own";
 import { computeOrderTotal, computeTax, resolveTaxRuleForRegion } from "@/lib/ecommerce/tax";
 import type { StockVariant } from "@/lib/ecommerce/inventory-deduction";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
@@ -137,9 +138,12 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
     for (const row of (data ?? []) as unknown as VariantRow[]) variants.set(row.id, row);
   }
 
+  const notSoldAlone = await itemsNotSoldAlone(admin, goods.map((g) => variants.get(g.variant_id)?.item_id));
+
   const lines: StaffOrderLine[] = [];
   for (const g of goods) {
     const v = variants.get(g.variant_id);
+    if (v?.item_id != null && notSoldAlone.has(v.item_id)) return refuse(400, NOT_SOLD_ALONE);
     const product = v?.products ?? null;
     if (!v || !product || !v.is_active || product.status === "archived") {
       return refuse(400, "A product in this order is no longer for sale. Remove it and try again.");

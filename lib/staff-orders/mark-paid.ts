@@ -299,21 +299,10 @@ export async function markStaffOrderPaid(
 
   const warnings: string[] = [];
 
-  const { data: claimed, error: claimError } = await admin
-    .from("orders")
-    .update({ inventory_deducted_at: now.toISOString() })
-    .eq("id", orderId)
-    .is("inventory_deducted_at", null)
-    .select("id");
-  if (claimError) {
-    await flag(admin, orderId, "oversold", `Marked paid, but its stock was not taken out: ${claimError.message}`, warnings);
-  } else if (claimed?.length) {
-    try {
-      await deductInventoryForOrder(orderId, order.order_items ?? [], admin);
-    } catch (err) {
-      await admin.from("orders").update({ inventory_deducted_at: null }).eq("id", orderId);
-      await flag(admin, orderId, "oversold", `Marked paid, but it could not be fulfilled from stock: ${errorText(err)}`, warnings);
-    }
+  try {
+    await deductInventoryForOrder(orderId, order.order_items ?? [], admin);
+  } catch (err) {
+    await flag(admin, orderId, "oversold", `Marked paid, but it could not be fulfilled from stock: ${errorText(err)}`, warnings);
   }
 
   let handedOver = false;

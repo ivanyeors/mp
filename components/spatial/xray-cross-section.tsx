@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { SunburstMenu } from "@/components/ui/sunburst-menu";
+import { FillingPicker } from "@/components/spatial/filling-picker";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cellLayers, type Cell, type MoveResult, type PieceRef } from "@/lib/configurator/staff-assist";
 import { addAtSlabTarget, applySlabDrop, asMove, cellBands, describeSlabTarget, nudgeSlab, placeSlabDrop, previewSlabDrop, slabTargetAt, slabTargetKey, stepSlabLayer, type SlabDropTarget, type SlabPlaceResult } from "@/lib/dnd/slab-drag";
@@ -25,7 +25,7 @@ import {
   type Cut,
 } from "@/lib/spatial-fillings/cross-section";
 import type { FitStatus, PillowFit } from "@/lib/spatial-fillings/fit";
-import { fillingItemsToSunburst, fillingLabel, pieceLabelLines } from "@/lib/spatial-fillings/filling-groups";
+import { fillingLabel, isNeckPiece, NOT_CHOSEN_GLYPH, pieceLabelLines, placedPieceName, placedPieceText, type PlacedPieceName } from "@/lib/spatial-fillings/filling-groups";
 import { draftSoftBody, HELD_EASE_MS, padWellOf, SOFT_BODY_DEFAULTS, type SoftBodySettings } from "@/lib/spatial-fillings/soft-body-settings";
 import { fillingVisual } from "@/lib/spatial-fillings/visuals";
 import { cn } from "@/lib/utils";
@@ -178,9 +178,13 @@ function slabBox(slab: AlongSlab, f: Frame): SlabBox {
   };
 }
 
+const LINE_EM = 1.15;
+
 function pieceFontFor(label: string, box: SlabBox, L: CutLayout): number {
   if (!label) return 0;
-  const size = Math.min(L.pieceFont, (box.w - 10) / (label.length * 0.62), box.h * 0.75);
+  const lines = label.split("\n");
+  const longest = Math.max(...lines.map((l) => l.length));
+  const size = Math.min(L.pieceFont, (box.w - 10) / (longest * 0.62), (box.h * 0.75) / (1 + (lines.length - 1) * LINE_EM));
   return size >= L.minPieceFont ? r1(size) : 0;
 }
 
@@ -233,6 +237,7 @@ function PuffySlab({
   hit,
   outline,
   labelAt,
+  warn = false,
   still = false,
 }: {
   box: SlabBox;
@@ -252,6 +257,7 @@ function PuffySlab({
   hit?: SlabHitProps;
   outline?: string;
   labelAt?: { x: number; y: number };
+  warn?: boolean;
   still?: boolean;
 }) {
   const visual = fillingVisual(subtype);
@@ -276,6 +282,7 @@ function PuffySlab({
       group.querySelectorAll("[data-slab-body]").forEach((el) => el.setAttribute("d", d));
       const text = group.querySelector("text");
       text?.setAttribute("x", String(r1(b.x + b.w / 2)));
+      text?.querySelectorAll("tspan").forEach((line) => line.setAttribute("x", String(r1(b.x + b.w / 2))));
       text?.setAttribute("y", String(r1(b.y + b.h / 2 + labelDy)));
     };
     paint(from);
@@ -332,7 +339,7 @@ function PuffySlab({
           dominantBaseline="central"
           fontSize={font}
           fontWeight={600}
-          fill="white"
+          fill={warn ? AMBER : "white"}
           stroke="rgba(2,6,23,0.75)"
           strokeWidth={font * 0.22}
           strokeLinejoin="round"
@@ -340,7 +347,13 @@ function PuffySlab({
           className="select-none"
           pointerEvents="none"
         >
-          {label}
+          {label.includes("\n")
+            ? label.split("\n").map((line, i, all) => (
+                <tspan key={i} x={r1(labelAt ? labelAt.x : box.x + box.w / 2)} dy={`${i === 0 ? (-(all.length - 1) / 2) * LINE_EM : LINE_EM}em`}>
+                  {line}
+                </tspan>
+              ))
+            : label}
         </text>
       )}
     </g>
@@ -381,6 +394,7 @@ export function CrossSectionSvg({
   softBody = SOFT_BODY_DEFAULTS,
   softReplay = 0,
   live = false,
+  neckName,
 }: {
   fit: PillowFit;
   cut: Cut;
@@ -392,6 +406,7 @@ export function CrossSectionSvg({
   softBody?: SoftBodySettings;
   softReplay?: number;
   live?: boolean;
+  neckName?: (key: string) => PlacedPieceName | null;
 }) {
   const uid = useId();
   const columns = crossSectionSlabs(fit, cut);
@@ -420,7 +435,8 @@ export function CrossSectionSvg({
   const slabs = alongSlabs(fit, cut.section).map((slab) => {
     const box = slabBox(slab, f);
     const subtype = itemSubtypes.get(slab.itemId) ?? null;
-    const label = labelOf(slab.itemId);
+    const neck = neckName?.(slab.key) ?? null;
+    const label = neck ? placedPieceText(neck) : labelOf(slab.itemId);
     const landing = drag !== null && slab.key === drag.landingKey;
     const mode: SlabMode = landing ? "landing" : drag && !drag.landingKey && slab.key === drag.sourceKey ? "lifted" : "solid";
     const over = slab.status === "over";
@@ -435,7 +451,11 @@ export function CrossSectionSvg({
     const ring = soft?.rings.get(slab.key);
     const spot = ring ? soft!.labels.get(slab.key) : undefined;
     const fontBox = shaping.well ? { ...box, h: box.h * (1 - wellDip(0.5, shaping.well)) } : box;
-    const font = spot ? pieceFontFor(label, { x: 0, y: 0, w: spot.r * 2.6, h: spot.r * 2 }, L) : pieceFontFor(label, fontBox, L);
+    const labelBox = spot ? { x: 0, y: 0, w: spot.r * 2.6, h: spot.r * 2 } : fontBox;
+    const warn = neck?.notChosen ?? false;
+    const drawn = [label, ...(neck ? [label.replace(" · ", "\n"), labelOf(slab.itemId)] : [])].map((text) => (warn ? `${NOT_CHOSEN_GLYPH} ${text}` : text));
+    const text = drawn.find((t) => pieceFontFor(t, labelBox, L) > 0) ?? "";
+    const font = pieceFontFor(text, labelBox, L);
     const el = (
       <PuffySlab
         key={key}
@@ -449,7 +469,8 @@ export function CrossSectionSvg({
         mode={mode}
         selected={!drag && editor?.selectedKey === slab.key}
         hovered={!drag && editor?.hoveredKey === slab.key}
-        label={label}
+        label={text}
+        warn={warn}
         font={font}
         ids={ids}
         pieceKey={slab.key}
@@ -715,7 +736,6 @@ export function XrayCrossSection({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [hoverKey, setHoverKey] = useState<string | null>(null);
   const canAdd = editable && Boolean(items?.length);
-  const fillingTree = useMemo(() => fillingItemsToSunburst(items ?? []), [items]);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const tapRef = useRef<{ pointerId: number; x: number; y: number; closing: boolean } | null>(null);
   const [addState, setAddAt] = useState<{ target: SlabDropTarget; left: number; top: number } | null>(null);
@@ -740,6 +760,18 @@ export function XrayCrossSection({
     },
     [items, itemSubtypes, itemSizes],
   );
+
+  const nameIn = useCallback(
+    (list: readonly PillowPlacement[] | undefined, key: string) => {
+      const p = list?.find((q) => keyOf(q) === key);
+      return p && items ? placedPieceName(items, p, { markNotChosen: editable }) : null;
+    },
+    [items, editable],
+  );
+  const textIn = (list: readonly PillowPlacement[] | undefined, key: string, itemId: number) => {
+    const name = nameIn(list, key);
+    return name ? placedPieceText(name) : labelOf(itemId);
+  };
 
   const heldSource = held?.source ?? null;
   const fitCtx = useMemo(() => ({ size: fit.size, dims: itemDims, loftAllowance: fit.loftAllowance }), [fit.size, itemDims, fit.loftAllowance]);
@@ -872,10 +904,10 @@ export function XrayCrossSection({
     setAddAt({ target, left: clientX - box.left, top: clientY - box.top });
   };
 
-  const addHere = (target: SlabDropTarget, itemId: number) => {
+  const addHere = (target: SlabDropTarget, itemId: number, madeOfItemId: number | null) => {
     if (!placements || !onPlacementsChange) return;
     const before = placements;
-    const r = addAtSlabTarget(before, target, itemId);
+    const r = addAtSlabTarget(before, target, itemId, madeOfItemId);
     if (!r.ok) {
       toast.error(r.error);
       return;
@@ -884,7 +916,8 @@ export function XrayCrossSection({
     const cell = { section: target.section, subSection: target.subSection };
     const isNew = (p: PillowPlacement) => !before.some((q) => q.section === p.section && q.subSection === p.subSection && q.slot === p.slot);
     const layer = cellLayers(r.placements, cell).findIndex((l) => l.some(isNew));
-    toast.success(`Added ${labelOf(itemId)} to ${cell.section} ${cell.subSection}${layer >= 0 ? `, layer ${layer + 1}` : ""}`, {
+    const added = placedPieceText(placedPieceName(items, { itemId, madeOfItemId }));
+    toast.success(`Added ${added} to ${cell.section} ${cell.subSection}${layer >= 0 ? `, layer ${layer + 1}` : ""}`, {
       id: "xray-move",
       action: {
         label: "Undo",
@@ -944,7 +977,7 @@ export function XrayCrossSection({
     if (r.ref.section !== cut.section) onCutChange?.({ section: r.ref.section });
     const layer = cellLayers(r.placements, r.ref).findIndex((l) => l.some((p) => p.slot === r.ref.slot));
     const where = within ? `within ${r.ref.section} ${r.ref.subSection}` : `to ${r.ref.section} ${r.ref.subSection}, layer ${layer + 1}`;
-    toast.success(`Moved ${labelOf(source.itemId)} ${where}`, {
+    toast.success(`Moved ${textIn(before, keyOf(source), source.itemId)} ${where}`, {
       id: "xray-move",
       action: {
         label: "Undo",
@@ -1015,7 +1048,7 @@ export function XrayCrossSection({
           e.stopPropagation();
           const n = nudgeSlab(placements, ref, step.xMm, fitCtx);
           if (!n) {
-            toast(`No room to nudge ${labelOf(slab.itemId)} further ${step.xMm < 0 ? "to the front" : "to the back"}`, { id: "xray-move" });
+            toast(`No room to nudge ${textIn(placements, slab.key, slab.itemId)} further ${step.xMm < 0 ? "to the front" : "to the back"}`, { id: "xray-move" });
             return;
           }
           if (n.ok) commit(placements, n, source, true);
@@ -1139,6 +1172,13 @@ export function XrayCrossSection({
   const followSection = following ? (following.key.split("/")[0] as Section) : null;
   const shownCut: Cut = tabs && followSection && followSection !== cut.section ? { section: followSection } : cut;
 
+  const drawnPlacements = following?.placements ?? (preview?.fit && preview.result?.ok ? preview.result.placements : placements);
+  const neckName = (key: string) => {
+    const p = drawnPlacements?.find((q) => keyOf(q) === key);
+    const item = p && items?.find((i) => i.id === p.itemId);
+    return item && isNeckPiece(item) ? nameIn(drawnPlacements, key) : null;
+  };
+
   const editor: CutEditorView | undefined = editable
     ? {
         svgRef: attachSvg,
@@ -1191,7 +1231,7 @@ export function XrayCrossSection({
       const layer = cellLayers(following.placements, ref).findIndex((l) => l.some((p) => p.slot === ref.slot));
       return {
         tone: "drop" as const,
-        text: `${piece ? labelOf(piece.itemId) : "Filling"} · ${ref.section} ${ref.subSection}, layer ${layer + 1}${landedAt(following.fit, following.key)}`,
+        text: `${piece ? textIn(following.placements, following.key, piece.itemId) : "Filling"} · ${ref.section} ${ref.subSection}, layer ${layer + 1}${landedAt(following.fit, following.key)}`,
       };
     }
     const key = (hoverKey && slabs.some((s) => s.key === hoverKey) ? hoverKey : null) ?? (selectedKey && slabs.some((s) => s.key === selectedKey) ? selectedKey : null);
@@ -1200,7 +1240,7 @@ export function XrayCrossSection({
       const ref = refOf(slab.key);
       return {
         tone: "muted" as const,
-        text: `${labelOf(slab.itemId)} · ${ref.section} ${ref.subSection} · layer ${slab.depth + 1} — ${slabThicknessNote(slab, fit.size, itemDims?.get(slab.itemId))}`,
+        text: `${textIn(placements, slab.key, slab.itemId)} · ${ref.section} ${ref.subSection} · layer ${slab.depth + 1} — ${slabThicknessNote(slab, fit.size, itemDims?.get(slab.itemId))}`,
       };
     }
     if (!editable || onReadout) return null;
@@ -1244,6 +1284,7 @@ export function XrayCrossSection({
         editor={editor}
         softBody={softBody}
         live={following !== null}
+        neckName={neckName}
       />
       {readout && !onReadout && <CutReadout tone={readout.tone}>{readout.text}</CutReadout>}
       {addAt && (
@@ -1252,19 +1293,15 @@ export function XrayCrossSection({
           style={{ left: isMobile ? "50%" : addAt.left, top: addAt.top, width: isMobile ? "100%" : 240 }}
           data-xray-cut-add
         >
-          <SunburstMenu
-            open
-            root={fillingTree}
-            display="text"
+          <FillingPicker
+            key={slabTargetKey(addAt.target)}
+            items={items ?? []}
             size={isMobile ? 280 : 220}
             ringWidth={isMobile ? 48 : 40}
             holeRadius={isMobile ? 26 : 18}
-            centerIcon={Plus}
             ariaLabel={`Add filling to ${addAt.target.section} ${addAt.target.subSection}`}
-            onOpenChange={(o) => {
-              if (!o) setAddAt(null);
-            }}
-            onSelect={(leaf) => addHere(addAt.target, Number(leaf.id))}
+            onClose={() => setAddAt(null)}
+            onPick={(itemId, madeOfItemId) => addHere(addAt.target, itemId, madeOfItemId)}
           />
         </div>
       )}

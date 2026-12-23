@@ -53,6 +53,10 @@ function blogGoneResponse(locale: Locale): NextResponse {
   return new NextResponse(html, { status: 410, headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
+const RETIRED_PAGES: Readonly<Record<string, string>> = {
+  "/shop/cervical-neck-support": "/mpillow-premium",
+};
+
 function canonicalOrigin(): URL | null {
   try {
     const url = new URL(getSiteOrigin());
@@ -137,6 +141,8 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   let publicPath = pathname;
   if (namedLocale && !pathLocale) publicPath = `/${[localeSegment(namedLocale), ...rest].join("/")}`;
   if (unprefixed) publicPath = withLocale(pathname, visitorLocale);
+  const retiredTo = RETIRED_PAGES[`/${(namedLocale ? rest : [first, ...rest]).join("/").toLowerCase()}`];
+  if (retiredTo) publicPath = withLocale(retiredTo, namedLocale ?? visitorLocale);
   const blogFate = namedLocale && rest.length === 2 && rest[0] === "blog" ? blogSlugFate(safeDecode(rest[1])) : null;
   if (namedLocale && blogFate?.kind === "gone") return blogGoneResponse(namedLocale);
   if (namedLocale && blogFate?.kind === "merged") publicPath = withLocale(`/blog/${blogFate.into}`, namedLocale);

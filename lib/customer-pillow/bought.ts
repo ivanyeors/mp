@@ -1,4 +1,4 @@
-import type { PillowPlacementRow } from "@/lib/spatial-fillings/core";
+import { madeOf, type PillowPlacementRow } from "@/lib/spatial-fillings/core";
 import { isStaffBuildSnapshot } from "@/lib/staff-orders/build-snapshot";
 import { pillowSizeKey, type PillowSizeKey } from "./match";
 
@@ -49,6 +49,7 @@ function placementRow(value: unknown): PillowPlacementRow | null {
     insert_order: opt(r.insert_order),
     offset_x_mm: opt(r.offset_x_mm),
     offset_y_mm: opt(r.offset_y_mm),
+    ...madeOf({ made_of_item_id: opt(r.made_of_item_id) }),
   };
 }
 

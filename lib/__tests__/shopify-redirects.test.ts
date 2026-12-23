@@ -177,7 +177,7 @@ describe("every destination exists", () => {
 describe("addresses Search Console reported after the switch", () => {
   const REPORTED: [old: string, to: string][] = [
     ["/products/basic-mpillow", "/en-sg/mp-basic"],
-    ["/products/cervical-neck-support", "/en-sg/shop/cervical-neck-support"],
+    ["/products/cervical-neck-support", "/en-sg/mpillow-premium"],
     ["/products/linen-natural-case", "/en-sg/shop/natural-white-linen-pillow-case"],
     ["/products/singapore-batik-covers", "/en-sg/shop/deep-blue-batik-cover"],
     ["/products/ultra-hygienic-bolster", "/en-sg/mbolster-config"],
@@ -238,7 +238,7 @@ describe("addresses in the 42metrics map that ended in a 404 on 18 Dec 2026", ()
     ["/collections/accessories/products/dark-linen-case", "/en-sg/shop/deep-blue-linen-pillow-case"],
     ["/products/dark-linen-case", "/en-sg/shop/deep-blue-linen-pillow-case"],
     ["/products/black-friday-limited-gift-sales", "/en-sg/shop"],
-    ["/products/cervical-neck-supportspa", "/en-sg/shop/cervical-neck-support"],
+    ["/products/cervical-neck-supportspa", "/en-sg/mpillow-premium"],
     ["/collections/all/pillow", "/en-sg/mp-config"],
     ["/collections/pillows/pillow", "/en-sg/mp-config"],
     ["/pages/contact-us", "/en-sg/support"],
@@ -276,5 +276,39 @@ describe("addresses in the 42metrics map that ended in a 404 on 18 Dec 2026", ()
       const exists = slug ? existsSync(`data/blogs/${slug}.mdx`) && blogSlugFate(slug) === null : !first || existsSync(`app/[lang]/${first}`);
       expect([old, exists]).toEqual([old, true]);
     }
+  });
+});
+
+describe("the Cervical Neck Support's product page, now that it is not sold on its own", () => {
+  const LONG = "max-age=3600";
+
+  it.each([
+    ["/en-sg/shop/cervical-neck-support", "/en-sg/mpillow-premium"],
+    ["/zh-sg/shop/cervical-neck-support", "/zh-sg/mpillow-premium"],
+    ["/en-sg/shop/cervical-neck-support?utm_source=ig", "/en-sg/mpillow-premium?utm_source=ig"],
+  ])("%s goes to Premium for good, in one hop", async (from, to) => {
+    const res = await hit(`${WWW}${from}`, WWW);
+    expect([res.status, res.headers.get("location"), res.headers.get("cache-control")]).toEqual([301, `${WWW}${to}`, LONG]);
+    expect((await hit(`${WWW}${to}`, WWW)).status).toBe(200);
+  });
+
+  it("takes one hop from another of our hosts, and from an address with no language", async () => {
+    for (const from of [`${CUSTOM}/zh-sg/shop/cervical-neck-support`, `${WWW}/shop/cervical-neck-support`]) {
+      const res = await hit(from, WWW, { headers: { cookie: "mp_lang=zh-CN" } });
+      expect([from, res.headers.get("location")]).toEqual([from, `${WWW}/zh-sg/mpillow-premium`]);
+    }
+  });
+
+  it.each(["/products/cervical-neck-support", "/products/cervical-neck-supportspa", "/products/neck-support-insert"])(
+    "%s, an old Shopify address, takes one hop",
+    async (old) => {
+      const res = await hit(`${WWW}${old}`, WWW);
+      expect([res.status, res.headers.get("location")]).toEqual([301, `${WWW}/en-sg/mpillow-premium`]);
+      expect((await hit(`${WWW}/en-sg/mpillow-premium`, WWW)).status).toBe(200);
+    },
+  );
+
+  it("leaves other shop pages where they are", async () => {
+    expect((await hit(`${WWW}/en-sg/shop/ear-comfort-pad`, WWW)).status).toBe(200);
   });
 });

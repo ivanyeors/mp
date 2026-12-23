@@ -20,6 +20,12 @@
 //    support L row below) reaches it, which once slid it into a corner whatever it
 //    was nudged to (8-11-2026). Re-adjust and drag it across to see it follow.
 //    /settings/customers/00000000-0000-4000-8000-0000000c0008
+//  - Lina Koh and Priya Das (crm.mjs): each linked to an M recipe holding a
+//    Cervical Neck Support (filling-templates.mjs), Lina's made of 6D+ S and
+//    Priya's with its filling not chosen, so Re-adjust asks for it with and
+//    without a suggestion (ADR 0075).
+//    /settings/customers/00000000-0000-4000-8000-0000000c0011
+//    /settings/customers/00000000-0000-4000-8000-0000000c0014
 //
 // The Profile's pillow (ADR 0042 k), as the signed-in preview user Jamie sees it
 // on /account (fittings.mjs gives Jamie an L · T12 fitting):
@@ -36,6 +42,7 @@
 // 57 6D+ L, 60 6D+ S, 63 Cervical Neck Support L, 67 6D S, 68 6D M, 69 3D S, 73 6D Fold S.
 
 import { isAccountHome } from "./account-home.mjs";
+import { NECK_CHOSEN_ID, NECK_OPEN_ID } from "./filling-templates.mjs";
 
 const TYPE_12 = 512;
 const TYPE_8A = 514;
@@ -43,6 +50,8 @@ const SOPHIE = "00000000-0000-4000-8000-0000000000a5";
 const BEN = "00000000-0000-4000-8000-0000000c0002";
 const CHLOE = "00000000-0000-4000-8000-0000000c0003";
 const HUI_MIN = "00000000-0000-4000-8000-0000000c0008";
+const LINA = "00000000-0000-4000-8000-0000000c0011";
+const PRIYA = "00000000-0000-4000-8000-0000000c0014";
 const JAMIE = "cust-preview-owner";
 
 /** One cell's pieces, top Layer first. */
@@ -314,18 +323,29 @@ export default function customerPillows({ scenario, now }) {
           customer_id: HUI_MIN,
           pillow_size: "S",
           filling_template_id: TYPE_8A,
-          // Re-adjusted with a Neck support L in the centre back, nudged across toward the right.
+          // Re-adjusted with a Neck support L, made of 6D+ S, in the centre back, nudged across toward the right.
           filling_placements: [
             ...cell(TYPE_8A, "left", "middle", [55], 1),
             ...cell(TYPE_8A, "center", "front", [67], 1),
             ...cell(TYPE_8A, "center", "middle", [60], 2),
-            ...cell(TYPE_8A, "center", "back", [63], 3).map((r) => ({ ...r, offset_x_mm: 40 })),
+            ...cell(TYPE_8A, "center", "back", [63], 3).map((r) => ({ ...r, offset_x_mm: 40, made_of_item_id: 60 })),
             ...cell(TYPE_8A, "right", "middle", [55], 1),
           ].map(({ template_id: _t, qty: _q, ...r }) => r),
           linked_by_user_id: null,
           linked_by_profile_id: SOPHIE,
           linked_at: ago(1),
         },
+        ...[
+          [LINA, NECK_CHOSEN_ID],
+          [PRIYA, NECK_OPEN_ID],
+        ].map(([customer_id, filling_template_id]) => ({
+          customer_id,
+          pillow_size: "M",
+          filling_template_id,
+          linked_by_user_id: null,
+          linked_by_profile_id: SOPHIE,
+          linked_at: ago(2),
+        })),
       ],
       // A measured Neck support L (made up): a roll thick enough to reach an S pillow's curved centre back.
       neck_support_dimension_overrides: [

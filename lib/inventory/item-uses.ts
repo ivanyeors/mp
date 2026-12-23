@@ -6,7 +6,7 @@ type Admin = ReturnType<typeof supabaseAdmin>;
 
 export type ItemUseKind = "pillow" | "bolster" | "warehouse_template" | "filling_template" | "product";
 
-export type ItemUse = { key: string; kind: ItemUseKind; label: string; removable: boolean };
+export type ItemUse = { key: string; kind: ItemUseKind; label: string; removable: boolean; insideNeck?: true };
 
 export const ITEM_USE_GROUPS: ReadonlyArray<{ kind: ItemUseKind; heading: string }> = [
   { kind: "pillow", heading: "Pillows" },
@@ -53,21 +53,24 @@ function productLabel(variant: VariantRow, product: ProductRow | undefined): str
   return product?.status && product.status !== "active" ? `${named} (${product.status})` : named;
 }
 
-const linesFor = <T>(admin: Admin, table: string, columns: string, itemId: number) =>
-  selectAll<T>(() => admin.from(table).select(columns).eq("item_id", itemId).order(columns) as unknown as Pageable<T>);
+const linesFor = <T>(admin: Admin, table: string, columns: string, itemId: number, by = "item_id") =>
+  selectAll<T>(() => admin.from(table).select(columns).eq(by, itemId).order(columns) as unknown as Pageable<T>);
 
 export async function findItemUses(admin: Admin, itemId: number): Promise<ItemUse[]> {
-  const [pillowLines, bolsterLines, variants, ...templateLines] = await Promise.all([
+  const [pillowLines, bolsterLines, variants, neckLines, ...templateLines] = await Promise.all([
     linesFor<{ product_id: number }>(admin, "bom_lines", "product_id", itemId),
     linesFor<{ variant: string }>(admin, "bolster_bom_lines", "variant", itemId),
     selectAll<VariantRow>(() =>
       admin.from("product_variants").select("id,product_id,title").eq("item_id", itemId).eq("is_active", true).order("id"),
     ),
+    linesFor<{ template_id: number }>(admin, "filling_template_placements", "template_id", itemId, "made_of_item_id"),
     ...TEMPLATE_TABLES.map((table) => linesFor<{ template_id: number }>(admin, table, "template_id", itemId)),
   ]);
 
   const pillowIds = [...new Set(pillowLines.map((line) => Number(line.product_id)))];
-  const templateIds = [...new Set(templateLines.flat().map((line) => Number(line.template_id)))];
+  const laidIn = new Set(templateLines.flat().map((line) => Number(line.template_id)));
+  const insideNeck = new Set(neckLines.map((line) => Number(line.template_id)));
+  const templateIds = [...new Set([...laidIn, ...insideNeck])];
   const productIds = [...new Set(variants.map((variant) => variant.product_id).filter((id): id is string => !!id))];
   const [pillows, templates, products] = await Promise.all([
     selectAllIn(pillowIds, (ids) => admin.from("pillow_products").select("id,size,kind,is_active").in("id", ids).order("id")) as Promise<PillowRow[]>,
@@ -99,7 +102,9 @@ export async function findItemUses(admin: Admin, itemId: number): Promise<ItemUs
     ...templateIds.map((id): ItemUse => {
       const template = templateById.get(id);
       const kind = template?.role === "filling" ? "filling_template" : "warehouse_template";
-      return { key: `template:${id}`, kind, label: template ? templateLabel(template) : `Template ${id}`, removable: true };
+      const name = template ? templateLabel(template) : `Template ${id}`;
+      const neck = insideNeck.has(id) ? ` (${laidIn.has(id) ? "also " : ""}inside a Neck support)` : "";
+      return { key: `template:${id}`, kind, label: `${name}${neck}`, removable: true, ...(neck ? { insideNeck: true as const } : {}) };
     }),
     ...variants.map(
       (variant): ItemUse => ({
@@ -122,7 +127,7 @@ function refsOf(uses: readonly ItemUse[], prefix: string): string[] {
   return uses.filter((use) => use.removable && use.key.startsWith(`${prefix}:`)).map((use) => use.key.slice(prefix.length + 1));
 }
 
-async function deleted(request: PromiseLike<{ error: { message: string } | null }>) {
+async function done(request: PromiseLike<{ error: { message: string } | null }>) {
   const { error } = await request;
   if (error) throw new Error(error.message);
 }
@@ -131,13 +136,16 @@ export async function removeItemUses(admin: Admin, itemId: number, uses: readonl
   const pillowIds = refsOf(uses, "pillow").map(Number);
   const bolsterVariants = refsOf(uses, "bolster");
   const templateIds = refsOf(uses, "template").map(Number);
-  if (pillowIds.length) await deleted(admin.from("bom_lines").delete().eq("item_id", itemId).in("product_id", pillowIds));
+  if (pillowIds.length) await done(admin.from("bom_lines").delete().eq("item_id", itemId).in("product_id", pillowIds));
   if (bolsterVariants.length) {
-    await deleted(admin.from("bolster_bom_lines").delete().eq("item_id", itemId).in("variant", bolsterVariants));
+    await done(admin.from("bolster_bom_lines").delete().eq("item_id", itemId).in("variant", bolsterVariants));
   }
   if (templateIds.length) {
     for (const table of TEMPLATE_TABLES) {
-      await deleted(admin.from(table).delete().eq("item_id", itemId).in("template_id", templateIds));
+      await done(admin.from(table).delete().eq("item_id", itemId).in("template_id", templateIds));
     }
+    await done(
+      admin.from("filling_template_placements").update({ made_of_item_id: null }).eq("made_of_item_id", itemId).in("template_id", templateIds),
+    );
   }
 }

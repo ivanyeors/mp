@@ -17,10 +17,14 @@ import {
 } from "@/lib/results/composed-sellable";
 import {
   derivePackList,
+  madeOf,
+  placedItemIds,
   placementKind,
+  toStockLines,
   type BolsterPlacementRow,
   type PillowPlacementRow,
 } from "@/lib/spatial-fillings";
+import { neckNames, neckSupportsIn, shortageNames } from "@/lib/spatial-fillings/filling-groups";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type PrefLine = { item_id: number; quantity: number; category: string };
@@ -97,7 +101,7 @@ export async function loadAssignedBuild(
   } else {
     const { data: snapRows, error: snapErr } = await admin
       .from(isBolster ? "result_bolster_filling_placements" : "result_filling_placements")
-      .select(isBolster ? "slot, item_id" : "section, sub_section, slot, item_id, row_index, offset_x_mm, offset_y_mm")
+      .select(isBolster ? "slot, item_id" : "section, sub_section, slot, item_id, row_index, offset_x_mm, offset_y_mm, made_of_item_id")
       .eq("result_id", row.id)
       .order("slot");
     if (snapErr) return { ok: false, error: snapErr.message };
@@ -147,7 +151,7 @@ export async function loadAssignedBuild(
 
   const composedBomRaw = composed.sellable.bomLines;
   const fillPack = derivePackList(fillingPlacements, tplLines);
-  const fillItemIds = fillPack.map((l) => l.item_id);
+  const fillItemIds = placedItemIds(fillPack);
   const allItemIds = [
     ...new Set([
       ...composedBomRaw.map((l) => l.item_id),
@@ -159,7 +163,7 @@ export async function loadAssignedBuild(
 
   const [{ data: items }, { data: balances }, { data: itemPrices }] = await Promise.all([
     allItemIds.length
-      ? admin.from("items").select("id, name, subtype, category, price_family").in("id", allItemIds)
+      ? admin.from("items").select("id, name, subtype, size, category, price_family").in("id", allItemIds)
       : Promise.resolve({
           data: [] as Array<{
             id: number;
@@ -181,7 +185,7 @@ export async function loadAssignedBuild(
   const itemById = new Map(
     (items ?? []).map((i) => [
       i.id as number,
-      i as { id: number; name: string; subtype: string | null; category: string },
+      i as { id: number; name: string; subtype: string | null; size?: string | null; category: string },
     ]),
   );
   const nameByItem = new Map(
@@ -199,7 +203,7 @@ export async function loadAssignedBuild(
 
   const fillingTemplateLines = fillPack.map((l) => {
     const item = itemById.get(l.item_id);
-    return { item_id: l.item_id, quantity: l.count, category: item ? placementKind(item) : "unknown" };
+    return { item_id: l.item_id, ...madeOf(l), quantity: l.count, category: item ? placementKind(item) : "unknown" };
   });
 
   const assembled = assembleBuild({
@@ -214,7 +218,11 @@ export async function loadAssignedBuild(
   });
   if (!assembled.ok) return assembled;
 
-  const shortages = findStockShortages(assembled.lines, onHandByItem, nameByItem);
+  const shortages = findStockShortages(
+    toStockLines(assembled.lines, neckSupportsIn([...itemById.values()])),
+    onHandByItem,
+    shortageNames(itemById, nameByItem),
+  );
 
   const familyByItem = new Map<number, string | null>(
     (items ?? []).map((i) => [
@@ -272,7 +280,7 @@ export async function loadAssignedBuild(
 
   return {
     ok: true,
-    lines: assembled.lines,
+    lines: assembled.lines.map((l) => (l.role === "filling" ? { ...l, ...neckNames(l, itemById) } : l)),
     cogs: assembled.cogs,
     pricing,
     serviceLines,

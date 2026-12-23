@@ -1,3 +1,4 @@
+import { pieceCost } from "@/lib/spatial-fillings/core";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { syncProductToStripeSafe, type StripeSyncOutcome } from "@/lib/stripe/sync";
 import {
@@ -27,7 +28,7 @@ type VariantRow = {
 };
 
 export type PriceRow = { msrp: string | number | null; compare_at_price?: string | number | null };
-type BomLine = { item_id: number; quantity: number };
+type BomLine = { item_id: number; made_of_item_id?: number | null; quantity: number };
 
 export function resolveVariantPriceRow(
   variant: Pick<VariantRow, "price_key" | "pillow_product_id" | "option1" | "item_id">,
@@ -91,9 +92,9 @@ export function resolveVariantCost(
   if (!components.length) return null;
   let total = 0;
   for (const c of components) {
-    const cost = costByItem.get(c.item_id);
-    if (cost == null) return null;
-    total += cost * c.quantity;
+    if (costByItem.get(c.item_id) == null) return null;
+    if (c.made_of_item_id != null && costByItem.get(c.made_of_item_id) == null) return null;
+    total += pieceCost(c, costByItem) * c.quantity;
   }
   return total;
 }

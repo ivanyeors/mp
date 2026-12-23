@@ -11,6 +11,7 @@ import {
   derivePackList,
   MAX_LAYERS_PER_CELL,
   MAX_OFFSET_MM,
+  placedItemIds,
   rowsToBolsterPlacements,
   rowsToPillowPlacements,
   validateBolsterPlacements,
@@ -75,7 +76,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ templateId
   let placements: Array<{ item_id: number }> = []
   if (tpl.role === 'filling') {
     const table = tpl.kind === 'bolster' ? 'bolster_template_placements' : 'filling_template_placements'
-    const cols = tpl.kind === 'bolster' ? 'slot,item_id' : 'section,sub_section,slot,item_id,row_index,insert_order,offset_x_mm,offset_y_mm'
+    const cols = tpl.kind === 'bolster' ? 'slot,item_id' : 'section,sub_section,slot,item_id,row_index,insert_order,offset_x_mm,offset_y_mm,made_of_item_id'
     const { data: pl, error: pErr } = await admin.from(table).select(cols).eq('template_id', id).order('slot')
     if (pErr) return NextResponse.json({ error: pErr.message }, { status: 500 })
     placements = (pl ?? []) as unknown as Array<{ item_id: number }>
@@ -122,6 +123,7 @@ const PlacementRowSchema = z.object({
   insert_order: z.number().int().min(1).nullable().optional(),
   offset_x_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
   offset_y_mm: z.number().int().min(-MAX_OFFSET_MM).max(MAX_OFFSET_MM).nullable().optional(),
+  made_of_item_id: z.number().int().positive().nullable().optional(),
 })
 
 const UpdateSchema = z.object({
@@ -185,6 +187,23 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ templateId:
     if (!free.ok) return NextResponse.json({ error: free.error }, { status: 409 })
   }
 
+  const placementRows = parsed.data.placements
+  if (placementRows) {
+    if (tpl.role !== 'filling') {
+      return NextResponse.json(
+        { error: 'Only filling templates can have placements.' },
+        { status: 400 },
+      )
+    }
+    const cats = await lookupPlacementKinds(admin, placedItemIds(placementRows))
+    if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 })
+    const valid =
+      kind === 'bolster'
+        ? validateBolsterPlacements(rowsToBolsterPlacements(placementRows), cats.byId)
+        : validatePillowPlacements(rowsToPillowPlacements(placementRows), cats.byId, { requireNeckFilling: true })
+    if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 })
+  }
+
   const { error: upErr } = await admin
     .from('bom_templates')
     .update({ name: nextName, notes: nextNotes, is_active: nextActive })
@@ -230,28 +249,13 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ templateId:
     }
   }
 
-  if (parsed.data.placements !== undefined) {
-    if (tpl.role !== 'filling') {
-      return NextResponse.json(
-        { error: 'Only filling templates can have placements.' },
-        { status: 400 },
-      )
-    }
-    const rows = parsed.data.placements
-    const cats = await lookupPlacementKinds(admin, rows.map((r) => r.item_id))
-    if (!cats.ok) return NextResponse.json({ error: cats.error }, { status: 400 })
-
-    const isBolster = tpl.kind === 'bolster'
-    const valid = isBolster
-      ? validateBolsterPlacements(rowsToBolsterPlacements(rows), cats.byId)
-      : validatePillowPlacements(rowsToPillowPlacements(rows), cats.byId)
-    if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 })
-
+  if (placementRows) {
+    const isBolster = kind === 'bolster'
     const table = isBolster ? 'bolster_template_placements' : 'filling_template_placements'
-    const payload = rows.map((r) =>
+    const payload = placementRows.map((r) =>
       isBolster
         ? { template_id: id, slot: r.slot, item_id: r.item_id }
-        : { template_id: id, section: r.section, sub_section: r.sub_section, slot: r.slot, item_id: r.item_id, row_index: r.row_index ?? null, insert_order: r.insert_order ?? null, offset_x_mm: r.offset_x_mm ?? null, offset_y_mm: r.offset_y_mm ?? null },
+        : { template_id: id, section: r.section, sub_section: r.sub_section, slot: r.slot, item_id: r.item_id, row_index: r.row_index ?? null, insert_order: r.insert_order ?? null, offset_x_mm: r.offset_x_mm ?? null, offset_y_mm: r.offset_y_mm ?? null, made_of_item_id: r.made_of_item_id ?? null },
     )
     const { error: delErr } = await admin.from(table).delete().eq('template_id', id)
     if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })

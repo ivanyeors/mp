@@ -1,7 +1,7 @@
 import { getAdminContext } from "@/lib/auth/admin";
 import { hasPermission } from "@/lib/auth/permissions";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import type { PillowPlacementRow } from "@/lib/spatial-fillings/core";
+import { placedItemIds, type PillowPlacementRow } from "@/lib/spatial-fillings/core";
 import type { FillingItem } from "@/components/configurator/staff-assist-panel";
 import { addonDiscountsOf, type AddonLine } from "@/lib/results/addon-discounts";
 import type { LineDiscount } from "@/lib/staff-orders/shared";
@@ -88,11 +88,11 @@ export async function loadStaffEditResult(
 
   const { data: placements } = await admin
     .from("result_filling_placements")
-    .select("section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm")
+    .select("section, sub_section, slot, item_id, row_index, insert_order, offset_x_mm, offset_y_mm, made_of_item_id")
     .eq("result_id", id)
     .order("slot");
 
-  const placedIds = [...new Set((placements ?? []).map((p) => p.item_id as number))];
+  const placedIds = placedItemIds(placements ?? []);
   const { data: items } = placedIds.length
     ? await admin
         .from("items")

@@ -809,7 +809,7 @@ function Drawing({ pillow }: { pillow: CustomerPillowView }) {
                         dimensionOverrides={pillow.dimensionOverrides}
                     />
                     {pieces > 0 ? (
-                        <PillowContents label="Derived pack list" placements={placements} items={pillow.items} />
+                        <PillowContents label="Derived pack list" placements={placements} items={pillow.items} forStaff />
                     ) : (
                         <p className="text-sm text-muted-foreground">
                             {pillow.template?.name ?? "This pillow"} has no placements laid out yet.

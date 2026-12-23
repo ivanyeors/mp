@@ -28,7 +28,7 @@ export function openCervicalNeckSupportSheet() {
 function CervicalNeckSupportSheetInner() {
   const { m, locale } = useI18n();
   const header = useSlideInHeader("cervical-neck-support");
-  const shopHref = withLocale("/shop/cervical-neck-support", locale);
+  const premiumHref = withLocale("/mpillow-premium", locale);
 
   const [viewportEl, setViewportEl] = React.useState<HTMLDivElement | null>(null);
 
@@ -69,9 +69,11 @@ function CervicalNeckSupportSheetInner() {
 
         <div className={sheetStickyBottomClassName}>
           <div className="flex items-center gap-1.5 px-3 py-2.5 md:gap-3 md:px-6 md:py-4">
-            <Button asChild className="h-auto min-w-0 flex-1 py-2.5 md:h-9 md:flex-none md:py-2">
-              <Link href={shopHref}>{m.slides.cervicalNeckSupport.bottomShop}</Link>
-            </Button>
+            <SheetClose asChild>
+              <Button asChild className="h-auto min-w-0 flex-1 py-2.5 md:h-9 md:flex-none md:py-2">
+                <Link href={premiumHref}>{m.slides.cervicalNeckSupport.bottomPremium}</Link>
+              </Button>
+            </SheetClose>
             <SheetClose asChild>
               <OverlayDismissButton label={m.common.close} variant="inline" className="md:hidden shrink-0" />
             </SheetClose>

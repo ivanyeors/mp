@@ -85,6 +85,7 @@ const template = (id: number, name: string, key: string, over: Record<string, un
 });
 
 const MIX = [piece("center", "middle", 1, 67), piece("left", "front", 1, 69, 0), piece("left", "front", 2, 69, 1)];
+const saved = (rows: ReturnType<typeof piece>[]) => rows.map((r) => ({ ...r, made_of_item_id: null }));
 
 beforeEach(() => {
   h.audit.mockReset();
@@ -183,7 +184,7 @@ describe.each(["crm-fitter", "owner"])("a role with customer-fittings (%s)", (ro
         customer_id: CUSTOMER,
         pillow_size: "L",
         filling_template_id: 57,
-        filling_placements: MIX,
+        filling_placements: saved(MIX),
         linked_by_user_id: `auth-${roleId}`,
         linked_by_profile_id: "p-mei",
       }),
@@ -196,9 +197,41 @@ describe.each(["crm-fitter", "owner"])("a role with customer-fittings (%s)", (ro
         entityType: "customer",
         entityId: CUSTOMER,
         before: null,
-        after: expect.objectContaining({ pillow_size: "L", filling_template_id: 57, pieces: 3, filling_placements: MIX }),
+        after: expect.objectContaining({ pillow_size: "L", filling_template_id: 57, pieces: 3, filling_placements: saved(MIX) }),
       }),
     );
+  });
+
+  it("keeps the filling a Neck support is made of, and draws it from the pillow on record", async () => {
+    const mix = [piece("left", "front", 1, 69), { ...piece("center", "middle", 1, 90), made_of_item_id: 68 }];
+    const res = await post({ size: "L", fillingTemplateId: 57, placements: mix });
+    expect(res.status).toBe(200);
+    expect(h.db.customer_pillows[0].filling_placements).toEqual([{ ...mix[0], made_of_item_id: null }, mix[1]]);
+    const { pillow } = await res.json();
+    expect(pillow.placements).toEqual(expect.arrayContaining([expect.objectContaining({ item_id: 90, made_of_item_id: 68 })]));
+    expect(pillow.items.map((i: { id: number }) => i.id)).toEqual(expect.arrayContaining([68, 69, 90]));
+  });
+
+  it("refuses a Neck support nobody chose a filling for, and saves the one Staff picked over the recipe's", async () => {
+    h.db.filling_template_placements.push({ template_id: 57, ...piece("center", "middle", 3, 90), made_of_item_id: 68 } as never);
+    const neck = (slot: number, madeOf: number | null) => ({ ...piece("center", "middle", slot, 90), made_of_item_id: madeOf });
+    for (const placements of [[neck(1, null)], [neck(1, 68), neck(2, null)], [piece("center", "middle", 1, 90)]]) {
+      const res = await post({ size: "L", fillingTemplateId: 57, placements });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Choose which filling the Cervical Neck Support is made of." });
+    }
+    expect(h.db.customer_pillows).toHaveLength(0);
+    expect((await post({ size: "L", fillingTemplateId: 57, placements: [neck(1, 69)] })).status).toBe(200);
+    expect(h.db.customer_pillows[0]).toMatchObject({ filling_template_id: 57, filling_placements: [neck(1, 69)] });
+  });
+
+  it("refuses a Neck support made of a case or of an unknown Item", async () => {
+    for (const [madeOf, error] of [[91, /must be made of a filling/], [999, /Unknown item_id: 999/]] as const) {
+      const res = await post({ size: "L", fillingTemplateId: 57, placements: [{ ...piece("center", "middle", 1, 90), made_of_item_id: madeOf }] });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(error);
+    }
+    expect(h.db.customer_pillows).toHaveLength(0);
   });
 
   it("re-adjusts again over the last one, keeping the mix it replaced in the audit log", async () => {
@@ -210,7 +243,7 @@ describe.each(["crm-fitter", "owner"])("a role with customer-fittings (%s)", (ro
     expect(h.audit).toHaveBeenLastCalledWith(
       expect.objectContaining({
         before: { pillow_size: "L", filling_template_id: 57, filling_placements: MIX },
-        after: expect.objectContaining({ filling_placements: next }),
+        after: expect.objectContaining({ filling_placements: saved(next) }),
       }),
     );
   });

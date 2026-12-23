@@ -95,7 +95,7 @@ describe("the draft mix route", () => {
   });
 
   it("validates the mix at the tier it is drawn for", () => {
-    expect(src).toMatch(/validatePillowPlacements\(placements, kinds\.byId, \{ tier: input\.tier \}\)/);
+    expect(src).toMatch(/validatePillowPlacements\(placements, kinds\.byId, \{ tier: input\.tier, requireNeckFilling: true \}\)/);
   });
 });
 
