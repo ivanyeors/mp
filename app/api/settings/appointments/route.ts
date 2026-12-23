@@ -132,6 +132,16 @@ export async function PUT(req: Request) {
     ),
   };
 
+  const changesSeats = input.homeVisitSeats !== undefined || input.slotCapacity !== undefined;
+  if (changesSeats && merged.homeVisitSeats > merged.slotCapacity) {
+    return NextResponse.json(
+      {
+        error: `Team members on a home visit (${merged.homeVisitSeats}) can't be more than People per time slot (${merged.slotCapacity}). No home visit could be booked.`,
+      },
+      { status: 400 },
+    );
+  }
+
   let availability: WeeklyAvailability;
   if (input.availability) {
     const problem = validateAvailability(input.availability);

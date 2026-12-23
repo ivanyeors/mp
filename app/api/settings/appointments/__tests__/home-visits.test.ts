@@ -25,6 +25,7 @@ beforeEach(() => {
 describe("PUT /api/settings/appointments — home visits", () => {
   it("saves every home visit setting, and a later save of something else keeps them", async () => {
     const set = {
+      slotCapacity: 4,
       homeVisitsEnabled: true,
       homeVisitMinutes: 240,
       homeVisitExtraPersonMinutes: 0,
@@ -56,5 +57,26 @@ describe("PUT /api/settings/appointments — home visits", () => {
   ])("refuses %s = %j", async (field, value) => {
     expect((await put({ [field]: value })).status).toBe(400);
     expect(h.db.site_settings).toEqual([]);
+  });
+
+  it("refuses more team members on a visit than people per time slot, whichever of the two is changed", async () => {
+    const over = await put({ homeVisitSeats: 3 });
+    expect(over.status).toBe(400);
+    expect((await over.json()).error).toBe(
+      "Team members on a home visit (3) can't be more than People per time slot (2). No home visit could be booked.",
+    );
+    expect(h.db.site_settings).toEqual([]);
+
+    expect((await put({ homeVisitSeats: 3, slotCapacity: 3 })).status).toBe(200);
+    expect((await put({ slotCapacity: 2 })).status).toBe(400);
+    expect(saved()).toMatchObject({ homeVisitSeats: 3, slotCapacity: 3 });
+  });
+
+  it("still saves other settings when seats above the slot size are already stored", async () => {
+    h.db.site_settings = [
+      { key: "appointments_home_visit_seats", value: "3" },
+      { key: "appointments_slot_capacity", value: "1" },
+    ];
+    expect((await put({ venue: "Elsewhere" })).status).toBe(200);
   });
 });
