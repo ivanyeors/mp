@@ -1332,15 +1332,15 @@
   "product-builder-rules-engine-change-rule": {
     "w": 1024,
     "h": 800,
-    "sig": "101-1639c23c",
-    "hash": "189c025412",
+    "sig": "103-8c247f39",
+    "hash": "c17a78ae0e",
     "marks": []
   },
   "product-builder-rules-engine-simulate": {
     "w": 1024,
     "h": 800,
-    "sig": "83-b82d2407",
-    "hash": "1de2cf50d8",
+    "sig": "87-7630c4da",
+    "hash": "48d4732f8b",
     "marks": []
   },
   "product-builder-rules-engine-tour": {
