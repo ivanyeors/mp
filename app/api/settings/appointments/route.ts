@@ -17,6 +17,7 @@ import {
   type WeeklyAvailability,
 } from "@/lib/appointments/settings";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
+import { isSgPostalSector } from "@/lib/appointments/home-visit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -59,7 +60,11 @@ const PutSchema = z.object({
   homeVisitTravelMinutes: homeVisitNumber("homeVisitTravelMinutes"),
   homeVisitLeadDays: homeVisitNumber("homeVisitLeadDays"),
   homeVisitSeats: homeVisitNumber("homeVisitSeats"),
-  homeVisitExcludedSectors: z.array(z.string().regex(/^\d{2}$/)).max(100).transform(normalizeSectors).optional(),
+  homeVisitExcludedSectors: z
+    .array(z.string().refine(isSgPostalSector, "not a Singapore postal sector"))
+    .max(100)
+    .transform(normalizeSectors)
+    .optional(),
   availability: z
     .array(
       z.array(z.object({ start: z.string().max(5), end: z.string().max(5) })).max(8),
@@ -93,10 +98,11 @@ export async function PUT(req: Request) {
   }
 
   const admin = supabaseAdmin();
-  const { data } = await admin
+  const { data, error: readError } = await admin
     .from("site_settings")
     .select("key, value")
     .in("key", [...APPOINTMENT_SETTING_KEYS]);
+  if (readError) return NextResponse.json({ error: readError.message }, { status: 500 });
   const stored: Record<string, string> = {};
   for (const row of data ?? []) stored[row.key] = row.value;
 

@@ -357,6 +357,17 @@ describe("booking", () => {
     expect(urls()).toContain("/api/appointments/slots?date=2027-01-08&party=1&visit=home");
   });
 
+  it("treats a time that stopped being bookable as taken: its own words, the time cleared, the times asked again", async () => {
+    await ready();
+    bookReply = { status: 400, body: { error: "That time is not a bookable slot", code: "slot_unavailable" } };
+    fetchMock.mockClear();
+    await book();
+    expect(host.textContent).toContain("That time was just taken. Please pick another.");
+    expect(host.textContent).not.toContain("not a bookable slot");
+    expect(submitButton().disabled).toBe(true);
+    expect(urls()).toContain("/api/appointments/slots?date=2027-01-08&party=1&visit=home");
+  });
+
   it("tells a studio customer that the Location closed, not that the time was taken", async () => {
     await show({ homeVisits: null, initialVisit: "studio" });
     await choose(field("booking-location"), "Studio One");

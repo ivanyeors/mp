@@ -209,12 +209,14 @@ export function HomeVisitSummary({
   span,
   address,
   feeLabel,
+  feeUnread,
   note,
 }: {
   when: string | null;
   span: string;
   address: string | null;
   feeLabel: string | null;
+  feeUnread?: boolean;
   note: string | null;
 }) {
   const { m } = useI18n();
@@ -241,7 +243,9 @@ export function HomeVisitSummary({
         </p>
       ) : null}
       <div className="flex flex-col gap-2 border-t pt-3">
-        <p className="font-medium">{feeLabel ? t.feeLine.replace("{fee}", feeLabel) : t.feeNone}</p>
+        {feeUnread ? null : (
+          <p className="font-medium">{feeLabel ? t.feeLine.replace("{fee}", feeLabel) : t.feeNone}</p>
+        )}
         {note ? <p className="text-muted-foreground">{note}</p> : null}
         <p className="flex items-start gap-2 text-muted-foreground">
           <Info aria-hidden className="mt-0.5 size-4 shrink-0" />

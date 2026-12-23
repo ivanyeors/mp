@@ -20,7 +20,10 @@ vi.mock("@/lib/appointments/book-slot", () => ({
     homeVisits: h.homeVisits,
   }),
 }));
-vi.mock("@/lib/appointments/reschedule", () => ({ findOwnedBooking: async () => h.owned }));
+vi.mock("@/lib/appointments/reschedule", async (original) => ({
+  ...(await original<typeof import("@/lib/appointments/reschedule")>()),
+  findOwnedBooking: async () => h.owned,
+}));
 vi.mock("@/lib/auth/user", () => ({ getAuthUser: async () => h.user }));
 vi.mock("@/lib/auth/customer-identity", () => ({
   linkCustomerToAuthUser: async () => ({ id: "cust-1", email: "ada@example.com" }),
@@ -203,6 +206,21 @@ describe("GET /api/appointments/slots — visit=home", () => {
     const tooSoon = await (await get("date=2026-11-25&visit=home&exclude=ev-1")).json();
     expect(tooSoon.slots).toEqual([]);
     expect(tooSoon.suggestions[0].date).toBe("2026-11-26");
+  });
+
+  it("leaves the visit's own time out of the times to move it to", async () => {
+    h.stored = ON;
+    h.user = { email: "ada@example.com" };
+    h.owned = ownVisit;
+    h.freeBusy.mockResolvedValue([]);
+    const body = await (await get("date=2026-11-28&visit=home&exclude=ev-1")).json();
+    expect(body.slots.map((s: { startIso: string }) => s.startIso)).not.toContain("2026-11-28T02:00:00.000Z");
+  });
+
+  it("gives nothing for the caller's own home visit once it can no longer be changed", async () => {
+    h.user = { email: "ada@example.com" };
+    h.owned = { event: { ...ownVisit.event, startsAt: "2026-11-24T06:00:00Z", endsAt: "2026-11-24T08:30:00Z" } };
+    expect((await get("date=2026-11-27&visit=home&exclude=ev-1")).status).toBe(404);
   });
 
   it("while the service is off, gives nothing for a visit that is not the caller's, or not a home visit", async () => {

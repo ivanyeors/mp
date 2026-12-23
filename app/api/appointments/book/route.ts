@@ -155,7 +155,7 @@ export async function POST(req: Request) {
   const endIso = new Date(startMs + spanMs).toISOString();
   const offerable = parsed.visit === "home" ? isOfferableHomeVisitSlot : isOfferableSlot;
   if (!offerable(startIso, endIso, settings, new Date(), party)) {
-    return NextResponse.json({ error: "That time is not a bookable slot" }, { status: 400 });
+    return NextResponse.json({ error: "That time is not a bookable slot", code: "slot_unavailable" }, { status: 400 });
   }
 
   try {

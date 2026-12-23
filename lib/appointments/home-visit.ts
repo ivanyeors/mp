@@ -26,12 +26,17 @@ export function visitKindOf(privateProps: Record<string, string> | null | undefi
 
 export type SgPostalCode = { postalCode: string; sector: string };
 
+export function isSgPostalSector(sector: string): boolean {
+  if (!/^\d{2}$/.test(sector)) return false;
+  const n = Number(sector);
+  return n >= 1 && n <= 82 && n !== 74;
+}
+
 export function parseSgPostalCode(input: string): SgPostalCode | null {
   const postalCode = input.trim();
   if (!/^\d{6}$/.test(postalCode)) return null;
   const sector = postalCode.slice(0, 2);
-  const n = Number(sector);
-  return n >= 1 && n <= 82 && n !== 74 ? { postalCode, sector } : null;
+  return isSgPostalSector(sector) ? { postalCode, sector } : null;
 }
 
 export type HomeVisitAreaResult = "ok" | "invalid" | "outside";
@@ -55,7 +60,7 @@ export function homeVisitSpanMinutes(
 export type HomeVisitBooking = Pick<
   AppointmentSettings,
   "homeVisitMinutes" | "homeVisitExtraPersonMinutes" | "homeVisitExcludedSectors"
-> & { leadDays: number; feeLabel: string | null };
+> & { leadDays: number; feeLabel: string | null; feeUnread?: boolean };
 
 export type HomeAddress = {
   postalCode: string;

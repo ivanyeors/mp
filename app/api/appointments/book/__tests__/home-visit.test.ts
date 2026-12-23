@@ -211,7 +211,11 @@ describe("POST /api/appointments/book — visit: home", () => {
   it("logs no address", async () => {
     const logs = (["error", "warn", "log", "info"] as const).map((k) => vi.spyOn(console, k).mockImplementation(() => {}));
     await post();
-    vi.stubGlobal("fetch", async () => new Response("nope", { status: 500 }));
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? new Response(`Invalid event: ${String(init.body)}`, { status: 500 })
+        : Response.json({ items: [] }),
+    );
     expect((await post()).status).toBe(502);
     expect(JSON.stringify(logs.map((l) => l.mock.calls))).not.toContain("Example Street");
     logs.forEach((l) => l.mockRestore());

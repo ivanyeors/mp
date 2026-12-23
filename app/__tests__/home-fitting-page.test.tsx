@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/appointments/home-visit-offer", () => ({ loadHomeVisitOffer: h.loadHomeVisitOffer }));
 vi.mock("@/lib/pricing/service-prices", async (original) => ({
   ...(await original<object>()),
-  loadHomeVisitFee: h.loadHomeVisitFee,
+  readHomeVisitFee: h.loadHomeVisitFee,
 }));
 vi.mock("@/lib/page-faq", () => ({ getPageFaq: h.getPageFaq }));
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => ({}) }));

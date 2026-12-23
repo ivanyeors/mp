@@ -329,8 +329,12 @@ export function BookingFlow({
     setError(body?.error ?? t.errorGeneric);
   }
 
+  function slotGone(status: number, body: { code?: string } | null): boolean {
+    return (status === 409 && !body?.code) || body?.code === "slot_unavailable";
+  }
+
   function refusal(status: number, body: { code?: string; error?: string } | null): string {
-    if (status === 409 && !body?.code) return t.errorSlotTaken;
+    if (slotGone(status, body)) return t.errorSlotTaken;
     switch (body?.code) {
       case "home_visits_disabled":
         return t.homeVisit.errorDisabled;
@@ -398,7 +402,7 @@ export function BookingFlow({
       }
       const body = await res.json().catch(() => null);
       setError(refusal(res.status, body));
-      if (res.status === 409 && !body?.code) {
+      if (slotGone(res.status, body)) {
         setSlot(null);
         setRefreshKey((k) => k + 1);
         openDays.forget();
@@ -784,6 +788,7 @@ export function BookingFlow({
           span={homeSpan}
           address={homeAddressReady(address, home) ? formatHomeAddress(homeAddressBody(address)) : null}
           feeLabel={home.feeLabel}
+          feeUnread={home.feeUnread}
           note={homeNote}
         />
       ) : null}

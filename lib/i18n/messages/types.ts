@@ -281,6 +281,7 @@ export type Messages = {
       phrases: {
         feeCharged: string;
         feeNone: string;
+        feeUnknown: string;
         leadTimeSameDay: string;
         leadTimeNextDay: string;
         leadTimeDays: string;

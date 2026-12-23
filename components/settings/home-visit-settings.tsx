@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { formatMinutes } from "@/lib/appointments/duration";
-import { homeVisitSpanMinutes, parseSgPostalCode } from "@/lib/appointments/home-visit";
+import { homeVisitSpanMinutes, isSgPostalSector } from "@/lib/appointments/home-visit";
 import { HOME_VISIT_BOUNDS, normalizeSectors, type AppointmentSettings } from "@/lib/appointments/settings";
 import { homeVisitWithTravel } from "@/lib/appointments/slots";
 
@@ -92,7 +92,7 @@ function ExcludedAreas({
 
   const add = () => {
     if (!text) return;
-    if (!parseSgPostalCode(`${text}0000`)) {
+    if (!isSgPostalSector(text)) {
       setError(`${text} isn't the start of a Singapore postal code. Use two digits from 01 to 82, except 74.`);
       return;
     }

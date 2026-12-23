@@ -437,6 +437,7 @@ export const zhCN: Messages = {
       phrases: {
         feeCharged: "上门费为 {homeVisitFee}。",
         feeNone: "不收上门费。",
+        feeUnknown: "预约时我们会确认是否收取上门费。",
         leadTimeSameDay: "可预约当天",
         leadTimeNextDay: "最早可预约次日",
         leadTimeDays: "需至少提前 {leadDays} 天预约",

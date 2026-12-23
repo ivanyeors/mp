@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakeDb } from "@/lib/supabase/__tests__/fake-admin";
 
-const h = vi.hoisted(() => ({ db: {} as FakeDb }));
+const h = vi.hoisted(() => ({ db: {} as FakeDb, readFails: false, upsert: vi.fn() }));
 
 vi.mock("@/lib/auth/admin", () => ({ requireAdmin: async () => null }));
 vi.mock("@/lib/cache/invalidate", () => ({ invalidateTag: vi.fn() }));
 vi.mock("@/lib/supabase/server", async () => {
   const { fakeSupabaseAdmin } = await import("@/lib/supabase/__tests__/fake-admin");
-  return { supabaseAdmin: () => fakeSupabaseAdmin(h.db) };
+  const down = { from: () => ({ select: () => ({ in: async () => ({ data: null, error: { message: "down" } }) }), upsert: h.upsert }) };
+  return { supabaseAdmin: () => (h.readFails ? down : fakeSupabaseAdmin(h.db)) };
 });
 
 const { PUT } = await import("../route");
@@ -20,6 +21,8 @@ const saved = () =>
 
 beforeEach(() => {
   h.db = { site_settings: [] };
+  h.readFails = false;
+  h.upsert.mockClear();
 });
 
 describe("PUT /api/settings/appointments — home visits", () => {
@@ -54,9 +57,18 @@ describe("PUT /api/settings/appointments — home visits", () => {
     ["homeVisitMinutes", 45.5],
     ["homeVisitsEnabled", "yes"],
     ["homeVisitExcludedSectors", ["5"]],
+    ["homeVisitExcludedSectors", ["74"]],
+    ["homeVisitExcludedSectors", ["00"]],
+    ["homeVisitExcludedSectors", ["83"]],
   ])("refuses %s = %j", async (field, value) => {
     expect((await put({ [field]: value })).status).toBe(400);
     expect(h.db.site_settings).toEqual([]);
+  });
+
+  it("saves nothing when the stored settings cannot be read, so defaults never overwrite them", async () => {
+    h.readFails = true;
+    expect((await put({ homeVisitsEnabled: true })).status).toBe(500);
+    expect(h.upsert).not.toHaveBeenCalled();
   });
 
   it("refuses more team members on a visit than people per time slot, whichever of the two is changed", async () => {

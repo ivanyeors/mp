@@ -32,7 +32,9 @@ owner's to change.
 - **Notice and area.** Bookable from 2 Singapore calendar days ahead, at any valid Singapore postal
   code (sector 01 to 82 except 74) whose sector Staff have not excluded.
 - **The address is only on the event.** The customer is a guest of that event. The address never goes
-  into a URL, an analytics event, a log line, the AI chat or a table of ours. My bookings and the
+  into a URL of ours, an analytics event, a log line, the AI chat or a table of ours. The one link
+  that carries it is the Admin Panel calendar's map link, which opens Google Maps for **Staff** on
+  their way to the visit: Google already holds the address on the event. My bookings and the
   calendar's place name say "Home visit", and the calendar file says "Your home". The morning-of
   WhatsApp reminder says only "your home": the address is never sent to Meta. The customer's own
   Account → Bookings page reads it from the event and shows it to them alone.

@@ -84,9 +84,11 @@ export function HomeFittingSection({
                   ))}
                 </ul>
 
-                <p className="mt-6 text-sm font-medium">
-                  {pickFeeLine(terms.fee, { charged: t.feeCharged, none: t.feeNone })}
-                </p>
+                {terms.fee === null ? null : (
+                  <p className="mt-6 text-sm font-medium">
+                    {pickFeeLine(terms.fee, { charged: t.feeCharged, none: t.feeNone, unknown: "" })}
+                  </p>
+                )}
               </CardContent>
 
               <CardFooter className="mt-auto p-5 pt-0 md:p-7 md:pt-0">

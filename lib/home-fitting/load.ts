@@ -2,7 +2,7 @@ import { loadHomeVisitOffer } from "@/lib/appointments/home-visit-offer";
 import { getPageFaq } from "@/lib/page-faq";
 import { HOME_FITTING_FAQ_SURFACE, type FaqPageSet } from "@/lib/page-faq/types";
 import { loadServiceCopyValues, type ServiceCopyValues } from "@/lib/pricing/service-copy";
-import { loadHomeVisitFee } from "@/lib/pricing/service-prices";
+import { readHomeVisitFee } from "@/lib/pricing/service-prices";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 import type { HomeFittingTerms } from "./terms";
@@ -17,7 +17,7 @@ export type HomeFittingSectionData = HomeFittingOffer & {
 export async function loadHomeFittingOffer(): Promise<HomeFittingOffer> {
   const [{ enabled, visitMinutes, extraPersonMinutes, leadDays }, fee] = await Promise.all([
     loadHomeVisitOffer(),
-    loadHomeVisitFee(supabaseAdmin()),
+    readHomeVisitFee(supabaseAdmin()),
   ]);
   return { enabled, terms: { fee, visitMinutes, extraPersonMinutes, leadDays } };
 }

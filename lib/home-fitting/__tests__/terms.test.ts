@@ -35,6 +35,13 @@ describe("home fitting copy", () => {
     expect(zh).not.toContain("不收上门费");
   });
 
+  it("promises neither a fee nor none when the fee could not be read", () => {
+    const en = shown(enUS, { fee: null });
+    expect(en.match(/We'll confirm any home visit fee when you book\./g)).toHaveLength(2);
+    expect(en).not.toMatch(/no call-out fee|\$0\b|home visit fee is/);
+    expect(shown(zhCN, { fee: null })).not.toMatch(/不收上门费|\$0\b|\{\w+\}/);
+  });
+
   it.each([enUS, zhCN])("leaves no placeholder unfilled", (messages) => {
     expect(shown(messages, { fee: 80 })).not.toMatch(/\{\w+\}/);
   });

@@ -31,3 +31,11 @@ create table empty_case.landing_sections (like public.landing_sections including
 create schema no_pick_case;
 create table no_pick_case.landing_sections (like public.landing_sections including all);
 insert into no_pick_case.landing_sections (slug, section_type, position) values ('hero', 'hero', 0), ('mbolster', 'product_card', 1);
+
+-- An unpublished reorder that moved Pick your Mpillow itself: every row carries a
+-- draft position (as the reorder route writes them), with Pick at 1.
+create schema moved_pick_case;
+create table moved_pick_case.landing_sections (like public.landing_sections including all);
+insert into moved_pick_case.landing_sections (slug, section_type, position, draft_position) values
+  ('hero', 'hero', 0, 0), ('stories', 'stories', 1, 2), ('pick-your-mpillow', 'pick_your_mpillow', 2, 1),
+  ('mbolster', 'product_card', 3, 3);

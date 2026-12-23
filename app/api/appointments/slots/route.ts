@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { loadOccupancy } from "@/lib/appointments/book-slot";
 import type { VisitKind } from "@/lib/appointments/home-visit";
-import { findOwnedBooking } from "@/lib/appointments/reschedule";
+import { changeWindowOpen, findOwnedBooking } from "@/lib/appointments/reschedule";
 import {
   APPOINTMENT_SETTING_KEYS,
   parseAppointmentSettings,
@@ -27,7 +27,13 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type SlotAsk = { party: number; visit: VisitKind; excludeEventId?: string; moving?: BookedHomeVisit };
+type SlotAsk = {
+  party: number;
+  visit: VisitKind;
+  excludeEventId?: string;
+  moving?: BookedHomeVisit;
+  currentStartMs?: number;
+};
 
 async function occupancyFrom(from: SgtDay, days: number, settings: AppointmentSettings, ask: SlotAsk) {
   const end = addSgtDays(from.y, from.m, from.d, days);
@@ -51,8 +57,11 @@ async function ownBookingAsk(eventId: string, settings: AppointmentSettings): Pr
   const owned = await findOwnedBooking(eventId, owner, settings);
   if (!owned) return null;
   const { event } = owned;
+  if (event.visit === "home" && !changeWindowOpen(event.startsAt, new Date())) return null;
   const own = { party: event.partySize, excludeEventId: event.id };
-  return event.visit === "home" ? { ...own, visit: "home", moving: bookedHomeVisit(event) } : { ...own, visit: "studio" };
+  return event.visit === "home"
+    ? { ...own, visit: "home", moving: bookedHomeVisit(event), currentStartMs: Date.parse(event.startsAt) }
+    : { ...own, visit: "studio" };
 }
 
 export async function GET(req: Request) {
@@ -106,7 +115,9 @@ export async function GET(req: Request) {
     }
     const day = { y: Number(dm![1]), m: Number(dm![2]), d: Number(dm![3]) };
     const occ = await occupancyFrom(day, 1, settings, ask);
-    const slots = listVisitDaySlots(ask.visit, occ, settings, day, new Date(), ask.party, ask.moving);
+    const slots = listVisitDaySlots(ask.visit, occ, settings, day, new Date(), ask.party, ask.moving).filter(
+      (s) => Date.parse(s.startIso) !== ask.currentStartMs,
+    );
     return NextResponse.json({
       ok: true,
       slots,

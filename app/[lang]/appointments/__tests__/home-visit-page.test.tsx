@@ -14,7 +14,7 @@ vi.mock("@/lib/locations", () => ({ readBookingLocations: async () => [] }));
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => ({}) }));
 vi.mock("@/lib/pricing/service-prices", async (original) => ({
   ...(await original<typeof import("@/lib/pricing/service-prices")>()),
-  loadHomeVisitFee: h.fee,
+  readHomeVisitFee: h.fee,
   loadServiceFees: async () => ({ measurement_premium: { msrp: 50 }, measurement_basic: { msrp: 30 } }),
 }));
 
@@ -96,6 +96,11 @@ describe("loadHomeVisitBooking", () => {
     });
     h.fee.mockResolvedValue(39.5);
     expect((await loadHomeVisitBooking())?.feeLabel).toBe("$39.50");
+  });
+
+  it("says the fee is unread, not that there is none, when the fee cannot be read", async () => {
+    h.fee.mockResolvedValue(null);
+    expect(await loadHomeVisitBooking()).toMatchObject({ feeLabel: null, feeUnread: true });
   });
 
   it("is nothing while home visits are off or the settings cannot be read", async () => {

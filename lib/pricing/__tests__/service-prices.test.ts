@@ -6,6 +6,7 @@ import {
   isServiceKey,
   isServiceOffered,
   loadHomeVisitFee,
+  readHomeVisitFee,
   loadServiceFees,
   parseReadjustmentPolicy,
   parseServicePrices,
@@ -85,6 +86,13 @@ describe("loadHomeVisitFee", () => {
     expect(await loadHomeVisitFee(answering(async () => ({ data: null, error: { message: "down" } })))).toBe(0);
     expect(await loadHomeVisitFee(answering(() => Promise.reject(new Error("fetch failed"))))).toBe(0);
     expect(log).toHaveBeenCalledTimes(2);
+    log.mockRestore();
+  });
+
+  it("can tell a failed read from a fee of 0", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await readHomeVisitFee(answering(async () => ({ data: null, error: { message: "down" } })))).toBeNull();
+    expect(await readHomeVisitFee(db(rows))).toBe(0);
     log.mockRestore();
   });
 });

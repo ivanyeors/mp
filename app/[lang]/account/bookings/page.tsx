@@ -41,7 +41,7 @@ export default async function AccountBookingsPage({ params }: { params: Promise<
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Bookings</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Your upcoming visits. You can change the date, time or location until the day before the visit.
+          Your upcoming visits. You can change the date and time, or a studio visit&apos;s location, until the day before the visit.
         </p>
       </div>
 

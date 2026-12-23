@@ -5,7 +5,7 @@ import { copyMoney, mapCopyDeep } from "@/lib/pricing/service-copy";
 export const HOME_VISIT_BOOKING_HREF = "/appointments?type=customisation&visit=home";
 
 export type HomeFittingTerms = {
-  fee: number;
+  fee: number | null;
   visitMinutes: number;
   extraPersonMinutes: number;
   leadDays: number;
@@ -20,7 +20,11 @@ export const DEFAULT_HOME_FITTING_TERMS: HomeFittingTerms = {
   leadDays: DEFAULT_APPOINTMENT_SETTINGS.homeVisitLeadDays,
 };
 
-export function pickFeeLine(fee: number, lines: { charged: string; none: string }): string {
+export function pickFeeLine(
+  fee: number | null,
+  lines: { charged: string; none: string; unknown: string },
+): string {
+  if (fee === null) return lines.unknown;
   return fee > 0 ? lines.charged.replaceAll("{homeVisitFee}", copyMoney(fee)) : lines.none;
 }
 
@@ -33,8 +37,12 @@ function leadTimePhrase(leadDays: number, phrases: HomeFittingPhrases): string {
 export function fillHomeFittingCopy<T>(copy: T, terms: HomeFittingTerms, phrases: HomeFittingPhrases): T {
   const visitLength = terms.extraPersonMinutes > 0 ? phrases.visitLengthPerPerson : phrases.visitLengthAnyParty;
   const values: Record<string, string> = {
-    homeVisitFeeLine: pickFeeLine(terms.fee, { charged: phrases.feeCharged, none: phrases.feeNone }),
-    homeVisitFee: copyMoney(terms.fee),
+    homeVisitFeeLine: pickFeeLine(terms.fee, {
+      charged: phrases.feeCharged,
+      none: phrases.feeNone,
+      unknown: phrases.feeUnknown,
+    }),
+    homeVisitFee: copyMoney(terms.fee ?? 0),
     leadTime: leadTimePhrase(terms.leadDays, phrases),
     visitLength: visitLength
       .replaceAll("{visitMinutes}", String(terms.visitMinutes))

@@ -1,5 +1,5 @@
 import { copyMoney } from "@/lib/pricing/service-copy";
-import { loadHomeVisitFee } from "@/lib/pricing/service-prices";
+import { readHomeVisitFee } from "@/lib/pricing/service-prices";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { HomeVisitBooking } from "./home-visit";
 import { DEFAULT_APPOINTMENT_SETTINGS } from "./settings";
@@ -29,12 +29,13 @@ export async function loadHomeVisitOffer(): Promise<HomeVisitOffer> {
 export async function loadHomeVisitBooking(): Promise<HomeVisitBooking | null> {
   const settings = await getAppointmentSettings().catch(() => null);
   if (!settings?.homeVisitsEnabled) return null;
-  const fee = await loadHomeVisitFee(supabaseAdmin());
+  const fee = await readHomeVisitFee(supabaseAdmin());
   return {
     homeVisitMinutes: settings.homeVisitMinutes,
     homeVisitExtraPersonMinutes: settings.homeVisitExtraPersonMinutes,
     homeVisitExcludedSectors: settings.homeVisitExcludedSectors,
     leadDays: settings.homeVisitLeadDays,
-    feeLabel: fee > 0 ? copyMoney(fee) : null,
+    feeLabel: fee ? copyMoney(fee) : null,
+    ...(fee === null ? { feeUnread: true } : {}),
   };
 }

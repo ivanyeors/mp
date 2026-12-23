@@ -496,6 +496,7 @@ export const enUS: Messages = {
       phrases: {
         feeCharged: "The home visit fee is {homeVisitFee}.",
         feeNone: "There's no call-out fee.",
+        feeUnknown: "We'll confirm any home visit fee when you book.",
         leadTimeSameDay: "for the same day",
         leadTimeNextDay: "from the next day",
         leadTimeDays: "from {leadDays} days ahead",

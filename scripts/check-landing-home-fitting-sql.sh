@@ -41,4 +41,8 @@ for schema in empty_case no_pick_case; do
   n=$("${PSQL[@]}" -t -A -c "select count(*) from $schema.landing_sections where slug = 'home-fitting'")
   [ "$n" = 0 ] || { echo "FAIL: $schema got a home fitting row"; exit 1; }
 done
+sed "s/public\.landing_sections/moved_pick_case.landing_sections/g" "$MIGRATION" | "${PSQL[@]}" -1 >/dev/null
+got=$("${PSQL[@]}" -t -A -c "select string_agg(slug || '@' || position || '/' || draft_position, ' ' order by draft_position) from moved_pick_case.landing_sections")
+want="hero@0/0 pick-your-mpillow@2/1 home-fitting@3/2 stories@1/3 mbolster@4/4"
+[ "$got" = "$want" ] || { echo "FAIL: a draft that moved Pick your Mpillow: $got"; exit 1; }
 echo "landing home fitting sql ok (run twice; empty table and no Pick your Mpillow left alone)"
