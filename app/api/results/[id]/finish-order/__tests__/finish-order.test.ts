@@ -134,7 +134,7 @@ const pillowBuild = {
     { item_id: 2, quantity: 2, role: "filling" },
   ],
   cogs: 30,
-  pricing: { goods: 100, services: 0, subtotal: 100, discount: 0, shipping: 10, tax: 0, total: 110 },
+  pricing: { goods: 100, services: 0, subtotal: 100, lineDiscounts: 0, discount: 0, shipping: 10, tax: 0, total: 110 },
   serviceLines: [],
   basePrice: 90,
   shortages: [],
@@ -145,7 +145,7 @@ const bolsterBuild = {
   ...pillowBuild,
   lines: [{ item_id: 9, quantity: 1, role: "composed" }],
   cogs: 12,
-  pricing: { goods: 60, services: 0, subtotal: 60, discount: 0, shipping: 0, tax: 0, total: 60 },
+  pricing: { goods: 60, services: 0, subtotal: 60, lineDiscounts: 0, discount: 0, shipping: 0, tax: 0, total: 60 },
 };
 
 const resultRow = (extra: Row = {}): Row => ({

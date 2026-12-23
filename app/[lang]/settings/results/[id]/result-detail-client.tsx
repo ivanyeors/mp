@@ -2034,10 +2034,20 @@ export default function ResultDetailPage({
             <TableBody>
               {addons.map((line, index) => (
                 <TableRow key={`${line.item_id}-${index}`}>
-                  <TableCell className="text-sm">{line.name}</TableCell>
+                  <TableCell className="text-sm">
+                    {line.name}
+                    {line.discount ? (
+                      <span className="block text-xs font-medium text-green-700 dark:text-green-400">{line.discount}</span>
+                    ) : null}
+                  </TableCell>
                   <TableCell className="tabular-nums">×{line.quantity}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {line.amount != null ? `${row.currency ?? "SGD"} ${line.amount.toFixed(2)}` : "—"}
+                    {line.discount && line.amount != null ? (
+                      <s className="block text-xs text-muted-foreground">
+                        {row.currency ?? "SGD"} {line.amount.toFixed(2)}
+                      </s>
+                    ) : null}
+                    {line.net != null ? `${row.currency ?? "SGD"} ${line.net.toFixed(2)}` : "—"}
                   </TableCell>
                 </TableRow>
               ))}

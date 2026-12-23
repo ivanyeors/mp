@@ -72,6 +72,7 @@ import {
     groupBuildLinesByRole,
     isResultOrderBuildSnapshot,
 } from "@/lib/results/order-build-snapshot";
+import { withDiscountLabel } from "@/lib/pricing/addon-lines";
 import { isStaffBuildSnapshot, staffBuildFillingLabel } from "@/lib/staff-orders/build-snapshot";
 import {
     PAYMENT_EVENT_RETRIES,
@@ -1107,7 +1108,11 @@ export default function OrderDetailPage({
                                                                         className="flex justify-between text-xs gap-2"
                                                                     >
                                                                         <span>
-                                                                            {line.name ?? `Item #${line.item_id}`}
+                                                                            {withDiscountLabel(
+                                                                                line.name ?? `Item #${line.item_id}`,
+                                                                                line.discount,
+                                                                                (n) => `$${n.toFixed(2)}`,
+                                                                            )}
                                                                             {line.category ? (
                                                                                 <span className="text-muted-foreground">
                                                                                     {" "}

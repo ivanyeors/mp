@@ -1,4 +1,6 @@
 import { isBolsterLength, parseAddonQuantities, type BolsterLength } from "@/lib/results/addons";
+import { parseAddonDiscounts, type AddonLine } from "@/lib/results/addon-discounts";
+import type { LineDiscount } from "@/lib/staff-orders/shared";
 import { parseRecommendationRecord } from "@/lib/rules-engine/recommendation-record";
 import { withJourneyOnAccept, withJourneyOnDecline } from "@/lib/rules-engine/journey";
 import type { RuleFlow } from "@/lib/rules-engine/types";
@@ -18,7 +20,7 @@ export type PairedBolster = {
   suggestedLength: string;
   measurements: { height_cm: number; sleep_position: BolsterSleepPosition };
   preferenceLines: Array<{ item_id: number; quantity: number; category: "case" }>;
-  addonLines: Array<{ item_id: number; quantity: number }>;
+  addonLines: AddonLine[];
   recommendationRecord?: Record<string, unknown>;
   assistFilling?: { placements: unknown[]; templateId: number | null };
 };
@@ -27,6 +29,7 @@ export type PairedBolsterSummary = {
   label: string;
   lines: string[];
   ballpark: number | null;
+  lineDiscounts?: number;
   currency: string;
 };
 
@@ -35,6 +38,7 @@ export type PairedPillowSummary = {
   ballpark: number | null;
   currency: string;
   goods?: number | null;
+  lineDiscounts?: number;
   services?: Array<{ label: string; amount: number }>;
 };
 
@@ -45,6 +49,7 @@ export type PairedBolsterAnswers = {
   caseId?: number | null;
   addonIds?: number[];
   addonQuantities?: Record<number, number>;
+  addonDiscounts?: Record<number, LineDiscount>;
   assist?: BolsterAssistDraft;
 };
 
@@ -102,6 +107,7 @@ function parsePairedChoice(raw: unknown, companionId: string): PairedChoice | un
       label: typeof s.label === "string" ? s.label : "Mbolster",
       lines: Array.isArray(s.lines) ? s.lines.filter((l): l is string => typeof l === "string") : [],
       ballpark: typeof s.ballpark === "number" ? s.ballpark : null,
+      ...(isAmount(s.lineDiscounts) ? { lineDiscounts: s.lineDiscounts } : {}),
       currency: typeof s.currency === "string" ? s.currency : "SGD",
     },
   };
@@ -114,6 +120,7 @@ function parseBolsterAnswers(raw: object): PairedBolsterAnswers {
     ...answers,
     ...(isBolsterLength(length) ? { length } : {}),
     ...(answers.addonQuantities ? { addonQuantities: parseAddonQuantities(answers.addonQuantities) } : {}),
+    ...(answers.addonDiscounts ? { addonDiscounts: parseAddonDiscounts(answers.addonDiscounts) } : {}),
     ...(parsed ? { assist: parsed } : {}),
   };
 }
@@ -127,6 +134,7 @@ function parsePairedPillow(raw: Partial<PairedPillowSummary> | undefined): Paire
     currency: typeof raw?.currency === "string" ? raw.currency : "SGD",
   };
   if (isAmount(raw?.goods)) pillow.goods = raw.goods;
+  if (isAmount(raw?.lineDiscounts)) pillow.lineDiscounts = raw.lineDiscounts;
   if (Array.isArray(raw?.services)) {
     pillow.services = raw.services.filter(
       (s): s is { label: string; amount: number } =>
@@ -139,11 +147,12 @@ function parsePairedPillow(raw: Partial<PairedPillowSummary> | undefined): Paire
 export function pairedPillowRows(
   pillow: PairedPillowSummary,
 ): Array<{ key: string; label: string; amount: number | null }> {
-  const whole = [{ key: "pillow", label: pillow.label, amount: pillow.ballpark }];
+  const listed = pillow.ballpark == null ? null : pillow.ballpark + (pillow.lineDiscounts ?? 0);
+  const whole = [{ key: "pillow", label: pillow.label, amount: listed }];
   const services = pillow.services ?? [];
-  if (pillow.ballpark == null || pillow.goods == null || services.length === 0) return whole;
+  if (listed == null || pillow.goods == null || services.length === 0) return whole;
   const sum = services.reduce((s, l) => s + l.amount, pillow.goods);
-  if (Math.abs(sum - pillow.ballpark) >= 0.005) return whole;
+  if (Math.abs(sum - listed) >= 0.005) return whole;
   return [
     { key: "pillow", label: pillow.label, amount: pillow.goods },
     ...services.map((s, i) => ({ key: `service-${i}`, label: s.label, amount: s.amount })),

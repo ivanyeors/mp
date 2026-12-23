@@ -137,6 +137,18 @@ describe("rmaRefundAmount with Staff's line discounts", () => {
     expect(rmaRefundAmount(o, lines, returning("cover"))).toBe(0);
   });
 
+  it("a Result's build with discounted add-ons (list 570.00, 48.00 off, paid 522.00) refunds exactly 522.00; a code's share still isn't taken off a Result Order's line", () => {
+    const build = {
+      ...goods("build", 570),
+      discount_amount: 48,
+      customization_snapshot: { result_id: "res-pillow", product_type: "pillow", build_lines: [] },
+    };
+    const plain = order({ subtotal: 570, discount_amount: 48, total: 522 });
+    expect(rmaRefundAmount(plain, [build], returning("build"))).toBe(522);
+    const withFee = order({ subtotal: 610, discount_amount: 100.2, total: 509.8, coupons: orderWide });
+    expect(rmaRefundAmount(withFee, [build, service("fee", 40)], returning("build"))).toBe(522);
+  });
+
   it("where a scoped code sends it to the list price, takes the line discount off that price", () => {
     const covers = { ...goods("covers", 64), quantity: 2, unit_price: 32, discount_amount: 32 };
     const o = order({ subtotal: 254, discount_amount: 51, total: 203, coupons: { applies_to: { product_ids: ["prod-a"] } } });

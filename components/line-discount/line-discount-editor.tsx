@@ -54,7 +54,7 @@ export function LineDiscountEditor({
                         variant={kind === "amount" ? "secondary" : "ghost"}
                         aria-pressed={kind === "amount"}
                         aria-label="Dollars off"
-                        className="h-7 min-w-9 px-2.5"
+                        className="h-7 min-w-9 px-2.5 max-md:min-w-11"
                         onClick={() => choose("amount")}
                     >
                         $
@@ -65,7 +65,7 @@ export function LineDiscountEditor({
                         variant={kind === "percent" ? "secondary" : "ghost"}
                         aria-pressed={kind === "percent"}
                         aria-label="Percent off"
-                        className="h-7 min-w-9 px-2.5"
+                        className="h-7 min-w-9 px-2.5 max-md:min-w-11"
                         onClick={() => choose("percent")}
                     >
                         %

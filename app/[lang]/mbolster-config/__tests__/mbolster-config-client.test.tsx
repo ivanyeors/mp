@@ -3,7 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { byLabel, click, settle, typeField, until } from "@/components/block-editor/__tests__/dom";
+import { byLabel, click, settle, typeField, until, choose } from "@/components/block-editor/__tests__/dom";
 import { holdCancelDraftKey } from "@/lib/configurator/hold-cancel-restore";
 
 vi.mock("next/navigation", () => ({
@@ -732,6 +732,46 @@ describe("MbolsterConfigClient review step: Staff pay at the counter, guests and
 
     expect(posted("/api/staff-orders/from-result")).toHaveLength(0);
     expect(posted("/api/results/hold")).toHaveLength(1);
+  });
+
+  describe("a discount on an add-on line", () => {
+    const CASE = "Spare camel case";
+    const summary = (label: string) =>
+      [...host.querySelectorAll("*")].find((e) => e.children.length === 0 && e.textContent === label)?.parentElement?.textContent ?? null;
+    beforeEach(() => {
+      addonsFor.medium = [{ item_id: 51, name: CASE, msrp: 40, currency: "SGD", group: "Spare bolster cases" }];
+    });
+    const giveHalf = async () => {
+      await click(await until(() => byLabel(`One more ${CASE}`)));
+      await choose(byLabel(`More for ${CASE}`)!, "Add discount…");
+      await typeField(host.querySelector<HTMLInputElement>("#addon-discount-51")!, "50");
+      await click(byLabel("Apply")!);
+    };
+
+    it("Staff: comes off the total, shows as Line discounts, is sent, and survives a reload", async () => {
+      const staff = <MbolsterConfigClient info={INFO} discoverySourceOptions={[]} staffAssist canTakePayment studios={[STUDIO]} />;
+      await mount(staff);
+      await until(() => host.querySelector('[data-assist-template="11"]'));
+      await giveHalf();
+      expect(summary("Line discounts")).toContain("− SGD 20.00");
+      expect(summary("Total (before tax)")).toContain("SGD 100.00");
+
+      act(() => root?.unmount());
+      host.remove();
+      await mount(staff);
+      await until(() => host.querySelector('[data-addon-row="51"] s'));
+      await until(() => host.querySelector('[data-assist-template="11"]'));
+      await press("Pay in-store");
+      expect(posted("/api/staff-orders/from-result")[0].addonLines).toEqual([
+        { item_id: 51, quantity: 1, discount: { kind: "percent", value: 50 } },
+      ]);
+    });
+
+    it("a customer has no menu", async () => {
+      await mount(<MbolsterConfigClient info={INFO} discoverySourceOptions={[]} />);
+      await click(await until(() => byLabel(`One more ${CASE}`)));
+      expect(byLabel(`More for ${CASE}`)).toBeNull();
+    });
   });
 
   describe("one customisation is one Result however often Pay is pressed", () => {

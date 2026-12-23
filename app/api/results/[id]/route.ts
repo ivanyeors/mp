@@ -4,6 +4,8 @@ import { getStripe } from "@/lib/stripe/client";
 import { attachHoldPaymentIntent } from "@/lib/authorization-hold";
 import { announceHoldAuthorised } from "@/lib/results/hold-authorised";
 import { getSiteOrigin } from "@/lib/site-url";
+import type { AddonLine } from "@/lib/results/addon-discounts";
+import { priceAddonLine, withDiscountLabel } from "@/lib/pricing/addon-lines";
 import { priceResult } from "@/lib/result-pricing";
 import { placedChargeLines, priceComposedBuild, resolvePreferences } from "@/lib/pricing/composed-price";
 import { loadResultServiceLines, quotedServiceLines, sumServiceLines } from "@/lib/pricing/service-lines";
@@ -25,7 +27,6 @@ const PUBLIC_FIELDS =
   "id, status, product_type, suggested_size, suggested_tier, suggested_length, assigned_size, assigned_tier, assigned_length, filling_template_id, preference_lines, addon_lines, shipping_method, shipping_address, shipping_rate, authorized_amount, final_amount, currency, created_at, updated_at, customer_email, payment_intent_id, is_pre_order, paired_build_id";
 
 type PrefLine = { item_id: number; quantity: number; category: string };
-type AddonLine = { item_id: number; quantity: number };
 
 function itemLabel(name: string, subtype: string | null | undefined): string {
   return subtype ? `${name} (${subtype})` : name;
@@ -106,6 +107,14 @@ async function buildPublicSummary(row: {
     const { data: items } = allIds.length
       ? await admin.from("items").select("id, name, subtype, category, price_family").in("id", allIds)
       : { data: [] as Array<{ id: number; name: string; subtype: string | null }> };
+    const { data: prices } = allIds.length
+      ? await admin.from("item_prices").select("item_id, msrp").in("item_id", allIds)
+      : { data: [] as Array<{ item_id: number; msrp: number | null }> };
+    const msrpByItem = new Map(
+      (prices ?? [])
+        .filter((p) => p.msrp != null)
+        .map((p) => [p.item_id as number, Number(p.msrp)]),
+    );
     const nameByItem = new Map(
       (items ?? []).map((i) => [i.id as number, itemLabel(i.name, i.subtype)]),
     );
@@ -117,12 +126,17 @@ async function buildPublicSummary(row: {
     const preferences = preferenceLines.map(
       (l) => `${l.category}: ${nameByItem.get(l.item_id) ?? `Item #${l.item_id}`}`,
     );
-    const addons = addonLines.map(
-      (l) => `${nameByItem.get(l.item_id) ?? `Item #${l.item_id}`} ×${l.quantity}`,
+    const addons = addonLines.map((l) =>
+      withDiscountLabel(
+        `${nameByItem.get(l.item_id) ?? `Item #${l.item_id}`} ×${l.quantity}`,
+        priceAddonLine({ ...l, msrp: msrpByItem.get(l.item_id) ?? null }).applied,
+        (n) => `${row.currency ?? "SGD"} ${n.toFixed(2)}`,
+      ),
     );
 
     let pricing: {
       subtotal: number;
+      lineDiscounts: number;
       services: Array<{ label: string; amount: number }>;
       discount?: { code: string; amount: number };
       shipping: number;
@@ -147,19 +161,6 @@ async function buildPublicSummary(row: {
 
       const composed = composedKey ? await loadComposedSellable(admin, composedKey) : null;
       if (composed?.ok) {
-        const prefAddonIds = [
-          ...preferenceLines.map((l) => l.item_id),
-          ...addonLines.map((l) => l.item_id),
-          ...fillIds,
-        ];
-        const { data: prices } = prefAddonIds.length
-          ? await admin.from("item_prices").select("item_id, msrp").in("item_id", prefAddonIds)
-          : { data: [] as Array<{ item_id: number; msrp: number | null }> };
-        const msrpByItem = new Map(
-          (prices ?? [])
-            .filter((p) => p.msrp != null)
-            .map((p) => [p.item_id as number, Number(p.msrp)]),
-        );
       const familyByItem = new Map<number, string | null>(
         (items ?? []).map((i) => [
           i.id as number,
@@ -178,6 +179,7 @@ async function buildPublicSummary(row: {
             ...addonLines.map((l) => ({
               msrp: msrpByItem.get(l.item_id) ?? null,
               quantity: l.quantity,
+              discount: l.discount,
             })),
             ...placedChargeLines(
               fillLines.map((l) => ({ item_id: l.item_id, count: l.quantity })),
@@ -198,15 +200,16 @@ async function buildPublicSummary(row: {
           : null;
         if (goods.ok && serviceLines) {
           const services = sumServiceLines(serviceLines);
-          const coupon = resultCouponPricing(row.coupon_terms, goods.subtotal);
+          const coupon = resultCouponPricing(row.coupon_terms, goods.net);
           const { shippingAmount, taxAmount } = await resultShippingAndTax(admin, row, {
-            goods: goods.subtotal,
+            goods: goods.net,
             services,
             discount: coupon.discount,
             freeShipping: coupon.freeShipping,
           });
           const repriced = priceResult({
             goods: goods.subtotal,
+            lineDiscounts: goods.lineDiscounts,
             services,
             shipping: shippingAmount,
             tax: taxAmount,
@@ -222,6 +225,7 @@ async function buildPublicSummary(row: {
               ? repriced
               : priceResult({
                   goods: goods.subtotal,
+                  lineDiscounts: goods.lineDiscounts,
                   services: sumServiceLines(quoted),
                   shipping: shippingAmount,
                   tax: taxAmount,
@@ -229,6 +233,7 @@ async function buildPublicSummary(row: {
                 });
           pricing = {
             subtotal: priced.subtotal,
+            lineDiscounts: priced.lineDiscounts,
             services: quoted.map((l) => ({ label: l.label, amount: l.msrp })),
             discount: discountRowOf(row.coupon_code, row.coupon_terms, priced.discount),
             shipping: priced.shipping,

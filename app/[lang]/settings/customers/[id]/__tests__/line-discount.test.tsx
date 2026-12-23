@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DRAFT_PREFIX } from "@/lib/editor-drafts";
 import { orderDraftKey, parseOrderDraft } from "../order-draft";
-import { lineDiscountHint, readLineDiscount } from "../line-discount";
+import { lineDiscountHint, readLineDiscount } from "@/components/line-discount/line-discount";
 
 vi.mock("@/components/ui/select", () => ({
     Select: ({ value, onValueChange, children }: { value: string; onValueChange: (v: string) => void; children: ReactNode }) => (
