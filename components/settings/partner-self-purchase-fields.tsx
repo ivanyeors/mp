@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { formResetRef } from "@/components/ui/form-reset";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export function PartnerField({ partners }: { partners: { id: string; name: string }[] }) {
-  const [partnerId, setPartnerId] = useState("");
+  const [picked, setPicked] = useState("");
+  const partnerId = partners.some((p) => p.id === picked) ? picked : "";
+  const clearOnFormReset = useMemo(() => formResetRef(() => setPicked("")), []);
   return (
     <div className="relative flex flex-col gap-1 text-sm">
       <Label htmlFor="self-purchase-partner" className="font-normal text-muted-foreground">
         Partner
       </Label>
-      <Select value={partnerId} onValueChange={setPartnerId}>
+      <Select value={partnerId} onValueChange={setPicked}>
         <SelectTrigger id="self-purchase-partner" className="w-full min-w-0">
           <SelectValue placeholder="Select partner" />
         </SelectTrigger>
@@ -24,6 +27,7 @@ export function PartnerField({ partners }: { partners: { id: string; name: strin
         </SelectContent>
       </Select>
       <input
+        ref={clearOnFormReset}
         name="partner_id"
         required
         value={partnerId}

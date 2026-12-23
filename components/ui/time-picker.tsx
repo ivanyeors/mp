@@ -5,6 +5,7 @@ import { Clock } from "lucide-react"
 
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
+import { formResetRef } from "@/components/ui/form-reset"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
 // Every time of day the platform asks for goes through TimePicker, never a
@@ -155,6 +156,8 @@ function TimePicker({
   // Uncontrolled, it follows defaultValue until the person picks, as a browser input does.
   const [picked, setPicked] = React.useState<string | null>(null)
   const [open, setOpen] = React.useState(false)
+  // A form's reset puts it back on defaultValue, as it does a browser input.
+  const followFormReset = React.useMemo(() => formResetRef(() => setPicked(null)), [])
   const current = value ?? picked ?? defaultValue
   const chosen = parseClock(current)
   const start = parseClock(openAt) ?? { hour: 9, minute: 0 }
@@ -186,7 +189,7 @@ function TimePicker({
           </span>
         </Button>
       </PopoverTrigger>
-      {name ? <input type="hidden" name={name} value={chosen ? current : ""} /> : null}
+      {name ? <input ref={followFormReset} type="hidden" name={name} value={chosen ? current : ""} /> : null}
       <PopoverContent className="w-auto p-0" align="start" aria-label={ariaLabel ? `${ariaLabel}, choose a time` : "Choose a time"}>
         <div className="flex gap-1 p-2" onKeyDown={moveFocus}>
           <Column
