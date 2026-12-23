@@ -9,7 +9,7 @@ stage.mpillow.com reads the **live** database and live Stripe. Look there; do th
 
 1. Check on live, by migration name, that slice 01's migration is applied before promoting slice 02. The recorded versions differ from the file names.
 2. Promote in this order: 02, then 03 with 04, then 05 (or 03, 04 and 05 together), then 07, 08 and 09. Slice 06 can go at any time.
-3. Get the four cover-and-sewing costs (XS, S, M, L) from the owner and enter them in Costings when slice 05 is promoted. Until then COGS counts the filling twice.
+3. Nothing to enter for the neck support's own cost: the owner said on 2026-12-23 that the four live costs (XS 3, S 10, M 10, L 10) are the cover-and-sewing costs, without the filling.
 4. Do slice 10 part A with slice 06, and part B after slices 05 and 08.
 5. Re-count Results that are held or assigned with no Order and an unanswered neck support (3 archived ones on 2026-12-22), and tell the owner which need an answer.
 
