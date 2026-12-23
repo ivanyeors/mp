@@ -48,7 +48,7 @@ async function namelessToBoard(browser: Browser) {
   await page.click('[data-star-catch="name"] button[type=submit]');
   await stage(page, "result");
   await otherCard;
-  assert.equal(await page.textContent('[data-star-catch="result"] [data-part=shown]'), `Shown as ${shown}`, "the result says the saved name");
+  assert.equal(await page.$('[data-star-catch="result"] [data-action="add-name"]'), null, "once named, the result no longer offers the Add your name link");
   const [own, seen] = await Promise.all([
     page.click('[data-star-catch="result"] [data-action="board"]').then(() => stage(page, "board")).then(() => boardRows(page)),
     boardEverywhere(other.page, opts, true, true),
