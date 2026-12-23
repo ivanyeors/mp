@@ -18,6 +18,7 @@ describe("a saved page asked with a query string", () => {
     ["/blog?q=neck", "/blog/filtered"],
     ["/blog?label=Bolster", "/blog/filtered"],
     ["/faq?q=how-long-delivery", "/faq/question"],
+    ["/appointments?type=customisation", "/appointments/booking"],
   ])("%s is made for the request, by %s", (address, route) => {
     expect(at(address)).toBe(route);
   });
@@ -35,6 +36,7 @@ describe("a saved page asked with a query string", () => {
       ["/shop/slope-mattress/variant", "shop/[slug]/variant"],
       ["/blog/filtered", "blog/(index)/filtered"],
       ["/faq/question", "faq/question"],
+      ["/appointments/booking", "appointments/booking"],
     ]) {
       expect(isPerRequestRoute(route!), route).toBe(true);
       expect(fs.existsSync(path.join(process.cwd(), "app/[lang]", dir!, "page.tsx")), dir).toBe(true);
@@ -42,10 +44,33 @@ describe("a saved page asked with a query string", () => {
     for (const page of ["/shop", "/shop/slope-mattress", "/blog/sleep-tips", "/faq"]) expect(isPerRequestRoute(page), page).toBe(false);
   });
 
-  it("covers every search parameter the per-request pages read", () => {
-    const read = (file: string) => fs.readFileSync(path.join(process.cwd(), "app/[lang]", file), "utf8");
-    const used = (source: string) => [...source.matchAll(/\bsp\.(\w+)/g)].map((m) => m[1]!);
-    for (const name of used(read("shop/(index)/shop-results.tsx"))) expect(at(`/shop?${name}=1`), name).toBe("/shop/filtered");
-    for (const name of used(read("blog/(index)/blog-results.tsx"))) expect(at(`/blog?${name}=1`), name).toBe("/blog/filtered");
+  const READERS: [file: string, read: RegExp, address: string, route: string, params: string[]][] = [
+    ["app/[lang]/shop/(index)/shop-results.tsx", /\bsp\.(\w+)/g, "/shop", "/shop/filtered", ["category", "page", "search", "sort"]],
+    ["app/[lang]/blog/(index)/filtered/page.tsx", /\bquery\.(\w+)/g, "/blog", "/blog/filtered", ["label", "q"]],
+    ["components/marketing/faq-page.tsx", /\bsp\.(\w+)/g, "/faq", "/faq/question", ["q"]],
+    ["app/[lang]/shop/[slug]/variant/page.tsx", /\{ (\w+) \} = await searchParams/g, "/shop/slope-mattress", "/shop/slope-mattress/variant", ["variant"]],
+  ];
+
+  it.each(READERS)("sends every parameter %s reads to the per-request page", (file, read, address, route, params) => {
+    const used = [...new Set([...fs.readFileSync(path.join(process.cwd(), file), "utf8").matchAll(read)].map((m) => m[1]!))].sort();
+    expect(used).toEqual(params);
+    for (const name of used) expect(at(`${address}?${name}=1`), name).toBe(route);
+  });
+
+  it("knows every per-request page that reads the address", () => {
+    const pages = fs
+      .readdirSync(path.join(process.cwd(), "app/[lang]"), { recursive: true, encoding: "utf8" })
+      .filter((file) => /^(shop|blog|faq|appointments)\/.*\.tsx$/.test(file) && !/^shop\/(cart|checkout)\//.test(file))
+      .map((file) => `app/[lang]/${file}`)
+      .filter((file) => /\bsearchParams\b/.test(fs.readFileSync(path.join(process.cwd(), file), "utf8")));
+    expect(pages.sort()).toEqual([
+      "app/[lang]/appointments/booking/page.tsx",
+      "app/[lang]/appointments/confirmed/page.tsx",
+      "app/[lang]/blog/(index)/filtered/page.tsx",
+      "app/[lang]/faq/question/page.tsx",
+      "app/[lang]/shop/(index)/@count/filtered/page.tsx",
+      "app/[lang]/shop/(index)/filtered/page.tsx",
+      "app/[lang]/shop/[slug]/variant/page.tsx",
+    ]);
   });
 });

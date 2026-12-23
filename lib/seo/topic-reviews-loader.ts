@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { tableTag } from "@/lib/cache/public-tables";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { keepOutOfPageCache } from "@/lib/supabase/tagged-fetch";
+import { saveBriefly } from "@/lib/supabase/tagged-fetch";
 import { getGooglePlaceTestimonials } from "@/lib/google/places-reviews";
 import type { GuideTopic } from "@/lib/seo/guides-content";
 import { selectTopicReviews, type RawReview, type TopicReview } from "@/lib/seo/topic-reviews";
@@ -32,7 +32,7 @@ async function getStoreReviews(): Promise<RawReview[]> {
   try {
     return await cachedStoreReviews();
   } catch {
-    await keepOutOfPageCache();
+    await saveBriefly();
     return [];
   }
 }

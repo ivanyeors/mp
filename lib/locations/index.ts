@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { tableTag } from "@/lib/cache/public-tables";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { keepOutOfPageCache } from "@/lib/supabase/tagged-fetch";
+import { saveBriefly } from "@/lib/supabase/tagged-fetch";
 import type { PartnerRow } from "@/lib/partners/types";
 import { isBranch, locationDisplayName, orderWithBranches } from "./branches";
 
@@ -77,7 +77,7 @@ export async function getLocationRows(): Promise<LocationRow[]> {
     return await cachedLocationRows();
   } catch (err) {
     console.error("[getLocationRows]", err instanceof Error ? err.message : err);
-    await keepOutOfPageCache();
+    await saveBriefly();
     return [];
   }
 }

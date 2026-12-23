@@ -88,7 +88,7 @@ for (const [locale, messages] of [["en-US", enUS], ["zh-CN", zhCN]] as const) {
 const COPY_IN_CODE = [
   "app/layout.tsx",
   "lib/seo/jsonld-organization.ts",
-  "app/[lang]/blog/(index)/page.tsx",
+  "app/[lang]/blog/(index)/layout.tsx",
   "app/[lang]/blog/(index)/blog-metadata.ts",
   "app/[lang]/blog/(index)/blog-results.tsx",
   "app/[lang]/mp-config/page.tsx",

@@ -3,6 +3,7 @@ const PAGES: readonly { page: RegExp; params: readonly string[]; route: string }
   { page: /^\/shop\/(?!cart$|checkout$)[^/]+$/, params: ["variant"], route: "variant" },
   { page: /^\/blog$/, params: ["q", "label"], route: "filtered" },
   { page: /^\/faq$/, params: ["q"], route: "question" },
+  { page: /^\/appointments$/, params: ["type"], route: "booking" },
 ];
 
 export function perRequestRoute(path: string, search: URLSearchParams): string | null {

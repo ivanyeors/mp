@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 
 import { tableTag } from "@/lib/cache/public-tables";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { keepOutOfPageCache } from "@/lib/supabase/tagged-fetch";
+import { saveBriefly } from "@/lib/supabase/tagged-fetch";
 
 import type { SlideInPageKey } from "./pages";
 import type { SlideInSectionRow } from "./sections";
@@ -35,7 +35,7 @@ export async function getPublishedSlideInRows(): Promise<PublishedSlideInRow[]> 
     return await cachedPublishedSlideInRows();
   } catch (err) {
     console.error("[getPublishedSlideInRows]", err instanceof Error ? err.message : err);
-    await keepOutOfPageCache();
+    await saveBriefly();
     return [];
   }
 }

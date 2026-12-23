@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getAdminContext } from "@/lib/auth/admin";
 import { getWorkingAs, memberProfiles } from "@/lib/staff/working-as";
+import { FreshPublicPages } from "@/components/settings/fresh-public-pages";
 import { SettingsSidebarNav } from "@/components/settings/settings-sidebar-nav";
 
 export const dynamic = "force-dynamic";
@@ -19,5 +20,10 @@ export default async function SettingsLayout({ children }: { children: React.Rea
         workingAs: { profiles, current: workingAs?.id ?? null },
       }
     : { signedIn: false as const, permissions: [] };
-  return <SettingsSidebarNav initialAuth={initialAuth}>{children}</SettingsSidebarNav>;
+  return (
+    <SettingsSidebarNav initialAuth={initialAuth}>
+      <FreshPublicPages />
+      {children}
+    </SettingsSidebarNav>
+  );
 }

@@ -2,16 +2,19 @@
  * Drives the saved public pages in a real browser: what the address holds
  * (sort, search, question, variant) still works on a page that is saved
  * without it, by full load and by moving inside the site, and no page logs a
- * hydration error.
+ * hydration error. With the database's address it also slows the database down
+ * and expects a skeleton wherever a visitor still waits for one.
  *
- *   node scripts/perf/static-pages-browser.mjs <origin>
+ *   node scripts/perf/static-pages-browser.mjs <origin> [preview database origin]
  *
  * Run against a production build on the preview's stand-in database.
  */
 import { createRequire } from "node:module";
+import { signedInCookies } from "./preview-session.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const origin = process.argv[2] ?? "http://localhost:3210";
+const db = process.argv[3];
 const browser = await chromium.launch();
 let failed = 0;
 const check = (ok, name, detail = "") => {
@@ -57,10 +60,23 @@ await visit("/en-sg/shop", async (page) => {
   await page.waitForTimeout(1500);
   check((await sortMenu(page).innerText()).includes("Low to High"), "shop: the sort menu shows the choice after moving to the sorted page");
   const after = await names(page);
-  check([...after].sort().join() === [...before].sort().join(), "shop: the sorted page lists the same products", after.join(", "));
+  check([...after].sort().join() === [...before].sort().join(), "shop: no product is lost by choosing a sort", after.join(", "));
   await page.goBack();
   await page.waitForTimeout(1500);
   check((await names(page)).join() === before.join(), "shop: Back restores the first order");
+});
+
+let newestFirst = [];
+await visit("/en-sg/shop", async (page) => {
+  newestFirst = await names(page);
+});
+await visit("/en-sg/shop?sort=title", async (page) => {
+  const got = await names(page);
+  check(got.length > 2 && got.join() === [...got].sort().join() && got.join() !== newestFirst.join(), "shop: a sorted address lists the products in that order, not the saved page's", got.join(", "));
+});
+await visit("/en-sg/shop?sort=price-asc", async (page) => {
+  const got = await names(page);
+  check(got.length > 2 && got.join() === [...newestFirst].reverse().join(), "shop: another sort gives another order", got.join(", "));
 });
 
 await visit("/en-sg/shop?sort=price_asc", async (page) => {
@@ -109,6 +125,75 @@ await visit("/en-sg/nope", async (page, response) => {
 await visit("/en-sg/shop/nope", async (page, response) => {
   check(response.status() === 404 && (await page.locator("body").innerText()).trim().length > 20, "an unknown product answers 404 with a page");
 });
+
+/**
+ * Every read takes a second longer. `go` is done on the page that is open, and
+ * a skeleton must show before `ready` does.
+ */
+async function waitsWithSkeleton(name, start, go, ready) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  // A visitor who clicks before the page behind the link was fetched ahead of time.
+  await page.route("**/*", (route) => (route.request().headers()["next-router-prefetch"] ? route.abort() : route.continue()));
+  try {
+    if (start) await page.goto(origin + start, { waitUntil: "load" });
+    if (start) await page.waitForTimeout(1500);
+    await fetch(`${db}/__preview/fail?mode=slow`);
+    const began = Date.now();
+    const went = go(page);
+    const skeleton = page.locator("main .animate-pulse, .animate-pulse.aspect-square, .animate-pulse.aspect-video").locator("visible=true").first();
+    await skeleton.waitFor({ timeout: 25_000 });
+    const seen = Date.now() - began;
+    const early = !(await ready(page).first().isVisible());
+    await went;
+    await ready(page).first().waitFor({ timeout: 40_000 });
+    await skeleton.waitFor({ state: "detached", timeout: 10_000 });
+    check(early, `skeleton: ${name}`, `seen after ${seen} ms, the page after ${Date.now() - began} ms`);
+  } catch (e) {
+    check(false, `skeleton: ${name}`, e.message.split("\n")[0]);
+  } finally {
+    await fetch(`${db}/__preview/fail?mode=off`);
+    await ctx.close();
+  }
+}
+
+if (db) {
+  const rest = (path, init) => fetch(`${db}/rest/v1/${path}`, { headers: { "content-type": "application/json", prefer: "return=representation" }, ...init }).then((r) => r.json());
+  const [like] = await rest("products?slug=eq.accessory");
+  const [variant] = await rest(`product_variants?product_id=eq.${like.id}`);
+  const slug = `skeleton-${Date.now().toString(36)}`;
+  const id = crypto.randomUUID();
+  await rest("products", { method: "POST", body: JSON.stringify({ ...like, id, slug, tags: ["new"] }) });
+  await rest("product_variants", { method: "POST", body: JSON.stringify({ ...variant, id: crypto.randomUUID(), product_id: id, sku: slug }) });
+
+  const card = (page) => page.locator('a[href="/en-sg/shop/accessory"]');
+  const pick = (page, option) => sortMenu(page).click().then(() => page.getByRole("menuitem", { name: option }).click());
+  const cookie = (await signedInCookies(db, "owner@preview.local")).map((c) => `${c.name}=${c.value}`).join("; ");
+  const staffSave = async (path, body) => {
+    const res = await fetch(`${origin}${path}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+  };
+  const [post] = await rest("blog_posts?slug=eq.how-to-choose-the-best-pillow-in-singapore");
+  const savePost = () => staffSave(`/api/blogs/${post.id}`, { author: post.author });
+  const results = (page) => page.getByText(/\d+ Results/);
+
+  await waitsWithSkeleton("choosing a sort on the shop", "/en-sg/shop", (page) => pick(page, "Price: Low to High"), card);
+  await waitsWithSkeleton("following a link to a product nobody has opened", "/en-sg/shop?sort=title", (page) => page.locator(`a[href="/en-sg/shop/${slug}"]`).first().click(), (page) => page.locator('h1:visible'));
+  await staffSave(`/api/shop/products/${like.id}`, { content: like.content });
+  await waitsWithSkeleton("following a link to the shop just after a product was saved", "/en-sg/shop/accessory", (page) => page.locator('main a[href="/en-sg/shop"], nav a[href="/en-sg/shop"]').first().click(), card);
+  await savePost();
+  await waitsWithSkeleton("searching the blog just after a post was saved", "/en-sg/blog", async (page) => { await savePost(); await page.locator("main input").first().pressSequentially("pillow"); }, results);
+  await savePost();
+  await waitsWithSkeleton("opening a filtered blog address", null, (page) => page.goto(`${origin}/en-sg/blog?label=Pillow%20Guide`), results);
+  await waitsWithSkeleton("opening a filtered shop address", null, (page) => page.goto(`${origin}/en-sg/shop?sort=title`), card);
+  // The product itself is read before anything is sent, so the skeleton shows only for as long as the rest takes.
+  const html = await (await fetch(`${origin}/en-sg/shop/accessory?variant=${variant.id}`)).text();
+  const skeletonAt = html.search(/aspect-square w-full animate-pulse/);
+  check(skeletonAt > 0 && skeletonAt < html.indexOf("<h1"), "skeleton: a Google Shopping link to one variant is sent its skeleton ahead of the product");
+
+  for (const table of ["product_variants?product_id", "products?id"]) await rest(`${table}=eq.${id}`, { method: "DELETE" });
+  await staffSave(`/api/shop/products/${like.id}`, { content: like.content });
+}
 
 await browser.close();
 process.exit(failed ? 1 : 0);

@@ -25,6 +25,11 @@ export const PUBLIC_TABLES: ReadonlySet<string> = new Set([
   "slide_in_sections",
 ]);
 
+export const DRAFT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  landing_sections: ["draft_content", "draft_deleted", "draft_position", "draft_visible", "updated_at"],
+  slide_in_sections: ["draft_content", "draft_position", "draft_visible", "updated_at"],
+};
+
 export const VIEW_SOURCES: Readonly<Record<string, readonly string[]>> = {
   customer_purchase_lines: ["order_items", "orders", "pillow_products", "product_variants", "products"],
   variant_stock: ["bolster_bom_lines", "bom_lines", "inventory_transactions", "pillow_products", "product_variants", "products"],

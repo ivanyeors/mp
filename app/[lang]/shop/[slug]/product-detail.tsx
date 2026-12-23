@@ -47,6 +47,9 @@ export async function ProductDetail({ params, initialVariantId }: Props) {
       status: "active",
       category_id: product.category_id,
       limit: 5,
+    }).catch((error: unknown) => {
+      console.error("[shop/product] related products read failed", error instanceof Error ? error.message : error);
+      return { products: [] };
     });
     relatedProducts = products
       .filter((p) => p.id !== product.id)

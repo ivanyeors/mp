@@ -1,4 +1,3 @@
-import { renderPerRequest } from "@/lib/supabase/tagged-fetch";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { sanitizeSearchTerm } from "@/lib/supabase/like-pattern";
 import type { Product, ProductVariant, ProductImage, ProductOption } from "@/lib/types/ecommerce";
@@ -132,10 +131,7 @@ export async function getProducts(opts: GetProductsOpts = {}) {
   query = query.range(from, to);
 
   const { data, error, count } = await query;
-  if (error) {
-    if (!error.code) await renderPerRequest();
-    throw new Error(error.message);
-  }
+  if (error) throw new Error(error.message);
 
   let products = (data ?? []) as (Product & { product_variants: ProductVariant[]; product_images: ProductImage[] })[];
 

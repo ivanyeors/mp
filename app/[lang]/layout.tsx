@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { SiteDocument } from "@/components/site-document";
+import { SkeletonOnClick } from "@/components/skeletons/skeleton-on-click";
 import { DEFAULT_LOCALE, isSupportedLocale, SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/messages";
 import { I18nMessagesProvider } from "@/lib/i18n/messages/provider";
@@ -23,6 +24,7 @@ export default async function LangLayout({
   return (
     <SiteDocument locale={lang}>
       <I18nMessagesProvider locale={lang} messages={messages}>
+        <SkeletonOnClick />
         {children}
       </I18nMessagesProvider>
     </SiteDocument>

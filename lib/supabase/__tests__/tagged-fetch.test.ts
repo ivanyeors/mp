@@ -2,15 +2,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const revalidateTag = vi.fn();
-const connection = vi.fn(async () => {});
+vi.hoisted(async () => {
+  (globalThis as { AsyncLocalStorage?: unknown }).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
+});
 vi.mock("next/cache", () => ({ revalidateTag }));
-vi.mock("next/server", () => ({ connection }));
 
-import { keepOutOfPageCache, renderPerRequest, restCall, taggedFetch } from "../tagged-fetch";
+import { workUnitAsyncStorage, type PrerenderStoreLegacy, type RequestStore } from "next/dist/server/app-render/work-unit-async-storage.external";
+import { DRAFT_ONLY, restCall, saveBriefly, taggedFetch } from "../tagged-fetch";
 
 const REST = "https://db.example/rest/v1";
 const answer = vi.fn<typeof fetch>();
 const tagsOf = () => (answer.mock.calls[0]![1] as { next?: { tags?: string[] } }).next?.tags;
+
+const savedPage = () => ({ type: "prerender-legacy", revalidate: 60, expire: 86_400 }) as PrerenderStoreLegacy;
 
 beforeEach(() => {
   vi.stubGlobal("fetch", answer);
@@ -39,22 +43,25 @@ describe("a read", () => {
     expect(tagsOf()).toEqual(["db:site_settings"]);
   });
 
-  it.each([500, 503, 401, 429])("answered %i keeps the page out of the cache", async (status) => {
+  it.each([500, 503, 401, 429])("answered %i lets the page be saved for a second at most", async (status) => {
     answer.mockResolvedValue(new Response("", { status }));
-    await taggedFetch(`${REST}/products?select=id`);
-    expect(connection).toHaveBeenCalledOnce();
+    const page = savedPage();
+    await workUnitAsyncStorage.run(page, () => taggedFetch(`${REST}/products?select=id`));
+    expect([page.revalidate, page.expire]).toEqual([1, 1]);
   });
 
-  it("that never answered keeps the page out of the cache and still fails", async () => {
+  it("that never answered does the same, and still fails", async () => {
     answer.mockRejectedValue(new TypeError("fetch failed"));
-    await expect(taggedFetch(`${REST}/products?select=id`)).rejects.toThrow("fetch failed");
-    expect(connection).toHaveBeenCalledOnce();
+    const page = savedPage();
+    await expect(workUnitAsyncStorage.run(page, () => taggedFetch(`${REST}/products?select=id`))).rejects.toThrow("fetch failed");
+    expect([page.revalidate, page.expire]).toEqual([1, 1]);
   });
 
-  it.each([200, 404, 406])("answered %i leaves the page to be saved", async (status) => {
+  it.each([200, 404, 406])("answered %i leaves the page to be saved for its own time", async (status) => {
     answer.mockResolvedValue(new Response("", { status }));
-    await taggedFetch(`${REST}/products?select=id`);
-    expect(connection).not.toHaveBeenCalled();
+    const page = savedPage();
+    await workUnitAsyncStorage.run(page, () => taggedFetch(`${REST}/products?select=id`));
+    expect([page.revalidate, page.expire]).toEqual([60, 86_400]);
   });
 });
 
@@ -81,6 +88,38 @@ describe("a write", () => {
     expect(revalidateTag).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["landing_sections", { draft_content: {}, draft_visible: false, updated_at: "now" }],
+    ["landing_sections", { draft_deleted: true, updated_at: "now" }],
+    ["slide_in_sections", { draft_content: null, updated_at: "now" }],
+  ])("of a draft to %s drops nothing: no visitor's page shows it", async (table, body) => {
+    await taggedFetch(`${REST}/${table}?id=eq.1`, { method: "PATCH", body: JSON.stringify(body) });
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["landing_sections", "PATCH", { slug: "new-name", updated_at: "now" }],
+    ["landing_sections", "POST", { section_type: "hero", draft_visible: true }],
+    ["slide_in_sections", "PATCH", { content: {}, draft_content: null }],
+    ["blog_posts", "PATCH", { updated_at: "now" }],
+  ])("of anything a page shows to %s still drops, by %s", async (table, method, body) => {
+    await taggedFetch(`${REST}/${table}?id=eq.1`, { method, body: JSON.stringify(body) });
+    expect(revalidateTag).toHaveBeenCalledWith(`db:${table}`, { expire: 0 });
+  });
+
+  it("its writer marked as a draft drops nothing", async () => {
+    await taggedFetch(`${REST}/blog_posts?id=eq.1`, { method: "PATCH", body: "{}", headers: new Headers({ [DRAFT_ONLY]: "1" }) });
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it.each(["publish_landing_draft", "discard_landing_draft", "restore_landing_snapshot", "publish_slide_in_draft", "discard_slide_in_draft", "restore_slide_in_snapshot"])(
+    "by %s still drops",
+    async (fn) => {
+      await taggedFetch(`${REST}/rpc/${fn}`, { method: "POST", body: "{}" });
+      expect(revalidateTag).toHaveBeenCalledOnce();
+    },
+  );
+
   it("still answers when nothing can be dropped, as in a script", async () => {
     revalidateTag.mockImplementationOnce(() => {
       throw new Error("Invariant: static generation store missing");
@@ -97,13 +136,9 @@ it("leaves sign-in, storage and other hosts alone", async () => {
   expect(answer.mock.calls.every(([, init]) => !(init as { next?: unknown }).next)).toBe(true);
 });
 
-it("lets a caller that has nothing to show hand the page over to be rendered per request", async () => {
-  connection.mockRejectedValue(Object.assign(new Error("Dynamic server usage"), { digest: "DYNAMIC_SERVER_USAGE" }));
-  await expect(renderPerRequest()).rejects.toThrow("Dynamic server usage");
-  await expect(keepOutOfPageCache()).resolves.toBeUndefined();
-});
-
-it("leaves the caller's own error to show where there is no page, as in a script", async () => {
-  connection.mockRejectedValue(new Error("`connection` was called outside a request scope"));
-  await expect(renderPerRequest()).resolves.toBeUndefined();
+it("changes nothing for a page made per request, or outside a page, as in a script", async () => {
+  const request = { type: "request" } as RequestStore;
+  await workUnitAsyncStorage.run(request, saveBriefly);
+  expect(request).toEqual({ type: "request" });
+  await expect(saveBriefly()).resolves.toBeUndefined();
 });

@@ -19,6 +19,7 @@ import {
   validateSlideInCopy,
 } from "@/lib/slide-in-pages/validation";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { DRAFT_ONLY } from "@/lib/supabase/tagged-fetch";
 
 export const runtime = "nodejs";
 
@@ -113,6 +114,7 @@ export async function PATCH(
           draft_content: update.draft_content ?? null,
           draft_visible: update.draft_visible ?? null,
         })
+        .setHeader(DRAFT_ONLY, "1")
         .select()
         .single();
       if (error) {

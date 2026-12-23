@@ -1,7 +1,7 @@
 import { unstable_cache } from 'next/cache';
 import { tableTag } from '@/lib/cache/public-tables';
 import { supabaseAdmin } from '@/lib/supabase/server';
-import { keepOutOfPageCache } from '@/lib/supabase/tagged-fetch';
+import { saveBriefly } from '@/lib/supabase/tagged-fetch';
 import { DEFAULT_LOCALE } from '@/lib/i18n/locales';
 import { blogSlugFate } from '@/lib/blog-redirects';
 
@@ -96,7 +96,7 @@ async function publishedBlogRows(): Promise<BlogPostRow[]> {
         return await readPublishedBlogRows();
     } catch (error) {
         console.error('publishedBlogRows error:', error instanceof Error ? error.message : error);
-        await keepOutOfPageCache();
+        await saveBriefly();
         return [];
     }
 }

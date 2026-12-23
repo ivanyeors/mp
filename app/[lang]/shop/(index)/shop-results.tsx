@@ -8,6 +8,7 @@ import { getProducts } from "@/lib/ecommerce/products";
 import { getReviewAggregates } from "@/lib/seo/review-aggregate";
 import { getMessages } from "@/lib/i18n/messages";
 import type { Locale } from "@/lib/i18n/locales";
+import { ShopUnavailable } from "../shop-unavailable";
 
 const PAGE_SIZE = 20;
 
@@ -30,12 +31,17 @@ const readProducts = cache((category: string, sort: string, search: string, page
     search: search || undefined,
     page,
     limit: PAGE_SIZE,
+  }).catch((error: unknown) => {
+    console.error("[shop] products read failed", error instanceof Error ? error.message : error);
+    return null;
   }),
 );
 
 export async function ShopCount({ sp }: { sp: ShopQuery }) {
   const { category, sort, search, page } = readQuery(sp);
-  const { total } = await readProducts(category, sort, search, page);
+  const read = await readProducts(category, sort, search, page);
+  if (!read) return null;
+  const { total } = read;
   return (
     <>
       {total} {total === 1 ? "product" : "products"}
@@ -46,7 +52,9 @@ export async function ShopCount({ sp }: { sp: ShopQuery }) {
 export async function ShopResults({ lang, sp }: { lang: string; sp: ShopQuery }) {
   const { category, sort, search, page } = readQuery(sp);
   const m = getMessages(lang as Locale);
-  const { products, total } = await readProducts(category, sort, search, page);
+  const read = await readProducts(category, sort, search, page);
+  if (!read) return <ShopUnavailable />;
+  const { products, total } = read;
 
   const accessoryIds = products
     .filter((p) => p.product_type === "accessory" || p.product_type === "bundle")
