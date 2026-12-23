@@ -2609,7 +2609,7 @@ describe("The Cervical Neck Support is not sold as an Add-on", () => {
     const staff = await asStaff(() =>
       call(responsesRoute.GET(new Request(`${BASE}/api/mp-config/responses/${ANCHOR}`) as never, params(ANCHOR))),
     );
-    expect(staff.body.addons).toEqual([{ item_id: NECK, name: "Cervical Neck Support", quantity: 1, amount: 49 }]);
+    expect(staff.body.addons).toEqual([{ item_id: NECK, name: "Cervical Neck Support", quantity: 1, amount: 49, net: 49, discount: null }]);
   });
 
   it("MONEY: a reorder makes nothing when it cannot read which Add-ons are neck supports", async () => {
