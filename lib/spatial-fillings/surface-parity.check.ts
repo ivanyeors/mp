@@ -58,7 +58,10 @@ for (const [surface, marker] of Object.entries(BOLSTER_EDITORS)) {
 const frame = readFileSync("components/spatial/xray-editor.tsx", "utf8");
 assert.ok(frame.includes("XrayPillow"), "the frame delegates to XrayPillow");
 assert.ok(frame.includes("<XrayBolster"), "the bolster frame delegates to the configurator's XrayBolster");
-assert.ok(frame.includes("aspectRatio"), "the frame gives the x-ray a definite height");
+assert.ok(
+  frame.includes("<XrayFrame") && readFileSync("components/spatial/xray-frame.tsx", "utf8").includes("aspectRatio"),
+  "the frame gives the x-ray a definite height",
+);
 assert.ok(
   frame.includes("xrayColorVarStyle"),
   "the frame applies Product Builder colour overrides as CSS variables",

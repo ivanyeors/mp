@@ -2089,15 +2089,6 @@ export function XrayPillow({
         </div>
       )}
 
-      {editable && isMobile && !dived && (
-        <p
-          className="pointer-events-none absolute inset-x-0 top-full text-center text-[11px] leading-4 text-muted-foreground"
-          aria-hidden
-        >
-          Tap a section to edit · drag a pouch to move it, slowly to place it exactly, or off the x-ray to remove it
-        </p>
-      )}
-
       {drag?.active && drag.removing && (
         <>
           <div className="pointer-events-none absolute inset-0 rounded-lg ring-2 ring-inset ring-destructive" data-xray-remove-ring />

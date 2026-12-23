@@ -268,6 +268,7 @@ import {
   type FillingItem,
 } from "@/components/configurator/staff-assist-panel";
 import { isInPillowAccessory, isNeckSupportItem } from "@/lib/spatial-fillings/filling-groups";
+import { XrayFrame } from "@/components/spatial/xray-frame";
 import { XrayPillow } from "@/components/spatial/xray-pillow";
 import { confirmSaveWithOverCells } from "@/components/spatial/xray-fit-banner";
 import { useCut, XrayCrossSection } from "@/components/spatial/xray-cross-section";
@@ -3345,10 +3346,7 @@ export function MpConfigClient({
                         className={cn(STAGE_BLOCK_CLASS, "md:w-full")}
                       />
                     ) : null}
-                    <div
-                      className={cn("relative", STAGE_BLOCK_CLASS)}
-                      style={{ aspectRatio: "664 / 374", ...xrayColorVars }}
-                    >
+                    <XrayFrame phoneHint={staffAssist} className={STAGE_BLOCK_CLASS} style={xrayColorVars}>
                       <svg
                         className={cn(
                           "absolute inset-0 pointer-events-none",
@@ -3407,13 +3405,13 @@ export function MpConfigClient({
                           <div className="size-12 animate-spin rounded-full border-2 border-foreground/40 border-t-foreground" />
                         </div>
                       )}
-                    </div>
+                    </XrayFrame>
                     {staffAssist && (
                       <NeckFillingAnswers
                         placements={assistPlacements}
                         onPlacementsChange={setAssistPlacements}
                         items={assistItems}
-                        className={cn(STAGE_BLOCK_CLASS, "max-md:mt-8")}
+                        className={STAGE_BLOCK_CLASS}
                       />
                     )}
                     {staffAssist && !wideStage && (

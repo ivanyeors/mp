@@ -3,11 +3,11 @@
 // ponytail: a wrapper, not a fork — every editing behaviour stays in XrayPillow, so the three
 // surfaces cannot drift.
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 
 import { XrayBolster } from "./xray-bolster";
 import { XrayPillow } from "./xray-pillow";
-import { XRAY_VIEW } from "./xray-assets";
+import { XrayFrame } from "./xray-frame";
 import { useItemMaps } from "./use-pillow-fit";
 import { XRAY_THEME } from "./xray-theme";
 import { xrayColorVarStyle, type ColorOverrideRow } from "@/lib/spatial-fillings/color-overrides";
@@ -20,24 +20,7 @@ import type { FillingItem } from "@/components/configurator/staff-assist-panel";
 import type { BolsterPlacement, PillowPlacement } from "@/lib/spatial-fillings/core";
 import type { BolsterLength } from "@/lib/spatial-fillings/xray-layout";
 
-function XrayFrame({
-  colorOverrides,
-  className,
-  children,
-}: {
-  colorOverrides: ColorOverrideRow[];
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      className={`relative w-full overflow-hidden rounded-lg max-md:overflow-visible ${XRAY_THEME} ${className ?? ""}`}
-      style={{ aspectRatio: `${XRAY_VIEW.width} / ${XRAY_VIEW.height}`, ...xrayColorVarStyle(colorOverrides) }}
-    >
-      {children}
-    </div>
-  );
-}
+const BOX_CLASS = `overflow-hidden rounded-lg max-md:overflow-visible ${XRAY_THEME}`;
 
 export function XrayEditor({
   placements,
@@ -66,7 +49,12 @@ export function XrayEditor({
   const softBody = useMemo(() => softBodyFromPayload(dimensionOverrides), [dimensionOverrides]);
   const size: PillowSize = pillowDimensions(pillowSize).dims.size;
   return (
-    <XrayFrame colorOverrides={colorOverrides} className={className}>
+    <XrayFrame
+      phoneHint={Boolean(items && onPlacementsChange)}
+      className={className}
+      boxClassName={BOX_CLASS}
+      style={xrayColorVarStyle(colorOverrides)}
+    >
       <XrayPillow
         placements={placements}
         itemSubtypes={itemSubtypes}
@@ -109,7 +97,7 @@ export function XrayBolsterEditor({
 }) {
   const { itemSubtypes, itemSizes, itemDims } = useItemMaps(items, dimensionOverrides);
   return (
-    <XrayFrame colorOverrides={colorOverrides} className={className}>
+    <XrayFrame className={className} boxClassName={BOX_CLASS} style={xrayColorVarStyle(colorOverrides)}>
       <XrayBolster
         placements={placements}
         length={length}
