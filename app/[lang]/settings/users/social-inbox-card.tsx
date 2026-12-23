@@ -161,6 +161,11 @@ export function SocialInboxCard({ canEdit }: { canEdit: boolean }) {
               {problem}
             </li>
           ))}
+          {setup?.notes.map((note) => (
+            <li key={note} className="break-words text-xs text-muted-foreground">
+              {note}
+            </li>
+          ))}
           {setup && (!meta?.pageId || (setup.instagram && !meta.instagramId)) ? (
             <li className="break-words text-xs text-muted-foreground">
               Optional: add <code className="rounded bg-muted px-1">META_PAGE_ID={setup.page.id}</code>

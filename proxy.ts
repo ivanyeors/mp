@@ -19,7 +19,7 @@ import { withLocale } from "@/lib/i18n/routing";
 import { INDEXNOW_KEY_PATH, indexNowKeyFilePath } from "@/lib/seo/indexnow";
 import { isSiteSection } from "@/lib/routing/site-pages";
 import { shopifyRedirect, shopifyRedirectUrl } from "@/lib/shopify-redirects";
-import { getSiteOrigin } from "@/lib/site-url";
+import { getSiteOrigin, MOVED_HOSTS, OUR_HOSTS } from "@/lib/site-url";
 import { refreshSupabaseSession } from "@/lib/supabase/middleware";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -52,9 +52,6 @@ function blogGoneResponse(locale: Locale): NextResponse {
   const html = `<!doctype html><html lang="${localeLangTag(locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>This article has been removed | Mpillow</title></head><body style="font-family:${FONT_STACK};max-width:36rem;margin:15vh auto;padding:0 1rem;line-height:1.5"><h1>This article has been removed</h1><p>It is no longer part of the Mpillow blog.</p><p><a href="${blog}">Browse the blog</a></p></body></html>`;
   return new NextResponse(html, { status: 410, headers: { "content-type": "text/html; charset=utf-8" } });
 }
-
-const MOVED_HOSTS: ReadonlySet<string> = new Set(["mpillow.com", "custom.mpillow.com", "work.mpillow.com"]);
-const OUR_HOSTS: ReadonlySet<string> = new Set([...MOVED_HOSTS, "www.mpillow.com"]);
 
 function canonicalOrigin(): URL | null {
   try {

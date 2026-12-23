@@ -5,6 +5,9 @@ const PROD_FALLBACK_ORIGIN = "https://www.mpillow.com";
 const PUBLIC_DOMAIN = "mpillow.com";
 const STAGE_HOST = "stage.mpillow.com";
 
+export const MOVED_HOSTS: ReadonlySet<string> = new Set(["mpillow.com", "custom.mpillow.com", "work.mpillow.com"]);
+export const OUR_HOSTS: ReadonlySet<string> = new Set([...MOVED_HOSTS, "www.mpillow.com"]);
+
 function normalizeOrigin(url: string | undefined | null): string | null {
   const trimmed = url?.trim().replace(/\/$/, "");
   return trimmed || null;
