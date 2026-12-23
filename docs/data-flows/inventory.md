@@ -47,7 +47,7 @@ flowchart LR
   |---|---|---|
   | `sale` | − | every purchase channel and the manual sells |
   | `receive` | + | Receive stock, initial stock, restock of returned goods |
-  | `assemble` | ± | converting a base filling into an altered filling (two rows) |
+  | `assemble` | ± | converting a base filling into an altered filling (two rows): Stock in, and an Order's sale through `deduct_order_stock` |
   | `correction` | | allowed by the check constraint; nothing writes it |
   | `adjustment` | ± | brings on-hand to zero: stock left on a deleted Item that is added again (`addInventoryItem`), and the one-off write-off of the Neck support counts (migration `20261222130000`) |
 
@@ -61,7 +61,7 @@ flowchart LR
   | `order_id`, `order_item_id`, `restock`, `stripe_refund_id`? | `restockOrderItem` |
   | `shopify_queue_id`, `shopify_order_id`, `shopify_line_item_id` (+ `template_*` or `replace_lines`) | the removed Shopify sales commit; old rows only |
   | `sale_id`, `sale_line` (+ `template_*`, `filling_template_*` on a build) | in-store Stock out `sellCart`; unique per sale × line × Item |
-  | `converted_from_item_id` / `converted_to_item_id` | altered-filling conversion. With `made_when_used: true` it was made for the sale it was written with, and carries that sale's own keys (coming, ADR 0076) |
+  | `converted_from_item_id` / `converted_to_item_id` | altered-filling conversion. With `made_when_used: true` it was made for the sale it was written with (ADR 0076); an Order's carries its `order_id` |
   | `cleared_on_re_add` | stock left on a deleted Item, cleared when it is added again |
   | `reason` = `neck_supports_not_counted` | the Neck support write-off |
   | none | `saveStockLines` (part drawer Stock out, plain receive) |
@@ -155,12 +155,13 @@ flowchart TD
 - **An altered filling is made when it is used** (ADR 0076). The rule is
   `drawOnBases` in `lib/inventory/alteration-stock.ts`: a use takes the altered
   filling's own count first, and the rest is made from the base.
-  `loadAlterationBases` says which Items have a base. **The rule is written;
-  nothing calls it yet.** Until each part below is built, a sale takes only the
-  altered filling's own count and the checks read only that count.
-  - *Coming, slice 02:* an Order's sale keeps its `sale` row on the altered
-    Item, and `deduct_order_stock` writes the missing part beside it as a
-    conversion (`+k` altered, `−k` base, `assemble`, `made_when_used`).
+  `loadAlterationBases` says which Items have a base. **An Order's sale
+  follows it; the parts marked Coming do not yet**, and read only the altered
+  filling's own count.
+  - An Order's sale keeps its `sale` row on the altered Item, and
+    `deduct_order_stock` writes the missing part beside it as a conversion (`+k`
+    altered, `−k` base, `assemble`, `made_when_used`). See
+    [purchases-to-inventory.md](purchases-to-inventory.md), The claim.
   - *Coming, slice 03:* Save assignment, the shop's pillow check and Staff order
     builds refuse only when the base cannot cover the rest. The base's own use
     and every filling made from it count as one number.

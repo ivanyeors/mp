@@ -230,7 +230,7 @@ for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
 function filesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    if (name === "node_modules" || name.startsWith(".")) return [];
+    if (name === "node_modules" || name === "__tests__" || name.startsWith(".")) return [];
     if (statSync(path).isDirectory()) return filesUnder(path);
     return /\.(ts|tsx)$/.test(name) && !/\.(test|check)\.tsx?$/.test(name) ? [path] : [];
   });
