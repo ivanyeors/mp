@@ -13,6 +13,8 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
+import { dismissNotice, walk } from "./configurator-walk.mjs";
+
 const [origin, profile = "mobile", path = "/en-sg/mp-config", shots] = process.argv.slice(2);
 const phone = profile === "mobile";
 if (shots) mkdirSync(shots, { recursive: true });
@@ -56,66 +58,17 @@ await page.addInitScript(() => {
   }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-step"] });
 });
 
-const step = () => page.locator("[data-step]").first().getAttribute("data-step");
 const shot = async (name) => {
   if (!shots) return;
   await page.waitForTimeout(phone ? 1500 : 900);
-  await page.screenshot({ path: `${shots}/${profile}-${name}.png`, fullPage: false });
-};
-const button = (name) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
-const pressTab = async (heading, name) =>
-  page.locator("div.space-y-2").filter({ has: page.getByText(heading, { exact: true }) }).last().getByRole("tab", { name, exact: true }).click();
-const pressIn = async (heading, index = 0) =>
-  page.locator("div.space-y-2").filter({ has: page.getByText(heading, { exact: true }) }).last().locator("button").nth(index).click();
-
-const answers = {
-  name: async () => {
-    await page.locator("#mp-name").fill("Lab Visitor");
-    await page.locator("#mp-email").fill("lab-visitor@example.com");
-  },
-  age: async () => {
-    await pressIn("Age group", 1);
-    await pressIn("Gender", 1);
-  },
-  health: async () => {
-    await pressIn("Blood Pressure levels");
-    await pressTab("Ear discomfort during side sleep?", "No");
-    await pressIn("Bed firmness");
-    await pressTab("Acid Reflux?", "No");
-    await pressIn("I experience one of the following during/after sleep");
-    await pressIn("I'm a");
-    await pressTab("Do you use bolsters to sleep?", "No");
-  },
-  "shoulder-length": () => page.locator('input[inputmode="decimal"]').first().fill("17"),
-  "neck-to-back": () => page.locator('input[inputmode="decimal"]').first().fill("3"),
-  "head-to-back": () => page.locator('input[inputmode="decimal"]').first().fill("2"),
-  "neck-length": () => page.locator('input[inputmode="decimal"]').first().fill("4"),
-  height: () => page.locator('input[inputmode="decimal"], input[placeholder^="e.g."]').first().fill("67"),
-  "sleep-position": () => page.getByRole("button", { name: /Side sleeper/ }).click(),
+  await page.screenshot({ path: `${shots}/${profile}-${name}.png` });
 };
 
 const t0 = Date.now();
 await page.goto(origin + path, { waitUntil: "load" });
 await page.waitForTimeout(phone ? 4000 : 1500);
-await page.locator("[data-visit-notice]").getByRole("button", { name: "Got it" }).click({ timeout: 5000 }).catch(() => {});
-const seen = [];
-for (;;) {
-  const at = await step();
-  seen.push(at);
-  if (at === "preview") break;
-  await answers[at]?.();
-  await shot(at);
-  const next =
-    at === "welcome"
-      ? button("Get Started")
-      : page.getByRole("button", { name: /^(Continue|Skip|Get Recommendation|See|Finish|Next|Complete|Preview|Customise)/ }).filter({ visible: true }).last();
-  await next.click({ timeout: 20000 }).catch(async (e) => {
-    const names = await page.getByRole("button").filter({ visible: true }).allInnerTexts();
-    throw new Error(`stuck on ${at}; buttons: ${JSON.stringify(names)}; ${e.message.slice(0, 120)}`);
-  });
-  await page.waitForFunction((was) => document.querySelector("[data-step]")?.getAttribute("data-step") !== was, at, { timeout: 60000 });
-  await page.waitForTimeout(phone ? 1200 : 700);
-}
+await dismissNotice(page);
+const seen = await walk(page, { pause: phone ? 1200 : 700, onStep: shot });
 await page.waitForLoadState("networkidle").catch(() => {});
 await shot("preview");
 const text = await page.locator("body").innerText();

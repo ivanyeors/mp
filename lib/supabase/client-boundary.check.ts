@@ -10,12 +10,6 @@ const BROWSER_SAFE_ENV = /^(NEXT_PUBLIC_\w+|NODE_ENV)$/;
 const SERVER_ONLY_PACKAGE = "@anthropic-ai/sdk";
 
 const KNOWN_CLIENT_TO_SERVICE_ROLE: string[] = [
-  "app/[lang]/mbolster-config/mbolster-config-client.tsx -> lib/discovery-source/index.ts -> lib/supabase/server.ts",
-  "app/[lang]/mbolster-config/mbolster-config-client.tsx -> lib/rules-engine/persist.ts -> lib/supabase/server.ts",
-  "app/[lang]/mbolster-config/mbolster-config-client.tsx -> lib/site-settings.ts -> lib/supabase/server.ts",
-  "app/[lang]/mp-config/mp-config-client.tsx -> lib/discovery-source/index.ts -> lib/supabase/server.ts",
-  "app/[lang]/mp-config/mp-config-client.tsx -> lib/rules-engine/persist.ts -> lib/supabase/server.ts",
-  "app/[lang]/mp-config/mp-config-client.tsx -> lib/site-settings.ts -> lib/supabase/server.ts",
   "app/[lang]/settings/faq/faq-client.tsx -> lib/faq/index.ts -> lib/supabase/server.ts",
   "app/[lang]/settings/faq/faq-client.tsx -> lib/faq/seed.ts -> lib/supabase/server.ts",
   "app/[lang]/settings/faq/faq-client.tsx -> lib/page-faq/index.ts -> lib/supabase/server.ts",
@@ -23,8 +17,6 @@ const KNOWN_CLIENT_TO_SERVICE_ROLE: string[] = [
   "app/[lang]/settings/forms/forms-client.tsx -> lib/discovery-source/index.ts -> lib/supabase/server.ts",
   "app/[lang]/settings/forms/forms-client.tsx -> lib/site-settings.ts -> lib/supabase/server.ts",
   "app/[lang]/settings/results/[id]/result-detail-client.tsx -> lib/rules-engine/persist.ts -> lib/supabase/server.ts",
-  "components/configurator/preview-contact-fields.tsx -> lib/discovery-source/index.ts -> lib/supabase/server.ts",
-  "components/configurator/preview-contact-fields.tsx -> lib/site-settings.ts -> lib/supabase/server.ts",
   "components/settings/page-faqs-panel.tsx -> lib/faq/index.ts -> lib/supabase/server.ts",
   "components/settings/page-faqs-panel.tsx -> lib/faq/seed.ts -> lib/supabase/server.ts",
   "components/settings/page-faqs-panel.tsx -> lib/page-faq/index.ts -> lib/supabase/server.ts",
