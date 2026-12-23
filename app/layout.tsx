@@ -25,6 +25,7 @@ import { Haptics } from "@/components/haptics";
 import { RegisterSW } from "@/components/register-sw";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { cookies, headers } from "next/headers";
+import { loadHomeVisitOffer } from "@/lib/appointments/home-visit-offer";
 import { DEFAULT_LOCALE, isSupportedLocale, LOCALE_COOKIE_NAME, LOCALE_HEADER_NAME, localeLangTag } from "@/lib/i18n/locales";
 import { APPLE_SPLASH_IMAGES } from "@/lib/apple-splash";
 import { getSiteOrigin } from "@/lib/site-url";
@@ -94,7 +95,7 @@ export default async function RootLayout({
   const pageLocale = (await headers()).get(LOCALE_HEADER_NAME) ?? cookieLocale ?? "";
   const lang = localeLangTag(isSupportedLocale(pageLocale) ? pageLocale : DEFAULT_LOCALE);
   const isProd = process.env.NODE_ENV === "production";
-  const slideInRows = await getPublishedSlideInRows();
+  const [slideInRows, homeVisits] = await Promise.all([getPublishedSlideInRows(), loadHomeVisitOffer()]);
 
   return (
     <html lang={lang} className={figtree.variable} suppressHydrationWarning>
@@ -125,7 +126,7 @@ export default async function RootLayout({
                 <TikTokPipProvider>
                   <HomeHeader />
                   <RouteScope>{children}</RouteScope>
-                  <MarketingFooter googlePlaceId={process.env.GOOGLE_PLACE_ID} />
+                  <MarketingFooter googlePlaceId={process.env.GOOGLE_PLACE_ID} homeVisitsOn={homeVisits.enabled} />
                   <BookAppointmentOverlay />
                   <AppDock />
                   <CartShell />

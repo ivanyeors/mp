@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { SlideInPagePreview } from "@/components/slide-in-pages/slide-in-page-preview";
+import { HomeFittingTermsProvider } from "@/hooks/use-home-fitting-copy";
 import { requireAdminPage } from "@/lib/auth/admin";
+import { loadHomeFittingOffer } from "@/lib/home-fitting/load";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { isSlideInPageKey } from "@/lib/slide-in-pages/pages";
 import { slideInSectionViews } from "@/lib/slide-in-pages/sections";
@@ -24,11 +26,15 @@ export default async function SlideInPreviewRoute({
   await requireAdminPage("page-builder", locale);
   if (!isSlideInPageKey(page)) notFound();
 
-  const rows = await listSlideInRows(page);
+  const [rows, homeFitting] = await Promise.all([
+    listSlideInRows(page),
+    page === "home-fitting" ? loadHomeFittingOffer() : null,
+  ]);
+  const preview = <SlideInPagePreview page={page} views={slideInSectionViews(page, rows, "draft")} />;
 
   return (
     <main className="relative min-w-0 max-w-full overflow-x-hidden" data-page-builder-preview="">
-      <SlideInPagePreview page={page} views={slideInSectionViews(page, rows, "draft")} />
+      {homeFitting ? <HomeFittingTermsProvider terms={homeFitting.terms}>{preview}</HomeFittingTermsProvider> : preview}
     </main>
   );
 }

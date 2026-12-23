@@ -23,7 +23,7 @@ export default async function PageBuilderPreview({
   await requireAdminPage("page-builder", locale);
 
   const m = getMessages(locale);
-  const [{ images, prices, landingRatings }, rows] = await Promise.all([
+  const [{ images, prices, landingRatings, homeFitting }, rows] = await Promise.all([
     loadLandingPageData(),
     listLandingSectionRows(),
   ]);
@@ -38,6 +38,7 @@ export default async function PageBuilderPreview({
           images={images}
           prices={prices}
           landingRatings={landingRatings}
+          homeFitting={homeFitting}
           preview
         />
       </main>

@@ -3,6 +3,7 @@ import type { ProductSlideSectionConfig } from "@/lib/product-slide-sections/sec
 import { ambassadorsSlideSections } from "@/lib/product-slide-sections/configs/ambassadors";
 import { basicMpillowSlideSections } from "@/lib/product-slide-sections/configs/basic-mpillow";
 import { cervicalNeckSupportSlideSections } from "@/lib/product-slide-sections/configs/cervical-neck-support";
+import { homeFittingSlideSections } from "@/lib/product-slide-sections/configs/home-fitting";
 import { mbolsterSlideSections } from "@/lib/product-slide-sections/configs/mbolster";
 import { premiumMpillowSlideSections } from "@/lib/product-slide-sections/configs/premium-mpillow";
 import { sizeMattersSlideSections } from "@/lib/product-slide-sections/configs/size-matters";
@@ -14,6 +15,7 @@ export const SLIDE_IN_PAGE_KEYS = [
   "premium-mpillow",
   "cervical-neck-support",
   "mbolster",
+  "home-fitting",
 ] as const;
 
 export type SlideInPageKey = (typeof SLIDE_IN_PAGE_KEYS)[number];
@@ -89,6 +91,15 @@ export const SLIDE_IN_PAGES: Record<SlideInPageKey, SlideInPageDef> = {
     usesCommonMessages: true,
     bodyClassName: "pb-20",
     sections: mbolsterSlideSections,
+  },
+  "home-fitting": {
+    key: "home-fitting",
+    label: "Home fitting",
+    path: "/home-fitting",
+    openedFrom: "Home fitting section → Learn more",
+    messagesKey: "homeFitting",
+    bodyClassName: "pb-20",
+    sections: homeFittingSlideSections,
   },
 };
 

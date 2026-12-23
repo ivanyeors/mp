@@ -13,8 +13,13 @@ export const LEARN_PAGE_KEYS = [
   "premium-mpillow",
   "mbolster",
   "size-matters",
+  "home-fitting",
   "ambassadors",
 ] as const satisfies readonly LearnPageKey[];
+
+export function publicLearnPageKeys({ homeVisitsOn }: { homeVisitsOn: boolean }): readonly LearnPageKey[] {
+  return homeVisitsOn ? LEARN_PAGE_KEYS : LEARN_PAGE_KEYS.filter((key) => key !== "home-fitting");
+}
 
 export const LEARN_PAGE_META: Record<LearnPageKey, Record<Locale, LearnPageMeta>> = {
   "basic-mpillow": {
@@ -79,6 +84,22 @@ export const LEARN_PAGE_META: Record<LearnPageKey, Record<Locale, LearnPageMeta>
         "您的肩宽决定枕头的高度。了解 Mpillow 量身时测量的四项数据：肩宽、颈长、颈深与头深，以及它们如何为仰睡和侧睡调整颈椎枕的高度与轮廓，让头、颈与脊柱整夜保持在一条线上。我们用四年时间，为圆头或扁头、长颈或短颈等不同体型开发出五十多种配置。",
       h1: "为什么枕头尺寸很重要",
       crumb: "枕头尺寸指南",
+    },
+  },
+  "home-fitting": {
+    "en-US": {
+      title: "Home pillow fitting in Singapore",
+      description:
+        "Our team comes to your home in Singapore, measures you and fits your Mpillow on the bed you sleep on. See how a visit works, what it costs and how to book.",
+      h1: "Mpillow home fitting in Singapore",
+      crumb: "Home fitting",
+    },
+    "zh-CN": {
+      title: "新加坡上门枕头定制",
+      description:
+        "Mpillow 团队上门为您量身，并在您每晚睡的床上现场调好枕头。本页介绍上门定制的流程、适合哪些人、我们会带什么、您需要准备什么，以及收费方式与服务范围。服务覆盖新加坡全岛，一次最多可为四人定制，费用在上门当天当面支付，预约时无需付款。",
+      h1: "Mpillow 新加坡上门定制",
+      crumb: "上门定制",
     },
   },
   ambassadors: {

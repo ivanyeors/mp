@@ -65,6 +65,27 @@ export const enUS: Messages = {
       buttonCustomise: "Customise",
       fromPricePrefix: "From",
     },
+    homeFitting: {
+      badge: "New in Singapore",
+      title: "Your Mpillow, customised at home",
+      description:
+        "Our team comes to you and fits your pillow on the bed you sleep on. It's the same fitting as our studio, with your own mattress under you.",
+      points: {
+        ownMattress: {
+          title: "Fitted on your own mattress",
+          line: "A softer mattress lets your shoulder sink, and that changes the pillow height you need.",
+        },
+        fourPeople: { title: "Up to four people in one visit", line: "Fit your partner or your family together." },
+        bringEverything: {
+          title: "We bring everything",
+          line: "Measuring tools, fillings and covers come with us. Allow about {minutes} minutes.",
+        },
+      },
+      feeCharged: "Home visit fee {homeVisitFee}, paid in person at your visit.",
+      feeNone: "No call-out fee.",
+      bookHomeVisit: "Book a home visit",
+      imageAlt: "An Mpillow on a bed at home",
+    },
     neckPains: {
       title: "Is your neck pain from sleep or the desk?",
       description:
@@ -392,6 +413,96 @@ export const enUS: Messages = {
       ],
       bottomViewSource: "View source",
       bottomPremium: "See Premium Mpillow",
+    },
+    homeFitting: {
+      triggerSrSuffix: " about home fitting",
+      trigger: "Learn more",
+      title: "Mpillow home fitting",
+      description: "We come to you and customise your pillow on your own bed.",
+      bookHomeVisit: "Book a home visit",
+      bookStudioVisit: "Book a studio visit",
+      heroLabel: "Home fitting",
+      heroTitle: "The fitting comes to you",
+      heroParagraphs: [
+        "Book a home visit and our team brings the studio to your bedroom: the measuring tools, the fillings and the covers. We measure you, build your Mpillow and adjust it while you lie on your own mattress, in the position you sleep in.",
+        "It's the same consultative fitting you'd get at our Singapore studio. The difference is the bed.",
+      ],
+      howItWorksTitle: "How it works",
+      howItWorksSteps: [
+        {
+          title: "Book a time",
+          description: "Pick a date and time, give us your address and tell us how many people we're fitting.",
+        },
+        {
+          title: "We arrive with everything",
+          description:
+            "Our team brings the measuring tools, every pillow size, the fillings and the covers. You only need to show us the bed.",
+        },
+        {
+          title: "Measured and fitted on your bed",
+          description:
+            "We measure your shoulders, neck and head, then adjust the layers while you lie on your back and on your side, until it feels right.",
+        },
+        {
+          title: "Keep your pillow",
+          description: "When you're happy with the fit, you pay in person and the pillow stays with you.",
+        },
+      ],
+      yourOwnBedTitle: "Why your own bed matters",
+      yourOwnBedParagraphs: [
+        "Your pillow and your mattress work as a pair. On a softer mattress your shoulder sinks further in, so you need a lower pillow than you would on a firm one.",
+        "In the studio we fit you on our mattress and you fine-tune at home. With a home fitting we set the height on the mattress you sleep on every night.",
+      ],
+      whoItSuitsTitle: "Who it suits",
+      whoItSuitsCards: [
+        {
+          title: "Couples and families",
+          description: "We fit up to four people in one visit, each on their own side of the bed.",
+        },
+        {
+          title: "Anyone who finds travel hard",
+          description:
+            "Older family members, new parents and anyone with limited mobility can be fitted without leaving home.",
+        },
+        {
+          title: "Full weeks",
+          description: "There's no trip to the studio. A visit takes about {visitMinutes} minutes for one person.",
+        },
+        {
+          title: "Pillows that felt right in the shop",
+          description: "If a pillow has felt right in a shop and wrong at home, fit this one where you'll use it.",
+        },
+      ],
+      bringTitle: "What we bring",
+      bringItems: [
+        "Measuring tools",
+        "Every Mpillow size and filling",
+        "Covers and cases to choose from",
+        "A way to pay in person",
+      ],
+      prepareTitle: "What to prepare",
+      prepareItems: [
+        "The bed you sleep on, made as usual",
+        "The pillow you use now, so we can compare",
+        "Everyone who's being fitted",
+        "An adult aged 18 or over at home",
+      ],
+      feesTitle: "Fees and where we visit",
+      feesParagraphs: [
+        "The measurement service costs {measurementPremium} for Premium, the same as in our studio. {homeVisitFeeLine} Fees are paid in person at the visit. Nothing is charged when you book.",
+        "We visit homes across Singapore. Enter your postal code when you book and we'll confirm that we cover your address.",
+        "Home visits can be booked {leadTime}. You can change the date or time from your account until the day before.",
+      ],
+      phrases: {
+        feeCharged: "The home visit fee is {homeVisitFee}.",
+        feeNone: "There's no call-out fee.",
+        leadTimeSameDay: "for the same day",
+        leadTimeNextDay: "from the next day",
+        leadTimeDays: "from {leadDays} days ahead",
+        visitLengthPerPerson:
+          "{visitMinutes} minutes for one person, and around {extraPersonMinutes} minutes more for each extra person",
+        visitLengthAnyParty: "{visitMinutes} minutes, for one person or a group",
+      },
     },
     mbolster: {
       triggerSrSuffix: " about Mbolster",

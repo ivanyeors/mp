@@ -51,6 +51,20 @@ export type Messages = {
       buttonCustomise: string;
       fromPricePrefix: string;
     };
+    homeFitting: {
+      badge: string;
+      title: string;
+      description: string;
+      points: {
+        ownMattress: { title: string; line: string };
+        fourPeople: { title: string; line: string };
+        bringEverything: { title: string; line: string };
+      };
+      feeCharged: string;
+      feeNone: string;
+      bookHomeVisit: string;
+      imageAlt: string;
+    };
     neckPains: {
       title: string;
       description: string;
@@ -241,6 +255,38 @@ export type Messages = {
       additionalBenefits: string[];
       bottomViewSource: string;
       bottomPremium: string;
+    };
+    homeFitting: {
+      triggerSrSuffix: string;
+      trigger: string;
+      title: string;
+      description: string;
+      bookHomeVisit: string;
+      bookStudioVisit: string;
+      heroLabel: string;
+      heroTitle: string;
+      heroParagraphs: string[];
+      howItWorksTitle: string;
+      howItWorksSteps: Array<{ title: string; description: string }>;
+      yourOwnBedTitle: string;
+      yourOwnBedParagraphs: string[];
+      whoItSuitsTitle: string;
+      whoItSuitsCards: Array<{ title: string; description: string }>;
+      bringTitle: string;
+      bringItems: string[];
+      prepareTitle: string;
+      prepareItems: string[];
+      feesTitle: string;
+      feesParagraphs: string[];
+      phrases: {
+        feeCharged: string;
+        feeNone: string;
+        leadTimeSameDay: string;
+        leadTimeNextDay: string;
+        leadTimeDays: string;
+        visitLengthPerPerson: string;
+        visitLengthAnyParty: string;
+      };
     };
     mbolster: {
       triggerSrSuffix: string;

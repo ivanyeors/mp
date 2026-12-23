@@ -18,6 +18,7 @@ const DESTINATION: Record<SlideInPageKey, (m: Messages) => string> = {
   "premium-mpillow": (m) => m.slides.premiumMpillow.triggerSrSuffix,
   "cervical-neck-support": (m) => m.slides.cervicalNeckSupport.triggerSrSuffix,
   mbolster: (m) => m.slides.mbolster.triggerSrSuffix,
+  "home-fitting": (m) => m.slides.homeFitting.triggerSrSuffix,
 };
 
 export function opensInPlace(event: React.MouseEvent): boolean {
