@@ -14,7 +14,9 @@ vi.mock("@/lib/persistent-load", async (original) => {
     persistently: () =>
       persistently(async () => {
         if (network.down) throw new Error("ChunkLoadError");
-        return () => <p>cart body</p>;
+        return function CartBody() {
+          return <p>cart body</p>;
+        };
       }),
   };
 });
