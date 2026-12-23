@@ -71,6 +71,6 @@ export function TikTokPipProvider({ children }: { children: React.ReactNode }) {
 
 export function useTikTokPip(): TikTokPipApi {
   const api = React.useContext(TikTokPipContext);
-  if (!api) throw new Error("useTikTokPip: no TikTokPipProvider above (app/layout.tsx)");
+  if (!api) throw new Error("useTikTokPip: no TikTokPipProvider above (components/site-document.tsx)");
   return api;
 }

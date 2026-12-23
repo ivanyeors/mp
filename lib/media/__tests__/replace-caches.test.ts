@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { PUBLIC_TABLES } from "@/lib/cache/public-tables";
 
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => null }));
 
@@ -30,6 +31,7 @@ function tagsIn(src: string): string[] {
 
 describe("after Replace everywhere or Merge, no cached reader keeps serving a rewritten URL", () => {
   const rewritten = tablesIn(read("lib/media/replace.ts"));
+  const tableTagsIn = (src: string) => [...src.matchAll(/tableTag\("([a-z_]+)"\)/g)].map((m) => m[1]!);
   const readers = [...sourceFiles("app"), ...sourceFiles("lib")]
     .map((file) => ({ file, src: read(file) }))
     .filter(({ src }) => src.includes("unstable_cache("))
@@ -41,8 +43,14 @@ describe("after Replace everywhere or Merge, no cached reader keeps serving a re
     }
   });
 
+  it("leaves a reader's table tag to the write itself, which drops it only for a listed table", () => {
+    const tables = readers.flatMap(({ src }) => tableTagsIn(src));
+    expect(tables).toContain("blog_posts");
+    for (const table of tables) expect(PUBLIC_TABLES.has(table), table).toBe(true);
+  });
+
   it("invalidates every tag an unstable_cache over a table replace.ts writes uses, and no other", () => {
-    const tagged = new Set(readers.flatMap(({ file, src }) => tagsIn(src).map((tag) => `${tag} (${file})`)));
+    const tagged = new Set(readers.flatMap(({ file, src }) => tagsIn(src.replace(/,?\s*tableTag\("[a-z_]+"\)/g, "")).map((tag) => `${tag} (${file})`)));
     const used = new Set([...tagged].map((t) => t.split(" (")[0]));
     for (const entry of tagged) {
       expect(REPLACE_EVERYWHERE_CACHE_TAGS as readonly string[], entry).toContain(entry.split(" (")[0]);

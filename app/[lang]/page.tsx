@@ -1,7 +1,6 @@
 import { loadLandingPageData } from "@/lib/landing-page-data";
 import { getLandingSections } from "@/lib/landing-sections";
 import { LandingSectionsList } from "@/components/sections/landing/landing-sections-list";
-import { LoadingUntilReady } from "@/components/mpillow-loading";
 import { SiteJsonLd } from "@/components/seo/site-json-ld";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { PAGE_META } from "@/lib/seo/page-meta";
@@ -39,9 +38,7 @@ export default async function Home({ params }: { params: Promise<{ lang: string 
       <SiteJsonLd lang={locale} />
 
       <main className="relative min-w-0 max-w-full overflow-x-hidden">
-        <LoadingUntilReady label={getMessages(locale).common.loading}>
-          <HomeSections locale={locale} />
-        </LoadingUntilReady>
+        <HomeSections locale={locale} />
       </main>
     </div>
   );

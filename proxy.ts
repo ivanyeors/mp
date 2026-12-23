@@ -8,7 +8,6 @@ import {
   DEFAULT_LOCALE,
   isSupportedLocale,
   LOCALE_COOKIE_NAME,
-  LOCALE_HEADER_NAME,
   localeFromAnySegment,
   localeFromSegment,
   localeLangTag,
@@ -17,7 +16,8 @@ import {
 } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { INDEXNOW_KEY_PATH, indexNowKeyFilePath } from "@/lib/seo/indexnow";
-import { isSiteSection } from "@/lib/routing/site-pages";
+import { isPerRequestRoute, perRequestRoute } from "@/lib/routing/search-param-pages";
+import { isNotForCustomers, isSitePage, isSiteSection } from "@/lib/routing/site-pages";
 import { shopifyRedirect, shopifyRedirectUrl } from "@/lib/shopify-redirects";
 import { getSiteOrigin, MOVED_HOSTS, OUR_HOSTS } from "@/lib/site-url";
 import { refreshSupabaseSession } from "@/lib/supabase/middleware";
@@ -160,10 +160,11 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   }
 
   const internal = request.nextUrl.clone();
-  internal.pathname = `/${[pathLocale ?? DEFAULT_LOCALE, ...(pathLocale ? rest : [first, ...rest])].join("/")}`;
-  const headers = new Headers(request.headers);
-  headers.set(LOCALE_HEADER_NAME, pathLocale ?? DEFAULT_LOCALE);
-  const res = NextResponse.rewrite(internal, { request: { headers } });
+  const pagePath = `/${(pathLocale ? rest : [first, ...rest]).join("/")}`;
+  const known = (isSitePage(pagePath) && !isPerRequestRoute(pagePath)) || isNotForCustomers(pagePath);
+  const internalPath = known ? (perRequestRoute(pagePath, request.nextUrl.searchParams) ?? pagePath) : "/404";
+  internal.pathname = `/${pathLocale ?? DEFAULT_LOCALE}${internalPath === "/" ? "" : internalPath}`;
+  const res = NextResponse.rewrite(internal);
   if (host.endsWith(".vercel.app")) res.headers.set("X-Robots-Tag", "noindex");
 
   if (pathLocale) {

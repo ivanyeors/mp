@@ -2,17 +2,30 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 
 interface BlogFiltersProps {
     availableLabels: string[];
 }
 
+const NO_SEARCH = new URLSearchParams();
+
 export function BlogFilters({ availableLabels }: BlogFiltersProps) {
+    return (
+        <Suspense fallback={<FiltersFor availableLabels={availableLabels} searchParams={NO_SEARCH} />}>
+            <FiltersFromAddress availableLabels={availableLabels} />
+        </Suspense>
+    );
+}
+
+function FiltersFromAddress({ availableLabels }: BlogFiltersProps) {
+    return <FiltersFor availableLabels={availableLabels} searchParams={useSearchParams()} />;
+}
+
+function FiltersFor({ availableLabels, searchParams }: BlogFiltersProps & { searchParams: Pick<URLSearchParams, "get" | "toString"> }) {
     const router = useRouter();
     const pathname = usePathname() ?? "";
-    const searchParams = useSearchParams();
 
     const urlQuery = searchParams?.get("q") ?? "";
     const activeLabel = searchParams?.get("label");

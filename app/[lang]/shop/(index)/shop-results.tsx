@@ -1,0 +1,125 @@
+import { cache } from "react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { ProductCard } from "@/components/shop/product-card";
+import { ProductGrid } from "@/components/shop/product-grid";
+import { ShopClearFilters } from "@/components/shop/shop-search-form";
+import { getProducts } from "@/lib/ecommerce/products";
+import { getReviewAggregates } from "@/lib/seo/review-aggregate";
+import { getMessages } from "@/lib/i18n/messages";
+import type { Locale } from "@/lib/i18n/locales";
+
+const PAGE_SIZE = 20;
+
+export type ShopQuery = { [key: string]: string | string[] | undefined };
+
+function readQuery(sp: ShopQuery) {
+  return {
+    category: (sp.category as string) ?? "",
+    sort: (sp.sort as string) ?? "newest",
+    search: (sp.search as string) ?? "",
+    page: parseInt((sp.page as string) ?? "1", 10),
+  };
+}
+
+const readProducts = cache((category: string, sort: string, search: string, page: number) =>
+  getProducts({
+    status: "active",
+    category_id: category || undefined,
+    sort,
+    search: search || undefined,
+    page,
+    limit: PAGE_SIZE,
+  }),
+);
+
+export async function ShopCount({ sp }: { sp: ShopQuery }) {
+  const { category, sort, search, page } = readQuery(sp);
+  const { total } = await readProducts(category, sort, search, page);
+  return (
+    <>
+      {total} {total === 1 ? "product" : "products"}
+    </>
+  );
+}
+
+export async function ShopResults({ lang, sp }: { lang: string; sp: ShopQuery }) {
+  const { category, sort, search, page } = readQuery(sp);
+  const m = getMessages(lang as Locale);
+  const { products, total } = await readProducts(category, sort, search, page);
+
+  const accessoryIds = products
+    .filter((p) => p.product_type === "accessory" || p.product_type === "bundle")
+    .map((p) => p.id);
+  const reviewAggregates = await getReviewAggregates(accessoryIds);
+
+  const totalPages = Math.ceil(total / PAGE_SIZE);
+  const hasFilters = !!(category || search || sort !== "newest");
+
+  return (
+    <>
+      {products.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-24 text-center gap-4">
+          <p className="text-xl font-medium text-muted-foreground">
+            {m.shop.noProducts}
+          </p>
+          <ShopClearFilters label={m.shop.filters.clear} hasFilters={hasFilters} />
+        </div>
+      ) : (
+        <ProductGrid>
+          {products.map((product) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              locale={lang}
+              reviewAggregate={reviewAggregates[product.id]}
+            />
+          ))}
+        </ProductGrid>
+      )}
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-4 pt-4">
+          {page > 1 ? (
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`?${buildPaginationParams(sp, page - 1)}`}>
+                Previous
+              </Link>
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" disabled>
+              Previous
+            </Button>
+          )}
+          <span className="text-sm text-muted-foreground">
+            Page {page} of {totalPages}
+          </span>
+          {page < totalPages ? (
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`?${buildPaginationParams(sp, page + 1)}`}>
+                Next
+              </Link>
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" disabled>
+              Next
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function buildPaginationParams(
+  current: { [key: string]: string | string[] | undefined },
+  page: number,
+): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(current)) {
+    if (key === "page") continue;
+    if (typeof value === "string") params.set(key, value);
+  }
+  if (page > 1) params.set("page", String(page));
+  return params.toString();
+}

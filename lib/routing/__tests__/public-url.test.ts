@@ -96,7 +96,7 @@ describe("an address with no language", () => {
     for (const path of ["/this-page-does-not-exist-123", "/random-xyz", "/xx-YY/shop", "/products/not-a-product", "/pages/not-a-page", "/apps/reviews"]) {
       const res = await hit(`${WWW}${path}`);
       expect([path, res.headers.get("location")]).toEqual([path, null]);
-      expect(servedAs(res)).toBe(`/en-US${path}`);
+      expect(servedAs(res)).toBe("/en-US/404");
     }
   });
 });

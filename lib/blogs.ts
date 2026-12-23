@@ -1,5 +1,7 @@
 import { unstable_cache } from 'next/cache';
+import { tableTag } from '@/lib/cache/public-tables';
 import { supabaseAdmin } from '@/lib/supabase/server';
+import { keepOutOfPageCache } from '@/lib/supabase/tagged-fetch';
 import { DEFAULT_LOCALE } from '@/lib/i18n/locales';
 import { blogSlugFate } from '@/lib/blog-redirects';
 
@@ -86,7 +88,7 @@ const readPublishedBlogRows = unstable_cache(
         return (data ?? []) as BlogPostRow[];
     },
     ['blog-posts-published'],
-    { tags: [BLOG_POSTS_TAG], revalidate: 3600 },
+    { tags: [BLOG_POSTS_TAG, tableTag("blog_posts")], revalidate: 60 },
 );
 
 async function publishedBlogRows(): Promise<BlogPostRow[]> {
@@ -94,6 +96,7 @@ async function publishedBlogRows(): Promise<BlogPostRow[]> {
         return await readPublishedBlogRows();
     } catch (error) {
         console.error('publishedBlogRows error:', error instanceof Error ? error.message : error);
+        await keepOutOfPageCache();
         return [];
     }
 }

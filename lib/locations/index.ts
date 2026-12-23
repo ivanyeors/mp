@@ -1,5 +1,7 @@
 import { unstable_cache } from "next/cache";
+import { tableTag } from "@/lib/cache/public-tables";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { keepOutOfPageCache } from "@/lib/supabase/tagged-fetch";
 import type { PartnerRow } from "@/lib/partners/types";
 import { isBranch, locationDisplayName, orderWithBranches } from "./branches";
 
@@ -53,25 +55,32 @@ export function selectPartnerRows(rows: LocationRow[], includeHidden = false): L
   );
 }
 
-async function _getLocationRows(): Promise<LocationRow[]> {
+async function readLocationRows(): Promise<LocationRow[]> {
   const admin = supabaseAdmin();
   const { data, error } = await admin
     .from("partners")
     .select("*")
     .order("position", { ascending: true });
 
-  if (error) {
-    console.error("[getLocationRows]", error.message);
-    return [];
-  }
+  if (error) throw new Error(error.message);
 
   return orderWithBranches((data as LocationRow[]) ?? []);
 }
 
-export const getLocationRows = unstable_cache(_getLocationRows, ["location-rows"], {
-  tags: ["locations"],
-  revalidate: 300,
+const cachedLocationRows = unstable_cache(readLocationRows, ["location-rows"], {
+  tags: ["locations", tableTag("partners")],
+  revalidate: 60,
 });
+
+export async function getLocationRows(): Promise<LocationRow[]> {
+  try {
+    return await cachedLocationRows();
+  } catch (err) {
+    console.error("[getLocationRows]", err instanceof Error ? err.message : err);
+    await keepOutOfPageCache();
+    return [];
+  }
+}
 
 export async function getLocations(opts?: { type?: LocationType }): Promise<ResolvedLocation[]> {
   const rows = await getLocationRows();

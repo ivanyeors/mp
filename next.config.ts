@@ -43,10 +43,18 @@ const nextConfig: NextConfig = {
     [SHOT_ROUTE]: [SHOT_FILES_GLOB],
     ...Object.fromEntries(INVOICE_ROUTE_GLOBS.map((route) => [route, INVOICE_ASSET_FILES.map((file) => `./${file}`)])),
   },
+  /**
+   * A saved public page is good for 60 seconds, then the next visit still gets
+   * it while a new one is made. After a day without a visit it is made first
+   * instead: that visit waits for it rather than seeing yesterday's prices.
+   */
+  expireTime: 86_400,
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
   experimental: {
+    /** How long a browser tab reuses a saved page it already has: the pages' own 60 seconds, not Next's 5 minutes. */
+    staleTimes: { static: 60 },
     optimizePackageImports: [
       "lucide-react",
       "@tabler/icons-react",

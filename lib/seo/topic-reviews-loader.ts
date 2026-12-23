@@ -1,34 +1,41 @@
 import { unstable_cache } from "next/cache";
+import { tableTag } from "@/lib/cache/public-tables";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { keepOutOfPageCache } from "@/lib/supabase/tagged-fetch";
 import { getGooglePlaceTestimonials } from "@/lib/google/places-reviews";
 import type { GuideTopic } from "@/lib/seo/guides-content";
 import { selectTopicReviews, type RawReview, type TopicReview } from "@/lib/seo/topic-reviews";
 
-const getStoreReviews = unstable_cache(
+const cachedStoreReviews = unstable_cache(
   async (): Promise<RawReview[]> => {
-    try {
-      const { data, error } = await supabaseAdmin()
-        .from("product_reviews")
-        .select("title, body, author_name, rating, created_at")
-        .eq("status", "approved")
-        .order("created_at", { ascending: false })
-        .limit(300);
-      if (error) return [];
-      return (data ?? []).map((r) => ({
-        title: r.title as string | null,
-        body: r.body as string | null,
-        authorName: r.author_name as string | null,
-        rating: r.rating as number | null,
-        date: (r.created_at as string | null) ?? null,
-        source: "store" as const,
-      }));
-    } catch {
-      return [];
-    }
+    const { data, error } = await supabaseAdmin()
+      .from("product_reviews")
+      .select("title, body, author_name, rating, created_at")
+      .eq("status", "approved")
+      .order("created_at", { ascending: false })
+      .limit(300);
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((r) => ({
+      title: r.title as string | null,
+      body: r.body as string | null,
+      authorName: r.author_name as string | null,
+      rating: r.rating as number | null,
+      date: (r.created_at as string | null) ?? null,
+      source: "store" as const,
+    }));
   },
   ["topic-reviews-store"],
-  { revalidate: 3600 },
+  { tags: [tableTag("product_reviews")], revalidate: 60 },
 );
+
+async function getStoreReviews(): Promise<RawReview[]> {
+  try {
+    return await cachedStoreReviews();
+  } catch {
+    await keepOutOfPageCache();
+    return [];
+  }
+}
 
 async function getGoogleReviews(): Promise<RawReview[]> {
   try {
