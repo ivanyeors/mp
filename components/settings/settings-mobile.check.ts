@@ -97,6 +97,7 @@ assert.match(apptSheet, /htmlFor=\{`bookable-\$\{loc\.id\}`\}/);
 assert.match(apptSheet, /flex min-h-11 cursor-pointer items-center gap-3/);
 assert.match(apptSheet, /<TabsList className="w-full justify-start md:w-fit">/);
 assert.match(apptSheet, /htmlFor=\{`day-\$\{dow\}`\}/);
+assert.match(apptSheet, /overflow-y-auto[^"]*">\s*<fieldset disabled/, "appointments-settings-sheet.tsx: a phone browser does not scroll a fieldset, so its wrapper scrolls and Save stays below it");
 assert.match(apptSheet, /min-h-11 min-w-11 shrink-0 md:min-h-8 md:min-w-8/);
 
 const tableSticky = read("components/ui/table-sticky.ts");

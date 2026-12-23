@@ -110,25 +110,32 @@
       }
     ]
   },
+  "appointments-home-visit-settings": {
+    "w": 576,
+    "h": 800,
+    "sig": "34-811c0120",
+    "hash": "db7c2d762c",
+    "marks": []
+  },
   "appointments-pause-location": {
     "w": 576,
     "h": 800,
-    "sig": "70-a3ff97e2",
-    "hash": "fdd0bbb3fb",
+    "sig": "71-fb02b850",
+    "hash": "7414bd6815",
     "marks": []
   },
   "appointments-set-hours": {
     "w": 576,
     "h": 800,
-    "sig": "82-0dd8010e",
-    "hash": "d5549b65d1",
+    "sig": "103-66300ea6",
+    "hash": "ec08479dc4",
     "marks": []
   },
   "appointments-whatsapp-reminders": {
     "w": 576,
     "h": 800,
-    "sig": "27-80cf6f83",
-    "hash": "579aa8b591",
+    "sig": "28-1cacce75",
+    "hash": "605e1f4c54",
     "marks": []
   },
   "audit-log-tour": {
