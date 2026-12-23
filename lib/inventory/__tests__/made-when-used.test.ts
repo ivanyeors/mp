@@ -58,7 +58,7 @@ describe("buildableFrom", () => {
   });
 });
 
-describe("the low stock mark for a recipe with 1 cover and 1 altered filling at zero", () => {
+describe("the low stock mark if a parts list ever held 1 cover and 1 altered filling at zero (Configure saves no fillings)", () => {
   const low = (baseOnHand: number) =>
     collectLowStockCategories({
       categories: ["cover", "filling"],
