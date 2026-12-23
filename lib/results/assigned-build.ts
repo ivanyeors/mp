@@ -1,5 +1,5 @@
 import { assembleBuild, findStockShortages, type BuildLine } from "@/lib/build-assembly";
-import { loadShelf, type LoadedShelf } from "@/lib/inventory/build-stock";
+import { loadShelf } from "@/lib/inventory/build-stock";
 import { priceResult, type PriceResultOutput } from "@/lib/result-pricing";
 import { priceAddonLine } from "@/lib/pricing/addon-lines";
 import type { AddonLine } from "@/lib/results/addon-discounts";
@@ -162,12 +162,10 @@ export async function loadAssignedBuild(
     ]),
   ];
 
-  let shelf: LoadedShelf;
-  try {
-    shelf = await loadShelf(admin, allItemIds);
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Stock could not be read" };
-  }
+  const shelf = await loadShelf(admin, allItemIds).catch((e: unknown) => {
+    console.error(`[results/assigned-build] stock not read, counted as zero: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  });
   const [{ data: items }, { data: itemPrices }] = await Promise.all([
     allItemIds.length
       ? admin.from("items").select("id, name, subtype, size, category, price_family").in("id", allItemIds)
@@ -221,9 +219,9 @@ export async function loadAssignedBuild(
 
   const shortages = findStockShortages(
     toStockLines(assembled.lines, neckSupportsIn([...itemById.values()])),
-    shelf.onHand,
-    shortageNames(shelf.items, nameByItem),
-    shelf.bases,
+    shelf?.onHand ?? new Map(),
+    shortageNames(shelf?.items ?? itemById, nameByItem),
+    shelf?.bases,
   );
 
   const familyByItem = new Map<number, string | null>(

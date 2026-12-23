@@ -1178,6 +1178,18 @@ describe("Paired build — adversarial money paths", () => {
     expect(ledgered(), "captured on Stripe but missing from the Order").toBe(takenFromCard());
   });
 
+  it("MONEY: Finish this Order still records a captured card when the stock counts cannot be read", async () => {
+    await pairAssigned();
+    f.db.faults.push({ table: "order_items", op: "insert", error: { code: "XX000", message: "connection reset" } });
+    expect((await accept()).status).toBe(500);
+    const unread = { table: "inventory_balances", op: "select", error: { code: "XX000", message: "connection reset" } };
+    f.db.faults.push(unread, { ...unread });
+    const finished = await finishOrder();
+    expect(f.db.faults).toEqual([]);
+    expect(finished.status, JSON.stringify(finished.body)).toBe(200);
+    expect(ledgered()).toBe(takenFromCard());
+  });
+
   it("MONEY: an old, larger Balance payment paid after 'Remove Mbolster' is never settled as-is — it stops for a human", async () => {
     await heldAndPaid();
     h.pillowBase = 500;
