@@ -807,7 +807,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
       const o = await open(browser, "/en-sg/faq", { ...context, app, signedIn });
       try {
         const response = await o.page.goto(app + route, { waitUntil: "load" });
-        if (app === APP) assert.equal(response!.headers()["x-nextjs-cache"], "HIT", `${route} came from the saved copy`);
+        if (app === APP) assert.match(response!.headers()["x-nextjs-cache"] ?? "", /^(HIT|STALE)$/, `${route} came from the saved copy, which is STALE for one visit a minute`);
         await o.page.waitForTimeout(3000);
         const controls = await o.page.evaluate(
           ([header, dock]) =>
