@@ -78,7 +78,7 @@ export const enUS: Messages = {
         fourPeople: { title: "Up to four people in one visit", line: "Fit your partner or your family together." },
         bringEverything: {
           title: "We bring everything",
-          line: "Measuring tools, fillings and covers come with us. Allow about {minutes} minutes.",
+          line: "Measuring tools, fillings and covers come with us. Allow about {duration}.",
         },
       },
       feeCharged: "Home visit fee {homeVisitFee}, paid in person at your visit.",
@@ -466,7 +466,7 @@ export const enUS: Messages = {
         },
         {
           title: "Full weeks",
-          description: "There's no trip to the studio. A visit takes about {visitMinutes} minutes for one person.",
+          description: "There's no trip to the studio. A visit takes about {visitDuration}.",
         },
         {
           title: "Pillows that felt right in the shop",
@@ -501,8 +501,10 @@ export const enUS: Messages = {
         leadTimeNextDay: "from the next day",
         leadTimeDays: "from {leadDays} days ahead",
         visitLengthPerPerson:
-          "{visitMinutes} minutes for one person, and around {extraPersonMinutes} minutes more for each extra person",
-        visitLengthAnyParty: "{visitMinutes} minutes, for one person or a group",
+          "{visitDuration} for one person, and around {extraPersonDuration} more for each extra person",
+        visitLengthAnyParty: "{visitDuration}, for one person or a group",
+        hoursMany: "{n} hours",
+        minutesMany: "{n} minutes",
       },
     },
     mbolster: {
@@ -616,7 +618,7 @@ export const enUS: Messages = {
           whereLabel: "Where would you like to be fitted?",
           whereStudio: "At a studio",
           whereHome: "At your home",
-          whereHomeHint: "We come to you. About {minutes} minutes for one person.",
+          whereHomeHint: "We come to you. Allow about {duration}.",
           postalLabel: "Postal code",
           postalInvalid: "Enter a 6-digit Singapore postal code.",
           postalOutside:

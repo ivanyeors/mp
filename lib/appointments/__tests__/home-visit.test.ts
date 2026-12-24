@@ -33,7 +33,8 @@ const {
 } = await import("@/lib/appointments/slots");
 const { matchAppointmentType } = await import("@/lib/appointments/type");
 
-const S = { ...DEFAULT_APPOINTMENT_SETTINGS, homeVisitsEnabled: true };
+const D = { ...DEFAULT_APPOINTMENT_SETTINGS, homeVisitsEnabled: true };
+const S = { ...D, homeVisitMinutes: 90, homeVisitExtraPersonMinutes: 30, homeVisitsPerDay: 10 };
 const WED = { y: 2027, m: 1, d: 6 };
 const NOW = new Date(sgtLocalToUtcMs(2027, 1, 1, 9, 0));
 const at = (hour: number, minute = 0) => sgtLocalToUtcMs(WED.y, WED.m, WED.d, hour, minute);
@@ -65,11 +66,12 @@ describe("home visit settings", () => {
   it("is off by default, with the PRD's defaults for missing keys", () => {
     expect(parseAppointmentSettings({})).toMatchObject({
       homeVisitsEnabled: false,
-      homeVisitMinutes: 90,
-      homeVisitExtraPersonMinutes: 30,
+      homeVisitMinutes: 180,
+      homeVisitExtraPersonMinutes: 0,
       homeVisitTravelMinutes: 30,
       homeVisitLeadDays: 2,
       homeVisitSeats: 1,
+      homeVisitsPerDay: 1,
       homeVisitExcludedSectors: [],
     });
   });
@@ -82,6 +84,7 @@ describe("home visit settings", () => {
       homeVisitTravelMinutes: 0,
       homeVisitLeadDays: 0,
       homeVisitSeats: 2,
+      homeVisitsPerDay: 3,
       homeVisitExcludedSectors: ["01", "62"],
     };
     expect(parseAppointmentSettings(appointmentSettingsToStored({ ...S, ...set }))).toMatchObject(set);
@@ -96,14 +99,16 @@ describe("home visit settings", () => {
         appointments_home_visit_travel_minutes: "-1",
         appointments_home_visit_lead_days: "31",
         appointments_home_visit_seats: "0",
+        appointments_home_visits_per_day: "0",
         appointments_home_visit_excluded_sectors: "62, 1,abc,62,05",
       }),
     ).toMatchObject({
-      homeVisitMinutes: 90,
-      homeVisitExtraPersonMinutes: 30,
+      homeVisitMinutes: 180,
+      homeVisitExtraPersonMinutes: 0,
       homeVisitTravelMinutes: 30,
       homeVisitLeadDays: 2,
       homeVisitSeats: 1,
+      homeVisitsPerDay: 1,
       homeVisitExcludedSectors: ["05", "62"],
     });
   });
@@ -319,6 +324,52 @@ describe("the travel out on the day itself", () => {
     expect(from(14, 29)).toEqual([15, 16, 17]);
     expect(from(14, 30)).toEqual([16, 17]);
     expect(from(14, 45)).toEqual([16, 17]);
+  });
+});
+
+describe("home visits per day", () => {
+  const THU = { ...WED, d: 7 };
+  const booked = homeEvent("h", at(10), at(13));
+  const list = (events: Parameters<typeof occupancyFromEvents>[0], settings = D, day = WED) =>
+    starts(listHomeVisitDaySlots(occupancyFromEvents(events, settings), settings, day, NOW)).map((h) => h % 24);
+
+  it("is three hours for one person or four, by default", () => {
+    expect([1, 2, 3, 4].map((party) => homeVisitSpanMinutes(party, D))).toEqual([180, 180, 180, 180]);
+    expect(list([])).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    expect(isOfferableHomeVisitSlot(iso(10), iso(13), D, NOW, 4)).toBe(true);
+    expect(isOfferableHomeVisitSlot(iso(10), iso(11, 30), D, NOW, 1)).toBe(false);
+  });
+
+  it("offers no time on a day that has its one visit, and leaves the next day open", () => {
+    expect(list([booked])).toEqual([]);
+    expect(list([booked], D, THU)).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    const open = monthOpenDays(occupancyFromEvents([booked], D), D, { y: 2027, m: 1 }, NOW, 1, "home").map((d) => d.date);
+    expect(open).not.toContain("2027-01-06");
+    expect(open).toContain("2027-01-07");
+  });
+
+  it("offers the rest of the day when two a day are allowed, and none after the second", () => {
+    const two = { ...D, homeVisitsPerDay: 2 };
+    expect(list([booked], two)).toEqual([14, 15, 16]);
+    expect(list([booked, homeEvent("b", at(14), at(17))], two)).toEqual([]);
+  });
+
+  it("counts a visit on the Singapore day it starts, at any hour", () => {
+    expect(list([homeEvent("late", at(23), at(26))])).toEqual([]);
+    expect(list([homeEvent("late", at(23), at(26))], D, THU)).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    expect(list([homeEvent("early", at(0), at(3))])).toEqual([]);
+  });
+
+  it("does not count a studio booking, a cancelled visit or the visit being moved", () => {
+    expect(list([event("s", at(17), at(18))])).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    expect(list([{ ...booked, status: "cancelled" }])).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    const moved = occupancyFromEvents([booked], D, { excludeEventId: "h" });
+    expect(starts(listHomeVisitDaySlots(moved, D, WED, NOW, 1, bookedHomeVisit({ startsAt: iso(10), endsAt: iso(13) })))).toContain(15);
+  });
+
+  it("reads a stored number of visits a day, and the default outside 1 to 10", () => {
+    const read = (value: string) => parseAppointmentSettings({ appointments_home_visits_per_day: value }).homeVisitsPerDay;
+    expect(["3", "10", "11", "1.5", ""].map(read)).toEqual([3, 10, 1, 1, 1]);
   });
 });
 

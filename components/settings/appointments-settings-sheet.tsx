@@ -280,6 +280,7 @@ export function AppointmentsSettingsSheet({
           homeVisitTravelMinutes: draft.homeVisitTravelMinutes,
           homeVisitLeadDays: draft.homeVisitLeadDays,
           homeVisitSeats: cappedHomeVisitSeats(draft),
+          homeVisitsPerDay: draft.homeVisitsPerDay,
           homeVisitExcludedSectors: draft.homeVisitExcludedSectors,
         }),
       });

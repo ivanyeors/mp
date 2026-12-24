@@ -287,6 +287,8 @@ export type Messages = {
         leadTimeDays: string;
         visitLengthPerPerson: string;
         visitLengthAnyParty: string;
+        hoursMany: string;
+        minutesMany: string;
       };
     };
     mbolster: {

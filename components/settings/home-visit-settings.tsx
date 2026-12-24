@@ -20,17 +20,22 @@ const FIELDS: { field: NumberField; label: string; hint: string }[] = [
   {
     field: "homeVisitMinutes",
     label: "Visit length (minutes)",
-    hint: "How long the team is at the customer's home for one person. This is the time the customer books.",
+    hint: "How long the team is at the customer's home. This is the time the customer books. 180 is 3 hours.",
   },
   {
     field: "homeVisitExtraPersonMinutes",
     label: "Each extra person (minutes)",
-    hint: "Added to the visit for every person after the first.",
+    hint: "Added to the visit for every person after the first. With 0, a visit is the same length for one person or a group.",
   },
   {
     field: "homeVisitTravelMinutes",
     label: "Travel time kept free before and after (minutes)",
     hint: "Time for the team to get there and back. Customers don't see it on their invite. Changing it also changes the time kept free around visits that are already booked.",
+  },
+  {
+    field: "homeVisitsPerDay",
+    label: "Home visits per day",
+    hint: "The most home visits customers can book for one day. Once a day is full, it shows no home visit times. Studio bookings are not counted.",
   },
   {
     field: "homeVisitLeadDays",

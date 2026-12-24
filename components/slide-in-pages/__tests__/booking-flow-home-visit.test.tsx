@@ -143,7 +143,7 @@ describe("where the fitting is", () => {
     await show();
     expect(radio("booking-visit", "home").checked).toBe(true);
     expect(field("booking-location")).toBeNull();
-    expect(host.textContent).toContain("We come to you. About 90 minutes for one person.");
+    expect(host.textContent).toContain("We come to you. Allow about 90 minutes.");
     expect(host.textContent).not.toContain(STUDIO_NOTE);
     expect(submitButton().textContent).toBe("Book home visit");
 

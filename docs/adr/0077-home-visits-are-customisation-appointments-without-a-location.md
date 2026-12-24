@@ -21,8 +21,15 @@ owner's to change.
   `site_settings` keys. Everything that reads an event gets `visit: "studio" | "home"`.
 - **Off until switched on.** `appointments_home_visits_enabled` defaults to off. Off offers no times
   and refuses a booking (`home_visits_disabled`).
-- **The server decides the length.** 90 minutes for one person and 30 more for each extra person, both
-  settings. The invite shows the visit only; the travel is never in it.
+- **The server decides the length.** 3 hours, the same for one person or four (owner, 2026-12-24):
+  `appointments_home_visit_minutes` (default 180) plus `appointments_home_visit_extra_person_minutes`
+  (default 0) for each person after the first. The invite shows the visit only; the travel is never in
+  it.
+- **A daily limit.** At most `appointments_home_visits_per_day` home visits (default 1, 1 to 10) start
+  on one Singapore calendar day (owner, 2026-12-24). A day at its limit offers no home visit times and
+  refuses a booking. A cancelled visit and the visit being moved are not counted; studio bookings never
+  are. Checked in `homeVisitFits` (`lib/appointments/slots.ts`), which the slot list, the booking, a
+  **Customer booking change** and the WhatsApp reschedule all go through.
 - **Capacity.** The visit's time widened by the travel time on both sides (30 minutes) takes
   `appointments_home_visit_seats` seats (default 1) out of every studio slot it overlaps, whatever the
   visit's own **Party size**: the seats stand for the Staff who are away, not the people measured. A

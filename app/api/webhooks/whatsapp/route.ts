@@ -220,7 +220,7 @@ async function offerNewTimes(row: ReminderRow, settings: AppointmentSettings): P
   const now = new Date();
   const p = sgtParts(now.getTime());
   const endDay = addSgtDays(p.y, p.m, p.d, settings.slotLookaheadDays + 1);
-  const timeMin = now.toISOString();
+  const timeMin = new Date(sgtLocalToUtcMs(p.y, p.m, p.d, 0, 0)).toISOString();
   const timeMax = new Date(
     sgtLocalToUtcMs(endDay.y, endDay.m, endDay.d, 0, 0),
   ).toISOString();

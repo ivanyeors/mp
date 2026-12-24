@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { durationPhrase } from "@/lib/appointments/duration";
 import {
   homeVisitAreaCheck,
   type HomeAddress,
@@ -49,13 +50,14 @@ export function VisitChoice({
   onChange: (visit: VisitKind) => void;
 }) {
   const { m } = useI18n();
-  const t = m.slides.bookAppointment.flow.homeVisit;
+  const flow = m.slides.bookAppointment.flow;
+  const t = flow.homeVisit;
   const options = [
     { value: "studio", label: t.whereStudio, hint: null, Icon: Store },
     {
       value: "home",
       label: t.whereHome,
-      hint: t.whereHomeHint.replace("{minutes}", String(visitMinutes)),
+      hint: t.whereHomeHint.replace("{duration}", durationPhrase(visitMinutes, flow)),
       Icon: House,
     },
   ] as const;

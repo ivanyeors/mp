@@ -96,7 +96,7 @@ describe("POST /api/appointments/book — visit: home", () => {
     const res = await post({ party_size: 2, location_id: "loc-1", end_iso: at(15), language_preference: "mandarin" });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toMatchObject({ ok: true, eventId: "ev-1", startIso: at(14), endIso: at(16), partySize: 2 });
+    expect(body).toMatchObject({ ok: true, eventId: "ev-1", startIso: at(14), endIso: at(17), partySize: 2 });
     expect(JSON.stringify(body)).not.toContain("Example Street");
     expect(h.getLocation).not.toHaveBeenCalled();
 
@@ -105,7 +105,7 @@ describe("POST /api/appointments/book — visit: home", () => {
       summary: "Ada Tan - Mpillow Customisation (Home visit)",
       location: ADDRESS,
       start: { dateTime: at(14) },
-      end: { dateTime: at(16) },
+      end: { dateTime: at(17) },
       attendees: [{ email: "ada@example.com" }],
     });
     expect(event!.extendedProperties).toEqual({ private: { mpVisit: "home", mpPartySize: "2" } });
@@ -192,6 +192,27 @@ describe("POST /api/appointments/book — visit: home", () => {
     });
     expect((await post()).status).toBe(409);
     expect(h.inserted).toEqual([]);
+  });
+
+  it("409s once the day has its one home visit, and books a second when two a day are allowed", async () => {
+    const fetchMock = vi.mocked(fetch);
+    h.items = [
+      {
+        id: "x",
+        summary: "Bo - Mpillow Customisation (Home visit)",
+        start: { dateTime: at(10) },
+        end: { dateTime: at(13) },
+        extendedProperties: { private: { mpVisit: "home" } },
+      },
+    ];
+    expect((await post()).status).toBe(409);
+    expect(h.inserted).toEqual([]);
+    const asked = new URL(String(fetchMock.mock.calls.find(([, init]) => init?.method !== "POST")![0])).searchParams;
+    expect(Date.parse(asked.get("timeMin")!)).toBeLessThanOrEqual(Date.parse(at(0)));
+    expect(Date.parse(asked.get("timeMax")!)).toBeGreaterThanOrEqual(Date.parse(at(24)));
+
+    h.stored.appointments_home_visits_per_day = "2";
+    expect((await post()).status).toBe(200);
   });
 
   it("books the studio as before when visit is absent, and still needs a Location", async () => {

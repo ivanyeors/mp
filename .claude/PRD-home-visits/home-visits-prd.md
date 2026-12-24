@@ -30,9 +30,9 @@ the customer's own bed is a better fitting, not only a more convenient one.
 | D1 | On/off | One switch, `appointments_home_visits_enabled`, **off** by default. Off = no home option in booking, the landing section and the sub-page do not render for the public. |
 | D2 | What is booked | A **Customisation appointment** only. Re-adjustments stay in the studio in v1. |
 | D3 | Model | No new table and no new appointment type. The Google event carries the private extended property `mpVisit = "home"`, no `mpLocationId`, and the customer's address as its `location`. Its summary still matches the customisation summary string. |
-| D4 | Length | 90 minutes for one person plus 30 minutes for each extra person (party 1–4), both settings. |
+| D4 | Length | 3 hours whatever the party (1–4): 180 minutes plus 0 for each extra person, both settings (owner, 2026-12-24; first built as 90 + 30). |
 | D5 | Travel | 30 minutes kept free before and after each home visit (setting). The invite shows the visit time only. |
-| D6 | Capacity | A home visit takes `appointments_home_visit_seats` seats (default 1) out of every studio slot it overlaps, travel included, and only one home visit may run at a time. |
+| D6 | Capacity | A home visit takes `appointments_home_visit_seats` seats (default 1) out of every studio slot it overlaps, travel included, and only one home visit may run at a time. No more than `appointments_home_visits_per_day` (default 1) start on one Singapore day (owner, 2026-12-24). |
 | D7 | Notice | Bookable from 2 Singapore calendar days ahead (setting), so the team can plan the trip. |
 | D8 | Area | Any valid Singapore postal code (6 digits, sector 01–82 except 74). Staff can exclude postal sectors (first two digits). |
 | D9 | Fee | A **Service fee** in Costings, key `home_visit`, seeded at **$0**. Quoted at booking, paid in person at the visit with a **Staff order** (same rule as ADR 0064). $0 = no home visit fee is mentioned as a charge ("No call-out fee"). The measurement service fee applies as in the studio. Never charged online. |
