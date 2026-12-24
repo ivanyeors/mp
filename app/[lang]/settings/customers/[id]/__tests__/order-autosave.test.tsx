@@ -63,7 +63,21 @@ const OPTIONS = {
             phone: null,
             is_default: true,
         },
+        {
+            id: "a-us",
+            label: null,
+            recipient: "Mei Tan",
+            line1: "20 Gulf Drive",
+            line2: null,
+            city: "Sarasota",
+            state: "FL",
+            postal_code: "34236",
+            country: "US",
+            phone: "+19415550100",
+            is_default: false,
+        },
     ],
+    canSaveAddress: false,
 };
 
 const QUOTE = {
@@ -82,7 +96,14 @@ const QUOTE = {
 };
 
 let root: Root | null = null;
-let created: unknown[];
+let created: Array<{ delivery: { address?: Record<string, unknown> } }>;
+let options: typeof OPTIONS;
+let savedAddresses: Array<Record<string, unknown>>;
+let addressSaveFails: boolean;
+let addressSaveHangs: boolean;
+let optionsAnswer: "ok" | "fail" | "hang";
+let addressCalls: number;
+const opened = vi.fn();
 
 const json = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => body });
 
@@ -94,7 +115,7 @@ function mount(open = true) {
         root!.render(
             <CreateOrderDialog
                 open={open}
-                onOpenChange={() => {}}
+                onOpenChange={opened}
                 customerId={MEI.id}
                 customerName={MEI.name}
                 customerEmail={MEI.email}
@@ -127,10 +148,28 @@ beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     created = [];
+    options = OPTIONS;
+    savedAddresses = [];
+    addressSaveFails = false;
+    addressSaveHangs = false;
+    optionsAnswer = "ok";
+    addressCalls = 0;
+    opened.mockClear();
     vi.stubGlobal(
         "fetch",
         vi.fn((url: string, init?: RequestInit) => {
-            if (url.startsWith("/api/staff-orders/options")) return json(OPTIONS);
+            if (url.startsWith("/api/staff-orders/options")) {
+                if (optionsAnswer === "hang") return new Promise(() => {});
+                if (optionsAnswer === "fail") return Promise.resolve({ ok: false, status: 500, json: async () => ({ error: "Could not load what can be sold" }) });
+                return json(options);
+            }
+            if (url === `/api/shop/customers/${MEI.id}/addresses` && init?.method === "POST") {
+                addressCalls += 1;
+                if (addressSaveHangs) return new Promise(() => {});
+                if (addressSaveFails) return Promise.resolve({ ok: false, status: 403, json: async () => ({ error: "no" }) });
+                savedAddresses.push(JSON.parse(String(init.body)));
+                return json({ ok: true, row: { id: "a-new" } });
+            }
             if (url === "/api/staff-orders/quote") return json({ ok: true, quote: QUOTE });
             if (url === "/api/staff-orders" && init?.method === "POST") {
                 created.push(JSON.parse(String(init.body)));
@@ -168,7 +207,7 @@ describe("new order autosave", () => {
         await until(() => linesShown().length > 0);
         expect(linesShown()).toEqual(["Pillow case"]);
         expect(document.querySelector<HTMLTextAreaElement>("#staff-order-note")!.value).toBe("Leave it at the counter");
-        expect(document.querySelector("[data-editor-draft='restored']")?.textContent).toContain("unsaved order");
+        expect(document.querySelector("[data-editor-draft='restored']")?.textContent).toContain("draft order");
     });
 
     it("clears the tab marker once the dialog is closed or left, so only a refresh reopens it", async () => {
@@ -243,8 +282,214 @@ describe("new order autosave", () => {
     });
 });
 
+const createButton = () =>
+    until(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Create order ·") && !b.disabled));
+const saveTick = () => document.querySelector<HTMLButtonElement>('[role="checkbox"][aria-label^="Save this address"]');
+const addressSelect = () => document.querySelectorAll<HTMLSelectElement>("select")[0];
+const SHIPPED = { lines: [{ kind: "goods" as const, id: "v-case", quantity: 1 }], deliveryKind: "ship" as const, methodId: "m-1" };
+const TYPED = { ...emptyOrderForm(MEI.name).address, line1: "9 Other Street", state: "Johor", postal_code: "999999" };
+
+describe("save as draft", () => {
+    it("keeps the order at once and closes the dialog", async () => {
+        mount();
+        await click(await button("Add Pillow case"));
+        await click(await button("Save as draft"));
+        expect(stored()?.form.lines).toEqual([{ kind: "goods", id: "v-case", quantity: 1 }]);
+        expect(opened).toHaveBeenCalledWith(false);
+    });
+
+    it("has nothing to keep until something is in the order", async () => {
+        mount();
+        await button("Add Pillow case");
+        expect((await button("Save as draft")).disabled).toBe(true);
+        expect(stored()).toBeNull();
+    });
+
+    it("says so, and stays open, when this browser cannot keep it", async () => {
+        mount();
+        await click(await button("Add Pillow case"));
+        const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("full");
+        });
+        await click(await button("Save as draft"));
+        refuse.mockRestore();
+        expect(document.querySelector("[role='alert']")?.textContent).toContain("could not keep the draft");
+        expect(opened).not.toHaveBeenCalledWith(false);
+    });
+});
+
+describe("the customer's saved addresses", () => {
+    it("lists them by where they go, the default first chosen", async () => {
+        keep({ lines: SHIPPED.lines, deliveryKind: "ship", methodId: "m-1" });
+        mount();
+        await until(() => addressSelect()?.value === "a-home");
+        expect([...addressSelect().options].map((o) => o.textContent)).toEqual([
+            "Home · 1 Home Road, Singapore (default)",
+            "20 Gulf Drive, Sarasota",
+            "New address",
+        ]);
+        expect(document.querySelector<HTMLInputElement>("#addr-line1")!.value).toBe("1 Home Road");
+        expect(saveTick()).toBeNull();
+    });
+
+    it("sends the state of a saved address with the order", async () => {
+        keep({ ...SHIPPED, addressChoice: "a-us", address: { ...TYPED, line1: "An older line", state: "" } });
+        mount();
+        await until(() => document.querySelector<HTMLInputElement>("#addr-line1")?.value === "20 Gulf Drive");
+        expect(document.querySelector<HTMLInputElement>("#addr-state")!.value).toBe("FL");
+        await click(await createButton());
+        await until(() => created.length > 0);
+        expect(created[0].delivery.address).toMatchObject({ line1: "20 Gulf Drive", state: "FL", country: "US" });
+        expect(savedAddresses).toEqual([]);
+    });
+
+    it("takes the customer's default, and says so, when the saved address a draft used is gone", async () => {
+        keep({ ...SHIPPED, addressChoice: "a-gone", address: TYPED });
+        mount();
+        await until(() => addressSelect()?.value === "a-home");
+        expect(document.querySelector<HTMLInputElement>("#addr-line1")!.value).toBe("1 Home Road");
+        expect(document.querySelector("[role='alert']")?.textContent).toContain("no longer on Mei Tan's record");
+        expect(document.querySelector("[role='alert']")?.textContent).toContain("Their default address is chosen instead");
+        expect(saveTick()).toBeNull();
+    });
+
+    it("asks for the address again when the one a draft used is gone and the customer has no other", async () => {
+        options = { ...OPTIONS, addresses: [], canSaveAddress: true };
+        keep({ ...SHIPPED, addressChoice: "a-gone", address: TYPED });
+        mount();
+        await until(() => document.querySelector("[role='alert']")?.textContent?.includes("Enter the address again"));
+        expect(addressSelect().value).toBe("new");
+        expect(document.querySelector<HTMLInputElement>("#addr-line1")!.value).toBe("");
+        await typeField(document.querySelector<HTMLInputElement>("#addr-line1")!, "3 New Lane");
+        expect(document.querySelector("[role='alert']")).toBeNull();
+    });
+
+    it("moves to the new default without a word when the one it picked by itself is deleted before reopening", async () => {
+        mount();
+        await click(await button("Add Pillow case"));
+        await click(await button("Deliver to an address"));
+        await until(() => addressSelect()?.value === "a-home");
+        options = { ...OPTIONS, addresses: [{ ...OPTIONS.addresses[1], is_default: true }] };
+        await click(await button("Save as draft"));
+        await until(() => addressSelect()?.value === "a-us");
+        expect(document.querySelector<HTMLInputElement>("#addr-line1")!.value).toBe("20 Gulf Drive");
+        expect(document.querySelector("[role='alert']")).toBeNull();
+    });
+
+    it("saves a typed address to the customer when the order is created, as their default when they had none", async () => {
+        options = { ...OPTIONS, addresses: [], canSaveAddress: true };
+        keep({ ...SHIPPED, address: TYPED });
+        mount();
+        await until(saveTick);
+        expect(document.body.textContent).toContain("Mei Tan has no saved address yet.");
+        expect(saveTick()!.getAttribute("aria-checked")).toBe("true");
+        await click(await createButton());
+        await until(() => document.body.textContent?.includes("Order #1001 created"));
+        expect(savedAddresses).toEqual([
+            {
+                recipient: "Mei Tan",
+                line1: "9 Other Street",
+                city: "Singapore",
+                state: "Johor",
+                postal_code: "999999",
+                country: "SG",
+                is_default: true,
+            },
+        ]);
+        await until(() => document.body.textContent?.includes("now saved to Mei Tan's addresses"));
+    });
+
+    it("leaves the customer's addresses alone when the tick is taken off", async () => {
+        options = { ...OPTIONS, canSaveAddress: true };
+        keep({ ...SHIPPED, address: TYPED });
+        mount();
+        await click(await until(saveTick));
+        await click(await createButton());
+        await until(() => document.body.textContent?.includes("Order #1001 created"));
+        expect(savedAddresses).toEqual([]);
+        expect(document.body.textContent).not.toContain("saved to Mei Tan");
+    });
+
+    it("does not save one they already have, or offer to without the Customers permission", async () => {
+        options = { ...OPTIONS, canSaveAddress: true };
+        keep({ ...SHIPPED, address: { ...TYPED, line1: " 1 home road ", state: "", postal_code: "111111" } });
+        mount();
+        await until(() => document.body.textContent?.includes("already among Mei Tan's saved addresses"));
+        expect(saveTick()).toBeNull();
+        unmount();
+
+        options = OPTIONS;
+        keep({ ...SHIPPED, address: TYPED });
+        mount();
+        await createButton();
+        expect(saveTick()).toBeNull();
+    });
+
+    it("says so when the order is made but the address could not be saved", async () => {
+        options = { ...OPTIONS, canSaveAddress: true };
+        addressSaveFails = true;
+        keep({ ...SHIPPED, address: TYPED });
+        mount();
+        await until(saveTick);
+        await click(await createButton());
+        await until(() => document.body.textContent?.includes("Order #1001 created"));
+        expect(created).toHaveLength(1);
+        await until(() => document.querySelector("[role='alert']")?.textContent?.includes("could not be saved to Mei Tan"));
+        expect(localStorage.getItem(STORED)).toBeNull();
+    });
+
+    it("shows the created order and forgets the draft without waiting for the address to save", async () => {
+        options = { ...OPTIONS, canSaveAddress: true };
+        addressSaveHangs = true;
+        keep({ ...SHIPPED, address: TYPED });
+        mount();
+        await until(saveTick);
+        await click(await createButton());
+        await until(() => document.body.textContent?.includes("Order #1001 created"));
+        await settle(500);
+        expect(addressCalls).toBe(1);
+        expect(localStorage.getItem(STORED)).toBeNull();
+        expect(sessionStorage.getItem(ORDER_OPEN_MARKER)).toBeNull();
+        expect(document.body.textContent).not.toContain("saved to Mei Tan");
+    });
+});
+
+describe("an order whose saved addresses have not been read", () => {
+    const anyCreate = () => [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Create order"));
+
+    it.each(["fail", "hang"] as const)("cannot be created when the options %s, though its price has come back", async (answer) => {
+        optionsAnswer = answer;
+        keep({ ...SHIPPED, addressChoice: "a-gone", address: TYPED });
+        mount();
+        await until(() => anyCreate()?.textContent?.includes("·"));
+        await settle(100);
+        expect(anyCreate()!.disabled).toBe(true);
+        expect(created).toEqual([]);
+    });
+});
+
+describe("after an order is created", () => {
+    it("leaves no draft behind once Done is pressed, even with an address that was typed", async () => {
+        keep({ ...SHIPPED, address: TYPED });
+        mount();
+        await click(await createButton());
+        await until(() => document.body.textContent?.includes("Order #1001 created"));
+        await click(await button("Done"));
+        await settle(700);
+        expect(opened).toHaveBeenCalledWith(false);
+        expect(localStorage.getItem(STORED)).toBeNull();
+    });
+});
+
 describe("parseOrderDraft", () => {
     const good = { v: 1, customer: MEI, form: emptyOrderForm(MEI.name) };
+
+    it("reads a draft kept before the state field and the save tick were there", () => {
+        const older = structuredClone(good) as { form: { saveAddress?: boolean; address: { state?: string } } };
+        delete older.form.saveAddress;
+        delete older.form.address.state;
+        expect(parseOrderDraft(older)).toEqual(good);
+    });
 
     it("reads a draft it wrote", () => {
         expect(parseOrderDraft(good)).toEqual(good);

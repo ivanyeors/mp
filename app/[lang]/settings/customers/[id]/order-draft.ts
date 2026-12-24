@@ -15,6 +15,7 @@ export type AddressForm = {
     line1: string;
     line2: string;
     city: string;
+    state: string;
     postal_code: string;
     country: string;
     phone: string;
@@ -27,6 +28,7 @@ export type OrderForm = {
     methodId: string;
     addressChoice: string;
     address: AddressForm;
+    saveAddress: boolean;
     codeInput: string;
     code: string;
     note: string;
@@ -62,10 +64,12 @@ export function emptyOrderForm(customerName: string): OrderForm {
             line1: "",
             line2: "",
             city: "Singapore",
+            state: "",
             postal_code: "",
             country: "SG",
             phone: "",
         },
+        saveAddress: true,
         codeInput: "",
         code: "",
         note: "",
@@ -129,7 +133,12 @@ function isLine(v: unknown): v is OrderLine {
 
 const ADDRESS_FIELDS = ["recipient", "line1", "line2", "city", "postal_code", "country", "phone"] as const;
 
-function isForm(v: unknown): v is OrderForm {
+type KeptForm = Omit<OrderForm, "address" | "saveAddress"> & {
+    address: Omit<AddressForm, "state"> & { state?: unknown };
+    saveAddress?: unknown;
+};
+
+function isForm(v: unknown): v is KeptForm {
     return (
         isShape(v) &&
         Array.isArray(v.lines) &&
@@ -155,7 +164,58 @@ function parseCustomer(v: unknown): OrderCustomerRef | null {
 export function parseOrderDraft(v: unknown): OrderDraft | null {
     if (!isShape(v) || v.v !== 1 || !isForm(v.form)) return null;
     const customer = parseCustomer(v.customer);
-    return customer ? { v: 1, customer, form: v.form } : null;
+    if (!customer) return null;
+    const { address, saveAddress, ...rest } = v.form;
+    return {
+        v: 1,
+        customer,
+        form: {
+            ...rest,
+            address: { ...address, state: isString(address.state) ? address.state : "" },
+            saveAddress: saveAddress !== false,
+        },
+    };
+}
+
+type SavedAddress = {
+    label?: string | null;
+    recipient?: string | null;
+    line1?: string | null;
+    line2?: string | null;
+    city?: string | null;
+    state?: string | null;
+    postal_code?: string | null;
+    country?: string | null;
+    phone?: string | null;
+};
+
+export function addressFromSaved(a: SavedAddress): AddressForm {
+    return {
+        recipient: a.recipient ?? "",
+        line1: a.line1 ?? "",
+        line2: a.line2 ?? "",
+        city: a.city ?? "",
+        state: a.state ?? "",
+        postal_code: a.postal_code ?? "",
+        country: (a.country ?? "SG").toUpperCase(),
+        phone: a.phone ?? "",
+    };
+}
+
+export function savedAddressLabel(a: SavedAddress): string {
+    const where = [a.line1, a.city].map((part) => part?.trim()).filter(Boolean).join(", ");
+    return [a.label?.trim(), where].filter(Boolean).join(" · ") || "Saved address";
+}
+
+const SAME_ADDRESS_FIELDS = ["recipient", "line1", "line2", "city", "state", "postal_code", "country"] as const;
+const comparable = (v: string) => v.trim().replace(/\s+/g, " ").toLowerCase();
+
+export function isSameAddress(a: AddressForm, b: AddressForm): boolean {
+    return SAME_ADDRESS_FIELDS.every((f) => comparable(a[f]) === comparable(b[f]));
+}
+
+export function addressCanBeSaved(a: AddressForm): boolean {
+    return [a.recipient, a.line1, a.city, a.postal_code].every((v) => v.trim() !== "") && a.country.trim().length === 2;
 }
 
 export const openOrderMarker = (customer: OrderCustomerRef) =>

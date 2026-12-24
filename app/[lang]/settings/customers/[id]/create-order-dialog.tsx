@@ -36,8 +36,11 @@ import { LineDiscountEditor } from "@/components/line-discount/line-discount-edi
 import { DiscountedLinePrice, LineDiscountMenu, LineDiscountNote } from "@/components/line-discount/line-discount-menu";
 import { OrderBuildDialog, type OrderBuild } from "./order-build-dialog";
 import {
+    addressCanBeSaved,
+    addressFromSaved,
     addressWasChosen,
     emptyOrderForm,
+    isSameAddress,
     NEW_ADDRESS,
     nextBuildKey,
     ORDER_OPEN_MARKER,
@@ -45,6 +48,7 @@ import {
     orderDraftKey,
     orderFormHasContent,
     readOrderDraft,
+    savedAddressLabel,
     type AddressForm,
     type OrderDraft,
     type OrderForm,
@@ -88,25 +92,27 @@ type Created = {
     expiresAt: string;
     emailed: { ok: true; sentTo: string } | { ok: false; error: string } | null;
     paid: { ok: true; method: string; warnings: string[] } | { ok: false; error: string } | null;
+    addressSaved: boolean | null;
 };
+
+type LoadedOptions = StaffOrderOptions & { canSaveAddress?: boolean };
+
+const ADDRESS_INPUTS: Array<[keyof AddressForm, string]> = [
+    ["recipient", "Recipient"],
+    ["phone", "Phone (optional)"],
+    ["line1", "Address line 1"],
+    ["line2", "Address line 2 (optional)"],
+    ["city", "City"],
+    ["state", "State or province (optional)"],
+    ["postal_code", "Postal code"],
+    ["country", "Country code"],
+];
 
 const money = (n: number) =>
     new Intl.NumberFormat("en-SG", { style: "currency", currency: "SGD" }).format(n);
 
 function preferredAddress(addresses: StaffOrderAddressOption[]): StaffOrderAddressOption | undefined {
     return addresses.find((a) => a.is_default) ?? addresses[0];
-}
-
-function addressFromOption(a: StaffOrderAddressOption): AddressForm {
-    return {
-        recipient: a.recipient ?? "",
-        line1: a.line1 ?? "",
-        line2: a.line2 ?? "",
-        city: a.city ?? "",
-        postal_code: a.postal_code ?? "",
-        country: (a.country ?? "SG").toUpperCase(),
-        phone: a.phone ?? "",
-    };
 }
 
 export function CreateOrderDialog({
@@ -118,6 +124,7 @@ export function CreateOrderDialog({
     ordersHref,
     onCreated,
     onChangeCustomer,
+    onAddressSaved,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -127,8 +134,9 @@ export function CreateOrderDialog({
     ordersHref: (orderId: string) => string;
     onCreated: () => void;
     onChangeCustomer?: () => void;
+    onAddressSaved?: () => void;
 }) {
-    const [options, setOptions] = useState<StaffOrderOptions | null>(null);
+    const [options, setOptions] = useState<LoadedOptions | null>(null);
     const [optionsError, setOptionsError] = useState<string | null>(null);
 
     const [kept] = useState(() => readOrderDraft(customerId));
@@ -145,6 +153,14 @@ export function CreateOrderDialog({
     const [addressChoice, setAddressChoice] = useState(start.addressChoice);
     const [address, setAddress] = useState<AddressForm>(start.address);
     const addressChosen = useRef(addressWasChosen(start));
+    const addressChoiceNow = useRef(start.addressChoice);
+    const pickAddress = useCallback((choice: string) => {
+        addressChoiceNow.current = choice;
+        setAddressChoice(choice);
+    }, []);
+    const [saveAddress, setSaveAddress] = useState(start.saveAddress);
+    const [addressGone, setAddressGone] = useState(false);
+    const [draftError, setDraftError] = useState<string | null>(null);
     const [codeInput, setCodeInput] = useState(start.codeInput);
     const [code, setCode] = useState(start.code);
     const [note, setNote] = useState(start.note);
@@ -170,14 +186,23 @@ export function CreateOrderDialog({
                 const json = await res.json().catch(() => null);
                 if (!res.ok || !json?.ok) throw new Error(json?.error ?? "Could not load products");
                 if (cancelled) return;
-                const loaded = json as StaffOrderOptions;
+                const loaded = json as LoadedOptions;
                 setOptions(loaded);
                 setStudioId((s) => (loaded.studios.some((x) => x.id === s) ? s : (loaded.studios[0]?.id ?? "")));
                 setMethodId((m) => (loaded.methods.some((x) => x.id === m) ? m : (loaded.methods[0]?.id ?? "")));
+                const choice = addressChoiceNow.current;
+                const kept = loaded.addresses.find((a) => a.id === choice);
                 const preferred = preferredAddress(loaded.addresses);
-                if (preferred && !addressChosen.current) {
-                    setAddressChoice(preferred.id);
-                    setAddress(addressFromOption(preferred));
+                if (kept) {
+                    setAddress(addressFromSaved(kept));
+                } else if (choice !== NEW_ADDRESS) {
+                    if (addressChosen.current) setAddressGone(true);
+                    addressChosen.current = false;
+                    pickAddress(preferred?.id ?? NEW_ADDRESS);
+                    setAddress(preferred ? addressFromSaved(preferred) : emptyOrderForm(customerName).address);
+                } else if (preferred && !addressChosen.current) {
+                    pickAddress(preferred.id);
+                    setAddress(addressFromSaved(preferred));
                 }
             } catch (e) {
                 if (!cancelled) setOptionsError(e instanceof Error ? e.message : "Could not load products");
@@ -186,7 +211,7 @@ export function CreateOrderDialog({
         return () => {
             cancelled = true;
         };
-    }, [open, options, customerId]);
+    }, [open, options, customerId, customerName, pickAddress]);
 
     const products = useMemo(() => options?.products ?? [], [options]);
     const productById = useMemo(() => new Map(products.map((p) => [p.variantId, p])), [products]);
@@ -235,6 +260,7 @@ export function CreateOrderDialog({
                     line1: address.line1.trim(),
                     line2: address.line2.trim() || undefined,
                     city: address.city.trim(),
+                    state: address.state.trim() || undefined,
                     postal_code: address.postal_code.trim(),
                     country: (address.country.trim() || "SG").toUpperCase(),
                     phone: address.phone.trim() || undefined,
@@ -296,6 +322,7 @@ export function CreateOrderDialog({
             methodId,
             addressChoice,
             address,
+            saveAddress,
             codeInput,
             code,
             note,
@@ -304,7 +331,7 @@ export function CreateOrderDialog({
             payBy,
             paidDraft,
         }),
-        [lines, deliveryKind, studioId, methodId, addressChoice, address, codeInput, code, note, internalNote, sendEmail, payBy, paidDraft],
+        [lines, deliveryKind, studioId, methodId, addressChoice, address, saveAddress, codeInput, code, note, internalNote, sendEmail, payBy, paidDraft],
     );
     const saved = useMemo<OrderDraft>(
         () => ({ v: 1, customer: { id: customerId, name: customerName, email: customerEmail }, form }),
@@ -313,6 +340,13 @@ export function CreateOrderDialog({
     const hasContent = orderFormHasContent(form);
     const autosave = useAutosaveDraft(created ? null : orderDraftKey(customerId), saved, hasContent);
     useSessionMarker(ORDER_OPEN_MARKER, open && !created ? openOrderMarker(saved.customer) : null);
+
+    const savedAddresses = options?.addresses ?? [];
+    const canSaveAddress = options?.canSaveAddress === true;
+    const typedAddress = effectiveDelivery === "ship" && addressChoice === NEW_ADDRESS;
+    const alreadySaved = typedAddress && savedAddresses.some((a) => isSameAddress(addressFromSaved(a), address));
+    const offerSaveAddress = canSaveAddress && typedAddress && !alreadySaved;
+    const keepAddress = offerSaveAddress && saveAddress && addressCanBeSaved(address);
 
     const free = quote !== null && isFreeTotal(quote.total);
     const askPaid = payBy === "paid" && !free;
@@ -384,6 +418,9 @@ export function CreateOrderDialog({
 
     const reset = () => {
         setRestoredAt(null);
+        setDraftError(null);
+        setSaveAddress(true);
+        setAddressGone(false);
         setLines([]);
         setBuildTarget(null);
         setDiscounting(null);
@@ -408,14 +445,47 @@ export function CreateOrderDialog({
         setDeliveryKind(empty.deliveryKind);
         setStudioId(options?.studios[0]?.id ?? "");
         setMethodId(options?.methods[0]?.id ?? "");
-        setAddressChoice(preferred?.id ?? NEW_ADDRESS);
-        setAddress(preferred ? addressFromOption(preferred) : empty.address);
+        pickAddress(preferred?.id ?? NEW_ADDRESS);
+        setAddress(preferred ? addressFromSaved(preferred) : empty.address);
         addressChosen.current = false;
+    };
+
+    const saveAsDraft = () => {
+        if (autosave.saveNow() === null) {
+            setDraftError("This browser could not keep the draft. Check that it allows this site to store data, then try again.");
+            return;
+        }
+        setDraftError(null);
+        close(false);
+    };
+
+    const saveAddressToCustomer = async (): Promise<boolean> => {
+        try {
+            const res = await fetch(`/api/shop/customers/${customerId}/addresses`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    recipient: address.recipient.trim(),
+                    line1: address.line1.trim(),
+                    line2: address.line2.trim() || undefined,
+                    city: address.city.trim(),
+                    state: address.state.trim() || undefined,
+                    postal_code: address.postal_code.trim(),
+                    country: address.country.trim().toUpperCase(),
+                    phone: address.phone.trim() || undefined,
+                    is_default: savedAddresses.length === 0,
+                }),
+            });
+            const json = await res.json().catch(() => null);
+            return res.ok && json?.ok === true;
+        } catch {
+            return false;
+        }
     };
 
     const close = (next: boolean) => {
         if (!next) {
-            if (created) reset();
+            if (created) startOver();
             setOptions(null);
             setOptionsError(null);
         }
@@ -445,16 +515,24 @@ export function CreateOrderDialog({
                 return;
             }
             autosave.discard();
+            const orderId = String(json.order.id);
             setCreated({
-                orderId: json.order.id,
+                orderId,
                 orderNumber: json.order.order_number,
                 total: Number(json.order.total),
                 url: json.link.url,
                 expiresAt: json.link.expires_at,
                 emailed: json.emailed ?? null,
                 paid: json.paid ?? null,
+                addressSaved: null,
             });
             onCreated();
+            if (keepAddress) {
+                void saveAddressToCustomer().then((addressSaved) => {
+                    setCreated((c) => (c && c.orderId === orderId ? { ...c, addressSaved } : c));
+                    if (addressSaved) onAddressSaved?.();
+                });
+            }
         } catch {
             setCreateError({ key: priceKey ?? "", error: "Could not create the order" });
         } finally {
@@ -490,6 +568,7 @@ export function CreateOrderDialog({
                 {created ? (
                     <CreatedView
                         created={created}
+                        customerName={customerName}
                         copied={copied}
                         onCopy={() => void copy(created.url)}
                         orderHref={ordersHref(created.orderId)}
@@ -518,7 +597,7 @@ export function CreateOrderDialog({
                         </DialogHeader>
 
                         {restoredAt !== null ? (
-                            <DraftNotice kind="restored" what="order" savedAt={restoredAt} onDiscard={startOver} />
+                            <DraftNotice kind="restored" what="order" wording="draft" savedAt={restoredAt} onDiscard={startOver} />
                         ) : null}
 
                         {optionsError ? (
@@ -852,9 +931,10 @@ export function CreateOrderDialog({
                                                         value={addressChoice}
                                                         onValueChange={(v) => {
                                                             addressChosen.current = true;
-                                                            setAddressChoice(v);
+                                                            setAddressGone(false);
+                                                            pickAddress(v);
                                                             const saved = options.addresses.find((a) => a.id === v);
-                                                            if (saved) setAddress(addressFromOption(saved));
+                                                            if (saved) setAddress(addressFromSaved(saved));
                                                         }}
                                                     >
                                                         <SelectTrigger className="w-full min-w-0">
@@ -863,12 +943,31 @@ export function CreateOrderDialog({
                                                         <SelectContent>
                                                             {options.addresses.map((a) => (
                                                                 <SelectItem key={a.id} value={a.id}>
-                                                                    {a.label || a.line1}
+                                                                    {savedAddressLabel(a)}
+                                                                    {a.is_default && options.addresses.length > 1 ? " (default)" : ""}
                                                                 </SelectItem>
                                                             ))}
                                                             <SelectItem value={NEW_ADDRESS}>New address</SelectItem>
                                                         </SelectContent>
                                                     </Select>
+                                                    {addressGone ? (
+                                                        <p role="alert" className="text-xs text-destructive">
+                                                            The saved address this order used is no longer on{" "}
+                                                            {customerName}&apos;s record.{" "}
+                                                            {addressChoice !== NEW_ADDRESS
+                                                                ? "Their default address is chosen instead. Check it is the right one."
+                                                                : "Enter the address again."}
+                                                        </p>
+                                                    ) : options.addresses.length === 0 ? (
+                                                        <p className="text-xs text-muted-foreground">
+                                                            {customerName} has no saved address yet.
+                                                        </p>
+                                                    ) : addressChoice !== NEW_ADDRESS ? (
+                                                        <p className="text-xs text-muted-foreground">
+                                                            One of {customerName}&apos;s saved addresses. Change a field
+                                                            below and it becomes a new address.
+                                                        </p>
+                                                    ) : null}
                                                 </div>
                                                 <div className="min-w-0 space-y-1.5">
                                                     <Label>Delivery method</Label>
@@ -887,17 +986,7 @@ export function CreateOrderDialog({
                                                 </div>
                                             </div>
                                             <div className="grid gap-3 sm:grid-cols-2">
-                                                {(
-                                                    [
-                                                        ["recipient", "Recipient"],
-                                                        ["phone", "Phone (optional)"],
-                                                        ["line1", "Address line 1"],
-                                                        ["line2", "Address line 2 (optional)"],
-                                                        ["city", "City"],
-                                                        ["postal_code", "Postal code"],
-                                                        ["country", "Country code"],
-                                                    ] as Array<[keyof AddressForm, string]>
-                                                ).map(([key, label]) => (
+                                                {ADDRESS_INPUTS.map(([key, label]) => (
                                                     <div key={key} className="min-w-0 space-y-1.5">
                                                         <Label htmlFor={`addr-${key}`}>{label}</Label>
                                                         <Input
@@ -906,13 +995,37 @@ export function CreateOrderDialog({
                                                             maxLength={key === "country" ? 2 : 200}
                                                             onChange={(e) => {
                                                                 addressChosen.current = true;
-                                                                setAddressChoice(NEW_ADDRESS);
+                                                                setAddressGone(false);
+                                                                pickAddress(NEW_ADDRESS);
                                                                 setAddress((a) => ({ ...a, [key]: e.target.value }));
                                                             }}
                                                         />
                                                     </div>
                                                 ))}
                                             </div>
+                                            {offerSaveAddress ? (
+                                                <div className="space-y-1">
+                                                    <label className="flex items-center gap-2 text-sm">
+                                                        <Checkbox
+                                                            checked={saveAddress}
+                                                            onCheckedChange={(v) => setSaveAddress(v === true)}
+                                                            aria-label={`Save this address to ${customerName}`}
+                                                        />
+                                                        <span className="min-w-0">
+                                                            Save this address to {customerName}&apos;s addresses
+                                                        </span>
+                                                    </label>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {saveAddress && !addressCanBeSaved(address)
+                                                            ? "It needs a recipient, address line 1, city, postal code and a 2-letter country code to be saved."
+                                                            : "It is saved when the order is created, so the next order can pick it."}
+                                                    </p>
+                                                </div>
+                                            ) : alreadySaved ? (
+                                                <p className="text-xs text-muted-foreground">
+                                                    This address is already among {customerName}&apos;s saved addresses.
+                                                </p>
+                                            ) : null}
                                         </div>
                                     )}
                                 </section>
@@ -1052,7 +1165,16 @@ export function CreateOrderDialog({
                                         <QuoteSummary quote={shownQuote} stale={quoting} />
                                     )}
                                 </section>
-                                <DraftSavedHint savedAt={hasContent ? autosave.savedAt : null} className="block" />
+                                <DraftSavedHint
+                                    savedAt={hasContent ? autosave.savedAt : null}
+                                    wording="draft"
+                                    className="block"
+                                />
+                                {draftError ? (
+                                    <p role="alert" className="text-sm text-destructive">
+                                        {draftError}
+                                    </p>
+                                ) : null}
                             </div>
                         )}
 
@@ -1071,15 +1193,30 @@ export function CreateOrderDialog({
                                     No payment link is sent. {customerEmail} gets the order confirmation.
                                 </p>
                             )}
-                            <Button
-                                type="button"
-                                onClick={() => void create()}
-                                disabled={!quote || quoting || creating || !!quoteError || (askPaid && !paidHow)}
-                            >
-                                {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                                {free ? "Create free order" : payBy === "paid" ? "Create paid order" : "Create order"}
-                                {quote ? ` · ${money(quote.total)}` : ""}
-                            </Button>
+                            <div className="flex flex-col-reverse gap-2 max-sm:w-full sm:flex-row sm:items-center">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={saveAsDraft}
+                                    disabled={!hasContent || creating}
+                                    title={
+                                        hasContent
+                                            ? "Keep this order on this device and finish it later"
+                                            : "Add something to the order first"
+                                    }
+                                >
+                                    Save as draft
+                                </Button>
+                                <Button
+                                    type="button"
+                                    onClick={() => void create()}
+                                    disabled={!options || !quote || quoting || creating || !!quoteError || (askPaid && !paidHow)}
+                                >
+                                    {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                                    {free ? "Create free order" : payBy === "paid" ? "Create paid order" : "Create order"}
+                                    {quote ? ` · ${money(quote.total)}` : ""}
+                                </Button>
+                            </div>
                         </DialogFooter>
                     </>
                 )}
@@ -1135,14 +1272,30 @@ function SummaryRow({ label, value, strong = false }: { label: string; value: st
     );
 }
 
+function AddressSavedNote({ saved, customerName }: { saved: boolean | null; customerName: string }) {
+    if (saved === null) return null;
+    return saved ? (
+        <p className="text-sm text-muted-foreground">
+            The delivery address is now saved to {customerName}&apos;s addresses.
+        </p>
+    ) : (
+        <p role="alert" className="text-sm text-destructive">
+            The order was made, but its delivery address could not be saved to {customerName}. Add it on their
+            Customer page.
+        </p>
+    );
+}
+
 function CreatedView({
     created,
+    customerName,
     copied,
     onCopy,
     orderHref,
     onDone,
 }: {
     created: Created;
+    customerName: string;
     copied: boolean;
     onCopy: () => void;
     orderHref: string;
@@ -1177,6 +1330,7 @@ function CreatedView({
                         ))}
                     </ul>
                 ) : null}
+                <AddressSavedNote saved={created.addressSaved} customerName={customerName} />
                 <DialogFooter>
                     <Button asChild variant="outline">
                         <Link href={orderHref}>View order</Link>
@@ -1200,6 +1354,7 @@ function CreatedView({
                     It could not be confirmed: {created.paid.error} Open the order and press Mark as paid to confirm
                     it. Nothing is charged.
                 </p>
+                <AddressSavedNote saved={created.addressSaved} customerName={customerName} />
                 <DialogFooter>
                     <Button asChild variant="outline">
                         <Link href={orderHref}>View order</Link>
@@ -1264,6 +1419,7 @@ function CreatedView({
                         <p className="text-xs text-muted-foreground">Scan to pay</p>
                     </div>
                 </div>
+                <AddressSavedNote saved={created.addressSaved} customerName={customerName} />
             </div>
             <DialogFooter>
                 <Button asChild variant="outline">

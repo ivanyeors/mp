@@ -1,3 +1,4 @@
+import { DRAFT_MAX_AGE_MS } from "@/lib/editor-drafts";
 import { MIN_CHARGE, PAY_LINK_LIFETIME_DAYS } from "@/lib/staff-orders/shared";
 import type { DocGuide, DocSection } from "./types";
 
@@ -6,7 +7,7 @@ export const STAFF_ORDERS_GUIDE: DocGuide = {
   title: "Selling from the Customer or Orders page",
   summary:
     "Make an order for a customer with pillows, bolsters, products and services, send them a link to pay on their own phone, and see it through to paid.",
-  updated: "17 December 2026",
+  updated: "23 December 2026",
 };
 
 const CUSTOMERS = { label: "Customers", href: "/settings/customers" };
@@ -52,16 +53,59 @@ export function staffOrdersGuideSections(): DocSection[] {
             "Someone new? On Orders, choose New customer and type their name, email and mobile. An email is required, because the payment link goes there. If that email already belongs to a customer, the order goes under their record and nobody is created twice. Adding a customer needs the Customers: make changes permission.",
             "Search for products. Each row shows its price on the right; point at a row, or tap it, to add it. Add any service. Change quantities with − and +.",
             "For a pillow or bolster, the row opens Choose build instead (see the next section).",
-            "Choose where it goes: At a studio (handed over or done there, no shipping charge, no courier label), or Deliver to an address, with one of their saved addresses or a new one and a delivery method.",
+            "Choose where it goes: At a studio (handed over or done there, no shipping charge, no courier label), or Deliver to an address, with one of their saved addresses or a new one and a delivery method (see Deliver to an address, below).",
             "Type a discount code if they have one, and press Apply.",
             "Add a note for the customer if you like (it shows in the email and on the payment page), and an internal note for the team.",
             "Under Payment, leave Send a payment link, or choose Already paid if they have paid you (see below).",
             "Check the total, which is worked out by the server as you go, and press Create order.",
+            "Not ready to create it? Press Save as draft and finish it later (see Save it as a draft, below).",
           ],
         },
         {
           kind: "note",
           text: `An order that comes to nothing (every line 100% off, say) is free: it skips Stripe and the payment link, and is confirmed, with its stock taken out, as soon as you create it. Stripe cannot take less than SGD ${MIN_CHARGE.toFixed(2)}, so an order that comes to more than nothing but less than that is refused. A service-only order is always at a studio.`,
+        },
+        { kind: "links", items: [CUSTOMERS, ORDERS] },
+      ],
+    },
+    {
+      id: "address",
+      heading: "Deliver to an address",
+      blocks: [
+        {
+          kind: "p",
+          text: "The Address list holds the addresses saved on the customer's page, under Addresses. Their default is chosen for you. The order and the customer's page read the same addresses, so one added in either place shows in the other.",
+        },
+        {
+          kind: "list",
+          items: [
+            "Pick a saved address and its fields fill in, state or province included. Change any field and it becomes New address for this order; the saved one is not changed.",
+            "A customer with none saved shows New address only. Type it in, and leave Save this address to their addresses ticked: it is saved when the order is created, as their default if it is their first, and the next order can pick it.",
+            "Saving an address needs the Customers: make changes permission. Without it the tick is not shown and the address stays on the order alone.",
+            "An address is saved only with a recipient, address line 1, city, postal code and 2-letter country code. One they already have is not saved twice.",
+            "For a delivery overseas, fill in State or province where the country uses one: the courier's live rate and label need it.",
+          ],
+        },
+        { kind: "links", items: [CUSTOMERS] },
+      ],
+    },
+    {
+      id: "draft",
+      heading: "Save it as a draft",
+      blocks: [
+        {
+          kind: "p",
+          text: "An order you have started is kept as a draft as you go, and Save as draft keeps it and closes it at once. Nothing is created, charged, emailed or taken from stock for a draft.",
+        },
+        {
+          kind: "list",
+          items: [
+            `A draft is kept on the device and browser you made it on, one per customer, for ${DRAFT_MAX_AGE_MS / 86_400_000} days. It is not on your other devices, and other staff see it only on that same device.`,
+            "To pick it up, press Resume on the Draft order notice at the top of the customer's page or of Orders, or press Create order for that customer again.",
+            "Discard on the notice throws it away. Creating the order clears it.",
+            "A draft that uses a saved address takes that address as it is when you resume, so a correction made on the customer's page carries through. If that address has since been deleted, their default is chosen instead and the order says so; with none left, it asks for the address again.",
+            "Prices and stock are not held for a draft: the total is worked out again when you resume.",
+          ],
         },
         { kind: "links", items: [CUSTOMERS, ORDERS] },
       ],
