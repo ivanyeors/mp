@@ -45,7 +45,8 @@ const notice = (page: Page) => page.getByRole("alert").filter({ has: page.getByR
 
 const AMBASSADORS = 'main #ambassadors [data-slot="sheet-trigger"]';
 
-const POPUPS = {
+const HOME_FITTING = { "home-fitting": "HomeFittingSheet" };
+const POPUPS: Record<string, string> = {
   "size-matters": "SizeMattersSheet",
   ambassadors: "AmbassadorsSheet",
   "mpillow-basic": "BasicMpillowLearnMoreSheet",
@@ -53,7 +54,7 @@ const POPUPS = {
   mbolster: "MbolsterLearnMoreSheet",
 };
 const POPUP_PATH: Record<string, string> = { "size-matters": "/guides/pillow-size", mbolster: "/bolster" };
-const TEXT_IN_WARMED_UP_PARTS = [...Object.values(POPUPS), "BubbleMenu", "BookAppointmentDialog", "ModeToggleMenu"].map((name) => `"${name}"`).concat("/api/support");
+const textInWarmedUpParts = () => [...Object.values(POPUPS), "BubbleMenu", "BookAppointmentDialog", "ModeToggleMenu"].map((name) => `"${name}"`).concat("/api/support");
 const HEAVY = { gsap: "GreenSock", "react-markdown": "mdast" };
 const WARM_UP_AFTER_LOAD_MS = 2000;
 
@@ -70,6 +71,8 @@ type Parts = { inHtml: Set<string>; popup: string; mayWarmUp: Set<string> };
 
 async function readParts(): Promise<Parts> {
   const html = await (await fetch(URL_HOME)).text();
+  if (/data-section="home-fitting"/.test(html)) Object.assign(POPUPS, HOME_FITTING);
+  const wanted = textInWarmedUpParts();
   const inHtml = new Set([...html.matchAll(/static\/chunks\/([^"'\\?]+\.js)/g)].map((m) => m[1]!));
   const mayWarmUp = new Set<string>();
   const found = new Map<string, string>();
@@ -78,15 +81,15 @@ async function readParts(): Promise<Parts> {
       const chunks = [...group.matchAll(/static\/chunks\/([^"]+\.js)/g)].map((m) => m[1]!).filter((c) => !inHtml.has(c));
       for (const chunk of chunks) {
         const source = await sourceOf(chunk);
-        const part = TEXT_IN_WARMED_UP_PARTS.find((name) => source.includes(name));
+        const part = wanted.find((name) => source.includes(name));
         if (!part) continue;
         found.set(part, chunk);
         for (const each of chunks) mayWarmUp.add(each);
       }
     }
   }
-  assert.deepEqual(TEXT_IN_WARMED_UP_PARTS.filter((part) => !found.has(part)), [], "each part has a chunk of its own, outside the HTML");
-  return { inHtml, popup: chunkUrl(found.get(`"${POPUPS.ambassadors}"`)!), mayWarmUp };
+  assert.deepEqual(wanted.filter((part) => !found.has(part)), [], "each part has a chunk of its own, outside the HTML");
+  return { inHtml, popup: chunkUrl(found.get(`"${POPUPS.ambassadors!}"`)!), mayWarmUp };
 }
 
 const scriptsAskedFor = (page: Page) =>
@@ -227,7 +230,7 @@ async function main() {
       });
       const links = page.locator('main [data-slot="sheet-trigger"]');
       const count = await links.count();
-      assert.equal(count, 5);
+      assert.equal(count, Object.keys(POPUPS).length);
       for (let i = 0; i < count; i++) {
         const link = links.nth(i);
         await link.scrollIntoViewIfNeeded();

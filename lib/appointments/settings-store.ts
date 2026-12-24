@@ -1,4 +1,5 @@
 import { unstable_cache } from "next/cache";
+import { tableTag } from "@/lib/cache/public-tables";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import {
   APPOINTMENT_SETTING_KEYS,
@@ -20,7 +21,7 @@ export const readStoredAppointmentSettings = unstable_cache(
     return stored;
   },
   ["appointment-settings"],
-  { tags: ["site-settings"], revalidate: 300 },
+  { tags: ["site-settings", tableTag("site_settings")], revalidate: 60 },
 );
 
 export async function getAppointmentSettings(): Promise<AppointmentSettings> {

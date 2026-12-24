@@ -7,7 +7,9 @@
  *   - drops the pages, makes the database fail each way it can, and expects each
  *     page's own fallback, saved for a second at most, and the real page within
  *     two visits of the database coming back
- *   - changes one row straight in the database, which nothing announces, and
+ *   - turns home visits on and off in Settings, and expects the footer's link,
+ *     the choice of visit and /home-fitting to come and go with it
+ *   - changes a row straight in the database, which nothing announces, and
  *     waits for the 60-second refresh
  *
  *   node scripts/perf/freshness.mjs <app origin> <preview database origin> [<app> <database>]
@@ -198,16 +200,67 @@ for (const mode of ["500", "429", "503", "timeout", "hang"]) {
   }
 }
 
+/** Home visits: off, `/home-fitting` is a saved 404 and no page links to it. */
+const setVisits = (body) => send("PUT", "/api/settings/appointments", body);
+const linksToVisits = (html) => /href="\/(en|zh)-sg\/home-fitting"/.test(html);
+const visitPages = [
+  ["/en-sg", linksToVisits],
+  ["/zh-sg/faq", linksToVisits],
+  ["/en-sg/appointments", (html) => /visit=home/.test(html) && linksToVisits(html)],
+  ["/en-sg/home-fitting", (html) => /Book a home visit|visit=home/.test(html)],
+];
+const visitsShown = async (name, on) => {
+  for (const [path, shows] of visitPages) {
+    const page = await open(path);
+    const status = path.endsWith("/home-fitting") && !on ? 404 : 200;
+    report(page.status === status && shows(page.html) === on, `${name}: ${path} answers ${page.status} ${shows(page.html) ? "with" : "without"} home visits`);
+  }
+};
+const visitPaths = visitPages.map(([path]) => path);
+await setVisits({ homeVisitsEnabled: false, homeVisitMinutes: 180 });
+await Promise.all(visitPaths.map(settled));
+await visitsShown("home visits off", false);
+await setVisits({ homeVisitsEnabled: true });
+await visitsShown("home visits turned on", true);
+const keptOn = await Promise.all(visitPaths.map(settled));
+report(keptOn.every((page) => page.cache === "HIT"), `home visits on: ${keptOn.filter((page) => page.cache === "HIT").length} of ${visitPaths.length} pages are saved`);
+const hours = async (n) => (await open("/en-sg/home-fitting")).html.includes(`${n} hours`);
+const before4 = await hours(4);
+await setVisits({ homeVisitMinutes: 240 });
+report(!before4 && (await hours(4)), "a home visit made 4 hours long: /en-sg/home-fitting says so on the next visit, and not before");
+for (const mode of ["500", "hang"]) {
+  await setVisits({ homeVisitMinutes: 240 });
+  let during;
+  try {
+    await failWith(db, mode);
+    during = await open("/en-sg/home-fitting");
+  } finally {
+    await failWith(db, "off");
+  }
+  await new Promise((r) => setTimeout(r, 2_500));
+  const after = await open("/en-sg/home-fitting");
+  report(during.status === 404 && after.status === 200, `database ${mode}: /en-sg/home-fitting answered ${during.status}, and ${after.status} once the database was back`);
+}
+await setVisits({ homeVisitsEnabled: false, homeVisitMinutes: 180 });
+await visitsShown("home visits turned off", false);
+
 const outside = `Outside${mark}`;
-await open("/en-sg/shop");
+await Promise.all([open("/en-sg/shop"), ...visitPaths.map((path) => open(path))]);
+await fetch(`${db}/rest/v1/site_settings?key=eq.appointments_home_visits_enabled`, {
+  method: "PATCH",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ value: "true" }),
+});
 await fetch(`${db}/rest/v1/products?id=eq.${product.id}`, {
   method: "PATCH",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ content: { ...product.content, "en-US": { ...product.content["en-US"], title: outside } } }),
 });
 await new Promise((r) => setTimeout(r, 61_000));
-await open("/en-sg/shop");
+await Promise.all([open("/en-sg/shop"), ...visitPaths.map((path) => open(path))]);
 await new Promise((r) => setTimeout(r, 3_000));
 report((await open("/en-sg/shop")).html.includes(outside), "a change made straight in the database shows after 60 seconds, on the second visit");
+await visitsShown("home visits turned on straight in the database, 60 seconds later", true);
+await setVisits({ homeVisitsEnabled: false });
 
 process.exit(failed ? 1 : 0);

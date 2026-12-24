@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPOINTMENT_SETTINGS } from "@/lib/appointments/settings";
 import { perRequestRoute } from "@/lib/routing/search-param-pages";
 
-const h = vi.hoisted(() => ({ settings: vi.fn(), fee: vi.fn(), user: vi.fn() }));
+const h = vi.hoisted(() => ({ settings: vi.fn(), fee: vi.fn(), user: vi.fn(), briefly: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/appointments",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -12,6 +12,7 @@ vi.mock("@/lib/appointments/settings-store", () => ({ getAppointmentSettings: h.
 vi.mock("@/lib/auth/user", () => ({ getAuthUser: h.user }));
 vi.mock("@/lib/auth/customer-identity", () => ({ linkCustomerToAuthUser: vi.fn() }));
 vi.mock("@/lib/locations", () => ({ readBookingLocations: async () => [] }));
+vi.mock("@/lib/supabase/tagged-fetch", () => ({ saveBriefly: h.briefly }));
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => ({}) }));
 vi.mock("@/lib/pricing/service-prices", async (original) => ({
   ...(await original<typeof import("@/lib/pricing/service-prices")>()),
@@ -89,6 +90,15 @@ describe("/appointments?visit=home", () => {
     expect(page).not.toContain("visit=home");
     expect(page).toContain("type=readjustment");
   });
+});
+
+it("keeps a saved page for a moment only when the settings could not be read", async () => {
+  await html({});
+  expect(h.briefly).not.toHaveBeenCalled();
+  vi.spyOn(console, "error").mockImplementationOnce(() => {});
+  h.settings.mockRejectedValue(new Error("db down"));
+  expect(await html({})).not.toContain("visit=home");
+  expect(h.briefly).toHaveBeenCalledTimes(1);
 });
 
 describe("loadHomeVisitBooking", () => {

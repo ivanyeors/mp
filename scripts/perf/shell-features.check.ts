@@ -633,6 +633,70 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     });
   },
 
+  "home visits: every way in reaches the home visit form while they are on, and none is there while they are off": async (browser) => {
+    const owner = await sessionCookies(APP, "owner@preview.local");
+    const turn = async (homeVisitsEnabled: boolean) => {
+      const res = await fetch(`${APP}/api/settings/appointments`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", cookie: owner.map((c) => `${c.name}=${c.value}`).join("; ") },
+        body: JSON.stringify({ homeVisitsEnabled }),
+      });
+      assert.equal(res.status, 200, "Staff save the setting");
+    };
+    const onForm = async (page: Page) => {
+      await page.waitForURL(/\/en-sg\/appointments\?type=customisation&visit=home$/);
+      await page.locator("#booking-postal").waitFor();
+    };
+    const footerLink = (page: Page) => page.locator("footer a[href='/en-sg/home-fitting']");
+    const section = (page: Page) => page.locator("main #home-fitting");
+    const pill = (page: Page) => page.getByRole("dialog").getByRole("button", { name: "Home visit", exact: true });
+    const entries: Record<string, [route: string, go: (page: Page) => Promise<unknown>]> = {
+      "the footer's link, then the page's button": ["/en-sg/faq", async (page) => {
+        await footerLink(page).click();
+        await page.waitForURL(/\/en-sg\/home-fitting$/);
+        await page.locator("article").getByRole("link", { name: "Book a home visit" }).first().click();
+      }],
+      "the home page's button": ["/en-sg", (page) => section(page).locator("a[href*='visit=home']").click()],
+      "the home page's sheet": ["/en-sg", async (page) => {
+        await section(page).getByRole("link", { name: /^Learn more/ }).click();
+        const sheet = page.getByRole("dialog");
+        await sheet.getByText("How much does it cost?").first().waitFor();
+        await shot(page, "home-fitting-sheet");
+        await sheet.getByRole("link", { name: "Book a home visit" }).click();
+      }],
+      "Schedule in the dock": ["/en-sg/faq", async (page) => {
+        await dockButton(page, "Schedule").click();
+        await pill(page).click();
+      }],
+      "the home-fitting page's studio button": ["/en-sg/home-fitting", async (page) => {
+        await page.getByRole("button", { name: "Book a studio visit" }).first().click();
+        await pill(page).click();
+      }],
+      "the choice on /appointments": ["/en-sg/appointments", (page) => page.locator("main a[href*='visit=home']").click()],
+      "its own address": ["/en-sg/appointments?type=customisation&visit=home", async () => undefined],
+    };
+    await turn(true);
+    try {
+      for (const [size, context] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
+        for (const [name, [route, go]] of Object.entries(entries)) {
+          await visitWith(open(browser, route, context), async ({ page }) => {
+            await go(page).then(() => onForm(page)).catch((e: Error) => assert.fail(`${size}, ${name}: ${e.message.split("\n")[0]}`));
+          });
+        }
+      }
+    } finally {
+      await turn(false);
+    }
+    assert.equal((await fetch(`${APP}/en-sg/home-fitting`)).status, 404);
+    await visitWith(open(browser, "/en-sg"), async ({ page }) => {
+      assert.equal(await page.locator("a[href*='home-fitting'], a[href*='visit=home']").count(), 0);
+      await dockButton(page, "Schedule").click();
+      await page.getByRole("dialog").getByRole("button", { name: "Customisation", exact: true }).waitFor();
+      assert.equal(await pill(page).count(), 0);
+    });
+    return `${Object.keys(entries).length} ways, on a computer and on a phone`;
+  },
+
   "slide-in pages: from the dock and from the home page": async (browser) => {
     const opened: string[] = [];
     await visitWith(open(browser, "/en-sg/faq"), async ({ page }) => {
