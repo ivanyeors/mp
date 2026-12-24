@@ -22,6 +22,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  House,
   Mail,
   RefreshCw,
   Sparkles,
@@ -47,6 +48,9 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import type { CalendarRangeEvent } from "@/lib/appointments/calendar";
+import { formatMinutes } from "@/lib/appointments/duration";
+import { formatTimeSgt } from "@/lib/appointments/format";
+import { HOME_VISIT_PLACE_LABEL } from "@/lib/appointments/home-visit";
 import {
   DEFAULT_AVAILABILITY_WINDOW,
   WEEKDAY_LABELS,
@@ -57,6 +61,7 @@ import {
 } from "@/lib/appointments/settings";
 import { locationColorMap, type LocationColorMap } from "@/lib/appointments/location-colors";
 import type { ResolvedLocation } from "@/lib/locations";
+import { locationMapsUrl } from "@/lib/locations/branches";
 import {
   addSgtDays,
   calendarWallToInstant,
@@ -64,6 +69,7 @@ import {
   instantToCalendarWall,
   sgtLocalToUtcMs,
   sgtParts,
+  widenByTravel,
 } from "@/lib/appointments/slots";
 import "./appointments-calendar.css";
 
@@ -200,6 +206,33 @@ function chipStatus(ev: CalendarRangeEvent | undefined): ChipStatus | null {
   return ev.rsvp;
 }
 
+function visitSpan(ev: CalendarRangeEvent) {
+  return { startMs: Date.parse(ev.startsAt), endMs: Date.parse(ev.endsAt) };
+}
+
+function keepsTravelFree(ev: CalendarRangeEvent, settings: AppointmentSettings): boolean {
+  return ev.visit === "home" && !ev.cancelled && !ev.allDay && settings.homeVisitTravelMinutes > 0;
+}
+
+function travelBands(ev: CalendarRangeEvent, settings: AppointmentSettings): EventInput[] {
+  if (!keepsTravelFree(ev, settings)) return [];
+  const visit = visitSpan(ev);
+  const trip = widenByTravel(visit, settings);
+  return [
+    { side: "before", startMs: trip.startMs, endMs: visit.startMs },
+    { side: "after", startMs: visit.endMs, endMs: trip.endMs },
+  ].map(({ side, startMs, endMs }) => ({
+    id: `travel-${side}:${ev.id}`,
+    title: "Travel",
+    start: instantToCalendarWall(new Date(startMs).toISOString()),
+    end: instantToCalendarWall(new Date(endMs).toISOString()),
+    display: "background",
+    classNames: ["mp-travel-band"],
+    editable: false,
+    extendedProps: { kind: "travel" },
+  }));
+}
+
 function LocationDot({
   color,
   onFill = false,
@@ -234,6 +267,7 @@ function renderEventContent(arg: EventContentArg) {
     event?: CalendarRangeEvent;
     locationColor?: string | null;
   };
+  if (props.kind === "travel") return <span className="mp-travel-label">{arg.event.title}</span>;
   const ev = props.event;
   const isAppointment = props.kind === "appointment";
   const type = isAppointment && ev?.appointmentType ? TYPE_META[ev.appointmentType] : null;
@@ -244,7 +278,11 @@ function renderEventContent(arg: EventContentArg) {
   return (
     <div className="mp-event">
       <div className="mp-event-head">
-        {isAppointment ? <LocationDot color={locColor} onFill /> : null}
+        {isAppointment && ev?.visit === "home" ? (
+          <House className="mp-icon" aria-label={HOME_VISIT_PLACE_LABEL} />
+        ) : isAppointment ? (
+          <LocationDot color={locColor} onFill />
+        ) : null}
         {type ? <type.Icon className="mp-icon" aria-label={type.label} /> : null}
         <span className="mp-title">{arg.event.title}</span>
         {status && StatusIcon ? (
@@ -257,6 +295,29 @@ function renderEventContent(arg: EventContentArg) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+function travelLine(ev: CalendarRangeEvent, settings: AppointmentSettings): string {
+  if (!keepsTravelFree(ev, settings)) return "None kept free";
+  const trip = widenByTravel(visitSpan(ev), settings);
+  const [from, to] = [trip.startMs, trip.endMs].map((ms) => formatTimeSgt(new Date(ms).toISOString()));
+  return `${formatMinutes(settings.homeVisitTravelMinutes)} kept free before and after, so ${from} to ${to} in all. Not shown on the customer's invite.`;
+}
+
+function HomeAddressLink({ address }: { address: string | null }) {
+  const href = locationMapsUrl(address);
+  if (!href) return <span className="block text-muted-foreground">No address on the calendar event</span>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="block underline underline-offset-2"
+    >
+      {address}
+      <span className="sr-only"> (opens Google Maps)</span>
+    </a>
   );
 }
 
@@ -348,7 +409,7 @@ export function AppointmentsCalendar({
         };
         if (!res.ok) throw new Error(json.error ?? "Couldn't load events.");
         success(
-          (json.events ?? []).map((e) => {
+          (json.events ?? []).flatMap((e) => {
             const isBusy = e.kind === "busy";
             const title = isBusy
               ? e.description
@@ -356,7 +417,7 @@ export function AppointmentsCalendar({
                 : e.summary
               : (e.guestName ?? e.summary);
             const type = TYPE_META[e.appointmentType ?? "customisation"];
-            return {
+            const chip: EventInput = {
               id: e.id,
               title,
               start: e.startsAt,
@@ -383,6 +444,7 @@ export function AppointmentsCalendar({
                   : null,
               },
             };
+            return [chip, ...travelBands(e, settingsRef.current)];
           }),
         );
       } catch (e) {
@@ -402,7 +464,7 @@ export function AppointmentsCalendar({
     [blockedEvents, fetchAppointments],
   );
 
-  const showCancelled = settings.showCancelled;
+  const { showCancelled, homeVisitTravelMinutes } = settings;
   const firstRefetchDeps = useRef(true);
   useEffect(() => {
     if (firstRefetchDeps.current) {
@@ -410,7 +472,7 @@ export function AppointmentsCalendar({
       return;
     }
     calendarRef.current?.getApi().refetchEvents();
-  }, [showCancelled, locationColors]);
+  }, [showCancelled, locationColors, homeVisitTravelMinutes]);
 
   const clearSelection = () => {
     setPendingSelect(null);
@@ -656,6 +718,10 @@ export function AppointmentsCalendar({
         <LocationDot color={null} />
         Other or no location
       </span>
+      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+        <House className="size-3.5" aria-hidden />
+        {HOME_VISIT_PLACE_LABEL}
+      </span>
     </>
   );
 
@@ -762,6 +828,10 @@ export function AppointmentsCalendar({
               <span className="inline-flex items-center gap-1.5">
                 <LegendSwatch className="bg-slate-400/50 ring-1 ring-slate-500/50" />
                 Google busy or blocked
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <LegendSwatch className="mp-travel-swatch ring-1 ring-blue-500/50" />
+                Travel for a home visit
               </span>
 
               <span className="hidden h-4 w-px bg-border sm:block" />
@@ -1077,6 +1147,18 @@ export function AppointmentsCalendar({
                       : `${formatSlotLabelSgt(detailEvent.startsAt)} to ${formatSlotLabelSgt(detailEvent.endsAt)}`}
                   </dd>
                 </div>
+                {detailEvent.visit === "home" ? (
+                  <div>
+                    <dt className="text-muted-foreground">Where</dt>
+                    <dd className="flex items-start gap-2">
+                      <House className="mt-0.5 size-4 shrink-0" aria-hidden />
+                      <span>
+                        <span className="block font-medium">{HOME_VISIT_PLACE_LABEL}</span>
+                        <HomeAddressLink address={detailEvent.location} />
+                      </span>
+                    </dd>
+                  </div>
+                ) : null}
                 {detailEvent.description ? (
                   <div>
                     <dt className="text-muted-foreground">Description</dt>
@@ -1095,6 +1177,18 @@ export function AppointmentsCalendar({
                     <dd>{detailEvent.partySize === 1 ? "1 person" : `${detailEvent.partySize} people`}</dd>
                   </div>
                 ) : null}
+                {detailEvent.visit === "home" && !detailEvent.allDay ? (
+                  <div>
+                    <dt className="text-muted-foreground">Visit length</dt>
+                    <dd>{formatMinutes((visitSpan(detailEvent).endMs - visitSpan(detailEvent).startMs) / 60_000)}</dd>
+                  </div>
+                ) : null}
+                {detailEvent.visit === "home" && !detailEvent.cancelled && !detailEvent.allDay ? (
+                  <div>
+                    <dt className="text-muted-foreground">Travel time</dt>
+                    <dd>{travelLine(detailEvent, settings)}</dd>
+                  </div>
+                ) : null}
                 {chipStatus(detailEvent) ? (
                   <div>
                     <dt className="text-muted-foreground">Status</dt>
@@ -1103,7 +1197,7 @@ export function AppointmentsCalendar({
                     </dd>
                   </div>
                 ) : null}
-                {detailEvent.location || detailEvent.locationName ? (
+                {detailEvent.visit !== "home" && (detailEvent.location || detailEvent.locationName) ? (
                   <div>
                     <dt className="text-muted-foreground">Location</dt>
                     <dd className="flex items-start gap-2">

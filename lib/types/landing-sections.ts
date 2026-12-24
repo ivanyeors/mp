@@ -4,6 +4,7 @@ export type BuiltInSectionType =
   | "marquee"
   | "stories"
   | "pick_your_mpillow"
+  | "home_fitting"
   | "neck_pains"
   | "why_choose_highlights"
   | "product_card"
@@ -63,6 +64,13 @@ export interface MarqueeContent {
 export interface PickYourMpillowContent {
   title?: string;
   subtitle?: string;
+}
+
+export interface HomeFittingContent {
+  image?: string;
+  alt?: string;
+  title?: string;
+  description?: string;
 }
 
 export interface NeckPainsContent {

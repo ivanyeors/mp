@@ -53,12 +53,12 @@ describe("sub page sections on their own page", () => {
 
   it("fills service fees from the server in the first HTML, not the defaults", () => {
     const html = renderToString(
-      <ServiceCopyProvider values={{ measurementPremium: "$77", measurementBasic: "$33", readjustmentFee: "$44", freeWindowDays: "21" }}>
+      <ServiceCopyProvider values={{ measurementPremium: "$77", measurementBasic: "$33", readjustmentFee: "$44", homeVisitFee: "$25", freeWindowDays: "21" }}>
         <LearnPageSections page="premium-mpillow" />
       </ServiceCopyProvider>,
     );
     expect(html).toContain("Measurement service: $77 (Premium) · $33 (Basic)");
     expect(html).toContain("21-day readjustment");
-    expect(html).not.toMatch(/\{(measurementPremium|measurementBasic|readjustmentFee|freeWindowDays)\}/);
+    expect(html).not.toMatch(/\{(measurementPremium|measurementBasic|readjustmentFee|homeVisitFee|freeWindowDays)\}/);
   });
 });

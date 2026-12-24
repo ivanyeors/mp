@@ -25,6 +25,7 @@ const { AmbassadorsSlideIn } = await import("../ambassadors-slide-in");
 const { BasicMpillowLearnMoreSheet } = await import("../basic-mpillow-learn-more-slide-in");
 const { PremiumLearnMoreSheet } = await import("../premium-learn-more-dialog");
 const { MbolsterLearnMoreSlideIn } = await import("../mbolster-learn-more-slide-in");
+const { HomeFittingSlideIn } = await import("../home-fitting-slide-in");
 const { SizeMattersSlideIn } = await import("../size-matters-slide-in");
 const { CervicalNeckSupportLearnMoreCta } = await import("../cervical-neck-support-learn-more-cta");
 const { CervicalNeckSupportSheet } = await import("../cervical-neck-support");
@@ -91,6 +92,12 @@ const TRIGGERS: Trigger[] = [
     node: <AmbassadorsSlideIn />,
     visible: (m) => m.slides.ambassadors.trigger,
     destination: { "en-US": "ambassadors", "zh-CN": "品牌大使" },
+  },
+  {
+    page: "home-fitting",
+    node: <HomeFittingSlideIn faq={null} />,
+    visible: (m) => m.slides.homeFitting.trigger,
+    destination: { "en-US": "home fitting", "zh-CN": "上门定制" },
   },
   {
     page: "cervical-neck-support",

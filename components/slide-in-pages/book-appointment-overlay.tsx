@@ -16,10 +16,9 @@ import {
 } from "@/components/ui/dialog";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
 import { OPEN_BOOK_APPOINTMENT_EVENT } from "@/lib/book-appointment";
-import { localeSegment } from "@/lib/i18n/locales";
 import { useI18n } from "@/lib/i18n/use-i18n";
 
-export function BookAppointmentOverlay() {
+export function BookAppointmentOverlay({ homeVisits = false }: { homeVisits?: boolean }) {
   const { m, locale: lang } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
@@ -44,9 +43,10 @@ export function BookAppointmentOverlay() {
         </DialogHeader>
         <BookingPills
           lang={lang}
-          onSelect={(type) => {
+          homeVisits={homeVisits}
+          onSelect={(href) => {
             setOpen(false);
-            router.push(`/${localeSegment(lang)}/appointments?type=${type}`);
+            router.push(href);
           }}
         />
         <DialogClose asChild>

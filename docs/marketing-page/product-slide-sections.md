@@ -70,9 +70,11 @@ Slide-in files stay thin shells: existing Sheet wrapper + `<ProductSlideSectionR
 
 **Ambassadors:** `split_hero`(hero) → `split_hero`(all builds) → `split_hero`(collapsible awards) → `typed_quote` → `video_section`(split)
 
+**Home Fitting:** `split_hero`(hero) → `measurement_grid`(how it works) → `split_hero`(your own bed) → `outcome_grid`(who it suits) → `split_hero`(what we bring) → `split_hero`(what to prepare) → `split_hero`(fees) → page FAQ (`home-fitting` surface, not a slide-in section)
+
 ## Page Builder (sub pages)
 
-All six slide-ins are sub pages in Settings → Page Builder (page picker). `lib/slide-in-pages/` holds the
+All seven slide-ins are sub pages in Settings → Page Builder (page picker). `lib/slide-in-pages/` holds the
 registry (`pages.ts`), the merge of stored rows over the config (`sections.ts`), the override rules
 (`content.ts`) and which fields each template lets Staff edit (`fields.ts`). Shells render
 `<SlideInPageSections page="…" />` and `useSlideInHeader(page)`; never pass a config to the renderer
@@ -99,6 +101,11 @@ directly, or Staff edits stop showing. A new template needs its editable fields 
 | `accessory` | `accessoryTitle`, `accessorySubtitle`, `accessoryDescription` |
 | `why` | `whyTitle`, `whyDescription` |
 | `about` | `heroTitle`, `heroDescription` |
+| `homeFittingHero` | `heroLabel`, `heroTitle`, `heroParagraphs` |
+| `yourOwnBed` | `yourOwnBedTitle`, `yourOwnBedParagraphs` |
+| `whatWeBring` | `bringTitle`, `bringItems` |
+| `whatToPrepare` | `prepareTitle`, `prepareItems` |
+| `feesAndArea` | `feesTitle`, `feesParagraphs` |
 | `discover` | `discoverTitle`, `discoverDescription` |
 
 ## Example config row

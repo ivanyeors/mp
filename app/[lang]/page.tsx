@@ -48,7 +48,7 @@ export default async function Home({ params }: { params: Promise<{ lang: string 
 }
 
 async function HomeSections({ locale }: { locale: Locale }) {
-  const [{ images, prices, landingRatings }, sections] = await Promise.all([
+  const [{ images, prices, landingRatings, homeFitting }, sections] = await Promise.all([
     loadLandingPageData(),
     getLandingSections(),
   ]);
@@ -61,6 +61,7 @@ async function HomeSections({ locale }: { locale: Locale }) {
       images={images}
       prices={prices}
       landingRatings={landingRatings}
+      homeFitting={homeFitting}
     />
   );
 }

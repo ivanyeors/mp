@@ -29,6 +29,7 @@ export const LANDING_SLOTS: LandingSlot[] = [
   { key: "landing_cervical_neck", label: "Cervical neck", defaultUrl: "/mpillow-cervical-neck.webp" },
   { key: "landing_basic_pillow", label: "Basic pillow", defaultUrl: "/basic-mpillow.webp" },
   { key: "landing_premium_pillow", label: "Premium pillow", defaultUrl: "/DarkMpillowImage-WEB.jpg" },
+  { key: "landing_home_fitting", label: "Home fitting", defaultUrl: "/DSC03705.webp" },
   { key: "landing_mbolster", label: "Mbolster", defaultUrl: "/808907f4-ac2b-499a-ace6-69933883b2f5.webp" },
   { key: "landing_founder", label: "Founder", defaultUrl: "/Darrenyeo-profileshoot_2.webp" },
 ];

@@ -1,10 +1,9 @@
 import type { Locale } from "@/lib/i18n/locales";
 import type { ProductSlideSectionConfig } from "@/lib/product-slide-sections/section-config";
 import {
-  resolveMeasurementHeader,
-  resolveMeasurementSteps,
   resolveReviewTitle,
   resolveSlideContent,
+  resolveStepGrid,
   resolveTestimonialHeader,
 } from "@/lib/product-slide-sections/resolve-slide-content";
 import type { ImageMediaConfig } from "@/lib/product-slide-sections/types";
@@ -50,10 +49,8 @@ export function resolveSectionDefaults(
         reviewTitle: resolveReviewTitle(messages),
       };
     }
-    case "measurement_grid": {
-      const header = resolveMeasurementHeader(messages);
-      return { title: header.title, intro: header.intro, steps: resolveMeasurementSteps(messages) };
-    }
+    case "measurement_grid":
+      return { ...resolveStepGrid(messages, section.contentKey) };
     case "purchase_panel":
       return {
         heroLabel: messages.heroLabel,

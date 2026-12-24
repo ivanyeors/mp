@@ -66,6 +66,18 @@ export const PAGE_META = {
         "预约 Mpillow 新加坡定制服务。我们会测量您的肩宽与颈部，并按您的睡姿与体型配置颈椎枕的高度、硬度与填充层，量完即可现场试躺。新加坡以外的顾客可通过视频通话量身，确认预约后我们会把链接发送给您。每个时段为一人服务，两人请预约相邻时段。",
     },
   },
+  appointmentsHomeVisit: {
+    "en-US": {
+      title: "Book a home visit for a custom pillow in Singapore",
+      description:
+        "Book an Mpillow home visit in Singapore. We come to you, measure your shoulders and neck, and set up your custom pillow on the bed you sleep on.",
+    },
+    "zh-CN": {
+      title: "预约上门定制枕头",
+      description:
+        "预约 Mpillow 新加坡上门服务。我们会到您家中测量您的肩宽与颈部，并在您平时睡的床上，按您的睡姿与体型配置颈椎枕的高度、硬度与填充层，量完即可现场试躺。一次上门最多可为四位家人分别量身定制，确认预约后您会收到日历邀请，我们也会在前一天提醒您。",
+    },
+  },
   appointmentsReadjustment: {
     "en-US": {
       title: "Book a pillow readjustment in Singapore",

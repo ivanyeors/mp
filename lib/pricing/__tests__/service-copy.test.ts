@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  DEFAULT_SERVICE_COPY_VALUES,
   copyMoney,
   interpolateServiceCopy,
   interpolateServiceCopyDeep,
@@ -14,6 +15,7 @@ const values = serviceCopyValues(
     measurement_premium: { msrp: 55, costPrice: null, currency: "SGD" },
     measurement_basic: { msrp: 30, costPrice: null, currency: "SGD" },
     readjustment: { msrp: 35.5, costPrice: null, currency: "SGD" },
+    home_visit: { msrp: 25, costPrice: null, currency: "SGD" },
   },
   { freeVisits: 1, freeWindowDays: 90 },
 );
@@ -31,6 +33,11 @@ describe("service copy (ADR 0024)", () => {
         values,
       ),
     ).toBe("Free within 90 days, then $35.50. Measuring: $55 / $30.");
+  });
+
+  it("fills {homeVisitFee}, and has a default for it", () => {
+    expect(interpolateServiceCopy("Home visit: {homeVisitFee}.", values)).toBe("Home visit: $25.");
+    expect(interpolateServiceCopy("Home visit: {homeVisitFee}.", DEFAULT_SERVICE_COPY_VALUES)).toBe("Home visit: $0.");
   });
 
   it("walks a messages tree, leaving non-strings alone", () => {

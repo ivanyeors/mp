@@ -1,9 +1,10 @@
 import { getProducts } from "@/lib/ecommerce/products";
+import { loadHomeVisitOffer } from "@/lib/appointments/home-visit-offer";
 import { getBlogPostsFromDb } from "@/lib/blogs";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 import { localeAlternates, localeUrl } from "@/lib/seo/locale-url";
 import { ENGLISH_ONLY_PAGE_META } from "@/lib/seo/page-meta";
-import { LEARN_PAGE_KEYS, learnPagePath } from "@/lib/seo/learn-pages";
+import { learnPagePath, publicLearnPageKeys } from "@/lib/seo/learn-pages";
 import { EXPLORE_PATH } from "@/lib/routing/explore-route";
 import type { MetadataRoute } from "next";
 
@@ -46,6 +47,7 @@ async function getAllActiveProductSlugs(): Promise<{ slug: string; lastModified?
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const { enabled: homeVisitsOn } = await loadHomeVisitOffer();
   const staticEntries: MetadataRoute.Sitemap = [
     ...entries("", { changeFrequency: "daily", priority: 1 }),
     ...entries("/shop", { changeFrequency: "daily", priority: 0.9 }),
@@ -55,7 +57,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...entries("/guides/neck-pain", { changeFrequency: "monthly", priority: 0.8 }),
     ...entries("/guides/cervical-pillow", { changeFrequency: "monthly", priority: 0.8 }),
     ...entries("/guides/custom-pillow", { changeFrequency: "monthly", priority: 0.8 }),
-    ...LEARN_PAGE_KEYS.flatMap((key) =>
+    ...publicLearnPageKeys({ homeVisitsOn }).flatMap((key) =>
       entries(learnPagePath(key), { changeFrequency: "monthly", priority: key === "ambassadors" ? 0.3 : 0.8 }),
     ),
     ...entries("/appointments?type=customisation", { changeFrequency: "monthly", priority: 0.6 }),

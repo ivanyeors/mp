@@ -106,6 +106,7 @@ export const NEXT_VISIT: MyBooking = {
   locationId: null,
   locationName: "Mpillow Studio",
   partySize: 1,
+  visit: "studio",
   changeable: true,
   feeDueAtVisit: null,
   orderItemId: "i-premium",

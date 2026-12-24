@@ -22,6 +22,7 @@ export const SITE_PAGES = [
   "/faq",
   "/guides/[topic]",
   "/guides/pillow-size",
+  "/home-fitting",
   "/mbolster-config",
   "/mp-basic",
   "/mp-care",

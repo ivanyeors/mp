@@ -10,6 +10,7 @@ import { isValidSurfaceKey, parseSurfaceKey, productSurfaceKey } from "./surface
 assert.equal(isValidSurfaceKey("home"), true);
 assert.equal(isValidSurfaceKey("mp-config"), true);
 assert.equal(isValidSurfaceKey("mbolster-config"), true);
+assert.equal(isValidSurfaceKey("home-fitting"), true);
 assert.equal(
   isValidSurfaceKey(productSurfaceKey("84c85b30-c6ee-40fc-9cbe-1a5e66dc6c99")),
   true
@@ -35,6 +36,7 @@ const fixedKeys = new Set(
 assert.ok(fixedKeys.has("home"));
 assert.ok(fixedKeys.has("mp-config"));
 assert.ok(fixedKeys.has("mbolster-config"));
+assert.ok(fixedKeys.has("home-fitting"));
 
 const productSlugs = PAGE_FAQ_DEFAULTS.filter((d) => d.productSlug).map((d) => d.productSlug);
 assert.ok(productSlugs.includes("mpillow-basic"));

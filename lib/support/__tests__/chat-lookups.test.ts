@@ -240,6 +240,24 @@ describe("the readers return only whitelisted fields, and only the given custome
     });
   });
 
+  it("my_appointments names a home visit without its address", async () => {
+    const home = {
+      eventId: "MARK-eventId",
+      title: "Customisation",
+      startsAt: "2026-12-20T02:00:00.000Z",
+      locationName: "MARK-address",
+      homeAddress: "MARK-address",
+      visit: "home" as const,
+    };
+    const out = await readMyAppointments(asDb(seeded()), A, {
+      bookings: async () => ({ bookings: [home], calendarUnavailable: false, homeAddresses: { "MARK-eventId": "MARK-address" } }),
+    });
+    hasNoMarker(out);
+    expect(out.appointments).toEqual([
+      { kind: "Customisation (home visit)", startsAt: "2026-12-20T02:00:00.000Z", locationName: "Home visit" },
+    ]);
+  });
+
   it("my_appointments treats a throw or a slow calendar as calendarUnavailable", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const thrown = await readMyAppointments(asDb(seeded()), A, {

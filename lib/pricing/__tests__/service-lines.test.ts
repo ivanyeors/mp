@@ -12,6 +12,7 @@ const prices: ServicePrices = {
   measurement_premium: { msrp: 50, costPrice: null, currency: "SGD" },
   measurement_basic: { msrp: 30, costPrice: 4, currency: "SGD" },
   readjustment: { msrp: 30, costPrice: null, currency: "SGD" },
+  home_visit: { msrp: 25, costPrice: null, currency: "SGD" },
 };
 
 describe("measurementServiceKey — the fee follows who measured (ADR 0024)", () => {

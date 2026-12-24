@@ -1,4 +1,4 @@
-import { buildVEvent } from "@/lib/appointments/ics";
+import { buildVEvent, icsPlace } from "@/lib/appointments/ics";
 
 export const runtime = "nodejs";
 
@@ -20,7 +20,7 @@ export function GET(req: Request) {
       startIso: start,
       endIso: end,
       summary: q.get("summary") ?? "Appointment",
-      location: q.get("location") ?? undefined,
+      location: icsPlace(q),
       description: q.get("description") ?? undefined,
       uid: q.get("uid") ?? `${start}-mpillow`,
     });
