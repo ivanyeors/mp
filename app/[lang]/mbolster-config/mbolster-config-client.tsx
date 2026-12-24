@@ -71,6 +71,7 @@ import { PageFaqAccordion, type PageFaqAccordionItem } from "@/components/page-f
 import {
   HOLD_CANCELLED_NOTICE,
   clearHoldCancelDraft,
+  resultOfHoldCancelDraft,
   isHoldCancelledQuery,
   shouldRestorePreview,
   type SessionCheck,
@@ -546,7 +547,7 @@ function MbolsterConfigSteps({
       const waitingOrder = check.response.waiting_order_id;
       const waiting = check.response.awaiting_payment === true && typeof waitingOrder === "string";
       if (waiting) setWaitingOrderId(waitingOrder);
-      if (check.response.awaiting_card === true && !waiting && hasHoldCancelDraft("mbolster") && !previewParts.isLoaded()) {
+      if (check.response.awaiting_card === true && !waiting && resultOfHoldCancelDraft(window.localStorage, "mbolster") === held && !previewParts.isLoaded()) {
         setHeldReview(true);
         previewParts.tellWhenStuck();
       }
@@ -719,7 +720,7 @@ function MbolsterConfigSteps({
     restoreDecidedRef.current = true;
     if (restoreLateRef.current) {
       if (entered && !heldReview) return;
-      previewParts.loadOrTell();
+      previewParts.goOnAgain();
     }
     const check = sessionCheck ?? { id: null, kept: false };
     const draft = holdCancelled || check.kept ? readHoldCancelDraft(window.localStorage, "mbolster") : null;
@@ -1077,6 +1078,8 @@ function MbolsterConfigSteps({
   };
 
   const reset = () => {
+    setHeldReview(false);
+    previewParts.forgetPress();
     setState({
       step: "welcome",
       heightUnit: "in",

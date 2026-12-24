@@ -12,17 +12,22 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/mbolster-config",
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
 }));
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => phone.on }));
 vi.mock("next/image", () => ({ default: ({ alt }: { alt: string }) => <span data-image={alt} /> }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
 vi.mock("@/components/spatial/xray-bolster", () => ({ XrayBolster: () => null }));
 vi.mock("@/components/spatial/xray-section-dock", () => ({ XraySectionDock: () => null }));
 vi.mock("@/components/configurator/config-image-upload", () => ({ ConfigImageUpload: () => null }));
 
-const told = vi.hoisted(() => ({ error: [] as string[], message: [] as string[] }));
+const told = vi.hoisted(() => ({ error: [] as string[], message: [] as string[], exit: null as null | (() => void) }));
 vi.mock("sonner", () => ({
   toast: Object.assign(() => undefined, {
     error: (text: string) => told.error.push(text),
-    message: (text: string) => told.message.push(text),
+    message: (text: string, options?: { action?: { onClick: () => void } }) => {
+      told.exit = options?.action?.onClick ?? null;
+      told.message.push(text);
+    },
     success: () => undefined,
   }),
 }));
@@ -33,6 +38,7 @@ const STILL_LOADING = 60_000;
 
 let net: "held" | "down" | "up" = "held";
 let waiting: (() => void)[] = [];
+let tries = 0;
 const letThrough = () =>
   act(async () => {
     net = "up";
@@ -49,6 +55,7 @@ const answered = (body: unknown) => ({ ok: true, status: 200, json: async () => 
 const freshPage = async () => {
   vi.resetModules();
   vi.doMock("../preview-parts", async () => {
+    tries += 1;
     if (net === "held") await new Promise<void>((go) => waiting.push(go));
     if (net === "down") throw new Error("the network is down");
     return vi.importActual("../preview-parts");
@@ -80,6 +87,7 @@ const reaches = (name: string) => until(() => step() === name || null, 400);
 
 beforeEach(() => {
   net = "held";
+  phone.on = false;
   waiting = [];
   saved = [];
   told.error.length = 0;
@@ -144,7 +152,7 @@ const RECOMMENDATION = {
 const SESSION_KEY = "mbolster_config_session_id";
 const STATE_KEY = "mbolster_config_v4";
 const ANSWERS = { step: "preview", heightUnit: "cm", heightCm: "170", sleepPosition: "side" };
-const leftOnReview = () => {
+const leftOnReview = (copyOf = KEPT) => {
   window.localStorage.setItem(SESSION_KEY, KEPT);
   window.localStorage.setItem(
     holdCancelDraftKey("mbolster"),
@@ -152,7 +160,7 @@ const leftOnReview = () => {
       v: 1,
       surface: "mbolster",
       step: "preview",
-      responseId: KEPT,
+      responseId: copyOf,
       heightUnit: "cm",
       heightCm: "170",
       sleepPosition: "side",
@@ -276,7 +284,9 @@ describe("the bolster configurator before its review step's code has arrived", (
     expect(window.location.search).toBe("?hold_cancelled=1");
     expect(kept()).toEqual(before);
     const first = again();
+    const triedBefore = tries;
     await click(first);
+    expect(tries).toBe(triedBefore + 1);
     if (how === "a page load") expect(first.disabled).toBe(true);
     await until(() => (again().disabled ? null : true));
     expect(notices()).toEqual([`${STUCK}Try again`]);
@@ -350,9 +360,18 @@ describe("the bolster configurator before its review step's code has arrived", (
         await click(again);
         await until(() => byLabel("Try again"), 400);
       } else expect(host.querySelector("[role=status]")?.textContent).toContain("Opening your review…");
-      await click(byLabel("Get Started")!);
+      await settle(100);
+      const off = [...host.querySelectorAll<HTMLElement>("button")].filter((b) => b.matches(":disabled"));
+      expect(off.map((b) => b.textContent?.trim())).toEqual(["Get Started"]);
+      const shown = host.textContent;
+      const asked = vi.mocked(fetch).mock.calls.length;
+      for (const control of off) {
+        await click(control);
+        expect(host.textContent).toBe(shown);
+      }
       await settle(1200);
-      expect(step()).toBe("welcome");
+      expect(host.textContent).toBe(shown);
+      expect(vi.mocked(fetch).mock.calls.length).toBe(asked);
       expect(kept()).toEqual(before);
       expect(saved).toEqual([]);
       if (lines === "is down") {
@@ -388,6 +407,68 @@ describe("the bolster configurator before its review step's code has arrived", (
     await (lines === "is down" ? lineIsBack() : letThrough());
     await reaches("preview");
     expect(window.localStorage.getItem(SESSION_KEY)).toBe(KEPT);
+    await settle(1200);
+    expect(saved).toEqual([]);
+    expect(JSON.parse(window.localStorage.getItem(holdCancelDraftKey("mbolster"))!)).toMatchObject({
+      responseId: KEPT,
+      heightCm: "170",
+      selections: { holdEmail: "ada@example.com" },
+    });
+    expect([...document.querySelectorAll("input")].map((field) => field.value)).toContain("ada@example.com");
+  });
+
+  it("lets a visitor walk whose kept review is of another Result than the one that awaits a card", { timeout: STILL_LOADING }, async () => {
+    leftOnReview("0bbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    storedResult = () => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } });
+    net = "down";
+    await freshPage();
+    await show(page());
+    await settle(2500);
+    expect(host.textContent).not.toContain(STUCK);
+    await click(byLabel("Get Started")!);
+    await reaches("height");
+  });
+
+  it("ends the wait when the visitor leaves by an exit question that was already open", { timeout: STILL_LOADING }, async () => {
+    phone.on = true;
+    leftOnReview();
+    let answer!: () => void;
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    storedResult = () => asked.then(() => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } }));
+    net = "down";
+    await freshPage();
+    await show(page());
+    await click(byLabel("Get Started")!);
+    await reaches("height");
+    await click(byLabel("Close")!);
+    await act(async () => answer());
+    await until(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Get Started"))?.matches(":disabled") || null);
+    await click(byLabel("Exit")!);
+    await until(() => (byLabel("Get Started")!.matches(":disabled") ? null : true));
+    expect(host.textContent).not.toContain(STUCK);
+    await settle(1500);
+    expect(told.error).toEqual([]);
+    await click(byLabel("Get Started")!);
+    await reaches("height");
+  });
+
+  it("asks for nothing and says nothing once the visitor has left the walk", { timeout: STILL_LOADING }, async () => {
+    phone.on = true;
+    leftOnReview();
+    net = "down";
+    await freshPage();
+    await show(page());
+    await settle(2500);
+    await click(byLabel("Get Started")!);
+    await reaches("height");
+    typeField(host.querySelector<HTMLInputElement>('input[placeholder^="e.g."]')!, "67");
+    await click(byLabel("Close")!);
+    const triedBefore = tries;
+    await click(byLabel("Exit")!);
+    await until(() => (step() === "welcome" ? true : null));
+    await settle(500);
+    expect(told.error).toEqual([]);
+    expect(tries).toBe(triedBefore);
   });
 
   it("is told by its page to wait for that code on both returns", () => {

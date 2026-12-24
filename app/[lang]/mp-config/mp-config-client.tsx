@@ -183,6 +183,7 @@ const FLOW_UI_LABEL: Record<RuleFlow, string> = {
 import {
   HOLD_CANCELLED_NOTICE,
   clearHoldCancelDraft,
+  resultOfHoldCancelDraft,
   isHoldCancelledQuery,
   shouldRestorePreview,
   type SessionCheck,
@@ -1368,7 +1369,7 @@ function MpConfigSteps({
       if (check.kind !== "found" || !configuratorKeepsResult(check.response)) return startOver();
       const waiting = check.response.awaiting_payment === true;
       heldUnpaidRef.current = check.response.awaiting_card === true || waiting;
-      if (check.response.awaiting_card === true && !waiting && hasHoldCancelDraft(holdSurface) && !previewParts.isLoaded()) {
+      if (check.response.awaiting_card === true && !waiting && resultOfHoldCancelDraft(window.localStorage, holdSurface) === id && !previewParts.isLoaded()) {
         setHeldReview(true);
         previewParts.tellWhenStuck();
       }
@@ -1392,7 +1393,7 @@ function MpConfigSteps({
     if (restoreLateRef.current) {
       const untouched = measurementData === firstAnswers && measurementDrafts === firstDrafts && !emailTypedRef.current;
       if (!untouched && !heldReview) return;
-      previewParts.loadOrTell();
+      previewParts.goOnAgain();
       clearTransitionTimers();
       setIsTransitioning(false);
       setGridSpeed("slow");
@@ -1579,6 +1580,8 @@ function MpConfigSteps({
   }, []);
 
   const resetMeasurementState = () => {
+    setHeldReview(false);
+    previewParts.forgetPress();
     clearTransitionTimers();
     lastSavedRef.current = "";
     setSaveStatus("idle");

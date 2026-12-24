@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Suspense, act } from "react";
+import { StrictMode, Suspense, act } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -49,8 +49,12 @@ describe("lateParts", () => {
 
   it("keeps the step on screen until the next step's parts are here, never a blank page", async () => {
     const { load, give } = held();
-    await mount(lateParts(load));
-    await act(async () => goTo("preview"));
+    const parts = lateParts(load);
+    await mount(parts);
+    await act(async () => {
+      parts.loadOrTell();
+      goTo("preview");
+    });
     expect(load).toHaveBeenCalledTimes(1);
     expect(host.textContent).toBe("Photos");
     await act(async () => give());
@@ -67,8 +71,12 @@ describe("lateParts", () => {
 
   it("goes back at once while the parts are still on their way", async () => {
     const { load } = held();
-    await mount(lateParts(load));
-    await act(async () => goTo("preview"));
+    const parts = lateParts(load);
+    await mount(parts);
+    await act(async () => {
+      parts.loadOrTell();
+      goTo("preview");
+    });
     await act(async () => goTo("photos"));
     expect(host.textContent).toBe("Photos");
   });
@@ -301,6 +309,68 @@ describe("lateParts", () => {
       expect(host.textContent).toBe("Open");
     });
 
+    const seconds = (n: number) => act(async () => vi.advanceTimersByTimeAsync(n * 1_000));
+
+    it("offers Try again once, 15 s from the press, to a visitor who opens the page again while an earlier loop sleeps and downloads hang", async () => {
+      vi.useFakeTimers();
+      const hang = vi.fn(() => new Promise<typeof partsModule>(() => undefined));
+      const parts = lateParts(hang);
+      await comeByLink(parts);
+      for (let second = 1; second <= 36; second += 1) await seconds(1);
+      expect(host.textContent).toBe("stuck");
+      await act(async () => root!.unmount());
+      await seconds(4);
+      await comeByLink(parts);
+      const shown: string[] = [];
+      for (let second = 1; second <= 90; second += 1) {
+        await seconds(1);
+        if (shown.at(-1) !== host.textContent) shown.push(host.textContent!);
+        expect(host.textContent).toBe(second < 15 ? "The page before" : "stuck");
+      }
+      expect(shown).toEqual(["The page before", "stuck"]);
+      hang.mockImplementation(async () => partsModule);
+      await seconds(LONGEST_WAIT_MS / 1_000 + 15);
+      expect(host.textContent).toBe("Open");
+    });
+
+    it("offers Try again when the earlier loop wakes between the message and the page coming on screen", async () => {
+      vi.useFakeTimers();
+      const parts = lateParts(vi.fn(() => new Promise<typeof partsModule>(() => undefined)));
+      await comeByLink(parts);
+      for (let second = 1; second <= 29; second += 1) await seconds(1);
+      await act(async () => root!.unmount());
+      await seconds(0.9);
+      await comeByLink(parts);
+      await seconds(14.9);
+      expect(host.textContent).toBe("The page before");
+      await seconds(0.3);
+      expect(host.textContent).toBe("stuck");
+      await seconds(2);
+      expect(host.textContent).toBe("stuck");
+    });
+
+    it("stays stuck through a new render under StrictMode, which takes its listeners away and puts them back", async () => {
+      vi.useFakeTimers();
+      up = false;
+      const parts = lateParts(load);
+      host = document.createElement("div");
+      root = createRoot(host);
+      const render = () => act(async () => root!.render(<StrictMode><Suspense fallback="Suspended"><Page parts={parts} /></Suspense></StrictMode>));
+      await render();
+      await seconds(2);
+      expect(host.textContent).toBe("stuck");
+      load.mockImplementation(() => new Promise(() => undefined));
+      await render();
+      expect(host.textContent).toBe("stuck");
+      load.mockImplementation(async () => {
+        if (!up) throw new Error("the network is down");
+        return partsModule;
+      });
+      up = true;
+      await seconds(60);
+      expect(host.textContent).toBe("Open");
+    });
+
     it("says nothing of a return whose download takes 12 s, and tells at 15 s of one that then lands", async () => {
       for (const [lands, said] of [[12_000, 0], [17_000, 1]] as const) {
         vi.useFakeTimers();
@@ -391,9 +461,53 @@ describe("lateParts", () => {
         goTo("preview");
       };
       await act(async () => press());
-      return { ...slow, press, pressFailed };
+      return { ...slow, parts, press, pressFailed };
     };
     const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+
+    it.each([[49, "Review for Ann"], [50, "Photos"]])("after the message, %i px of scroll leaves the visitor on: %s", async (px, shown) => {
+      const { give } = await pressed();
+      vi.stubGlobal("scrollY", 300);
+      await wait(TELL_MS);
+      vi.stubGlobal("scrollY", 300 + px);
+      window.dispatchEvent(new Event("scroll"));
+      await act(async () => give());
+      expect(host.textContent).toBe(shown);
+      vi.unstubAllGlobals();
+    });
+
+    const watching = () => {
+      const on = new Set<string>();
+      vi.spyOn(window, "addEventListener").mockImplementation((name) => void on.add(name));
+      vi.spyOn(window, "removeEventListener").mockImplementation((name) => void on.delete(name));
+      return on;
+    };
+
+    it.each([["before the message", TELL_MS - 1], ["after it", TELL_MS]])("says nothing more and leaves no listener once the page is left %s", async (_, after) => {
+      const { pressFailed } = await pressed();
+      const on = watching();
+      await wait(after);
+      expect([...on].sort()).toEqual(after === TELL_MS ? ["input", "keydown", "pointerdown", "scroll", "wheel"] : []);
+      await act(async () => root!.unmount());
+      root = null;
+      await wait(60_000);
+      expect(pressFailed).toHaveBeenCalledTimes(after === TELL_MS ? 1 : 0);
+      expect([...on]).toEqual([]);
+      vi.restoreAllMocks();
+    });
+
+    it("says nothing of a press the visitor has taken back, and tells of the next one", async () => {
+      const { parts, press, pressFailed } = await pressed();
+      await wait(5_000);
+      parts.forgetPress();
+      await act(async () => goTo("photos"));
+      await wait(1_000);
+      await act(async () => press());
+      await wait(TELL_MS - 1);
+      expect(pressFailed).not.toHaveBeenCalled();
+      await wait(1);
+      expect(pressFailed).toHaveBeenCalledTimes(1);
+    });
 
     it("says nothing when it lands after 12 s, and goes on", async () => {
       const { give, pressFailed } = await pressed();
@@ -415,7 +529,7 @@ describe("lateParts", () => {
       expect(host.textContent).toBe("Review for Ann");
     });
 
-    it.each(["pointerdown", "keydown", "input"])("moves nothing when it lands after a %s that followed the message, until the next press", async (doing) => {
+    it.each(["pointerdown", "keydown", "input", "wheel"])("moves nothing when it lands after a %s that followed the message, until the next press", async (doing) => {
       const { give, press } = await pressed();
       await wait(TELL_MS);
       window.dispatchEvent(new Event(doing));
@@ -436,6 +550,7 @@ describe("lateParts", () => {
     });
     const onFailure = vi.fn();
     const parts = lateParts(load, { pressFailed: onFailure });
+    await mount(parts);
     parts.loadOrTell();
     parts.loadOrTell();
     await vi.runAllTimersAsync();

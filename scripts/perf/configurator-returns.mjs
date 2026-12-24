@@ -22,9 +22,9 @@ await mustRunOnStandIn(origin, database);
 const browser = await chromium.launch();
 let failed = 0;
 
-async function visitor(cookies = []) {
+async function visitor(cookies = [], phone = profile === "mobile") {
   const ctx = await browser.newContext(
-    profile === "mobile"
+    phone
       ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
       : { viewport: { width: 1440, height: 900 } },
   );
@@ -465,6 +465,44 @@ await check("paired build on a line that is down: says so on the page asked for,
   clean(page);
   await page.context().close();
   return "one message on the Mbolster's own page, none and no tries elsewhere, and Try again opens it";
+});
+
+for (const line of ["down", "hanging"]) await check(`/en-sg/mbolster-config left half-way on a ${line} line says nothing on the home page`, async () => {
+  const path = "/en-sg/mbolster-config";
+  const late = await lateScripts(path);
+  const page = await visitor([], true);
+  await open(page, path);
+  await walk(page);
+  await page.waitForTimeout(2500);
+  must((await device(page))["local mp_hold_cancel_mbolster_v1"], "no choices were kept on the device");
+  let asked = 0;
+  await page.route("**/_next/static/chunks/**", (route) => {
+    if (!late.has(route.request().url())) return route.continue();
+    asked += 1;
+    return line === "down" ? route.abort() : undefined;
+  });
+  await emptyCache(page);
+  await page.goto(origin + path, { waitUntil: "commit" });
+  await page.getByRole("button", { name: "Get Started" }).filter({ visible: true }).waitFor({ timeout: 15000 });
+  await page.waitForTimeout(12000);
+  must(asked > 0, "nothing was cut off");
+  await walk(page, { until: "height" });
+  await page.locator('input[placeholder^="e.g."]').first().fill("67");
+  await page.getByRole("button", { name: "Close" }).filter({ visible: true }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Exit" }).click();
+  await page.waitForURL((url) => !url.pathname.includes("mbolster-config"), { timeout: 15000 });
+  // A try that was under way when the visitor left still asks for each file twice.
+  let askedBefore = null;
+  const leftAt = Date.now();
+  while (Date.now() - leftAt < 18000) {
+    if (askedBefore === null && Date.now() - leftAt > 1500) askedBefore = asked;
+    must((await page.getByText("Couldn't load the next step").count()) === 0, "the home page was told that the next step failed");
+    await page.waitForTimeout(200);
+  }
+  must(asked === askedBefore, `${asked - askedBefore} more tries on the home page`);
+  clean(page);
+  await page.context().close();
+  return "no message and no more tries in 18 s";
 });
 
 await check("/en-sg/mbolster-config on a slow line: Continue waits 12 s without a word, then goes on", async () => {

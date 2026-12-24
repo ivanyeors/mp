@@ -13,6 +13,8 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/mp-config",
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
 }));
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => phone.on }));
 vi.mock("next/image", () => ({ default: ({ alt }: { alt: string }) => <span data-image={alt} /> }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
 vi.mock("@/components/ui/shadcn-io/retro-grid", () => ({ RetroGrid: () => null }));
@@ -20,11 +22,14 @@ vi.mock("@/components/spatial/xray-pillow", () => ({ XrayPillow: () => null }));
 vi.mock("@/components/spatial/xray-section-dock", () => ({ XraySectionDock: () => null }));
 vi.mock("@/components/configurator/config-image-upload", () => ({ ConfigImageUpload: () => null }));
 
-const told = vi.hoisted(() => ({ error: [] as string[], message: [] as string[] }));
+const told = vi.hoisted(() => ({ error: [] as string[], message: [] as string[], exit: null as null | (() => void) }));
 vi.mock("sonner", () => ({
   toast: Object.assign(() => undefined, {
     error: (text: string) => told.error.push(text),
-    message: (text: string) => told.message.push(text),
+    message: (text: string, options?: { action?: { onClick: () => void } }) => {
+      told.exit = options?.action?.onClick ?? null;
+      told.message.push(text);
+    },
     success: () => undefined,
   }),
 }));
@@ -38,6 +43,7 @@ const STILL_LOADING = 60_000;
 
 let net: "held" | "down" | "up" = "held";
 let waiting: (() => void)[] = [];
+let tries = 0;
 const letThrough = () =>
   act(async () => {
     net = "up";
@@ -54,6 +60,7 @@ const answered = (body: unknown) => ({ ok: true, status: 200, json: async () => 
 const freshPage = async () => {
   vi.resetModules();
   vi.doMock("../preview-parts", async () => {
+    tries += 1;
     if (net === "held") await new Promise<void>((go) => waiting.push(go));
     if (net === "down") throw new Error("the network is down");
     return vi.importActual("../preview-parts");
@@ -85,6 +92,7 @@ const reaches = (name: string) => until(() => step() === name || null, 400);
 
 beforeEach(() => {
   net = "held";
+  phone.on = false;
   waiting = [];
   saved = [];
   told.error.length = 0;
@@ -174,7 +182,7 @@ const toName = async () => {
   await click(byLabel("Continue")!);
   await reaches("name");
 };
-const leftOnReview = () => {
+const leftOnReview = (copyOf = KEPT) => {
   window.localStorage.setItem("mp_config_response_id", KEPT);
   window.localStorage.setItem(
     holdCancelDraftKey("mp-full"),
@@ -182,7 +190,7 @@ const leftOnReview = () => {
       v: 1,
       surface: "mp-full",
       step: "preview",
-      responseId: KEPT,
+      responseId: copyOf,
       measurementUnit: "cm",
       measurementData: { ...ANSWERS, neckLength: "9" },
       selections: SELECTIONS,
@@ -284,7 +292,9 @@ describe("the pillow configurator before its review step's code has arrived", ()
     expect(window.location.search).toBe("?hold_cancelled=1");
     expect(kept()).toEqual(before);
     const first = again();
+    const triedBefore = tries;
     await click(first);
+    expect(tries).toBe(triedBefore + 1);
     if (how === "a page load") expect(first.disabled).toBe(true);
     await until(() => (again().disabled ? null : true));
     expect(notices()).toEqual([`${STUCK}Try again`]);
@@ -354,7 +364,7 @@ describe("the pillow configurator before its review step's code has arrived", ()
       storedResult = () => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } });
       if (lines === "is down") net = "down";
       await freshPage();
-      await show(page({ askEmailFirst: true }));
+      await show(page({ askEmailFirst: true, pickMeasurer: [{ id: "a", name: "Ann" }, { id: "b", name: "Bo" }] }));
       await until(() => byLabel("Get Started")?.matches(":disabled") || null);
       if (lines === "is down") {
         const again = await until(() => byLabel("Try again"), 400);
@@ -362,9 +372,18 @@ describe("the pillow configurator before its review step's code has arrived", ()
         await click(again);
         await until(() => byLabel("Try again"), 400);
       } else expect(host.querySelector("[role=status]")?.textContent).toContain("Opening your review…");
-      await click(byLabel("Get Started")!);
+      await settle(100);
+      const off = [...host.querySelectorAll<HTMLElement>("button")].filter((b) => b.matches(":disabled"));
+      expect(off.map((b) => b.textContent?.trim())).toEqual(["Ann", "Bo", "Get Started"]);
+      const shown = host.textContent;
+      const asked = vi.mocked(fetch).mock.calls.length;
+      for (const control of off) {
+        await click(control);
+        expect(host.textContent).toBe(shown);
+      }
       await settle(1200);
-      expect(step()).toBe("welcome");
+      expect(host.textContent).toBe(shown);
+      expect(vi.mocked(fetch).mock.calls.length).toBe(asked);
       expect(kept()).toEqual(before);
       expect(saved).toEqual([]);
       if (lines === "is down") {
@@ -397,6 +416,63 @@ describe("the pillow configurator before its review step's code has arrived", ()
     await (lines === "is down" ? lineIsBack() : letThrough());
     await reaches("preview");
     expect(window.localStorage.getItem("mp_config_response_id")).toBe(KEPT);
+    await settle(1200);
+    expect(saved).toEqual([]);
+    expect(JSON.parse(window.localStorage.getItem(holdCancelDraftKey("mp-full"))!)).toMatchObject({
+      responseId: KEPT,
+      measurementData: { name: "Mei", neckLength: "9" },
+      selections: { holdEmail: "ada@example.com" },
+    });
+    const reviewed = vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === "/api/shop/customize").at(-1)![1]!;
+    expect(JSON.parse(String(reviewed.body)).measurement_preferences.measurements.neck_length_cm).toBe(9);
+  });
+
+  it("lets a visitor walk whose kept review is of another Result than the one that awaits a card", { timeout: STILL_LOADING }, async () => {
+    leftOnReview("0bbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    storedResult = () => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } });
+    net = "down";
+    await freshPage();
+    await show(page({ askEmailFirst: true }));
+    await settle(2500);
+    expect(host.textContent).not.toContain(STUCK);
+    await click(byLabel("Get Started")!);
+    await reaches("what-to-expect");
+  });
+
+  it("ends the wait when the visitor leaves by an exit question that was already open", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    let answer!: () => void;
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    storedResult = () => asked.then(() => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } }));
+    net = "down";
+    await freshPage();
+    await show(page({ askEmailFirst: true }));
+    await toName();
+    await click(byLabel("Exit configuration")!);
+    await act(async () => answer());
+    await until(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Get Started"))?.matches(":disabled") || null);
+    await act(async () => told.exit!());
+    await until(() => (byLabel("Get Started")!.matches(":disabled") ? null : true));
+    expect(host.textContent).not.toContain(STUCK);
+    await settle(1500);
+    expect(told.error).toEqual([]);
+    await click(byLabel("Get Started")!);
+    await reaches("what-to-expect");
+  });
+
+  it("says nothing once the visitor has left the walk", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    net = "down";
+    await freshPage();
+    await show(page({ askEmailFirst: true }));
+    await settle(2500);
+    await toName();
+    typeField(host.querySelector<HTMLInputElement>("#mp-name")!, "Ben");
+    await click(byLabel("Exit configuration")!);
+    await act(async () => told.exit!());
+    await until(() => (step() === "welcome" ? true : null));
+    await settle(500);
+    expect(told.error).toEqual([]);
   });
 
   it("refuses the email as before on a Result that awaits a card and left no review on this device", { timeout: STILL_LOADING }, async () => {

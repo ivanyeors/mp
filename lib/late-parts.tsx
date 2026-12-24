@@ -6,7 +6,9 @@ const TRIES = 3;
 const PAUSE_MS = 600;
 export const SETTLE_WITHIN_MS = 10_000;
 export const TELL_MS = 15_000;
-const DOINGS = ["pointerdown", "keydown", "input"] as const;
+// ponytail: what counts as going on without the parts mirrors lib/open-when-loaded.ts: a press, a key, input, a wheel, or 50 px of scroll
+const DOINGS = ["pointerdown", "keydown", "input", "wheel"] as const;
+const SCROLLED_PX = 50;
 const SETTLE_MS = 800;
 const IDLE_WITHIN_MS = 2000;
 export const FIRST_WAIT_MS = 5_000;
@@ -62,8 +64,9 @@ export function lateParts<Parts extends object>(
   let keepsTrying = false;
   let hydrationWaits = false;
   let telling = false;
-  let told = false;
+  let asked = 0;
   let dropped = false;
+  let watchedFrom = 0;
   let phase: WaitPhase = "opening";
   let waiting: Promise<void> | null = null;
   let opening: Promise<void> | null = null;
@@ -140,7 +143,7 @@ export function lateParts<Parts extends object>(
     });
   };
 
-  const isWanted = () => hydrationWaits || listeners.size > 0;
+  const isWanted = () => hydrationWaits || waiting !== null || listeners.size > 0;
 
   const keepTrying = async () => {
     if (keepsTrying) return;
@@ -148,8 +151,13 @@ export function lateParts<Parts extends object>(
     for (let wait = FIRST_WAIT_MS; !isLoaded(); wait = Math.min(wait * 2, LONGEST_WAIT_MS)) {
       await Promise.race([untilOnlineOr(wait), arrived]);
       await Promise.race([untilItCanTry(), arrived]);
-      if (!isWanted()) opening = null;
-      if (isLoaded() || !isWanted()) break;
+      if (isLoaded()) break;
+      // ponytail: a page that has just been told is on screen a moment later, and only then listens
+      if (!isWanted()) await settled();
+      if (!isWanted()) {
+        opening = null;
+        break;
+      }
       await outcome();
     }
     keepsTrying = false;
@@ -200,45 +208,61 @@ export function lateParts<Parts extends object>(
     unwatch();
     dropped = true;
   };
-  const watch = () => DOINGS.forEach((name) => window.addEventListener(name, didSomething, true));
+  const scrolled = () => {
+    if (Math.abs(window.scrollY - watchedFrom) >= SCROLLED_PX) didSomething();
+  };
+  const watch = () => {
+    watchedFrom = window.scrollY;
+    DOINGS.forEach((name) => window.addEventListener(name, didSomething, true));
+    window.addEventListener("scroll", scrolled, true);
+  };
   function unwatch() {
-    if (inWindow) DOINGS.forEach((name) => window.removeEventListener(name, didSomething, true));
+    if (!inWindow) return;
+    DOINGS.forEach((name) => window.removeEventListener(name, didSomething, true));
+    window.removeEventListener("scroll", scrolled, true);
   }
+
+  const goOnAgain = () => {
+    if (!dropped) return;
+    dropped = false;
+    tellAll();
+  };
 
   const loadOrTell = () => {
     unwatch();
-    told = false;
-    if (dropped) {
-      dropped = false;
-      tellAll();
-    }
+    goOnAgain();
     if (loaded || telling) return;
     telling = true;
+    asked += 1;
+    const mine = asked;
     void outcome().then((how) => {
+      if (mine !== asked) return;
       telling = false;
-      if (how === "here") return;
-      told = true;
+      if (how === "here" || listeners.size === 0) return;
       watch();
       notices.pressFailed?.();
     });
   };
 
-  const subscribe = (tell: () => void) => {
-    listeners.add(tell);
-    if (phase === "stuck" && !loaded) void keepTrying();
-    return () => {
-      listeners.delete(tell);
-      if (listeners.size === 0) opening = null;
-    };
+  const forgetPress = () => {
+    asked += 1;
+    telling = false;
+    unwatch();
   };
 
-  const subscribeAndLoad = (tell: () => void) => {
-    if (dropped) {
-      dropped = false;
-      if (told && !loaded) watch();
-    }
-    void preloadQuietly();
-    return subscribe(tell);
+  // ponytail: a microtask later, because StrictMode takes every listener away and puts it back in one go
+  const leaveIfNobodyListens = () => {
+    if (listeners.size > 0) return;
+    opening = null;
+    unwatch();
+  };
+
+  const subscribe = (tell: () => void) => {
+    listeners.add(tell);
+    return () => {
+      listeners.delete(tell);
+      queueMicrotask(leaveIfNobodyListens);
+    };
   };
 
   const canGoOn = () => isLoaded() && !dropped;
@@ -263,6 +287,8 @@ export function lateParts<Parts extends object>(
     preloadQuietly,
     isLoaded,
     loadOrTell,
+    goOnAgain,
+    forgetPress,
     useLoaded,
     Opens,
     tellWhenStuck: () => void waitThenTell(),
@@ -300,7 +326,7 @@ export function lateParts<Parts extends object>(
     },
     useShownStep<Step extends string>(asked: Step, needsParts: (step: Step) => boolean): Step {
       const needed = needsParts(asked);
-      const ready = useSyncExternalStore(needed ? subscribeAndLoad : subscribe, canGoOn, canGoOn) || !needed;
+      const ready = useSyncExternalStore(subscribe, canGoOn, canGoOn) || !needed;
       const [shown, setShown] = useState(asked);
       if (ready && shown !== asked) setShown(asked);
       return ready ? asked : shown;

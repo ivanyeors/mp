@@ -19,13 +19,14 @@ const MbolsterLearnMoreSheetInner = learnMore.part("MbolsterLearnMoreSheetInner"
 
 export function LearnMoreButton({ label, className, faq }: { label: string; className: string; faq: MbolsterLearnMoreFaq | null }) {
   const [open, setOpen] = useState(false);
+  const loaded = learnMore.useLoaded();
 
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? learnMore.whenLoaded(() => setOpen(true)) : setOpen(false))}>
       <SheetTrigger asChild>
         <SlideInPageLink ref={warmOnceShown} page="mbolster" label={label} variant="secondary" className={className} />
       </SheetTrigger>
-      {learnMore.isLoaded() ? <MbolsterLearnMoreSheetInner faq={faq} /> : null}
+      {loaded ? <MbolsterLearnMoreSheetInner faq={faq} /> : null}
     </Sheet>
   );
 }

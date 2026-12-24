@@ -84,6 +84,15 @@ export function writeHoldCancelDraft(
   storage.setItem(holdCancelDraftKey(draft.surface), JSON.stringify(draft));
 }
 
+export function resultOfHoldCancelDraft(storage: Pick<Storage, "getItem">, surface: HoldCancelSurface): string | null {
+  try {
+    const id: unknown = JSON.parse(storage.getItem(holdCancelDraftKey(surface)) ?? "null")?.responseId;
+    return typeof id === "string" ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 export function clearHoldCancelDraft(
   storage: Pick<Storage, "removeItem">,
   surface: HoldCancelSurface,
