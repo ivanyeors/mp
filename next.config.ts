@@ -27,6 +27,23 @@ const SECURITY_HEADERS = [
   },
 ];
 
+/**
+ * Files under public/ keep their name when they change, so they may be reused for
+ * a day and then checked again, never `immutable`. The folders and the file types
+ * are named one by one: a rule for every `*.png` would also mark the screenshots
+ * an API route serves to signed-in staff as public. `sw.js` is left out, so an
+ * installed app always checks for a new one.
+ */
+const PUBLIC_FILE_HEADERS = [
+  "/:file([^/]+\\.(?:avif|gif|ico|jpg|png|svg|webp))",
+  "/audio/:path+",
+  "/fonts/:path+",
+  "/images/:path+",
+].map((source) => ({
+  source,
+  headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+}));
+
 const CHAT_HARNESS_ROUTES = [
   "/api/support/chat",
   "/api/support/chat/[id]/messages",
@@ -50,7 +67,7 @@ const nextConfig: NextConfig = {
    */
   expireTime: 86_400,
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }, ...PUBLIC_FILE_HEADERS];
   },
   experimental: {
     /** How long a browser tab reuses a saved page it already has: the least Next accepts, not its 5 minutes. */
@@ -68,6 +85,13 @@ const nextConfig: NextConfig = {
     ],
   },
   images: {
+    // 90 is the logo's; everything else asks for the default.
+    qualities: [75, 90],
+    // Governs the files in public/ that go through the optimiser. They keep their
+    // name when they change, so a page may show the old one for up to a day, the
+    // same as PUBLIC_FILE_HEADERS. Staff uploads get a new address each time and
+    // carry their own year-long lifetime, which is longer and wins.
+    minimumCacheTTL: 60 * 60 * 24,
     remotePatterns: [
       {
         protocol: "https",

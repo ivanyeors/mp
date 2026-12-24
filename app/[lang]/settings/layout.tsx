@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "./admin.css";
 import { getAdminContext } from "@/lib/auth/admin";
 import { getWorkingAs, memberProfiles } from "@/lib/staff/working-as";
 import { SettingsSidebarNav } from "@/components/settings/settings-sidebar-nav";

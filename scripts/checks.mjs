@@ -29,7 +29,9 @@ const TSX = path.join(ROOT, "node_modules/.bin/tsx");
 // inserts and deletes `landing_sections` rows: point --live at the database
 // you mean. explore-resize drives Chromium against the preview app
 // (`.claude/skills/preview/preview start`), or EXPLORE_URL, and so does
-// section-tree-fit, which also resets the preview's sample data.
+// section-tree-fit, which also resets the preview's sample data. brand-logo
+// drives Chromium too, against LOGO_URL: run it against a production build,
+// since that is what picks the logo's file.
 const LIVE = new Set([
   "app/[lang]/mp-config/configurator-page-faq.check.ts",
   "app/[lang]/shop/[slug]/pdp-page-faq.check.ts",
@@ -56,6 +58,7 @@ const LIVE = new Set([
   "components/sections/landing/home-page-faq.check.ts",
   "components/settings/page-builder/section-tree-fit.check.ts",
   "components/settings/settings-faq.check.ts",
+  "components/ui/brand-logo.check.ts",
   "lib/crm/dropped-columns.check.ts",
   "lib/marketing-consent/unsubscribe-route.check.ts",
   "lib/page-faq/page-faq.integration.check.ts",
