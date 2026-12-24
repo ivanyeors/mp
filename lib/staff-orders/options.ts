@@ -87,6 +87,7 @@ export async function loadStaffOrderOptions(admin: SupabaseClient, customerId: s
     ),
   ]);
   if (variantsRes.error) throw new Error(variantsRes.error.message);
+  if (addressesRes.error) throw new Error(addressesRes.error.message);
 
   const rows = (variantsRes.data ?? []) as unknown as VariantRow[];
   const notSoldAlone = await itemsNotSoldAlone(admin, rows.map((v) => v.item_id));
