@@ -232,7 +232,7 @@ const LAZY_PARTS: Record<string, FailingPart> = {
   "cart popover": {
     route: "/en-sg/shop",
     ask: (page) => page.getByRole("button", { name: /^Quick add/ }).first().click(),
-    askAgain: (page) => page.getByRole("button", { name: /^Shopping cart|^Quick add/ }).first().click(),
+    askAgain: (page) => page.getByRole("button", { name: /^Shopping cart, 1 item/ }).click(),
     says: /^The item is in your cart, but the cart couldn't be shown\.$/,
     worked: (page) => page.getByRole("dialog", { name: /cart/i }),
   },
@@ -277,6 +277,15 @@ async function visitWith<T>(opened: Promise<Opened>, act: (o: Opened) => Promise
     const result = await act(o);
     assert.deepEqual(o.errors, [], "no uncaught errors on the page");
     return result;
+  } finally {
+    await o.ctx.close();
+  }
+}
+
+async function visitWithErrors<T>(opened: Promise<Opened>, act: (o: Opened) => Promise<T>): Promise<T> {
+  const o = await opened;
+  try {
+    return await act(o);
   } finally {
     await o.ctx.close();
   }
@@ -984,7 +993,10 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
           const o = await open(browser, `/en-sg${route}`, { ...context, signedIn, app, before });
           try {
             await act?.(o.page);
-            await o.page.locator("h1, h2").filter({ hasText: says }).first().waitFor();
+            await o.page.locator("h1, h2").filter({ hasText: says }).first().waitFor().catch(async () => {
+              await shot(o.page, "dock-case");
+              assert.fail(`${name} on ${app} (${context.viewport?.width} px) shows ${o.page.url()}: ${(await o.page.locator("body").innerText()).slice(0, 300)}; ${o.errors.join("; ")}`);
+            });
             await o.page.locator(DOCK).getByRole("toolbar").waitFor();
             assert.equal(await o.page.locator(DOCK).count(), 1, `${name}: one dock`);
             return await o.page.locator(DOCK).locator("a, button").evaluateAll((els) =>
@@ -1059,21 +1071,62 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     return notes.join("; ");
   },
 
-  "Admin Panel pressed on a public page while its code cannot load: the public page still responds": async (browser) => {
-    const name = await adminDockChunk();
-    const o = await open(browser, "/en-sg/faq", { signedIn: true, before: (page) => page.route(`**/${name}*`, (r) => r.abort("connectionfailed")) });
-    try {
-      await o.page.locator(HEADER).getByRole("link", { name: "Account" }).waitFor();
-      await pageResponds(o.page);
-      await dockButton(o.page, "Menu").click();
-      await o.page.getByRole("menuitem", { name: "Admin Panel" }).click();
-      await o.page.waitForTimeout(5000);
-      const at = new URL(o.page.url()).pathname;
-      if (at === "/en-sg/faq") await pageResponds(o.page);
-      return `then at ${at}, ${await o.page.locator(DOCK).count()} dock(s), "${(await o.page.locator("h1, h2").first().innerText().catch(() => "")).slice(0, 40)}"`;
-    } finally {
-      await o.ctx.close();
-    }
+  "Admin Panel pressed on a public page while its code cannot load: where that leads, on both builds": async (browser) => {
+    const baseline = needsBaseline();
+    const outcome = async (app: string, everything: boolean) => {
+      const cookies = await sessionCookies(app);
+      const publicCode = await chunksInHtml("/en-sg/faq", cookies, app);
+      const adminCode = new Set([...(await chunksInHtml("/en-sg/settings", cookies, app))].filter((name) => !publicCode.has(name)));
+      const network = { down: !everything };
+      const isDock = async (url: string) => (await (await fetch(url)).text()).includes(ADMIN_DOCK_CODE);
+      return visitWithErrors(
+        open(browser, "/en-sg/faq", {
+          app,
+          signedIn: true,
+          before: (page) =>
+            page.route("**/_next/static/chunks/**", async (r) => {
+              const url = r.request().url();
+              const blocked = network.down && (everything ? !publicCode.has(chunkName(url)) && (adminCode.has(chunkName(url)) || (await isDock(url))) : await isDock(url));
+              return blocked ? r.abort("connectionfailed") : r.continue();
+            }),
+        }),
+        async ({ page }) => {
+          await page.waitForTimeout(3000);
+          const publicPageResponds = await pageResponds(page).then(() => true, () => false);
+          if (publicPageResponds) await page.waitForLoadState("networkidle");
+          await page.waitForTimeout(everything ? 4000 : 0);
+          network.down = true;
+          const pressed = await dockButton(page, "Menu")
+            .click({ timeout: 5000 })
+            .then(() => page.getByRole("menuitem", { name: "Admin Panel" }).waitFor({ timeout: 5000 }))
+            .then(() => page.getByRole("menuitem", { name: "Admin Panel" }).click({ timeout: 5000 }))
+            .then(() => true, () => false);
+          if (!pressed) return { publicPageResponds, pressed };
+          await page.waitForURL("**/en-sg/settings");
+          await page.waitForTimeout(3000);
+          const screen = await page.locator("h1, h2").first().innerText();
+          const docks = await page.locator(DOCK).count();
+          await page.goBack();
+          await page.waitForURL("**/en-sg/faq");
+          await pageResponds(page);
+          await page.goForward();
+          await page.waitForURL("**/en-sg/settings");
+          network.down = false;
+          await wake(page);
+          await page.locator(DOCK).getByRole("toolbar").waitFor();
+          const docksOnceBack = await page.locator(DOCK).count();
+          await page.reload();
+          await page.getByRole("button", { name: "Toggle Sidebar" }).first().waitFor();
+          return { publicPageResponds, pressed, screen, docks, docksOnceBack };
+        },
+      );
+    };
+    const failed = { publicPageResponds: true, pressed: true, screen: "Something went wrong", docksOnceBack: 1 };
+    assert.deepEqual(await outcome(baseline, false), { publicPageResponds: false, pressed: false }, "baseline without the dock's code");
+    assert.deepEqual(await outcome(APP, false), { ...failed, docks: 0 }, "without the dock's code");
+    assert.deepEqual(await outcome(baseline, true), { ...failed, docks: 1 }, "baseline without any Admin Panel code");
+    assert.deepEqual(await outcome(APP, true), { ...failed, docks: 0 }, "without any Admin Panel code");
+    return "without the dock's code the baseline's public page is dead, this one works and Admin Panel leads to the error screen; without all Admin Panel code both lead there, with 1 dock on the baseline and 0 here until it loads";
   },
 
   "a toast reaches the visitor though nothing but the page's own code can load": async (browser) => {
@@ -1224,28 +1277,84 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     );
   },
 
-  "a part asked for never opens once the visitor scrolls on, or after 5 seconds": async (browser) => {
+  "a press opens its part with its own download only, however slow, and at 15 seconds says that it failed": async (browser) => {
     const needed = await chunksInHtml("/en-sg/faq");
-    for (const [what, meanwhile] of [
-      ["a turn of the wheel", (page: Page) => page.mouse.wheel(0, 400)],
-      ["6 seconds of nothing", (page: Page) => page.waitForTimeout(6000)],
-    ] as const) {
-      let network!: Network;
-      await visitWith(
-        open(browser, "/en-sg/faq", { before: async (page) => (network = await failLazyChunks(page, needed, true)) }),
-        async ({ page }) => {
-          await interactive(page);
-          await dockButton(page, "Schedule").click();
-          await page.waitForTimeout(500);
-          await meanwhile(page);
-          network.down = false;
-          await wake(page);
-          await page.waitForTimeout(4000);
-          assert.equal(await page.getByRole("dialog").count(), 0, `${what}: the dialog stays closed`);
-          assert.equal(await failedNotice(page).count(), 0, `${what}: the notice goes when the part arrives`);
-        },
-      );
-    }
+    const dialog = (page: Page) => page.getByRole("dialog");
+    const pressSchedule = async (page: Page) => {
+      await dockButton(page, "Schedule").click();
+      return Date.now();
+    };
+    const held = () => {
+      let release: () => void = () => undefined;
+      const until = new Promise<void>((resolve) => (release = resolve));
+      const before = (page: Page) =>
+        page.route("**/_next/static/chunks/**", async (route) => {
+          if (!needed.has(chunkName(route.request().url()))) await until;
+          await route.continue().catch(() => undefined);
+        });
+      return { before, release: () => release() };
+    };
+    const notes: string[] = [];
+
+    const slow = held();
+    await visitWith(open(browser, "/en-sg/faq", { before: slow.before }), async ({ page }) => {
+      await interactive(page);
+      const pressed = await pressSchedule(page);
+      await page.waitForTimeout(6000);
+      assert.equal(await failedNotice(page).count(), 0, "nothing failed, so nothing is said");
+      assert.equal(await dialog(page).count(), 0);
+      slow.release();
+      await dialog(page).waitFor({ timeout: 5000 });
+      notes.push(`opened after ${Date.now() - pressed} ms`);
+      await page.waitForTimeout(700);
+      assert.ok(await dialog(page).isVisible());
+      assert.equal(await failedNotice(page).count(), 0);
+    });
+
+    const scrolledOn = held();
+    await visitWith(open(browser, "/en-sg/faq", { before: scrolledOn.before }), async ({ page }) => {
+      await interactive(page);
+      await pressSchedule(page);
+      await page.waitForTimeout(500);
+      await page.mouse.wheel(0, 400);
+      await page.waitForTimeout(500);
+      scrolledOn.release();
+      await page.waitForTimeout(3000);
+      assert.equal(await dialog(page).count(), 0, "the visitor scrolled on");
+      assert.equal(await failedNotice(page).count(), 0);
+    });
+
+    const stuck = held();
+    await visitWith(open(browser, "/en-sg/faq", { before: stuck.before }), async ({ page }) => {
+      await interactive(page);
+      const pressed = await pressSchedule(page);
+      await page.waitForTimeout(13_000);
+      assert.equal(await failedNotice(page).count(), 0);
+      await failedNotice(page).waitFor({ timeout: 5000 });
+      notes.push(`said so after ${Date.now() - pressed} ms`);
+      stuck.release();
+      await failedNotice(page).waitFor({ state: "detached" });
+      await page.waitForTimeout(2000);
+      assert.equal(await dialog(page).count(), 0, "too late to open by itself");
+      await pressSchedule(page);
+      await dialog(page).waitFor();
+    });
+
+    await visitWith(open(browser, "/en-sg/faq", { before: (page) => failLazyChunks(page, needed, true).then((network) => page.exposeFunction("__up", () => (network.down = false))) }), async ({ page, ctx }) => {
+      await interactive(page);
+      await ctx.setOffline(true);
+      await pressSchedule(page);
+      await failedNotice(page).waitFor({ timeout: 3000 });
+      await page.evaluate(() => (window as unknown as { __up: () => Promise<unknown> }).__up());
+      await ctx.setOffline(false);
+      await failedNotice(page).waitFor({ state: "detached" });
+      await page.waitForTimeout(3000);
+      assert.equal(await dialog(page).count(), 0, "reconnecting opens nothing");
+      await pressSchedule(page);
+      await dialog(page).waitFor();
+      notes.push("offline: said so, and opened on the next press once back");
+    });
+    return notes.join("; ");
   },
 
   "the notice of a failed part does not come back with Back": async (browser) => {
@@ -1320,51 +1429,63 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     return "desktop and phone";
   },
 
-  "parts nobody pressed for: the page says some are missing, asks a few times a minute, and has them within a minute of the network": async (
+  "parts nobody pressed for: they are missing without a word, are asked for a few times a minute however much the visitor types, and are there within a minute of the network": async (
     browser,
   ) => {
-    const notes: string[] = [];
-    for (const [route, message] of [["/en-sg/shop", "Some of this page didn't load."], ["/zh-sg/shop", "页面的部分内容没有加载成功"]] as const) {
-      const needed = await chunksInHtml(route);
-      const asked: string[] = [];
-      let gone = true;
-      await visitWith(
-        open(browser, route, {
-          before: async (page) => {
-            await page.clock.install();
-            await page.route("**/_next/static/chunks/**", (r) => {
-              const name = chunkName(r.request().url());
-              if (!gone || needed.has(name)) return r.continue();
-              asked.push(name);
-              return r.fulfill({ status: 404, body: "not found" });
-            });
-          },
-        }),
-        async ({ page }) => {
-          const tick = async (seconds: number) => {
-            for (let i = 0; i < seconds; i += 1) {
-              await page.clock.runFor(1000);
-              await page.waitForTimeout(15);
-            }
-          };
-          await tick(45);
-          await page.getByText(message).waitFor();
-          await shot(page, `late-${route.slice(1, 3)}`);
-          asked.length = 0;
-          await tick(180);
-          const most = Math.max(...[...new Set(asked)].map((name) => asked.filter((other) => other === name).length));
-          assert.ok(asked.length > 0, "it keeps trying");
-          assert.ok(most <= 3 * 2 * 2, `one chunk was asked for ${most} times in 3 minutes`);
-          notes.push(`${most} requests in 3 minutes for the most wanted chunk`);
-          gone = false;
-          await tick(61);
-          await page.locator(`${HEADER} [aria-label^="Shopping cart"]`).waitFor();
-          await page.locator(`${HEADER} [aria-label=Currency], ${HEADER} [data-slot=dropdown-menu-trigger]`).first().waitFor();
-          await page.getByText(message).waitFor({ state: "detached" });
+    const route = "/en-sg/shop";
+    const needed = await chunksInHtml(route, await sessionCookies(APP));
+    const asked: string[] = [];
+    let gone = true;
+    return visitWith(
+      open(browser, route, {
+        signedIn: true,
+        before: async (page) => {
+          await page.clock.install();
+          await page.addInitScript(() => {
+            const w = window as unknown as { __hidden?: boolean };
+            Object.defineProperty(Document.prototype, "hidden", { get: () => Boolean(w.__hidden) });
+          });
+          await page.route("**/_next/static/chunks/**", (r) => {
+            const name = chunkName(r.request().url());
+            if (!gone || needed.has(name)) return r.continue();
+            asked.push(name);
+            return r.fulfill({ status: 404, body: "not found" });
+          });
         },
-      );
-    }
-    return notes.join(", ");
+      }),
+      async ({ page }) => {
+        const tick = async (seconds: number, each?: () => Promise<unknown>) => {
+          for (let i = 0; i < seconds; i += 1) {
+            await page.clock.runFor(1000);
+            await each?.();
+            await page.waitForTimeout(15);
+          }
+        };
+        const turn = (hidden: boolean) =>
+          page.evaluate((value) => {
+            (window as unknown as { __hidden: boolean }).__hidden = value;
+            document.dispatchEvent(new Event("visibilitychange"));
+          }, hidden);
+        await tick(45);
+        assert.equal(await failedNotice(page).count(), 0, "nobody pressed for them");
+        await turn(true);
+        await tick(90);
+        await turn(false);
+        await tick(1);
+        asked.length = 0;
+        await page.getByRole("textbox", { name: /search/i }).or(page.getByPlaceholder(/search/i)).first().focus();
+        await tick(180, () => page.keyboard.type("ab"));
+        const most = Math.max(...[...new Set(asked)].map((name) => asked.filter((other) => other === name).length));
+        assert.ok(asked.length > 0, "they are still asked for");
+        assert.ok(most <= 45, `one chunk was asked for ${most} times in 3 minutes of typing 360 letters`);
+        assert.equal(await failedNotice(page).count(), 0);
+        gone = false;
+        await tick(61);
+        await page.locator(`${HEADER} [aria-label^="Shopping cart"]`).waitFor();
+        await page.locator(HEADER).getByRole("link", { name: "Account" }).waitFor();
+        return `${most} requests for the most wanted chunk in 3 minutes of typing 360 letters`;
+      },
+    );
   },
 
   "a second tap opens a part that arrives between the press and the click": async (browser) => {

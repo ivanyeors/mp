@@ -6,7 +6,6 @@ const NUDGES = ["focus", "pointerdown", "keydown"] as const;
 export type PersistentLoad<T> = (() => Promise<T>) & {
   readonly value: T | undefined;
   now(): Promise<T>;
-  whenLate(tell: () => void): () => void;
 };
 
 export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
@@ -15,7 +14,6 @@ export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
   let triedAt = 0;
   let quickTries = 0;
   let stopWaiting: (() => void) | null = null;
-  const toTell = new Set<() => void>();
   let arrive: (value: T) => void = () => undefined;
   const arrived = new Promise<T>((resolve) => {
     arrive = resolve;
@@ -27,7 +25,6 @@ export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
     trying ??= load().then(
       (loaded) => {
         value = loaded;
-        toTell.clear();
         arrive(loaded);
         return loaded;
       },
@@ -40,21 +37,16 @@ export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
     return trying;
   };
   const inBackground = () => void now().catch(() => undefined);
-  const isLate = () => quickTries === QUICK_WAITS_MS.length && value === undefined;
 
   const waitToRetry = () => {
-    if (isLate()) {
-      const due = [...toTell];
-      toTell.clear();
-      for (const tell of due) tell();
-    }
+    stopWaiting?.();
     let overdue = false;
     const retry = () => {
       if (document.hidden || !navigator.onLine) {
         overdue = true;
         return;
       }
-      if (!isLate()) quickTries += 1;
+      if (quickTries < QUICK_WAITS_MS.length) quickTries += 1;
       inBackground();
     };
     const nudge = () => {
@@ -78,10 +70,5 @@ export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
     if (!trying && !stopWaiting) inBackground();
     return arrived;
   };
-  const whenLate = (tell: () => void) => {
-    if (isLate()) tell();
-    else if (value === undefined) toTell.add(tell);
-    return () => void toTell.delete(tell);
-  };
-  return Object.defineProperty(Object.assign(ask, { now, whenLate }), "value", { get: () => value }) as PersistentLoad<T>;
+  return Object.defineProperty(Object.assign(ask, { now }), "value", { get: () => value }) as PersistentLoad<T>;
 }

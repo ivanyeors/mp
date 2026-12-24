@@ -1,11 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { persistently } from "../persistent-load";
-import { failedPart, tellIfLate } from "../failed-part";
-import { OPEN_WITHIN_MS, SCROLLED_ON_PX, openWhenLoaded } from "../open-when-loaded";
+import { failedPart } from "../failed-part";
+import { LONGEST_WAIT_MS, SCROLLED_ON_PX, openWhenLoaded } from "../open-when-loaded";
 
 const network = { down: true, onLine: true };
 const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+const slowPart = () => {
+  let finish: (error?: Error) => void = () => undefined;
+  const part = persistently(
+    () => new Promise<string>((resolve, reject) => (finish = (error) => (error ? reject(error) : resolve("part")))),
+  );
+  const open = vi.fn();
+  return { part, open, ask: () => openWhenLoaded([part], open), finish: (error?: Error) => finish(error) };
+};
 const press = (event: string) => window.dispatchEvent(new Event(event));
 const scrollBy = (px: number) => {
   Object.assign(window, { scrollY: window.scrollY + px });
@@ -42,192 +50,175 @@ it("opens at once when the part is there", async () => {
   expect(open).toHaveBeenCalledOnce();
 });
 
-it("opens when a retry brings the part and the visitor has done nothing else", async () => {
-  const { open, ask } = aPart();
+it.each([6000, LONGEST_WAIT_MS - 1])("opens without a word when its download takes %i ms", async (ms) => {
+  const { open, ask, finish } = slowPart();
   ask();
+  await pass(ms);
+  expect(failedPart.current()).toBeNull();
+  expect(open).not.toHaveBeenCalled();
+  finish();
   await pass();
-  network.down = false;
-  await pass(1000);
+  expect(open).toHaveBeenCalledOnce();
+  expect(failedPart.current()).toBeNull();
+});
+
+it("opens with a download that was already on its way", async () => {
+  const { part, open, ask, finish } = slowPart();
+  void part();
+  await pass(3000);
+  ask();
+  finish();
+  await pass();
   expect(open).toHaveBeenCalledOnce();
 });
 
-it.each(["pointerdown", "keydown", "wheel"])("stays closed when a %s came after the request", async (action) => {
+it("counts a download that is still running at the limit as failed, and never opens it", async () => {
+  const { open, ask, finish } = slowPart();
+  ask();
+  await pass(LONGEST_WAIT_MS);
+  expect(failedPart.current()).toMatchObject({ text: "asked" });
+  finish();
+  await pass();
+  expect(failedPart.current()).toBeNull();
+  expect(open).not.toHaveBeenCalled();
+});
+
+it.each([true, false])("says that the part did not load at once, online: %s", async (onLine) => {
+  network.onLine = onLine;
+  const { ask } = aPart();
+  ask();
+  await pass();
+  expect(failedPart.current()).toMatchObject({ pathname: "/en-sg/faq", text: "asked" });
+});
+
+it("says so once: a retry that fails later does not bring the notice back", async () => {
+  const { ask } = aPart();
+  ask();
+  await pass();
+  failedPart.dismiss();
+  await pass(5 * 60_000);
+  expect(failedPart.current()).toBeNull();
+});
+
+it("a retry that works clears the notice and opens nothing; the next press opens", async () => {
   const { part, open, ask } = aPart();
   ask();
   await pass();
-  press(action);
-  network.down = false;
-  await pass(60_000);
-  expect(part.value).toBe("part");
-  expect(open).not.toHaveBeenCalled();
-});
-
-it.each([SCROLLED_ON_PX, -SCROLLED_ON_PX])("stays closed when the page was scrolled by %i px after the request", async (px) => {
-  Object.assign(window, { scrollY: 900 });
-  const { open, ask } = aPart();
-  ask();
-  await pass();
-  scrollBy(px);
-  network.down = false;
-  await pass(60_000);
-  expect(open).not.toHaveBeenCalled();
-});
-
-it("opens after the last scroll event of a scroll that ended with the press", async () => {
-  Object.assign(window, { scrollY: 900 });
-  const { open, ask } = aPart();
-  ask();
-  scrollBy(0);
-  await pass();
   network.down = false;
   await pass(1000);
+  expect(part.value).toBe("part");
+  expect(failedPart.current()).toBeNull();
+  expect(open).not.toHaveBeenCalled();
+  press("pointerdown");
+  ask();
   expect(open).toHaveBeenCalledOnce();
 });
 
-it("stays closed on another page", async () => {
-  const { open, ask } = aPart();
+it("being back online opens nothing; the next press opens", async () => {
+  network.onLine = false;
+  const { part, open, ask } = aPart();
   ask();
   await pass();
-  history.replaceState(null, "", "/en-sg/shop");
-  network.down = false;
-  await pass(60_000);
-  expect(open).not.toHaveBeenCalled();
-});
-
-it("opens only the part asked for last", async () => {
-  const first = aPart();
-  const second = aPart();
-  first.ask();
-  second.ask();
+  Object.assign(network, { down: false, onLine: true });
+  press("online");
   await pass();
-  network.down = false;
-  await pass(60_000);
-  expect(first.open).not.toHaveBeenCalled();
-  expect(second.open).toHaveBeenCalledOnce();
+  expect(part.value).toBe("part");
+  expect(open).not.toHaveBeenCalled();
+  ask();
+  expect(open).toHaveBeenCalledOnce();
 });
 
-it("opens once when the part arrives between the press and the click of a second tap", async () => {
+it("the next press opens though no retry has worked yet", async () => {
   const { open, ask } = aPart();
   ask();
   await pass();
   network.down = false;
   press("pointerdown");
-  await pass(1000);
-  expect(open).not.toHaveBeenCalled();
   ask();
-  await pass(60_000);
+  await pass();
+  expect(open).toHaveBeenCalledOnce();
+  expect(failedPart.current()).toBeNull();
+});
+
+it.each(["pointerdown", "keydown", "wheel"])("a %s after the press: neither opens nor says anything", async (action) => {
+  for (const error of [undefined, new Error("ChunkLoadError")]) {
+    const { open, ask, finish } = slowPart();
+    ask();
+    press(action);
+    finish(error);
+    await pass(LONGEST_WAIT_MS);
+    expect(open).not.toHaveBeenCalled();
+    expect(failedPart.current()).toBeNull();
+  }
+});
+
+it.each([
+  [SCROLLED_ON_PX, 0],
+  [-SCROLLED_ON_PX, 0],
+  [0, 1],
+])("a scroll by %i px after the press: opens %i times", async (px, times) => {
+  Object.assign(window, { scrollY: 900 });
+  const { open, ask, finish } = slowPart();
+  ask();
+  scrollBy(px);
+  finish();
+  await pass();
+  expect(open).toHaveBeenCalledTimes(times);
+});
+
+it("on another page it neither opens nor says anything", async () => {
+  for (const error of [undefined, new Error("ChunkLoadError")]) {
+    history.replaceState(null, "", "/en-sg/faq");
+    const { open, ask, finish } = slowPart();
+    ask();
+    history.replaceState(null, "", "/en-sg/shop");
+    finish(error);
+    await pass();
+    expect(open).not.toHaveBeenCalled();
+    expect(failedPart.current()).toBeNull();
+  }
+});
+
+it("opens only the part asked for last", async () => {
+  const first = slowPart();
+  const second = slowPart();
+  first.ask();
+  second.ask();
+  first.finish();
+  second.finish();
+  await pass();
+  expect(first.open).not.toHaveBeenCalled();
+  expect(second.open).toHaveBeenCalledOnce();
+});
+
+it("a second press during the download opens once", async () => {
+  const { open, ask, finish } = slowPart();
+  ask();
+  await pass(3000);
+  press("pointerdown");
+  ask();
+  finish();
+  await pass();
   expect(open).toHaveBeenCalledOnce();
 });
 
-it("gives up on opening after a few seconds, though the visitor did nothing", async () => {
-  const { part, open, ask } = aPart();
-  ask();
-  await pass(OPEN_WITHIN_MS);
-  network.down = false;
-  await pass(60_000);
-  expect(part.value).toBe("part");
-  expect(open).not.toHaveBeenCalled();
-});
-
-it("does not open minutes later because the browser is back online", async () => {
-  network.onLine = false;
-  const { part, open, ask } = aPart();
-  ask();
-  await pass(5 * 60_000);
-  Object.assign(network, { down: false, onLine: true });
-  press("online");
-  await pass();
-  expect(part.value).toBe("part");
-  expect(open).not.toHaveBeenCalled();
-});
-
-it("says so when a download that has not failed takes too long, until it is there", async () => {
-  let finish: (part: string) => void = () => undefined;
+it("waits for every part it needs, and fails with any", async () => {
+  const one = slowPart();
+  const other = slowPart();
   const open = vi.fn();
-  openWhenLoaded([persistently(() => new Promise<string>((resolve) => (finish = resolve)))], open);
-  await pass(OPEN_WITHIN_MS - 1);
-  expect(failedPart.current()).toBeNull();
-  await pass(1);
-  expect(failedPart.current()).toMatchObject({ text: "asked" });
-  finish("part");
+  openWhenLoaded([one.part, other.part], open);
+  one.finish();
   await pass();
-  expect(failedPart.current()).toBeNull();
   expect(open).not.toHaveBeenCalled();
-});
-
-it.each(["pointerdown", "wheel"])("says nothing about a request that fails after a %s", async (action) => {
-  let fail: (error: Error) => void = () => undefined;
-  openWhenLoaded([persistently(() => new Promise((_, reject) => (fail = reject)))], () => undefined);
-  press(action);
-  fail(new Error("ChunkLoadError"));
-  await pass(60_000);
-  expect(failedPart.current()).toBeNull();
-});
-
-it("waits for every part it needs", async () => {
-  const one = aPart();
-  const other = aPart();
-  network.down = false;
-  await one.part();
-  network.down = true;
-  openWhenLoaded([one.part, other.part], one.open);
+  other.finish(new Error("ChunkLoadError"));
   await pass();
-  expect(one.open).not.toHaveBeenCalled();
-  network.down = false;
-  await pass(1000);
-  expect(one.open).toHaveBeenCalledOnce();
-});
-
-it("says that the part did not load, until it opens", async () => {
-  const { ask } = aPart();
-  ask();
-  await pass();
-  expect(failedPart.current()).toMatchObject({ pathname: "/en-sg/faq", text: "asked" });
-  network.down = false;
-  await pass(1000);
-  expect(failedPart.current()).toBeNull();
-});
-
-it("says nothing while the browser is offline, and opens on reconnecting", async () => {
-  network.onLine = false;
-  const { open, ask } = aPart();
-  ask();
-  await pass();
-  expect(failedPart.current()).toBeNull();
-  Object.assign(network, { down: false, onLine: true });
-  press("online");
-  await pass();
-  expect(open).toHaveBeenCalledOnce();
+  expect(open).not.toHaveBeenCalled();
+  expect(failedPart.current()).not.toBeNull();
 });
 
 it("says nothing about a part that only failed in the background", async () => {
   const { part } = aPart();
   void part();
-  await pass(60_000);
-  expect(failedPart.current()).toBeNull();
-});
-
-it("stops saying it when the part arrives by itself, though the visitor moved on", async () => {
-  const { open, ask } = aPart();
-  ask();
-  await pass();
-  press("pointerdown");
-  expect(failedPart.current()).not.toBeNull();
-  network.down = false;
-  await pass(1000);
-  expect(failedPart.current()).toBeNull();
-  expect(open).not.toHaveBeenCalled();
-});
-
-it("says that a part the page needs is late, after its quick tries", async () => {
-  const { part } = aPart();
-  tellIfLate(part);
-  void part();
-  await pass(30_000);
-  expect(failedPart.current()).toBeNull();
-  await pass(1000);
-  expect(failedPart.current()).toMatchObject({ text: "late" });
-  network.down = false;
-  await pass(60_000);
+  await pass(5 * 60_000);
   expect(failedPart.current()).toBeNull();
 });

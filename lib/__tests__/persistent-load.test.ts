@@ -97,6 +97,22 @@ describe("persistently, in the background", () => {
     expect(load.mock.calls.length).toBeLessThanOrEqual(3);
   });
 
+  it("asks no more often after the tab was hidden and shown", async () => {
+    const load = failing(GONE);
+    void persistently(load)();
+    await pass(31_000);
+    browser.hidden = true;
+    await pass(HOUR);
+    browser.hidden = false;
+    await fire(document, "visibilitychange");
+    load.mockClear();
+    for (let i = 0; i < 40; i++) await fire(window, "keydown");
+    expect(load).not.toHaveBeenCalled();
+    await pass(20_000);
+    for (let i = 0; i < 40; i++) await fire(window, "keydown");
+    expect(load).toHaveBeenCalledOnce();
+  });
+
   it("does not try while the tab is hidden, and does when it is shown", async () => {
     const load = failing(1);
     void persistently(load)();
@@ -153,31 +169,31 @@ describe("persistently, asked for directly", () => {
   });
 });
 
-describe("persistently, late", () => {
-  it("says so once, after the quick retries, and at once to whoever asks later", async () => {
-    const part = persistently(failing(GONE));
-    const tell = vi.fn();
-    part.whenLate(tell);
-    void part();
-    await pass(30_999);
-    expect(tell).not.toHaveBeenCalled();
+describe("the sign-in code, which a signed-in page asks for by itself", () => {
+  it("is asked for once, not on every key, after the tab was hidden and shown", async () => {
+    const asked = vi.fn();
+    vi.resetModules();
+    vi.doMock("../persistent-load", async (original) => {
+      const actual = await original<typeof import("../persistent-load")>();
+      return {
+        persistently: () =>
+          actual.persistently(async () => {
+            asked();
+            throw new Error("ChunkLoadError");
+          }),
+      };
+    });
+    document.cookie = "sb-test-auth-token=x";
+    await import("../supabase/session-watch");
+    await pass(31_000);
+    browser.hidden = true;
     await pass(HOUR);
-    expect(tell).toHaveBeenCalledOnce();
-    const later = vi.fn();
-    part.whenLate(later);
-    expect(later).toHaveBeenCalledOnce();
-  });
-
-  it("says nothing when the part came in time, or to one who stopped listening", async () => {
-    const part = persistently(failing(2));
-    const tell = vi.fn();
-    part.whenLate(tell);
-    void part();
-    await pass(HOUR);
-    const gone = persistently(failing(GONE));
-    gone.whenLate(tell)();
-    void gone();
-    await pass(HOUR);
-    expect(tell).not.toHaveBeenCalled();
+    browser.hidden = false;
+    await fire(document, "visibilitychange");
+    asked.mockClear();
+    for (let i = 0; i < 40; i++) await fire(window, "keydown");
+    document.cookie = "sb-test-auth-token=; Max-Age=0";
+    vi.doUnmock("../persistent-load");
+    expect(asked).not.toHaveBeenCalled();
   });
 });

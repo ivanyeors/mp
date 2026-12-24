@@ -94,13 +94,32 @@ it("after a failed download says that the item is in the cart, and does not ask 
   expect(notice()!.textContent).not.toMatch(/again/i);
 });
 
-it("shows the cart on the next click, with the one item and no notice", async () => {
+it("shows the cart on a press of the cart button, with the one item and no notice", async () => {
   await press("Quick add");
   network.down = false;
   await press("cart");
   expect(host.textContent).toContain("cart body");
   expect(count()).toBe("1");
   expect(notice()).toBeNull();
+});
+
+it("shows the cart after a second Quick add, which adds a second one", async () => {
+  await press("Quick add");
+  network.down = false;
+  await press("Quick add");
+  expect(host.textContent).toContain("cart body");
+  expect(count()).toBe("2");
+  expect(notice()).toBeNull();
+});
+
+it("stays closed when a retry brings the cart, until it is pressed", async () => {
+  await press("Quick add");
+  network.down = false;
+  await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+  expect(notice()).toBeNull();
+  expect(host.textContent).not.toContain("cart body");
+  await press("cart");
+  expect(host.textContent).toContain("cart body");
 });
 
 it("says that the cart did not load when it is the cart that was pressed", async () => {
@@ -118,16 +137,24 @@ it("asks for nothing and says nothing on a page without a header", async () => {
   expect(notice()).toBeNull();
 });
 
-it.each([
-  [2000, true],
-  [10_000, false],
-])("on the next page with a header, a cart that comes after %i ms is open: %s", async (ms, open) => {
+it("after an add on a page without a header, opens on the next page with one", async () => {
   await goTo("/en-sg/mp-maker");
   await press("Quick add");
-  void (await import("@/lib/shop/cart-parts")).loadCartButton();
+  network.down = false;
   await goTo("/en-sg/shop");
-  await act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  await act(async () => void (await vi.advanceTimersByTimeAsync(50)));
+  expect(host.textContent).toContain("cart body");
+});
+
+it("or says there that the item is in the cart, and opens only when pressed", async () => {
+  await goTo("/en-sg/mp-maker");
+  await press("Quick add");
+  await goTo("/en-sg/shop");
+  await act(async () => void (await vi.advanceTimersByTimeAsync(50)));
+  expect(notice()!.textContent).toContain("The item is in your cart");
   network.down = false;
   await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
-  expect(host.textContent!.includes("cart body")).toBe(open);
+  expect(host.textContent).not.toContain("cart body");
+  await press("cart");
+  expect(host.textContent).toContain("cart body");
 });

@@ -75,14 +75,6 @@ it("takes the focus, and gives it back when closed by button or by Escape", asyn
   }
 });
 
-it("does not take the focus for a part that nobody pressed for", async () => {
-  await goTo("/en-sg/faq");
-  opener.focus();
-  await act(async () => reportFailedPart([gone], "late"));
-  expect(notice()).not.toBeNull();
-  expect(document.activeElement).toBe(opener);
-});
-
 it("is cleared by another page, and does not come back with the first", async () => {
   await askOn("/en-sg/faq");
   await goTo("/en-sg/shop");

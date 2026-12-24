@@ -19,7 +19,7 @@ const OPEN_LAYER = ":is([role=menu],[role=listbox],[role=dialog],[role=alertdial
  * Escape goes to the notice first, but a menu or dialog opened after it, which
  * holds the focus and does not contain the notice, closes before it.
  */
-function present(node: HTMLDivElement | null, takesFocus: boolean) {
+function present(node: HTMLDivElement | null) {
   if (!node) return;
   const cameFrom = document.activeElement;
   node.showPopover?.();
@@ -36,7 +36,7 @@ function present(node: HTMLDivElement | null, takesFocus: boolean) {
   node.addEventListener("pointerdown", stop);
   node.addEventListener("focusin", stop);
   window.addEventListener("keydown", onKeyDown, true);
-  if (takesFocus) node.focus({ preventScroll: true });
+  node.focus({ preventScroll: true });
   return () => {
     node.removeEventListener("pointerdown", stop);
     node.removeEventListener("focusin", stop);
@@ -44,8 +44,6 @@ function present(node: HTMLDivElement | null, takesFocus: boolean) {
     if (node.contains(document.activeElement) && cameFrom instanceof HTMLElement) cameFrom.focus({ preventScroll: true });
   };
 }
-const presentAndFocus = (node: HTMLDivElement | null) => present(node, true);
-const presentOnly = (node: HTMLDivElement | null) => present(node, false);
 
 let shownCount = 0;
 const keys = new WeakMap<object, number>();
@@ -63,7 +61,7 @@ export function FailedPartNotice() {
   return createPortal(
     <div
       key={keyOf(notice)}
-      ref={notice.text === "late" ? presentOnly : presentAndFocus}
+      ref={present}
       role="alert"
       popover="manual"
       tabIndex={-1}

@@ -2,9 +2,9 @@
 
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { OPEN_WITHIN_MS } from "@/lib/open-when-loaded";
+import { openWhenLoaded } from "@/lib/open-when-loaded";
 import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
-import { cartCanShow } from "@/lib/shop/cart-parts";
+import { CART_PARTS, cartCanShow } from "@/lib/shop/cart-parts";
 import { useCart } from "@/lib/shop/cart-context";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routing";
@@ -22,10 +22,9 @@ export function CartShell() {
     if (!isOpen) return;
     if (!isMobile) {
       if (!isMarketingRoute(basePath) || cartCanShow()) return;
-      const tooLate = window.setTimeout(() => {
-        if (!cartCanShow()) toggleCart(false);
-      }, OPEN_WITHIN_MS);
-      return () => window.clearTimeout(tooLate);
+      toggleCart(false);
+      openWhenLoaded(CART_PARTS, () => toggleCart(true), "inCart");
+      return;
     }
     if (basePath === "/shop/cart") {
       toggleCart(false);

@@ -1,6 +1,6 @@
 import type { PersistentLoad } from "@/lib/persistent-load";
 
-export type FailedPartText = "asked" | "inCart" | "late";
+export type FailedPartText = "asked" | "inCart";
 export type FailedPart = { text: FailedPartText; pathname: string; home: HTMLElement };
 
 const OPEN_DIALOG = ":is([role=dialog],[role=alertdialog])[data-state=open]";
@@ -29,11 +29,5 @@ export function reportFailedPart(parts: PersistentLoad<unknown>[], text: FailedP
   show(report);
   void Promise.all(parts.map((part) => part())).then(() => {
     if (shown === report) show(null);
-  });
-}
-
-export function tellIfLate(part: PersistentLoad<unknown>): () => void {
-  return part.whenLate(() => {
-    if (!shown) reportFailedPart([part], "late");
   });
 }

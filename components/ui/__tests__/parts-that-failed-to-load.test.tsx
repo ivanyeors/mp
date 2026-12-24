@@ -135,9 +135,13 @@ describe.each(Object.entries(FEATURES))("%s, after a failed download", (_name, {
     if (expands) expect(expanded()).toBe("false");
   });
 
-  it("opens by itself when a retry works and nothing else was done", async () => {
+  it("stays closed when a retry works, and opens on the next press", async () => {
     network.down = false;
     await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+    await act(async () => vi.dynamicImportSettled());
+    await settle();
+    expect(shown()).toBe(false);
+    await tap(button(trigger));
     await act(async () => vi.dynamicImportSettled());
     await settle();
     expect(shown()).toBe(true);
@@ -163,7 +167,8 @@ describe.each(Object.entries(FEATURES))("%s, after a failed download", (_name, {
     await press(button(trigger));
     await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
     await act(async () => vi.dynamicImportSettled());
-    await act(async () => button(trigger)?.click());
+    await act(async () => button(trigger).click());
+    await act(async () => vi.dynamicImportSettled());
     await settle();
     expect(shown()).toBe(true);
   });
