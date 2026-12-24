@@ -133,12 +133,12 @@ afterEach(() => {
 describe("POST /api/appointments/book — a home visit with a fee", () => {
   it("pays on our page: 15 minutes on the clock, the hold two minutes longer, and a client secret back", async () => {
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = "pk_test_abc";
-    h.create.mockImplementation(async () => ({ id: "cs_test_1234567890", client_secret: "cs_test_1234567890_secret_abc" }));
+    h.create.mockImplementation(async () => ({ id: "cs_test_1234567890", client_secret: "cs_test_1_secret_abc" }));
     const res = await post({ payment_ui: "elements", marketing_email: true });
     const [order] = h.db.orders;
     expect(await res.json()).toEqual({
       ok: true,
-      pay: { clientSecret: "cs_test_1234567890_secret_abc", orderId: order!.id, paySeconds: 900 },
+      pay: { clientSecret: "cs_test_1_secret_abc", orderId: order!.id, paySeconds: 900 },
       startIso: at(14),
       endIso: at(17),
       partySize: 1,
