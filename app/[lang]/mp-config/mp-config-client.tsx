@@ -997,6 +997,8 @@ function MpConfigSteps({
     const currentIndex = stepOrder.indexOf(currentStep);
     if (currentIndex > 0) {
       clearTransitionTimers();
+      previewParts.forgetPress();
+      setCurrentStep(currentStep);
       setGridSpeed("reverse");
       setIsTransitioning(true);
       
@@ -1371,6 +1373,7 @@ function MpConfigSteps({
       heldUnpaidRef.current = check.response.awaiting_card === true || waiting;
       if (check.response.awaiting_card === true && !waiting && resultOfHoldCancelDraft(window.localStorage, holdSurface) === id && !previewParts.isLoaded()) {
         setHeldReview(true);
+        previewParts.forgetPress();
         previewParts.tellWhenStuck();
       }
       if (waiting && typeof check.response.waiting_order_id === "string") {
@@ -1393,7 +1396,6 @@ function MpConfigSteps({
     if (restoreLateRef.current) {
       const untouched = measurementData === firstAnswers && measurementDrafts === firstDrafts && !emailTypedRef.current;
       if (!untouched && !heldReview) return;
-      previewParts.goOnAgain();
       clearTransitionTimers();
       setIsTransitioning(false);
       setGridSpeed("slow");
@@ -1466,6 +1468,7 @@ function MpConfigSteps({
       setAssistLoadedTemplate(restored.loadedTemplate);
       restoredSizeTierRef.current = restored.sizeTier;
     }
+    previewParts.goOnAgain();
     setCurrentStep("preview");
     setRestoringHoldCancel(true);
 

@@ -505,6 +505,46 @@ for (const line of ["down", "hanging"]) await check(`/en-sg/mbolster-config left
   return "no message and no more tries in 18 s";
 });
 
+await check("paired build in the tab where an earlier Mbolster press failed: Continue still reaches the review", async () => {
+  const late = await lateScripts("/en-sg/mbolster-config");
+  const page = await visitor([], true);
+  await page.route("**/api/shop/customize*", async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    if (body.recommendation_record && body.pillow_product) {
+      body.recommendation_record.flowRoute = { targetFlow: "mbolster", reason: "You sleep holding a bolster" };
+    }
+    await route.fulfill({ response: answer, json: body });
+  });
+  const press = (name) => page.getByRole("button", { name }).filter({ visible: true }).last().click({ timeout: 15000 });
+  const network = await cutOff(page, late);
+  await open(page, "/en-sg/mbolster-config");
+  await page.evaluate(() => (window.__sameTab = true));
+  await walk(page, { until: "recommendation" });
+  await press("Continue");
+  await page.getByText("Couldn't load the next step").first().waitFor({ timeout: 15000 });
+  await press("Close");
+  await page.getByRole("dialog").getByRole("button", { name: "Exit" }).click();
+  await page.waitForURL((url) => !url.pathname.includes("mbolster-config"), { timeout: 15000 });
+  network.down = false;
+  await page.evaluate(() => window.next.router.push("/en-sg/mp-config"));
+  await reaches(page, "welcome");
+  await walk(page, { usesBolster: true });
+  await page.waitForTimeout(2000);
+  await press("Satin White");
+  await press("Natural White Linen");
+  await press("Next: Mbolster");
+  await page.waitForURL(/mbolster-config\?paired=1/, { timeout: 15000 });
+  await reaches(page, "height");
+  await page.locator('input[placeholder^="e.g."]').first().fill("67");
+  await press("Continue");
+  await reaches(page, "preview");
+  must(await page.evaluate(() => window.__sameTab === true), "the page was loaded anew, so nothing was left over to test");
+  clean(page);
+  await page.context().close();
+  return "from the height to the Mbolster's review, in one tab";
+});
+
 await check("/en-sg/mbolster-config on a slow line: Continue waits 12 s without a word, then goes on", async () => {
   const late = await lateScripts("/en-sg/mbolster-config");
   const page = await visitor();

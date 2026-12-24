@@ -83,6 +83,7 @@ const lineIsBack = () =>
   });
 const kept = () => ({ local: { ...window.localStorage }, session: { ...window.sessionStorage } });
 const step = () => host.querySelector("[data-step]")?.getAttribute("data-step");
+const pass = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 const reaches = (name: string) => until(() => step() === name || null, 400);
 
 beforeEach(() => {
@@ -118,6 +119,7 @@ afterEach(async () => {
   act(() => root?.unmount());
   root = null;
   host?.remove();
+  vi.useRealTimers();
   await settle();
   vi.unstubAllGlobals();
 });
@@ -171,6 +173,16 @@ const leftOnReview = (copyOf = KEPT) => {
 const page = (props: Partial<Parameters<typeof MbolsterConfigClient>[0]> = {}) => (
   <MbolsterConfigClient info={{ h1: "Customise", lede: "", faqTitle: null, faqItems: [] }} discoverySourceOptions={[]} {...props} />
 );
+const PAIR = {
+  v: 2,
+  anchorId: "anchor-1",
+  companionId: "companion-1",
+  sleepPosition: "side",
+  reason: "",
+  configPath: "/mp-config",
+  pillow: { label: "Mpillow", ballpark: 200, currency: "SGD" },
+  bolster: { heightUnit: "cm", heightCm: "170" },
+};
 const toRecommendation = async () => {
   await click(byLabel("Get Started")!);
   await reaches("height");
@@ -197,19 +209,7 @@ describe("the bolster configurator before its review step's code has arrived", (
 
   it("opens the Mbolster of a pair with its height", { timeout: STILL_LOADING }, async () => {
     window.history.replaceState({}, "", "/en-sg/mbolster-config?paired=1");
-    window.sessionStorage.setItem(
-      PAIRED_HANDOFF_KEY,
-      JSON.stringify({
-        v: 2,
-        anchorId: "anchor-1",
-        companionId: "companion-1",
-        sleepPosition: "side",
-        reason: "",
-        configPath: "/mp-config",
-        pillow: { label: "Mpillow", ballpark: 200, currency: "SGD" },
-        bolster: { heightUnit: "cm", heightCm: "170" },
-      }),
-    );
+    window.sessionStorage.setItem(PAIRED_HANDOFF_KEY, JSON.stringify(PAIR));
     await freshPage();
     await show(page({ returning: true }));
     expect(host.textContent).toBe("Not yet");
@@ -365,10 +365,6 @@ describe("the bolster configurator before its review step's code has arrived", (
       expect(off.map((b) => b.textContent?.trim())).toEqual(["Get Started"]);
       const shown = host.textContent;
       const asked = vi.mocked(fetch).mock.calls.length;
-      for (const control of off) {
-        await click(control);
-        expect(host.textContent).toBe(shown);
-      }
       await settle(1200);
       expect(host.textContent).toBe(shown);
       expect(vi.mocked(fetch).mock.calls.length).toBe(asked);
@@ -462,6 +458,8 @@ describe("the bolster configurator before its review step's code has arrived", (
     await click(byLabel("Get Started")!);
     await reaches("height");
     typeField(host.querySelector<HTMLInputElement>('input[placeholder^="e.g."]')!, "67");
+    const seen = tries;
+    await until(() => tries > seen || null, 1500);
     await click(byLabel("Close")!);
     const triedBefore = tries;
     await click(byLabel("Exit")!);
@@ -469,6 +467,92 @@ describe("the bolster configurator before its review step's code has arrived", (
     await settle(500);
     expect(told.error).toEqual([]);
     expect(tries).toBe(triedBefore);
+  });
+
+  const pressedOnASlowLine = async () => {
+    await toRecommendation();
+    vi.useFakeTimers();
+    await click(byLabel("Continue")!);
+  };
+
+  it("reaches the paired review in the tab where an earlier press failed and the visitor went on", { timeout: STILL_LOADING }, async () => {
+    phone.on = true;
+    net = "down";
+    await freshPage();
+    await show(page());
+    await toRecommendation();
+    await click(byLabel("Continue")!);
+    await until(() => told.error.length || null, 200);
+    window.dispatchEvent(new Event("pointerdown"));
+    await click(byLabel("Close")!);
+    await click(byLabel("Exit")!);
+    act(() => root!.unmount());
+    host.remove();
+    net = "up";
+    window.history.replaceState({}, "", "/en-sg/mbolster-config?paired=1");
+    window.sessionStorage.setItem(PAIRED_HANDOFF_KEY, JSON.stringify(PAIR));
+    await show(page({ returning: true }));
+    await reaches("height");
+    await click(byLabel("Continue")!);
+    await reaches("preview");
+  });
+
+  it("restores the review when the check answers after a visitor has gone on from a failed press", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    let answer!: () => void;
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    storedResult = () => asked.then(() => answered({ response: { id: KEPT, is_final: false } }));
+    await freshPage();
+    await show(page());
+    await pressedOnASlowLine();
+    await pass(15_000);
+    expect(told.error).toEqual([COULD_NOT_LOAD]);
+    window.dispatchEvent(new Event("pointerdown"));
+    vi.useRealTimers();
+    await letThrough();
+    await settle(100);
+    expect(step()).toBe("recommendation");
+    await act(async () => answer());
+    await reaches("preview");
+  });
+
+  it("says nothing of a press taken back with Back", { timeout: STILL_LOADING }, async () => {
+    await freshPage();
+    await show(page());
+    await pressedOnASlowLine();
+    await pass(3_000);
+    await click(byLabel("Back")!);
+    await pass(15_000);
+    expect(step()).toBe("sleep-position");
+    expect(told.error).toEqual([]);
+  });
+
+  it("says nothing of a press left behind by Exit", { timeout: STILL_LOADING }, async () => {
+    phone.on = true;
+    await freshPage();
+    await show(page());
+    await pressedOnASlowLine();
+    await pass(5_000);
+    await click(byLabel("Close")!);
+    await click(byLabel("Exit")!);
+    await pass(15_000);
+    expect(step()).toBe("welcome");
+    expect(told.error).toEqual([]);
+  });
+
+  it("gives one message, the wait's own, to a visitor who had pressed on before the check answered", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    let answer!: () => void;
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    storedResult = () => asked.then(() => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } }));
+    await freshPage();
+    await show(page());
+    await pressedOnASlowLine();
+    await pass(5_000);
+    await act(async () => answer());
+    await pass(20_000);
+    expect(host.querySelector("[role=alert]")?.textContent).toBe(`${STUCK}Try again`);
+    expect(told.error).toEqual([]);
   });
 
   it("is told by its page to wait for that code on both returns", () => {

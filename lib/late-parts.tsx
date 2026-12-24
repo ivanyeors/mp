@@ -248,13 +248,14 @@ export function lateParts<Parts extends object>(
     asked += 1;
     telling = false;
     unwatch();
+    goOnAgain();
   };
 
   // ponytail: a microtask later, because StrictMode takes every listener away and puts it back in one go
   const leaveIfNobodyListens = () => {
     if (listeners.size > 0) return;
     opening = null;
-    unwatch();
+    forgetPress();
   };
 
   const subscribe = (tell: () => void) => {
@@ -262,6 +263,15 @@ export function lateParts<Parts extends object>(
     return () => {
       listeners.delete(tell);
       queueMicrotask(leaveIfNobodyListens);
+    };
+  };
+
+  // ponytail: one page has one walk, so a press ends with it, even when the next page brings its own walk in the same commit
+  const subscribeWalk = (tell: () => void) => {
+    const stop = subscribe(tell);
+    return () => {
+      stop();
+      forgetPress();
     };
   };
 
@@ -326,7 +336,7 @@ export function lateParts<Parts extends object>(
     },
     useShownStep<Step extends string>(asked: Step, needsParts: (step: Step) => boolean): Step {
       const needed = needsParts(asked);
-      const ready = useSyncExternalStore(subscribe, canGoOn, canGoOn) || !needed;
+      const ready = useSyncExternalStore(subscribeWalk, canGoOn, canGoOn) || !needed;
       const [shown, setShown] = useState(asked);
       if (ready && shown !== asked) setShown(asked);
       return ready ? asked : shown;

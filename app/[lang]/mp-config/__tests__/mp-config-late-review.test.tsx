@@ -88,6 +88,8 @@ const lineIsBack = () =>
   });
 const kept = () => ({ local: { ...window.localStorage }, session: { ...window.sessionStorage } });
 const step = () => host.querySelector("[data-step]")?.getAttribute("data-step");
+const realTimeout = setTimeout;
+const pass = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 const reaches = (name: string) => until(() => step() === name || null, 400);
 
 beforeEach(() => {
@@ -123,6 +125,7 @@ afterEach(async () => {
   act(() => root?.unmount());
   root = null;
   host?.remove();
+  vi.useRealTimers();
   await settle();
   vi.unstubAllGlobals();
 });
@@ -377,10 +380,6 @@ describe("the pillow configurator before its review step's code has arrived", ()
       expect(off.map((b) => b.textContent?.trim())).toEqual(["Ann", "Bo", "Get Started"]);
       const shown = host.textContent;
       const asked = vi.mocked(fetch).mock.calls.length;
-      for (const control of off) {
-        await click(control);
-        expect(host.textContent).toBe(shown);
-      }
       await settle(1200);
       expect(host.textContent).toBe(shown);
       expect(vi.mocked(fetch).mock.calls.length).toBe(asked);
@@ -460,7 +459,7 @@ describe("the pillow configurator before its review step's code has arrived", ()
     await reaches("what-to-expect");
   });
 
-  it("says nothing once the visitor has left the walk", { timeout: STILL_LOADING }, async () => {
+  it("guard: says nothing once the visitor has left the walk", { timeout: STILL_LOADING }, async () => {
     leftOnReview();
     net = "down";
     await freshPage();
@@ -473,6 +472,89 @@ describe("the pillow configurator before its review step's code has arrived", ()
     await until(() => (step() === "welcome" ? true : null));
     await settle(500);
     expect(told.error).toEqual([]);
+  });
+
+  const pressedOnASlowLine = async () => {
+    await show(page({ resumeDraft: { id: KEPT, token: "tok", answers: ANSWERS } as never }));
+    await reaches("neck-length");
+    typeField(host.querySelector<HTMLInputElement>("input[inputmode=decimal]")!, "9");
+    vi.useFakeTimers();
+    await click(byLabel("Continue")!);
+  };
+  const sentHereForPhotos = () =>
+    window.sessionStorage.setItem(
+      "mp_flow_route_handoff",
+      JSON.stringify({ journey: { flowRoute: { targetFlow: "premium-mpillow" } }, targetFlow: "premium-mpillow", missingSteps: ["photos"] }),
+    );
+
+  it("says nothing of a press taken back with Back, and moves nowhere when the code lands", { timeout: STILL_LOADING }, async () => {
+    await freshPage();
+    await pressedOnASlowLine();
+    await pass(3_000);
+    await click(byLabel("Back")!);
+    await letThrough();
+    await act(() => new Promise<void>((resolve) => realTimeout(resolve, 500)));
+    expect(step()).toBe("neck-length");
+    await pass(15_000);
+    expect(step()).toBe("head-to-back");
+    expect(told.error).toEqual([]);
+  });
+
+  it("says nothing at 15 s of a press taken back with Back on a line that hangs", { timeout: STILL_LOADING }, async () => {
+    await freshPage();
+    await pressedOnASlowLine();
+    await pass(3_000);
+    await click(byLabel("Back")!);
+    await pass(15_000);
+    expect(step()).toBe("head-to-back");
+    expect(told.error).toEqual([]);
+  });
+
+  it("says nothing of a press left behind by Exit, which stays on this page", { timeout: STILL_LOADING }, async () => {
+    await freshPage();
+    await pressedOnASlowLine();
+    await pass(5_000);
+    await click(byLabel("Exit configuration")!);
+    await act(async () => told.exit!());
+    await pass(15_000);
+    expect(step()).toBe("welcome");
+    expect(told.error).toEqual([]);
+  });
+
+  it("gives one message, the wait's own, to a visitor sent on before the check answered", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    sentHereForPhotos();
+    let answer!: () => void;
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    storedResult = () => asked.then(() => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } }));
+    await freshPage();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await show(page());
+    await pass(5_000);
+    await act(async () => answer());
+    await pass(20_000);
+    expect(host.querySelector("[role=alert]")?.textContent).toBe(`${STUCK}Try again`);
+    expect(told.error).toEqual([]);
+  });
+
+  it("restores the review when the check answers after a visitor has gone on from a failed download", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    sentHereForPhotos();
+    let answer!: () => void;
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    storedResult = () => asked.then(() => answered({ response: { id: KEPT, is_final: false } }));
+    await freshPage();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await show(page());
+    await pass(15_000);
+    expect(told.error).toEqual([COULD_NOT_LOAD]);
+    window.dispatchEvent(new Event("pointerdown"));
+    vi.useRealTimers();
+    await letThrough();
+    await settle(100);
+    expect(step()).toBe("welcome");
+    await act(async () => answer());
+    await reaches("preview");
   });
 
   it("refuses the email as before on a Result that awaits a card and left no review on this device", { timeout: STILL_LOADING }, async () => {

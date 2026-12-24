@@ -19,6 +19,7 @@ function held() {
 let root: Root | null = null;
 let host: HTMLElement;
 let goTo: (step: Step) => void;
+let swapPage: () => Promise<void>;
 
 async function mount(parts: ReturnType<typeof lateParts<typeof partsModule>>, first: Step = "photos") {
   const { useState } = await import("react");
@@ -31,7 +32,8 @@ async function mount(parts: ReturnType<typeof lateParts<typeof partsModule>>, fi
   }
   host = document.createElement("div");
   root = createRoot(host);
-  await act(async () => root!.render(<Page />));
+  await act(async () => root!.render(<Page key="first" />));
+  swapPage = () => act(async () => root!.render(<Page key="second" />));
 }
 
 afterEach(async () => {
@@ -494,6 +496,62 @@ describe("lateParts", () => {
       expect(pressFailed).toHaveBeenCalledTimes(after === TELL_MS ? 1 : 0);
       expect([...on]).toEqual([]);
       vi.restoreAllMocks();
+    });
+
+    const leaving = {
+      "for another page and back": async (parts: Parameters<typeof mount>[0]) => {
+        await act(async () => root!.unmount());
+        await mount(parts);
+      },
+      "for a page with a walk of its own": () => swapPage(),
+    };
+
+    it.each(Object.entries(leaving))("shows a step that is asked for without a press, after a visitor who had gone on left %s", async (_, leave) => {
+      const { give, parts } = await pressed();
+      await wait(TELL_MS);
+      window.dispatchEvent(new Event("pointerdown"));
+      await act(async () => give());
+      expect(host.textContent).toBe("Photos");
+      await leave(parts);
+      await act(async () => goTo("preview"));
+      expect(host.textContent).toBe("Review for Ann");
+    });
+
+    it.each(Object.entries(leaving))("tells the next page nothing of a press left behind %s", async (_, leave) => {
+      const { parts, pressFailed } = await pressed();
+      await wait(5_000);
+      await leave(parts);
+      await wait(TELL_MS);
+      expect(pressFailed).not.toHaveBeenCalled();
+    });
+
+    it("tells nothing of a press left behind on a page that has no walk", async () => {
+      vi.useFakeTimers();
+      const pressFailed = vi.fn();
+      const parts = lateParts(held().load, { pressFailed });
+      const Link = () => <p>{String(parts.useLoaded())}</p>;
+      const show = async () => {
+        root = createRoot(document.createElement("div"));
+        await act(async () => root!.render(<Link />));
+      };
+      await show();
+      parts.whenLoaded(() => undefined);
+      await wait(5_000);
+      await act(async () => root!.unmount());
+      await show();
+      await wait(TELL_MS);
+      expect(pressFailed).not.toHaveBeenCalled();
+    });
+
+    it("lets the next step come up once a press that was gone on from is forgotten", async () => {
+      const { give, parts } = await pressed();
+      await wait(TELL_MS);
+      window.dispatchEvent(new Event("pointerdown"));
+      await act(async () => goTo("photos"));
+      parts.forgetPress();
+      await act(async () => give());
+      await act(async () => goTo("preview"));
+      expect(host.textContent).toBe("Review for Ann");
     });
 
     it("says nothing of a press the visitor has taken back, and tells of the next one", async () => {

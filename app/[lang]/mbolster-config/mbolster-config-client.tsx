@@ -549,6 +549,7 @@ function MbolsterConfigSteps({
       if (waiting) setWaitingOrderId(waitingOrder);
       if (check.response.awaiting_card === true && !waiting && resultOfHoldCancelDraft(window.localStorage, "mbolster") === held && !previewParts.isLoaded()) {
         setHeldReview(true);
+        previewParts.forgetPress();
         previewParts.tellWhenStuck();
       }
       resolved({ id: held, kept: !waiting });
@@ -718,10 +719,7 @@ function MbolsterConfigSteps({
       return;
     }
     restoreDecidedRef.current = true;
-    if (restoreLateRef.current) {
-      if (entered && !heldReview) return;
-      previewParts.goOnAgain();
-    }
+    if (restoreLateRef.current && entered && !heldReview) return;
     const check = sessionCheck ?? { id: null, kept: false };
     const draft = holdCancelled || check.kept ? readHoldCancelDraft(window.localStorage, "mbolster") : null;
     let savedStep: Step | null = null;
@@ -762,6 +760,7 @@ function MbolsterConfigSteps({
     } catch {}
 
     if (restores) {
+      previewParts.goOnAgain();
       if (draft) {
         setState((s) => ({
           ...s,
@@ -1074,6 +1073,7 @@ function MbolsterConfigSteps({
 
   const goBack = () => {
     const prev = STEP_ORDER[stepIndex(state.step) - 1] ?? state.step;
+    previewParts.forgetPress();
     setState((s) => ({ ...s, step: prev }));
   };
 
