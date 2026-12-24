@@ -43,6 +43,7 @@ const STILL_LOADING = 60_000;
 
 let net: "held" | "down" | "up" = "held";
 let waiting: (() => void)[] = [];
+const downloads: Promise<object>[] = [];
 let tries = 0;
 const letThrough = () =>
   act(async () => {
@@ -59,11 +60,16 @@ const answered = (body: unknown) => ({ ok: true, status: 200, json: async () => 
 
 const freshPage = async () => {
   vi.resetModules();
-  vi.doMock("../preview-parts", async () => {
+  const download = async () => {
     tries += 1;
     if (net === "held") await new Promise<void>((go) => waiting.push(go));
     if (net === "down") throw new Error("the network is down");
-    return vi.importActual("../preview-parts");
+    return vi.importActual<object>("../preview-parts");
+  };
+  vi.doMock("../preview-parts", () => {
+    const mine = download();
+    downloads.push(mine);
+    return mine;
   });
   ({ MpConfigClient } = await import("../mp-config-client"));
 };
@@ -81,6 +87,11 @@ const showUnhydrated = async (node: ReactNode) => {
   root = await act(async () => hydrateRoot(host, <Suspense fallback={null}>{node}</Suspense>, { onRecoverableError: () => undefined }));
   await settle();
 };
+const lineGoesDown = () =>
+  act(async () => {
+    net = "down";
+    waiting.splice(0).forEach((go) => go());
+  });
 const lineIsBack = () =>
   act(async () => {
     net = "up";
@@ -89,7 +100,9 @@ const lineIsBack = () =>
 const kept = () => ({ local: { ...window.localStorage }, session: { ...window.sessionStorage } });
 const step = () => host.querySelector("[data-step]")?.getAttribute("data-step");
 const realTimeout = setTimeout;
-const pass = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+const pass = async (ms: number) => {
+  for (let left = ms; left > 0; left -= 1000) await act(async () => vi.advanceTimersByTimeAsync(Math.min(left, 1000)));
+};
 const reaches = (name: string) => until(() => step() === name || null, 400);
 
 beforeEach(() => {
@@ -126,6 +139,10 @@ afterEach(async () => {
   root = null;
   host?.remove();
   vi.useRealTimers();
+  net = "down";
+  waiting.splice(0).forEach((go) => go());
+  // ponytail: a download that lands after the next test has begun would be the code that test gets
+  await Promise.allSettled(downloads.splice(0));
   await settle();
   vi.unstubAllGlobals();
 });
@@ -532,7 +549,11 @@ describe("the pillow configurator before its review step's code has arrived", ()
     await show(page());
     await pass(5_000);
     await act(async () => answer());
-    await pass(20_000);
+    await lineGoesDown();
+    for (let turn = 0; turn < 200 && !host.querySelector("[role=alert]"); turn += 1) {
+      await pass(100);
+      await act(() => new Promise<void>((resolve) => realTimeout(resolve, 20)));
+    }
     expect(host.querySelector("[role=alert]")?.textContent).toBe(`${STUCK}Try again`);
     expect(told.error).toEqual([]);
   });
