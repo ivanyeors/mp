@@ -421,7 +421,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     return `${compared} elements on ${routes.length} routes`;
   },
 
-  "nothing in the shell pops in or shifts (9 visits: each ends in the baseline's final look, none has a look it never has, median and worst shift within 0.001 of its own)": async (
+  "nothing in the shell pops in or shifts (9 visits: each ends in the baseline's final look, none has a look it never has, median shift within 0.001 of its own, worst within 0.002 because in about 1 visit of 40 the baseline's header logo link adds 0.0017, which 9 visits can miss)": async (
     browser,
   ) => {
     const baseline = needsBaseline();
@@ -452,7 +452,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
         const [middle, middleWas] = [median(shifts(is)), median(shifts(was))];
         const [worst, worstWas] = [Math.max(...shifts(is)), Math.max(...shifts(was))];
         assert.ok(middle <= middleWas + 0.001, `median shift on ${route} (${size}): ${middle}, was ${middleWas}`);
-        assert.ok(worst <= worstWas + 0.001, `worst shift on ${route} (${size}): ${worst}, was ${worstWas}`);
+        assert.ok(worst <= worstWas + 0.002, `worst shift on ${route} (${size}): ${worst}, was ${worstWas}`);
         seen.push(`${size} ${route}: median ${middle}, was ${middleWas}, worst ${worst}, was ${worstWas}`);
       }
     }
