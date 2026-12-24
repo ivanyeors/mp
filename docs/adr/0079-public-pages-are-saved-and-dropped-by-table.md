@@ -65,6 +65,13 @@ seconds after it was made.
 - A change made outside the app (the Supabase dashboard, a script) shows after
   60 seconds, to the second visitor. So does one the app makes at the moment a
   page is being remade, because the remake may have read the old value.
+- The appointment settings (home visits on or off) are also kept for 60 seconds
+  in their own store (`lib/appointments/settings-store.ts`), and the two clocks
+  can follow each other. So a change to them made outside the app can take about
+  two minutes to show. One saved in the Admin Panel still shows at once.
+- Every saved page shows the home visits link, so every saved page reads
+  `site_settings`: any write to that table remakes all of them on their next
+  visit.
 - A page nobody has opened for a day is made before it is shown
   (`expireTime`), so a staged build promoted days later shows no old price.
 - A fallback that looks like a normal page (the home page's or the FAQ's built-in
