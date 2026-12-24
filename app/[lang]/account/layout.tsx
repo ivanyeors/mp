@@ -3,6 +3,8 @@ import { AccountSidebarNav } from "@/components/account/account-sidebar-nav";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 
+export const dynamic = "force-dynamic";
+
 type Props = {
   params: Promise<{ lang: string }>;
   children: React.ReactNode;

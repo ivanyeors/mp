@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { blogPostUrls, pingIndexNow } from "@/lib/seo/indexnow";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { DRAFT_ONLY } from "@/lib/supabase/tagged-fetch";
 import { requireAdmin } from "@/lib/auth/admin";
 import { touchLastUsed } from "@/lib/media-assets";
 import { BLOG_POSTS_TAG, listAdminBlogPosts } from "@/lib/blogs";
@@ -42,7 +43,8 @@ export async function POST(req: Request) {
         row.published_at = new Date().toISOString();
     }
 
-    const { data, error } = await admin.from("blog_posts").insert(row).select("*").single();
+    const insert = admin.from("blog_posts").insert(row);
+    const { data, error } = await (row.status === "published" ? insert : insert.setHeader(DRAFT_ONLY, "1")).select("*").single();
     if (error) {
         const isDup = /duplicate key|unique/i.test(error.message);
         return NextResponse.json(
@@ -51,7 +53,7 @@ export async function POST(req: Request) {
         );
     }
 
-    invalidateTag(BLOG_POSTS_TAG);
+    if (data?.status === "published") invalidateTag(BLOG_POSTS_TAG);
 
     if (data?.slug && data.status === "published") {
         after(() => pingIndexNow(blogPostUrls(data.slug as string)));

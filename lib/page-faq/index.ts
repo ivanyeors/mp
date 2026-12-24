@@ -17,6 +17,7 @@ let seedPromise: Promise<void> | null = null;
 
 /** ponytail: lazy seed missing default surfaces (incl. product slug → uuid) */
 export async function ensurePageFaqSeeded(): Promise<void> {
+  if (process.env.NEXT_PHASE === "phase-production-build") return;
   if (!seedPromise) {
     seedPromise = seedPageFaqDatabase().then((r) => {
       if (!r.ok) console.error("[ensurePageFaqSeeded]", r.message);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -9,9 +9,25 @@ interface ShopSearchFormProps {
   placeholder: string;
 }
 
+const NO_SEARCH = new URLSearchParams();
+
 export function ShopSearchForm({ placeholder }: ShopSearchFormProps) {
+  return (
+    <Suspense fallback={<SearchFormFor placeholder={placeholder} searchParams={NO_SEARCH} />}>
+      <SearchFormFromAddress placeholder={placeholder} />
+    </Suspense>
+  );
+}
+
+function SearchFormFromAddress({ placeholder }: ShopSearchFormProps) {
+  return <SearchFormFor placeholder={placeholder} searchParams={useSearchParams()} />;
+}
+
+function SearchFormFor({
+  placeholder,
+  searchParams,
+}: ShopSearchFormProps & { searchParams: Pick<URLSearchParams, "get" | "toString"> }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [searchInput, setSearchInput] = useState(searchParams.get("search") ?? "");
 
   const updateParams = useCallback(

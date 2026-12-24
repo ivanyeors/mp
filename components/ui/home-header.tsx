@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { persistently } from "@/lib/persistent-load";
 import { loadCartButton } from "@/lib/shop/cart-parts";
-import { LOGO_SRC } from "@/lib/brand-logo";
+import { LOGO_IMAGE, LOGO_SRC } from "@/lib/brand-logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -81,7 +81,7 @@ export function HomeHeader() {
           <Link href={homeHref} className="shrink-0" aria-label="Mpillow home">
             <Image
               src={LOGO_SRC}
-              unoptimized
+              {...LOGO_IMAGE}
               alt="Mpillow"
               width={48}
               height={48}
@@ -129,7 +129,7 @@ export function HomeHeader() {
               <Link href={homeHref} className="shrink-0" aria-label="Mpillow home">
                 <Image
                   src={LOGO_SRC}
-                  unoptimized
+                  {...LOGO_IMAGE}
                   alt="Mpillow"
                   width={120}
                   height={120}

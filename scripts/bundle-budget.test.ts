@@ -88,3 +88,18 @@ it("counts the next/dynamic parts that the server HTML holds, not those that loa
   expect(row!.files).toEqual(expect.arrayContaining(["static/chunks/dock.js", "static/chunks/picker.js"]));
   expect(row!.files).not.toContain("static/chunks/later.js");
 });
+
+it("does not count the document of app/not-found, which no page loads, but does count a page's own not-found", () => {
+  const root = buildOf(PLAIN, { "**": 100 });
+  const manifest = path.join(root, ".next/server/app/[lang]/faq/page_client-reference-manifest.js");
+  const entries = {
+    "[project]/app/layout": ["static/chunks/shell.js"],
+    "[project]/app/not-found": ["static/chunks/second-shell.js"],
+    "[project]/app/[lang]/not-found": ["static/chunks/page.js"],
+  };
+  writeFileSync(path.join(root, ".next/static/chunks/second-shell.js"), chunk(40));
+  writeFileSync(manifest, PLAIN(JSON.stringify(entries)));
+  const [row] = JSON.parse(run(root, "--json", "--files").stdout) as { files: string[] }[];
+  expect(row!.files).not.toContain("static/chunks/second-shell.js");
+  expect(row!.files).toContain("static/chunks/page.js");
+});

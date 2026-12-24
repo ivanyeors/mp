@@ -42,7 +42,7 @@ vi.mock("next/navigation", () => {
   };
 });
 
-import { BlogFilters } from "../blog-filters";
+import { BlogFilters, BlogLabels } from "../blog-filters";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,7 +52,7 @@ function mount(url = "/en-sg/blog") {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(<BlogFilters availableLabels={["Sleep", "Neck"]} />));
+  act(() => root!.render(<BlogFilters><BlogLabels labels={["Sleep", "Neck"]} /></BlogFilters>));
 }
 const input = () => document.querySelector<HTMLInputElement>("input")!;
 function type(value: string) {

@@ -17,6 +17,9 @@
  *     but sits only in `react-loadable-manifest.json`. It counts on every route
  *     whose own JS declares it.
  *     Parts with `ssr: false` load later and do not count.
+ *   - Every manifest also lists app/not-found, which mounts the whole document
+ *     for an address with no layout of its own. No page's HTML loads it, so it
+ *     counts only on `/_not-found`.
  *
  * First-load JS = gzip size of that union. That is what a visitor downloads
  * before the route is interactive, which is the number worth defending.
@@ -143,7 +146,8 @@ function collectRoutes() {
     if (!entries) continue;
 
     const files = new Set();
-    for (const list of Object.values(entries)) {
+    for (const [entry, list] of Object.entries(entries)) {
+      if (/[\\/]app[\\/]not-found(\.\w+)?$/.test(entry) && route !== "/_not-found") continue;
       for (const f of list) files.add(f);
     }
 
@@ -336,24 +340,24 @@ for (const r of rows) {
   if (r.gzipKB > b.limit) violations.push({ ...r, ...b });
 }
 
+// No process.exit from here on: it would cut off the --json output on a pipe.
 if (violations.length === 0) {
   if (!AS_JSON) {
     console.log(`\nAll ${rows.length} routes are within budget.`);
   }
-  process.exit(0);
-}
-
-console.error(`\nBundle budget exceeded by ${violations.length} route(s):\n`);
-for (const v of violations) {
+} else {
+  console.error(`\nBundle budget exceeded by ${violations.length} route(s):\n`);
+  for (const v of violations) {
+    console.error(
+      `  ${v.route}\n` +
+        `    ${v.gzipKB.toFixed(1)} KB gzip vs ${v.limit} KB budget ` +
+        `(+${(v.gzipKB - v.limit).toFixed(1)} KB) via pattern "${v.pattern}"`,
+    );
+  }
   console.error(
-    `  ${v.route}\n` +
-      `    ${v.gzipKB.toFixed(1)} KB gzip vs ${v.limit} KB budget ` +
-      `(+${(v.gzipKB - v.limit).toFixed(1)} KB) via pattern "${v.pattern}"`,
+    `\nEither trim the route's client JS, or — if the growth is intended — ` +
+      `re-baseline deliberately with:\n  pnpm bundle:check --update\nand commit ` +
+      `${BUDGET_FILE} as part of the change.`,
   );
+  process.exitCode = 1;
 }
-console.error(
-  `\nEither trim the route's client JS, or — if the growth is intended — ` +
-    `re-baseline deliberately with:\n  pnpm bundle:check --update\nand commit ` +
-    `${BUDGET_FILE} as part of the change.`,
-);
-process.exit(1);

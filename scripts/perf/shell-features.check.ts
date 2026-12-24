@@ -36,7 +36,7 @@ async function sessionCookies(app: string, email?: string) {
 }
 
 type Opened = { ctx: BrowserContext; page: Page; errors: string[] };
-type OpenOptions = BrowserContextOptions & { signedIn?: boolean; app?: string; before?: (page: Page) => Promise<unknown> };
+type OpenOptions = BrowserContextOptions & { signedIn?: boolean | string; app?: string; before?: (page: Page) => Promise<unknown> };
 
 const interactive = (page: Page) =>
   page.waitForFunction(() => document.documentElement.dataset.typographyScope === "marketing");
@@ -45,7 +45,7 @@ async function open(browser: Browser, route: string, options: OpenOptions = {}):
   const { signedIn, app = APP, before, ...context } = options;
   const ctx = await browser.newContext({ ...DESKTOP, ...context });
   await ctx.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
-  if (signedIn) await ctx.addCookies(await sessionCookies(app));
+  if (signedIn) await ctx.addCookies(await sessionCookies(app, typeof signedIn === "string" ? signedIn : undefined));
   const page = await ctx.newPage();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -303,24 +303,33 @@ async function serverShell(browser: Browser, app: string, route: string) {
           .filter((el) => el.tagName !== "TEMPLATE")
           .map((el) => {
             const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("");
-            const attributes = [...el.attributes].map((a) => `${a.name}=${a.value}`).sort();
+            const file = el.matches("img[alt=Mpillow]") ? ["src", "srcset", "sizes", "fetchpriority"] : [];
+            const attributes = [...el.attributes].filter((a) => !file.includes(a.name)).map((a) => `${a.name}=${a.value}`).sort();
             return `${el.tagName} ${attributes.join(" ")} ${text}`;
           }),
       ),
     [HEADER, DOCK] as const,
   );
   await ctx.close();
-  return parts.map((part) => part.map((line) => line.replaceAll(app, "<origin>").replace(/id=(radix-)?_R_\w+_/g, "id=_R_")));
+  return parts.map((part) => part.map((line) => line.replaceAll(app, "<origin>").replace(/(radix-)?_R_[a-z0-9]+_/g, "_R_")));
 }
 
 function recordShellStates(page: Page) {
   return page.addInitScript(
     ([header, dock]) => {
-      const w = window as unknown as { __shell: string[]; __cls: number };
+      const w = window as unknown as { __shell: string[]; __cls: number; __moved: string[] };
       w.__shell = [];
       w.__cls = 0;
+      w.__moved = [];
       new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) w.__cls += (entry as unknown as { value: number }).value;
+        type Moved = { node: Node | null; previousRect: DOMRect; currentRect: DOMRect };
+        for (const entry of list.getEntries() as unknown as { value: number; startTime: number; sources: Moved[] }[]) {
+          w.__cls += entry.value;
+          for (const { node, previousRect: from, currentRect: to } of entry.sources) {
+            const el = node instanceof Element ? node : node?.parentElement;
+            w.__moved.push(`${entry.value.toFixed(4)} at ${Math.round(entry.startTime)} ms: ${el?.tagName}.${el?.className} y ${from.y} to ${to.y}, height ${from.height} to ${to.height}`);
+          }
+        }
       }).observe({ type: "layout-shift", buffered: true });
       const look = () => {
         const state = [header, dock, "footer"]
@@ -408,7 +417,7 @@ async function leaveAndAnswer(page: Page) {
 }
 
 const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
-  "server HTML of the header, footer, dock and chat button matches the baseline": async (browser) => {
+  "server HTML of the header, footer, dock and chat button matches the baseline, but for which file the logo is": async (browser) => {
     const baseline = needsBaseline();
     const routes = ["/en-sg", "/zh-sg", "/en-sg/faq", "/en-sg/shop", "/en-sg/mp-config", "/en-sg/account/login", "/en-sg/settings"];
     let compared = 0;
@@ -421,7 +430,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     return `${compared} elements on ${routes.length} routes`;
   },
 
-  "nothing in the shell pops in or shifts (9 visits: each ends in the baseline's final look, none has a look it never has, median and worst shift within 0.001 of its own)": async (
+  "nothing in the shell pops in or shifts (9 visits: each ends in the baseline's final look, none has a look it never has, median shift within 0.001 of its own, worst within 0.002 because in about 1 visit of 40 the baseline's header logo link adds 0.0017, which 9 visits can miss)": async (
     browser,
   ) => {
     const baseline = needsBaseline();
@@ -432,8 +441,8 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
           visitWith(open(browser, route, { ...context, app, before: recordShellStates }), async ({ page }) => {
             await page.waitForTimeout(4000);
             return page.evaluate(() => {
-              const w = window as unknown as { __shell: string[]; __cls: number };
-              return { looks: w.__shell, shift: Number(w.__cls.toFixed(4)) };
+              const w = window as unknown as { __shell: string[]; __cls: number; __moved: string[] };
+              return { looks: w.__shell, shift: Number(w.__cls.toFixed(4)), moved: w.__moved };
             });
           });
         const is: Awaited<ReturnType<typeof watch>>[] = [];
@@ -452,7 +461,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
         const [middle, middleWas] = [median(shifts(is)), median(shifts(was))];
         const [worst, worstWas] = [Math.max(...shifts(is)), Math.max(...shifts(was))];
         assert.ok(middle <= middleWas + 0.001, `median shift on ${route} (${size}): ${middle}, was ${middleWas}`);
-        assert.ok(worst <= worstWas + 0.001, `worst shift on ${route} (${size}): ${worst}, was ${worstWas}`);
+        assert.ok(worst <= worstWas + 0.002, `worst shift on ${route} (${size}): ${worst}, was ${worstWas}; ${is.find(({ shift }) => shift === worst)?.moved.join("; ")}`);
         seen.push(`${size} ${route}: median ${middle}, was ${middleWas}, worst ${worst}, was ${worstWas}`);
       }
     }
@@ -779,6 +788,67 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
       await page.getByRole("menuitem", { name: "Admin Panel" }).waitFor();
       await shot(page, "signed-in");
     }),
+
+  "signed in on a page saved for everyone: header, dock and footer end as on the baseline, and the saved copy holds nothing of it": async (browser) => {
+    const baseline = needsBaseline();
+    const CUSTOMER = "mei.tan@example.com";
+    const STAFF = "owner@preview.local";
+    const saved = async (route: string, cookies: { name: string; value: string }[] = []) => {
+      const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
+      for (let i = 0; i < 20; i++) {
+        const response = await fetch(APP + route, { headers: { cookie } });
+        const html = await response.text();
+        if (response.headers.get("x-nextjs-cache") === "HIT") return html;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      return assert.fail(`${route} is not served from its saved copy`);
+    };
+    const shell = async (app: string, route: string, context: BrowserContextOptions, signedIn: string | false) => {
+      const o = await open(browser, "/en-sg/faq", { ...context, app, signedIn });
+      try {
+        const response = await o.page.goto(app + route, { waitUntil: "load" });
+        if (app === APP) assert.equal(response!.headers()["x-nextjs-cache"], "HIT", `${route} came from the saved copy`);
+        await o.page.waitForTimeout(3000);
+        const controls = await o.page.evaluate(
+          ([header, dock]) =>
+            [header, dock, "footer"].map((selector) =>
+              [...document.querySelectorAll<HTMLElement>(`${selector} :is(a,button,input,h2,h3)`)]
+                .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+                .map((el) => `${el.tagName} ${el.getAttribute("href") ?? ""} ${el.getAttribute("aria-label") ?? ""} ${el.innerText.trim()} ${Math.round(el.offsetWidth)}x${Math.round(el.offsetHeight)}`.replaceAll(location.origin, "")),
+            ),
+          [HEADER, DOCK] as const,
+        );
+        await dockButton(o.page, "Menu").click();
+        await o.page.getByRole("menu", { name: "Menu links" }).waitFor();
+        const menu = await o.page.getByRole("menuitem").evaluateAll((els) => els.map((el) => `${el.textContent?.trim()} ${el.getAttribute("href") ?? ""}`));
+        assert.deepEqual(o.errors, []);
+        return { controls, menu };
+      } finally {
+        await o.ctx.close();
+      }
+    };
+    const notes: string[] = [];
+    for (const route of ["/en-sg", "/en-sg/shop"]) {
+      const forNobody = await saved(route);
+      for (const email of [CUSTOMER, STAFF]) {
+        const cookies = await sessionCookies(APP, email);
+        assert.equal(await saved(route, cookies), forNobody, `${route} is the same copy for ${email}`);
+      }
+      for (const own of [CUSTOMER, STAFF, "Admin Panel", 'aria-label="Account"']) assert.ok(!forNobody.includes(own), `the copy of ${route} does not hold ${own}`);
+      for (const [size, context] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
+        const seen: Record<string, string> = {};
+        for (const who of [CUSTOMER, STAFF, false] as const) {
+          const [is, was] = await Promise.all([shell(APP, route, context, who), shell(baseline, route, context, who)]);
+          assert.deepEqual(is, was, `${route} (${size}) for ${who || "a signed-out visitor"}`);
+          assert.ok(is.controls.every((part) => part.length > 0));
+          seen[String(who)] = JSON.stringify(is);
+          if (route === "/en-sg") notes.push(`${size} ${who || "signed out"}: last menu item ${is.menu.at(-1)}`);
+        }
+        assert.equal(new Set(Object.values(seen)).size, 3, "a customer, Staff and a signed-out visitor each see their own");
+      }
+    }
+    return notes.join("; ");
+  },
 
   "signed in: the Account button is no later than the baseline (median of 9, within 10% + 50 ms)": async (browser) => {
     const baseline = needsBaseline();
@@ -1590,6 +1660,9 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     const cookies = await sessionCookies(APP);
     const routes = ["", "/faq", "/shop", "/mp-config", "/country", "/settings", "/settings/orders", "/settings/login"];
     const missed: string[] = [];
+    const extra: string[] = [];
+    const rootNotFound = new Set(rows.find((r) => r.route === "/_not-found")?.files.map((file) => file.split("/").at(-1)!));
+    assert.ok(rootNotFound.size > 0);
     for (const route of routes) {
       const row = rows.find((r) => r.route === `/[lang]${route}`) ?? rows.find((r) => r.route === `/[lang]${route}/(index)`);
       assert.ok(row, `the budget knows ${route || "/"}`);
@@ -1597,8 +1670,10 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
       const loaded = await chunksInHtml(`/en-sg${route}`, route.startsWith("/settings") && route !== "/settings/login" ? cookies : []);
       assert.ok(loaded.size > 5, `${route || "/"} has scripts`);
       for (const name of loaded) if (name.endsWith(".js") && !counted.has(name)) missed.push(`${route || "/"} ${name}`);
+      extra.push(...[...counted].filter((name) => rootNotFound.has(name) && !loaded.has(name)).map((name) => `${route || "/"} ${name}`));
     }
     assert.deepEqual(missed, []);
+    assert.deepEqual(extra, [], "the document of app/not-found is counted, though the page does not load it");
     return `${routes.length} routes`;
   },
 };

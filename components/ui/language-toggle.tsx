@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Globe } from "lucide-react";
@@ -15,10 +16,26 @@ const LOCALE_SHORT_LABELS: Record<Locale, string> = {
 };
 
 const COUNTRY_PATH = "/country";
+const NO_SEARCH = new URLSearchParams();
 
+/**
+ * The query string is not known while a page is prerendered, so the saved page
+ * holds the same button without it.
+ */
 export function LanguageToggle() {
+  return (
+    <Suspense fallback={<ToggleLink search={NO_SEARCH} />}>
+      <ToggleLinkWithQuery />
+    </Suspense>
+  );
+}
+
+function ToggleLinkWithQuery() {
+  return <ToggleLink search={useSearchParams()} />;
+}
+
+function ToggleLink({ search }: { search: Pick<URLSearchParams, "get" | "toString"> }) {
   const pathname = usePathname() ?? "/";
-  const search = useSearchParams();
   const query = search.toString();
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const label = COUNTRY_OPEN_LABEL[locale];

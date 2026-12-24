@@ -1,0 +1,40 @@
+/* The sheet every page loads (app/layout.tsx): the shared rules, plus the utility
+   classes of everything a page outside the Admin Panel can render.
+
+   Files only the Admin Panel renders are left out here; their classes are in
+   `[lang]/settings/admin.css`. A new folder is scanned by default, so forgetting
+   to list it costs bytes, not styles. Listing a file a public page does render
+   would leave that page unstyled: `site-css.check.ts` follows the imports of
+   every public page and fails when one is listed. */
+@import "./globals.css";
+
+@source "./";
+@source "../components";
+@source "../hooks";
+@source "../lib";
+
+@source not "./api";
+@source not "./*/settings";
+@source not "../components/admin";
+@source not "../components/block-editor";
+@source not "../components/fittings";
+@source not "../components/markdown-editor";
+@source "../components/markdown-editor/body-style.ts";
+@source not "../components/product-builder";
+@source not "../components/results/awaiting-payment-note.tsx";
+@source not "../components/rules-engine";
+@source "../components/rules-engine/recommendation-reveal.tsx";
+@source "../components/rules-engine/tier-suggestion.tsx";
+@source "../components/rules-engine/upsell-card.tsx";
+@source not "../components/settings";
+@source "../components/settings/working-as-picker.tsx";
+@source not "../components/spatial/draft-notice.tsx";
+@source not "../components/ui/image-picker.tsx";
+@source not "../components/ui/markdown.tsx";
+@source not "../components/ui/mermaid.tsx";
+@source not "../components/ui/page-actions.tsx";
+@source not "../components/ui/sheet-grid.tsx";
+@source not "../components/ui/table-sticky.ts";
+
+@source not "../**/__tests__";
+@source not "../**/*.{test,check}.{ts,tsx}";

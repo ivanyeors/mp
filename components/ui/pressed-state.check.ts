@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
-const css = read("app/globals.css");
+const css = read("app/tailwind.css") + read("app/globals.css");
 const button = read("components/ui/button.tsx");
 const tabs = read("components/ui/tabs.tsx");
 const checkbox = read("components/ui/checkbox.tsx");
@@ -32,7 +32,7 @@ assert.ok(button.includes("active:bg-destructive/80"), "button: destructive pres
 assert.ok((button.match(/active:bg-press/g) ?? []).length >= 1, "button: ghost press");
 const utility = (name: string) => {
   const start = css.indexOf(`@utility ${name} {`);
-  assert.ok(start >= 0, `globals.css: @utility ${name}`);
+  assert.ok(start >= 0, `tailwind.css: @utility ${name}`);
   return css.slice(start, css.indexOf("\n}\n", start));
 };
 for (const name of ["btn-brand", "btn-on-color", "btn-brand-outline", "btn-brand-soft", "link-brand-button"]) {

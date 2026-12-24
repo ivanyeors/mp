@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { BentoGrid } from "./bento-grid";
+import "./MagicBento.css";
 
 export interface BentoCard {
   key?: string;

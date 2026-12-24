@@ -7,6 +7,8 @@ import { loadPartnerRow } from "@/lib/auth/partner";
 import { getAgreementMarkdown } from "@/lib/partners";
 import { ApplyForm } from "./apply-form";
 
+export const dynamic = "force-dynamic";
+
 export default async function PartnerApplyPage({
   params,
   searchParams,

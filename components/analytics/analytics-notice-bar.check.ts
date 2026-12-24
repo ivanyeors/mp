@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const layout = readFileSync(join(root, "app/layout.tsx"), "utf8");
+const layout = readFileSync(join(root, "components/site-document.tsx"), "utf8");
 const notice = readFileSync(
   join(root, "components/analytics/analytics-notice-bar.tsx"),
   "utf8",
