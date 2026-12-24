@@ -11,7 +11,7 @@ assert.equal(roleHasPermission("staff", "analytics"), false);
 assert.equal(roleHasPermission("viewer", "analytics"), true);
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-const layout = readFileSync(join(root, "app/layout.tsx"), "utf8");
+const layout = readFileSync(join(root, "components/site-document.tsx"), "utf8");
 assert.match(layout, /JourneyTracker/);
 const tracker = readFileSync(join(root, "components/analytics/journey-tracker.tsx"), "utf8");
 assert.match(tracker, /isAdminJourneyPath/);

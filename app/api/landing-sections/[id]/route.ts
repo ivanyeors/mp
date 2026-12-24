@@ -82,7 +82,7 @@ export async function PATCH(
     };
     if (parsed.visible !== undefined) update.draft_visible = parsed.visible;
     if (parsed.content !== undefined) update.draft_content = parsed.content;
-    if (parsed.slug !== undefined) update.slug = parsed.slug;
+    if (parsed.slug !== undefined && parsed.slug !== before.slug) update.slug = parsed.slug;
 
     const { data, error } = await admin
       .from("landing_sections")

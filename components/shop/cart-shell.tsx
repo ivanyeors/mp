@@ -2,6 +2,9 @@
 
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { openWhenLoaded } from "@/lib/open-when-loaded";
+import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
+import { CART_PARTS, cartCanShow } from "@/lib/shop/cart-parts";
 import { useCart } from "@/lib/shop/cart-context";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routing";
@@ -16,7 +19,13 @@ export function CartShell() {
   const { isOpen, toggleCart } = useCart();
 
   useEffect(() => {
-    if (!isMobile || !isOpen) return;
+    if (!isOpen) return;
+    if (!isMobile) {
+      if (!isMarketingRoute(basePath) || cartCanShow()) return;
+      toggleCart(false);
+      openWhenLoaded(CART_PARTS, () => toggleCart(true), "inCart");
+      return;
+    }
     if (basePath === "/shop/cart") {
       toggleCart(false);
       return;

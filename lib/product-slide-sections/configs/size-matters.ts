@@ -26,7 +26,7 @@ export const sizeMattersSlideSections = [
     titleAs: "h2",
     titleClassName: SPLIT_TITLE,
     naturalImage: true,
-    image: { src: "/Head-Shapes-GIF.gif", alt: "Head shapes and support examples" },
+    image: { src: "/Head-Shapes-GIF.webp", alt: "Head shapes and support examples" },
   },
   {
     key: "why-unique",

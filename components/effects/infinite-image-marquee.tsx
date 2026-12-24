@@ -4,6 +4,7 @@ import Image from "next/image";
 type InfiniteImageMarqueeProps = {
   src: string;
   alt: string;
+  sizes: string;
   durationSeconds?: number;
   direction?: "left" | "right";
   className?: string;
@@ -13,6 +14,7 @@ type InfiniteImageMarqueeProps = {
 export function InfiniteImageMarquee({
   src,
   alt,
+  sizes,
   durationSeconds = 24,
   direction = "left",
   className,
@@ -34,6 +36,7 @@ export function InfiniteImageMarquee({
           alt={alt}
           width={1150}
           height={443}
+          sizes={sizes}
           draggable={false}
           className={`h-full w-auto max-w-none select-none ${imageClassName ?? ""}`}
         />
@@ -43,6 +46,7 @@ export function InfiniteImageMarquee({
           aria-hidden="true"
           width={1150}
           height={443}
+          sizes={sizes}
           draggable={false}
           className={`h-full w-auto max-w-none select-none ${imageClassName ?? ""}`}
         />

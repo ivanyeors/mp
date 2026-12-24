@@ -6,7 +6,6 @@ import { CheckCircle2, ChevronDown, History, Info, MailCheck, Minus, MoreHorizon
 import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import { authCallbackUrl } from "@/lib/site-url";
 import { authErrorMessage } from "@/lib/auth/error-message";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { ChatView as ChatRecord } from "@/lib/support/chat";
 import type { TeamNow } from "@/lib/support/team-hours";
 import { cn } from "@/lib/utils";
@@ -594,6 +593,13 @@ function EndedFooter({ chat, emailed, onNew }: { chat: ChatRecord; emailed: bool
   );
 }
 
+const loadClient = () => import("@/lib/supabase/browser");
+const authClient = async () => {
+  const loaded = await loadClient().catch(() => null);
+  if (!loaded) throw new Error(authErrorMessage({}));
+  return loaded.createSupabaseBrowserClient();
+};
+
 const RESEND_AFTER_S = 30;
 
 function EmailCheck({ controller, onEdit }: { controller: Controller; onEdit: () => void }) {
@@ -619,7 +625,7 @@ function EmailCheck({ controller, onEdit }: { controller: Controller; onEdit: ()
     setError(null);
     try {
       if (account) {
-        const supabase = createSupabaseBrowserClient();
+        const supabase = await authClient();
         const { error } = await supabase.auth.signInWithOtp({
           email: email.trim(),
           options: {
@@ -650,7 +656,7 @@ function EmailCheck({ controller, onEdit }: { controller: Controller; onEdit: ()
     setError(null);
     try {
       if (account) {
-        const supabase = createSupabaseBrowserClient();
+        const supabase = await authClient();
         const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: value, type: "email" });
         if (error) throw new Error(authErrorMessage(error));
         await controller.startHeld({ signedIn: true, name: name.trim() || undefined });
@@ -740,7 +746,10 @@ function EmailCheck({ controller, onEdit }: { controller: Controller; onEdit: ()
           <Switch
             id={switchId}
             checked={account}
-            onCheckedChange={setAccount}
+            onCheckedChange={(on) => {
+              setAccount(on);
+              if (on) void loadClient().catch(() => undefined);
+            }}
             className={cn("mt-0.5", account ? "bg-[#1298ff]" : "bg-slate-300 dark:bg-white/20")}
           />
           <span className="min-w-0">

@@ -2,24 +2,27 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { UserRound } from "lucide-react";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { watchSession } from "@/lib/supabase/session-watch";
 import { Button } from "@/components/ui/button";
-import { withLocale } from "@/lib/i18n/routing";
-import { useI18n } from "@/lib/i18n/use-i18n";
+import { getLocaleOrDefault, withLocale } from "@/lib/i18n/routing";
 
 export function ProfileMenu() {
-  const { locale } = useI18n();
+  const locale = getLocaleOrDefault(usePathname() ?? "/");
   const [signedIn, setSignedIn] = useState(false);
 
-  useEffect(() => {
-    const supabase = createSupabaseBrowserClient();
-    supabase.auth.getUser().then(({ data }) => setSignedIn(Boolean(data.user)));
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSignedIn(Boolean(session?.user));
-    });
-    return () => sub.subscription.unsubscribe();
-  }, []);
+  useEffect(
+    () =>
+      watchSession((supabase) => {
+        supabase.auth.getUser().then(({ data }) => setSignedIn(Boolean(data.user)));
+        const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+          setSignedIn(Boolean(session?.user));
+        });
+        return () => sub.subscription.unsubscribe();
+      }),
+    [],
+  );
 
   if (!signedIn) return null;
 

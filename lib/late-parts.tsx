@@ -2,13 +2,14 @@
 
 import { use, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 
+import { ACTIONS, SCROLLED_ON_PX } from "@/lib/open-when-loaded";
+
 const TRIES = 3;
 const PAUSE_MS = 600;
 export const SETTLE_WITHIN_MS = 10_000;
 export const TELL_MS = 15_000;
-// ponytail: what counts as going on without the parts mirrors lib/open-when-loaded.ts: a press, a key, input, a wheel, or 50 px of scroll
-const DOINGS = ["pointerdown", "keydown", "input", "wheel"] as const;
-const SCROLLED_PX = 50;
+// ponytail: more than the shell's rule on purpose, since a walk is typed into (input) and scrolls inside its own sheets (scroll in capture)
+const DOINGS = [...ACTIONS, "input"] as const;
 const SETTLE_MS = 800;
 const IDLE_WITHIN_MS = 2000;
 export const FIRST_WAIT_MS = 5_000;
@@ -209,7 +210,7 @@ export function lateParts<Parts extends object>(
     dropped = true;
   };
   const scrolled = () => {
-    if (Math.abs(window.scrollY - watchedFrom) >= SCROLLED_PX) didSomething();
+    if (Math.abs(window.scrollY - watchedFrom) >= SCROLLED_ON_PX) didSomething();
   };
   const watch = () => {
     watchedFrom = window.scrollY;

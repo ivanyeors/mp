@@ -14,7 +14,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { SlideInPagePreview } = await import("@/components/slide-in-pages/slide-in-page-preview");
-const { SlideInContentProvider, SlideInPageSections } = await import("@/components/slide-in-pages/slide-in-content");
+const { SlideInContentProvider } = await import("@/components/slide-in-pages/slide-in-content");
+const { SlideInPageSections } = await import("@/components/slide-in-pages/slide-in-sections");
 const { Sheet } = await import("@/components/ui/sheet");
 
 function row(partial: Partial<SlideInSectionRow> & Pick<SlideInSectionRow, "page" | "slug">): SlideInSectionRow {

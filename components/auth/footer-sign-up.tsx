@@ -8,9 +8,11 @@ import { signInCallbackUrl } from "@/lib/auth/sign-in-intent";
 import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { getClientAuthOrigin } from "@/lib/site-url";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { watchSession } from "@/lib/supabase/session-watch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+const loadClient = () => import("@/lib/supabase/browser");
 
 export function FooterSignUp({ locale, returnTo }: { locale: Locale; returnTo: string }) {
   const fieldId = useId();
@@ -20,18 +22,22 @@ export function FooterSignUp({ locale, returnTo }: { locale: Locale; returnTo: s
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    createSupabaseBrowserClient()
-      .auth.getSession()
-      .then(({ data }) => {
-        if (live) setSignedIn(Boolean(data.session));
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
+  useEffect(
+    () =>
+      watchSession((supabase) => {
+        let live = true;
+        supabase.auth
+          .getSession()
+          .then(({ data }) => {
+            if (live) setSignedIn(Boolean(data.session));
+          })
+          .catch(() => undefined);
+        return () => {
+          live = false;
+        };
+      }),
+    [],
+  );
 
   if (signedIn) return null;
 
@@ -42,10 +48,13 @@ export function FooterSignUp({ locale, returnTo }: { locale: Locale; returnTo: s
     setError(null);
     setLoading(true);
     const intent = { audience: "customer" as const, next: returnTo, locale, consent: "newsletter" as const };
-    const { error } = await createSupabaseBrowserClient().auth.signInWithOtp({
-      email: address,
-      options: { emailRedirectTo: signInCallbackUrl(getClientAuthOrigin(), intent) },
-    });
+    const loaded = await loadClient().catch(() => null);
+    const { error } = loaded
+      ? await loaded.createSupabaseBrowserClient().auth.signInWithOtp({
+          email: address,
+          options: { emailRedirectTo: signInCallbackUrl(getClientAuthOrigin(), intent) },
+        })
+      : { error: {} };
     if (error) {
       setLoading(false);
       setError(authErrorMessage(error));
@@ -73,6 +82,7 @@ export function FooterSignUp({ locale, returnTo }: { locale: Locale; returnTo: s
           placeholder="you@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          onFocus={() => void loadClient().catch(() => undefined)}
           disabled={loading}
           className="h-11 min-w-0 flex-1 bg-background"
         />

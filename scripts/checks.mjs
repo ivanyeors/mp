@@ -30,7 +30,10 @@ const TSX = path.join(ROOT, "node_modules/.bin/tsx");
 // you mean. explore-resize drives Chromium against the preview app
 // (`.claude/skills/preview/preview start`), or EXPLORE_URL, and so does
 // section-tree-fit, which also resets the preview's sample data.
-// The scripts/perf checks also need the addresses in ALONE.
+// The scripts/perf checks also need the addresses in ALONE or their own header.
+// home-page-loading drives Chromium against the preview app, or HOME_URL.
+// brand-logo drives Chromium too, against LOGO_URL: run it against a production
+// build, since that is what picks the logo's file.
 const LIVE = new Set([
   "app/[lang]/mp-config/configurator-page-faq.check.ts",
   "app/[lang]/shop/[slug]/pdp-page-faq.check.ts",
@@ -55,8 +58,10 @@ const LIVE = new Set([
   "components/explore/star-catch-sheep.check.ts",
   "components/page-faq/page-faq-section.check.ts",
   "components/sections/landing/home-page-faq.check.ts",
+  "components/sections/landing/home-page-loading.check.ts",
   "components/settings/page-builder/section-tree-fit.check.ts",
   "components/settings/settings-faq.check.ts",
+  "components/ui/brand-logo.check.ts",
   "lib/crm/dropped-columns.check.ts",
   "lib/marketing-consent/unsubscribe-route.check.ts",
   "lib/page-faq/page-faq.integration.check.ts",
@@ -66,6 +71,8 @@ const LIVE = new Set([
   "lib/seo/page-faq-staging-signoff.check.ts",
   "scripts/perf/configurator-reload.check.ts",
   "scripts/perf/configurator-returns.check.ts",
+  "scripts/perf/shell-features.check.ts",
+  "scripts/perf/saved-pages.check.ts",
 ]);
 
 const TIME_LIMIT_MS = 120_000;
@@ -95,6 +102,14 @@ const ALONE = [
     file: "scripts/perf/configurator-reload.check.ts",
     limitMs: 1_800_000,
     needs: ["CONFIGURATOR_URL", "CONFIGURATOR_SUPABASE_URL", "CONFIGURATOR_BASELINE_URL", "CONFIGURATOR_BASELINE_SUPABASE_URL"],
+  },
+  // Runs freshness.mjs, static-pages-browser.mjs, staff-edit-browser.mjs and
+  // tab-copy-browser.mjs. It writes to that database and makes it fail, so it
+  // comes last.
+  {
+    file: "scripts/perf/saved-pages.check.ts",
+    limitMs: 1_200_000,
+    needs: ["SAVED_PAGES_URL", "SAVED_PAGES_DB_URL"],
   },
 ];
 const aloneEntry = (f) => ALONE.find((entry) => entry.file === f);

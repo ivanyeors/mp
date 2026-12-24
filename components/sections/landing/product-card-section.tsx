@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
-import { MbolsterLearnMoreSlideIn } from "@/components/slide-in-pages/mbolster-learn-more-slide-in";
+import { LearnMoreSlideIn } from "@/components/slide-in-pages/learn-more-slide-in";
 import { ProductRatingBadge } from "@/components/shop/review-stars";
 import type { ReviewAggregate } from "@/lib/seo/review-aggregate";
 import { REVIEWED_PRODUCTS } from "@/lib/reviews/product-page-reviews";
@@ -98,7 +98,7 @@ export function ProductCardSection({ section, messages: m, locale, images, price
 
               <CardFooter className="p-5 pt-0 md:p-7 md:pt-0">
                 <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
-                  <MbolsterLearnMoreSlideIn className="flex-1" />
+                  <LearnMoreSlideIn page="mbolster" className="h-auto flex-1 px-4 py-3" />
                   <Button asChild className="flex-1">
                     <Link href={withLocale("/mbolster-config", locale)}>{m.home.mbolster.buttonCustomise}</Link>
                   </Button>

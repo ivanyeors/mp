@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import type { ControlledSheetProps } from "@/components/slide-in-pages/controlled-sheet";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
 import { answeredFaqItems } from "@/components/page-faq/answered-faq-items";
 import { PageFaqAccordion, type PageFaqAccordionItem } from "@/components/page-faq/page-faq-accordion";
@@ -29,11 +30,7 @@ type Props = {
   faq?: MbolsterLearnMoreFaq | null;
 };
 
-type ControlledSheetProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  faq?: MbolsterLearnMoreFaq | null;
-};
+type SheetProps = ControlledSheetProps & { faq?: MbolsterLearnMoreFaq | null };
 
 const FAQ_VIEW_ALL: Record<Locale, string> = {
   "en-US": "View all FAQs",
@@ -62,7 +59,7 @@ function resolveMbolsterFaq(locale: Locale, faq?: MbolsterLearnMoreFaq | null): 
   };
 }
 
-export function MbolsterLearnMoreSheetInner({ faq }: { faq?: MbolsterLearnMoreFaq | null }) {
+export function MbolsterLearnMoreSheetInner({ faq, contentProps }: Pick<SheetProps, "faq" | "contentProps">) {
   const { m, locale } = useI18n();
   const header = useSlideInHeader("mbolster");
   const to = React.useCallback((href: string) => withLocale(href, locale), [locale]);
@@ -113,6 +110,7 @@ export function MbolsterLearnMoreSheetInner({ faq }: { faq?: MbolsterLearnMoreFa
       animation="fade-up"
       hideClose
       className="w-full max-w-none sm:max-w-none p-0 md:p-6 bg-transparent border-0 shadow-none overflow-hidden"
+      {...contentProps}
     >
       <div className="flex h-[100dvh] flex-col overflow-hidden rounded-none border-0 bg-background md:rounded-2xl md:border md:shadow-sm">
         <div className={sheetStickyTopClassName}>
@@ -189,10 +187,10 @@ export function MbolsterLearnMoreSlideIn({ className, triggerLabel, faq }: Props
   );
 }
 
-export function MbolsterLearnMoreSheet({ open, onOpenChange, faq }: ControlledSheetProps) {
+export function MbolsterLearnMoreSheet({ open, onOpenChange, contentProps, faq }: SheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <MbolsterLearnMoreSheetInner faq={faq} />
+      <MbolsterLearnMoreSheetInner faq={faq} contentProps={contentProps} />
     </Sheet>
   );
 }

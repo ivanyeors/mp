@@ -3,8 +3,8 @@
 import * as React from "react"
 import { Slot as SlotPrimitive } from "radix-ui"
 import { cva, type VariantProps } from "class-variance-authority"
-import { motion, type HTMLMotionProps, type Transition } from "motion/react"
 
+import { attachPress, playRipple } from "@/components/ui/spring-motion"
 import { cn } from "cn"
 
 const buttonVariants = cva(
@@ -68,7 +68,6 @@ type ButtonProps = React.ComponentProps<"button"> &
     asChild?: boolean
     rippleClassName?: string
     scale?: number
-    transition?: Transition
   }
 
 function Button({
@@ -78,12 +77,24 @@ function Button({
   asChild = false,
   rippleClassName,
   scale = 10,
-  transition = { duration: 0.6, ease: 'easeOut' },
   onClick,
+  ref,
   ...props
 }: ButtonProps) {
   const [ripples, setRipples] = React.useState<Ripple[]>([])
   const buttonRef = React.useRef<HTMLButtonElement>(null)
+  const setButtonRef = React.useCallback(
+    (el: HTMLButtonElement | null) => {
+      buttonRef.current = el
+      if (typeof ref === "function") return ref(el)
+      if (ref) ref.current = el
+    },
+    [ref],
+  )
+  React.useEffect(() => (buttonRef.current ? attachPress(buttonRef.current) : undefined), [])
+  // A button that hands its ref to something else (a menu or dialog trigger)
+  // presses but does not ripple.
+  const ripplesOnClick = !ref
   // Each ripple clears itself after 600ms. A Button unmounted before then
   // cancels its timers, so none sets state afterwards: in a test that means
   // after jsdom is torn down, where React's update throws `window is not
@@ -100,7 +111,7 @@ function Button({
   const createRipple = React.useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       const button = buttonRef.current
-      if (!button) return
+      if (!button || !ripplesOnClick) return
 
       const rect = button.getBoundingClientRect()
       const x = event.clientX - rect.left
@@ -120,7 +131,7 @@ function Button({
       }, 600)
       rippleTimers.current.add(timer)
     },
-    [],
+    [ripplesOnClick],
   )
 
   const handleClick = React.useCallback(
@@ -138,8 +149,9 @@ function Button({
     return (
       <Comp
         {...props}
+        ref={ref}
         onClick={handleClick}
-        // Slot drops Motion's whileTap, so a link styled as a button presses in CSS.
+        // A link styled as a button (Slot) presses in CSS instead of attachPress.
         className={cn(buttonVariants({ variant, size, className }), "active:scale-[0.97] motion-reduce:active:scale-100")}
       >
         {props.children}
@@ -148,32 +160,30 @@ function Button({
   }
 
   return (
-    <motion.button
-      ref={buttonRef}
+    <button
       data-slot="button"
       onClick={handleClick}
-      whileTap={{ scale: 0.95 }}
-      whileHover={{ scale: 1.02 }}
       className={cn(buttonVariants({ variant, size, className }))}
-      {...(props as HTMLMotionProps<"button">)}
+      tabIndex={0}
+      {...props}
+      ref={setButtonRef}
     >
       {props.children}
       {ripples.map((ripple) => (
-        <motion.span
+        <span
           key={ripple.id}
-          initial={{ scale: 0, opacity: 0.5 }}
-          animate={{ scale, opacity: 0 }}
-          transition={transition}
+          ref={(el) => playRipple(el, scale)}
           className={cn(
             rippleVariants({ variant, className: rippleClassName }),
           )}
           style={{
             top: ripple.y - 10,
             left: ripple.x - 10,
+            opacity: 0,
           }}
         />
       ))}
-    </motion.button>
+    </button>
   )
 }
 

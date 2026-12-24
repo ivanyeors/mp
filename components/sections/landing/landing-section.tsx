@@ -1,3 +1,5 @@
+import { lazy } from "react";
+
 import type { Messages } from "@/lib/i18n/messages/types";
 import type { Locale } from "@/lib/i18n/locales";
 import type { LandingSection as LandingSectionType } from "@/lib/types/landing-sections";
@@ -11,21 +13,24 @@ import { NeckPainsSection } from "./neck-pains-section";
 import { WhyChooseSection } from "./why-choose-section";
 import { ProductCardSection } from "./product-card-section";
 import { CredibilitySection } from "./credibility-section";
-import { VideoSection } from "./video-section";
 import { FounderSection } from "./founder-section";
 import { ExploreSection } from "./explore-section";
 import { CustomTextImageSection } from "./custom-text-image-section";
-import { CustomRichTextSection } from "./custom-rich-text-section";
 import { CustomFullWidthImageSection } from "./custom-full-width-image-section";
-import { FeaturedProductsSection } from "./featured-products-section";
 import { ShopCtaSection } from "./shop-cta-section";
-import { DeliveryEstimatorSection } from "./delivery-estimator-section";
-import { TikTokVideosSection } from "./tiktok-videos-section";
-import { PageFaqSection } from "@/components/page-faq/page-faq-section";
 
 import type { LandingRatings } from "@/lib/seo/review-aggregate";
 import { resolveContentLocale } from "@/lib/page-builder/locale";
 import { withSectionElements } from "@/lib/page-builder/elements";
+
+const FeaturedProductsSection = lazy(() => import("./featured-products-section").then((m) => ({ default: m.FeaturedProductsSection })));
+const DeliveryEstimatorSection = lazy(() => import("./delivery-estimator-section").then((m) => ({ default: m.DeliveryEstimatorSection })));
+const TikTokVideosSection = lazy(() => import("./tiktok-videos-section").then((m) => ({ default: m.TikTokVideosSection })));
+const VideoSection = lazy(() => import("./video-section").then((m) => ({ default: m.VideoSection })));
+const CustomRichTextSection = lazy(() => import("./custom-rich-text-section").then((m) => ({ default: m.CustomRichTextSection })));
+const PageFaqSection = lazy(() =>
+  import("@/components/page-faq/page-faq-section").then((m) => ({ default: m.PageFaqSection })),
+);
 
 export interface LandingSectionProps {
   section: LandingSectionType;

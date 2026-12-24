@@ -39,6 +39,7 @@ export function HeroSection({ section, messages: m, locale, images }: HeroSectio
           alt={heroAlt}
           fill
           priority
+          fetchPriority="high"
           className="object-cover"
           sizes="100vw"
           data-hero-backdrop
@@ -83,7 +84,7 @@ export function HeroSection({ section, messages: m, locale, images }: HeroSectio
                 ) : null}
               </div>
 
-              <div className="pointer-events-auto mt-auto flex flex-col gap-3 pb-[var(--mobile-bottom-clearance,4.5rem)] sm:flex-row sm:items-center md:mt-0 md:pb-0">
+              <div className="pointer-events-auto mt-auto flex flex-col gap-3 [--mobile-bottom-clearance:calc(3.5rem+var(--mobile-dock-offset)+var(--safe-bottom)+var(--mobile-bottom-breathing-room))] pb-[var(--mobile-bottom-clearance)] sm:flex-row sm:items-center md:mt-0 md:pb-0">
                 <CustomiseTierPicker
                   locale={locale}
                   images={images}

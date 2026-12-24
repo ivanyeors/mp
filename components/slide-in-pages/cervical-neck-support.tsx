@@ -3,26 +3,17 @@
 import * as React from "react";
 import Link from "next/link";
 
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { SheetScrollProgress } from "@/components/slide-in-pages/sheet-scroll-progress";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, sheetStickyBottomClassName, sheetStickyTopClassName } from "@/components/ui/sheet";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
 import { withLocale } from "@/lib/i18n/routing";
 import { useI18n } from "@/lib/i18n/use-i18n";
-
-const OPEN_CERVICAL_NECK_SUPPORT_EVENT = "mpillow:open-cervical-neck-support";
-
-let sheetListeners = 0;
-let pendingOpen = false;
+import { onCervicalNeckSupportRequest, requestCervicalNeckSupportSheet } from "@/lib/slide-in-pages/cervical-sheet";
 
 export function openCervicalNeckSupportSheet() {
-  if (typeof window === "undefined") return;
-  if (sheetListeners === 0) {
-    pendingOpen = true;
-    return;
-  }
-  window.dispatchEvent(new Event(OPEN_CERVICAL_NECK_SUPPORT_EVENT));
+  requestCervicalNeckSupportSheet();
 }
 
 function CervicalNeckSupportSheetInner() {
@@ -88,19 +79,7 @@ function CervicalNeckSupportSheetInner() {
 export function CervicalNeckSupportSheet() {
   const [open, setOpen] = React.useState(false);
 
-  React.useEffect(() => {
-    const onOpen = () => setOpen(true);
-    window.addEventListener(OPEN_CERVICAL_NECK_SUPPORT_EVENT, onOpen);
-    sheetListeners += 1;
-    if (pendingOpen) {
-      pendingOpen = false;
-      onOpen();
-    }
-    return () => {
-      sheetListeners -= 1;
-      window.removeEventListener(OPEN_CERVICAL_NECK_SUPPORT_EVENT, onOpen);
-    };
-  }, []);
+  React.useEffect(() => onCervicalNeckSupportRequest(() => setOpen(true)), []);
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>

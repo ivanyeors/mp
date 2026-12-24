@@ -229,7 +229,9 @@ describe("who is a candidate", () => {
       "shop_review_avg_rating",
       "review_rating",
     ];
-    for (const file of reached) {
+    const NAMES_TABLES_BUT_READS_NONE = "lib/cache/public-tables.ts";
+    expect(codeOf(NAMES_TABLES_BUT_READS_NONE)).not.toMatch(/\bimport\b|\.from\(|\.rpc\(|fetch\(/);
+    for (const file of reached.filter((f) => f !== NAMES_TABLES_BUT_READS_NONE)) {
       const code = codeOf(file);
       for (const name of REVIEW_DATA) {
         expect(code, `${file} reads ${name}`).not.toMatch(new RegExp(`["'\`:,\\s]${name}\\b`));

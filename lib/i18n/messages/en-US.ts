@@ -1,3 +1,4 @@
+import { COUNTRY_OPEN_LABEL } from "@/lib/i18n/messages/shell";
 import type { Messages } from "./types";
 
 export const enUS: Messages = {
@@ -769,7 +770,7 @@ export const enUS: Messages = {
   country: {
     title: "Choose your country",
     subtitle: "We show the site in your language and prices in your currency. Orders are charged in Singapore dollars.",
-    openLabel: "Country and language",
+    openLabel: COUNTRY_OPEN_LABEL["en-US"],
     previousRegion: "Previous region",
     nextRegion: "Next region",
     regionOf: "Region {n} of {total}",

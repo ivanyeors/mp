@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({ pathname: "/en-sg" }));
 
+vi.mock("@/lib/persistent-load", () => import("./persistent-load-stub"));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 vi.mock("@/lib/supabase/browser", () => ({
   createSupabaseBrowserClient: () => ({

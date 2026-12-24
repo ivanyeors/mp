@@ -7,6 +7,8 @@ import { confirmEmailLink } from "@/lib/auth/sign-in-actions";
 import { readEmailLink, readSignInIntent, signInErrorPath } from "@/lib/auth/sign-in-intent";
 import { getSiteOrigin } from "@/lib/site-url";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Finish signing in | Mpillow",
   robots: { index: false, follow: false },

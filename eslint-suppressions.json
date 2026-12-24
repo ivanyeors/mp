@@ -703,11 +703,6 @@
       "count": 1
     }
   },
-  "components/effects/MagicBento.jsx": {
-    "mp/no-effect": {
-      "count": 4
-    }
-  },
   "components/effects/Stepper.jsx": {
     "mp/no-effect": {
       "count": 2

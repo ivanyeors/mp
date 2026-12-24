@@ -4,9 +4,8 @@ export const generateMetadata = generateFaqMetadata;
 
 type Props = {
   params: Promise<{ lang: string }>;
-  searchParams?: Promise<{ q?: string }>;
 };
 
-export default function FaqPage(props: Props) {
-  return <MarketingFaqPage {...props} />;
+export default function FaqPage({ params }: Props) {
+  return <MarketingFaqPage params={params} />;
 }

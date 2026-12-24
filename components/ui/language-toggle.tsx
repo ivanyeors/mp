@@ -1,12 +1,13 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Globe } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
-import { useMessages } from "@/lib/i18n/messages/client";
+import { COUNTRY_OPEN_LABEL } from "@/lib/i18n/messages/shell";
 import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routing";
 
 const LOCALE_SHORT_LABELS: Record<Locale, string> = {
@@ -15,13 +16,29 @@ const LOCALE_SHORT_LABELS: Record<Locale, string> = {
 };
 
 const COUNTRY_PATH = "/country";
+const NO_SEARCH = new URLSearchParams();
 
+/**
+ * The query string is not known while a page is prerendered, so the saved page
+ * holds the same button without it.
+ */
 export function LanguageToggle() {
+  return (
+    <Suspense fallback={<ToggleLink search={NO_SEARCH} />}>
+      <ToggleLinkWithQuery />
+    </Suspense>
+  );
+}
+
+function ToggleLinkWithQuery() {
+  return <ToggleLink search={useSearchParams()} />;
+}
+
+function ToggleLink({ search }: { search: Pick<URLSearchParams, "get" | "toString"> }) {
   const pathname = usePathname() ?? "/";
-  const search = useSearchParams();
   const query = search.toString();
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
-  const label = useMessages(locale).country.openLabel;
+  const label = COUNTRY_OPEN_LABEL[locale];
   const here = stripLocale(pathname);
   const from = here === COUNTRY_PATH ? (search.get("from") ?? "/") : query ? `${here}?${query}` : here;
 
