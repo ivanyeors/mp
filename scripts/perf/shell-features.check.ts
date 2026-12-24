@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from "playwright";
+import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page, Request } from "playwright";
 
 const APP = process.env.SHELL_CHECK_URL ?? "http://localhost:3100";
 const DB = process.env.SHELL_CHECK_SUPABASE_URL ?? "http://127.0.0.1:54329";
@@ -1226,51 +1226,82 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     return `other downloads that failed: ${notes.join(", ")}`;
   },
 
-  "a page left alone fetches no more JavaScript than the baseline, and a public one none of the Admin Panel dock's": async (browser) => {
+  "a page left alone: with link prefetches refused its own scripts are no more than the baseline's, and prefetching (kept on purpose, it opens the next page at once) adds only scripts of pages linked from the screen or within Next's 200 px of it, never the Admin Panel dock's on a public page": async (browser) => {
     const baseline = needsBaseline();
     const routes = ["/en-sg", "/en-sg/faq", "/en-sg/shop", "/en-sg/mp-config", "/en-sg/mp-maker", "/en-sg/account/login", "/en-sg/settings", "/en-sg/settings/orders"];
-    const fetched = async (app: string, route: string, context: BrowserContextOptions) => {
-      const bodies = new Map<string, Promise<{ size: number; dock: boolean }>>();
-      const own = route.includes("/settings");
+    const isPrefetch = (request: Request) => Boolean(request.headers()["next-router-prefetch"]);
+    const asked = (request: Request): string => {
+      const from = request.redirectedFrom();
+      return from ? asked(from) : new URL(request.url()).pathname;
+    };
+    const linksNearScreen = (page: Page) =>
+      page.evaluate((margin) => {
+        const near = (el: Element) => {
+          const r = el.getBoundingClientRect();
+          return r.width + r.height > 0 && r.bottom > -margin && r.top < window.innerHeight + margin && r.right > -margin && r.left < window.innerWidth + margin;
+        };
+        return [...document.querySelectorAll<HTMLAnchorElement>("a[href]")].filter(near).map((a) => a.pathname);
+      }, 200);
+    const fetched = async (app: string, route: string, context: BrowserContextOptions, prefetching: boolean) => {
+      const bodies = new Map<string, Promise<{ name: string; size: number; dock: boolean }>>();
+      const payloads: Promise<{ page: string; text: string }>[] = [];
       const o = await open(browser, route, {
         ...context,
         app,
-        signedIn: own,
-        before: async (page) =>
+        signedIn: route.includes("/settings"),
+        before: async (page) => {
+          if (!prefetching) await page.route("**/*", (r) => (isPrefetch(r.request()) ? r.abort() : r.fallback()));
           page.on("response", (response) => {
             const url = new URL(response.url());
+            if (isPrefetch(response.request())) payloads.push(response.text().then((text) => ({ page: asked(response.request()), text }), () => ({ page: "", text: "" })));
             if (url.origin !== app || !url.pathname.endsWith(".js") || response.status() !== 200) return;
+            const name = chunkName(response.url());
             bodies.set(
-              url.pathname,
+              name,
               Promise.all([response.request().sizes(), response.text()]).then(
-                ([sizes, text]) => ({ size: sizes.responseBodySize, dock: text.includes(ADMIN_DOCK_CODE) }),
-                () => ({ size: 0, dock: false }),
+                ([sizes, text]) => ({ name, size: sizes.responseBodySize, dock: text.includes(ADMIN_DOCK_CODE) }),
+                () => ({ name, size: 0, dock: false }),
               ),
             );
-          }),
+          });
+        },
       });
       try {
+        const links = new Set(await linksNearScreen(o.page));
         await o.page.waitForLoadState("networkidle");
         await o.page.waitForTimeout(8000);
-        const all = await Promise.all(bodies.values());
-        assert.ok(all.every(({ size }) => size > 0), `every script of ${route} was measured`);
-        return { kb: all.reduce((sum, { size }) => sum + size, 0) / 1024, dock: all.some(({ dock }) => dock) };
+        for (const link of await linksNearScreen(o.page)) links.add(link);
+        const scripts = await Promise.all(bodies.values());
+        assert.ok(scripts.length > 0 && scripts.every(({ size }) => size > 0), `every script of ${route} was measured`);
+        return { scripts, links, payloads: await Promise.all(payloads) };
       } finally {
         await o.ctx.close();
       }
     };
+    const kb = (scripts: { size: number }[]) => scripts.reduce((sum, { size }) => sum + size, 0) / 1024;
     const notes: string[] = [];
-    const over: string[] = [];
+    const wrong: string[] = [];
     for (const [size, context] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
       for (const route of routes) {
-        const [is, was] = await Promise.all([fetched(APP, route, context), fetched(baseline, route, context)]);
-        const note = `${size} ${route} ${is.kb.toFixed(1)} KB, was ${was.kb.toFixed(1)}`;
-        notes.push(note);
-        if (is.kb > was.kb) over.push(note);
-        if (is.dock !== route.includes("/settings")) over.push(`${size} ${route}: the dock's code ${is.dock ? "is" : "is not"} there`);
+        const at = `${size} ${route}`;
+        const [own, was, all] = await Promise.all([fetched(APP, route, context, false), fetched(baseline, route, context, false), fetched(APP, route, context, true)]);
+        const ownNames = new Set(own.scripts.map(({ name }) => name));
+        const added = all.scripts.filter(({ name }) => !ownNames.has(name));
+        const note = `${at} ${kb(own.scripts).toFixed(1)} KB of its own, was ${kb(was.scripts).toFixed(1)}; prefetching adds ${added.length} scripts, ${kb(added).toFixed(1)} KB`;
+        const pages = new Set<string>();
+        for (const { name } of added) {
+          const askedBy = all.payloads.filter(({ text }) => text.includes(name)).map(({ page }) => page);
+          const linked = askedBy.filter((page) => all.links.has(page));
+          if (linked.length === 0) wrong.push(`${at}: ${name} is for no page linked from the screen (${askedBy.join(", ") || "no prefetch names it"})`);
+          for (const page of linked) pages.add(page);
+        }
+        notes.push(pages.size > 0 ? `${note} (${[...pages].sort().join(", ")})` : note);
+        if (kb(own.scripts) > kb(was.scripts)) wrong.push(note);
+        const dock = [...own.scripts, ...all.scripts].some((script) => script.dock);
+        if (dock !== route.includes("/settings")) wrong.push(`${at}: the Admin Panel dock's code ${dock ? "is" : "is not"} there`);
       }
     }
-    assert.deepEqual(over, [], notes.join("\n"));
+    assert.deepEqual(wrong, [], notes.join("\n"));
     return `\n      ${notes.join("\n      ")}\n     `;
   },
 

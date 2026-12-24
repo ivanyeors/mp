@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 
 import type { Browser, BrowserContextOptions, Page, Route } from "playwright";
 
 const URL_HOME = process.env.HOME_URL ?? "http://localhost:3100/en-sg";
+const URL_BASELINE = process.env.HOME_BASELINE_URL;
+const MORE_SHIFT_THAN_BASELINE = 0.002;
 const { chromium } = createRequire(path.resolve("package.json"))("playwright") as typeof import("playwright");
 
 const DESKTOP: BrowserContextOptions = { viewport: { width: 1440, height: 900 } };
@@ -140,6 +143,60 @@ async function settled(page: Page, id: string) {
   return last;
 }
 
+type Shift = { total: number; moved: string[] };
+
+async function phoneShift(url: string, flick: boolean): Promise<Shift> {
+  const context = await browser.newContext({ ...PHONE, deviceScaleFactor: 3 });
+  try {
+    const page = await context.newPage();
+    const network = await context.newCDPSession(page);
+    await network.send("Network.enable");
+    await network.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 209_715, uploadThroughput: 96_000 });
+    await network.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await page.addInitScript(() => {
+      const seen = ((window as unknown as { __shift: Shift }).__shift = { total: 0, moved: [] as string[] });
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as (PerformanceEntry & { value: number; sources: { node: Element | null; previousRect: DOMRect; currentRect: DOMRect }[] })[]) {
+          seen.total += entry.value;
+          for (const { node, previousRect, currentRect } of entry.sources) {
+            seen.moved.push(`${node?.getAttribute?.("aria-label") ?? node?.textContent?.trim().slice(0, 40)}: ${Math.round(previousRect.y)} to ${Math.round(currentRect.y)}`);
+          }
+        }
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    await page.goto(url, { waitUntil: "load", timeout: 90_000 });
+    await page.locator("main #founder").waitFor();
+    for (let i = 0; flick && i < 40; i++) {
+      await page.evaluate(() => window.scrollBy(0, 700));
+      await page.waitForTimeout(50);
+    }
+    await page.waitForTimeout(4000);
+    return await page.evaluate(() => (window as unknown as { __shift: Shift }).__shift);
+  } finally {
+    await context.close();
+  }
+}
+
+async function shiftsNoMoreThanBaseline() {
+  const name = `phone on a slow network: the page shifts at most ${MORE_SHIFT_THAN_BASELINE} more than the baseline's, left alone and flicked to the bottom`;
+  if (!URL_BASELINE) return console.log(`SKIPPED ${name}: set HOME_BASELINE_URL`);
+  await step(name, PHONE, async () => {
+    for (const flick of [false, true]) {
+      const is: Shift[] = [];
+      const was: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        is.push(await phoneShift(URL_HOME, flick));
+        was.push((await phoneShift(URL_BASELINE, flick)).total);
+      }
+      const worst = is.sort((a, b) => b.total - a.total)[0]!;
+      const usual = was.sort((a, b) => a - b)[1]!;
+      const note = `${flick ? "flicked" : "left alone"}: ${worst.total.toFixed(4)} at worst, baseline ${usual.toFixed(4)}`;
+      assert.ok(worst.total <= usual + MORE_SHIFT_THAN_BASELINE, `${note}; ${worst.moved.join("; ")}`);
+      console.log(`     ${note}`);
+    }
+  });
+}
+
 async function main() {
   browser = await chromium.launch({ args: ["--disable-dev-shm-usage"] });
   const parts = await readParts();
@@ -156,7 +213,18 @@ async function main() {
     });
 
     await step(`${name}: every Learn more opens its popup, Escape closes it, focus returns`, options, async (page) => {
+      await page.addInitScript(() => {
+        const w = window as unknown as { __skeletons: number };
+        w.__skeletons = 0;
+        new MutationObserver(() => {
+          w.__skeletons += document.querySelectorAll("[data-page-skeleton]").length;
+        }).observe(document, { childList: true, subtree: true });
+      });
       await open(page);
+      const asked: string[] = [];
+      page.on("request", (r) => {
+        if (!r.headers()["next-router-prefetch"]) asked.push(new URL(r.url()).pathname);
+      });
       const links = page.locator('main [data-slot="sheet-trigger"]');
       const count = await links.count();
       assert.equal(count, 5);
@@ -173,7 +241,10 @@ async function main() {
         const focused = () => link.evaluate((el) => el === document.activeElement);
         for (let t = 0; t < 20 && !(await focused()); t++) await page.waitForTimeout(100);
         assert.ok(await focused(), "focus is back on the link");
+        const target = new URL((await link.getAttribute("href"))!, URL_HOME).pathname;
+        assert.ok(!asked.includes(target), `${target} was asked for, by a press that opens a popup`);
       }
+      assert.equal(await page.evaluate(() => (window as unknown as { __skeletons: number }).__skeletons), 0, "a page skeleton showed");
     });
 
     await step(`${name}: an untouched page asks for nothing beyond its HTML and its links' prefetches until ${WARM_UP_AFTER_LOAD_MS} ms after load, then only for the parts it warms up`, options, async (page) => {
@@ -191,7 +262,9 @@ async function main() {
       const first = Math.min(...lazy.map((s) => s.sinceLoad));
       assert.ok(first >= WARM_UP_AFTER_LOAD_MS - 5, `the first was asked for ${first} ms after load`);
       assert.deepEqual(lazy.filter((s) => !parts.mayWarmUp.has(s.name)), [], "nothing outside the listed parts");
+      const sizes = await Promise.all(late.filter((s) => prefetched.has(s.name)).map(async (s) => gzipSync(await sourceOf(s.name)).length));
       console.log(`     ${name} warm-up: ${lazy.length} scripts, the first ${first} ms after load`);
+      console.log(`     ${name} link prefetches: ${sizes.length} scripts, ${(sizes.reduce((a, b) => a + b, 0) / 1024).toFixed(1)} KB gz`);
     });
 
     await step(`${name}: with data saver on, the warm-up waits for the first touch`, options, async (page) => {
@@ -370,6 +443,24 @@ async function main() {
       assert.ok(shown.length > 0 && shown.every((t) => /^[\p{L}\p{N}]{1,2}$/u.test(t.trim())), JSON.stringify(shown));
     });
   }
+
+  await shiftsNoMoreThanBaseline();
+
+  await step("phone: the room under the hero's buttons is the dock's, at any text size", PHONE, async (page) => {
+    for (const fontSize of [16, 24]) {
+      const session = await page.context().newCDPSession(page);
+      await session.send("Page.setFontSizes", { fontSizes: { standard: fontSize } });
+      await open(page);
+      const room = await page.evaluate(() => {
+        const probe = document.body.appendChild(document.createElement("div"));
+        probe.style.height = "var(--mobile-bottom-clearance)";
+        const buttons = document.querySelector('#hero button[aria-haspopup="dialog"]')!.closest(".mt-auto")!;
+        return { hero: getComputedStyle(buttons).paddingBottom, dock: getComputedStyle(probe).height, measured: document.documentElement.style.getPropertyValue("--mobile-dock-height") };
+      });
+      assert.notEqual(room.measured, "", "the dock was measured");
+      assert.equal(room.hero, room.dock, `at ${fontSize} px text`);
+    }
+  });
 
   await step("phone: the stories row scrolls with its arrows", PHONE, async (page) => {
     await open(page);

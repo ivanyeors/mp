@@ -43,8 +43,7 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --mobile-top-offset: 0.25rem;
   --mobile-top-clearance: calc(var(--safe-top) + var(--mobile-top-offset));
-  /* From 768px up nothing overrides this. On a phone DockFrame measures the dock
-     and does; until then the phone value below stands in for it. */
+  /* Fallback only: AppDock measures itself and overrides this on <html>. */
   --mobile-dock-height: 4rem;
   --mobile-dock-offset: 0.5rem;
   --mobile-bottom-breathing-room: 0.5rem;
@@ -119,9 +118,6 @@ body.dock-hidden .app-dock {
 
 @media (max-width: 767.98px) {
   :root {
-    /* The public dock's own height (min-h-11 plus pb-3), so that the page does not
-       move when DockFrame measures it. The Admin Panel's is in admin.css. */
-    --mobile-dock-height: 3.5rem;
     --app-dock-clearance: var(--mobile-bottom-clearance);
   }
 }

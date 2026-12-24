@@ -80,11 +80,3 @@
 .wmde-markdown :is(code, kbd, pre, samp, tt) {
   font-family: var(--font-sans) !important;
 }
-
-/* The Admin Panel dock's own height, in px like DEFAULT_PANEL_HEIGHT in
-   components/ui/shadcn-io/dock: the phone value until DockFrame measures it. */
-@media (max-width: 767.98px) {
-  :root {
-    --mobile-dock-height: 64px;
-  }
-}
