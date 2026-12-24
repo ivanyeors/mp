@@ -29,7 +29,7 @@ export const SLIDE_PUBLIC_PATHS: Array<{ publicPath: string; consumer: string }>
   { publicPath: "/HeadDepth_800x.webp", consumer: "premium" },
   { publicPath: "/necklength_800x.webp", consumer: "premium" },
   { publicPath: "/m-pillow-417804-final-WEB.webp", consumer: "premium" },
-  { publicPath: "/DSC03705.webp", consumer: "premium" },
+  { publicPath: "/DSC03705.webp", consumer: "premium+home-fitting+landing" },
   { publicPath: "/m-pillow-518001-final-WEB.webp", consumer: "basic" },
   { publicPath: "/Square_3waysleep.webp", consumer: "basic" },
   { publicPath: "/001.webp", consumer: "basic" },

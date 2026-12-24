@@ -1,12 +1,26 @@
 import { createEvent, listOccupancy } from "@/lib/appointments/calendar";
 import { syncGuestContact, type ContactSyncResult } from "@/lib/appointments/contacts";
 import { formatDateSgt, formatTimeSgt } from "@/lib/appointments/format";
+import {
+  HOME_VISIT_VENUE,
+  formatHomeAddress,
+  homeVisitNotes,
+  reminderTypeLabel,
+  type HomeAddress,
+} from "@/lib/appointments/home-visit";
 import { isPhoneAllowed } from "@/lib/appointments/phone";
 import { upsertPendingReminder } from "@/lib/appointments/reminders-db";
 import { sendDayBeforeReminder, sendMorningOfReminder } from "@/lib/appointments/remind";
 import type { AppointmentSettings } from "@/lib/appointments/settings";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
-import { partyFits, partySpanMs, type Occupancy } from "@/lib/appointments/slots";
+import {
+  homeVisitFits,
+  homeVisitWithTravel,
+  partyFits,
+  partySpanMs,
+  type BookedHomeVisit,
+  type Occupancy,
+} from "@/lib/appointments/slots";
 import { missedReminder } from "@/lib/appointments/state";
 import { resolveAppointmentType } from "@/lib/appointments/type";
 import { sendTemplateMessage } from "@/lib/appointments/whatsapp";
@@ -45,7 +59,7 @@ export async function loadOccupancy(
     listOccupancy(fromIso, toIso, settings, { excludeEventId: opts.excludeEventId }),
     liveSlotHolds(fromIso, toIso, opts.excludeBookingId),
   ]);
-  return { blocks: calendar.blocks, seats: [...calendar.seats, ...holds.map((h) => ({ ...h, party: 1 }))] };
+  return { ...calendar, seats: [...calendar.seats, ...holds.map((h) => ({ ...h, party: 1 }))] };
 }
 
 export async function hasRoomFor(
@@ -58,6 +72,24 @@ export async function hasRoomFor(
   const endIso = new Date(startMs + partySpanMs(party, settings)).toISOString();
   const occ = await loadOccupancy(new Date(startMs).toISOString(), endIso, settings, opts);
   return partyFits(occ, settings, startMs, party);
+}
+
+export async function hasRoomForHomeVisit(
+  startIso: string,
+  party: number,
+  settings: AppointmentSettings,
+  { moving, ...opts }: OccupancyOptions & { moving?: BookedHomeVisit } = {},
+): Promise<boolean> {
+  const startMs = Date.parse(startIso);
+  const trip = homeVisitWithTravel(startMs, party, settings, moving);
+  const slotMs = Math.max(1, settings.durationMinutes) * 60_000;
+  const occ = await loadOccupancy(
+    new Date(trip.startMs - slotMs).toISOString(),
+    new Date(trip.endMs + slotMs).toISOString(),
+    settings,
+    opts,
+  );
+  return homeVisitFits(occ, settings, startMs, party, moving);
 }
 
 export async function isSlotFree(
@@ -74,10 +106,13 @@ export async function isSlotFree(
   return true;
 }
 
-export type BookSlotInput = {
+type StudioPlace = { location: { id: string; address: string }; homeAddress?: undefined; homeVisitFee?: undefined };
+
+type HomePlace = { homeAddress: HomeAddress; homeVisitFee?: number; location?: undefined };
+
+export type BookSlotInput = (StudioPlace | HomePlace) & {
   startIso: string;
   endIso: string;
-  location: { id: string; address: string };
   guestName: string;
   phone: string;
   email: string;
@@ -96,18 +131,27 @@ export async function bookCalendarSlot(input: BookSlotInput): Promise<BookSlotRe
     input.appointmentType === "readjustment"
       ? input.settings.readjustmentSummaryMatch
       : input.settings.customisationSummaryMatch;
-  const summary = `${input.guestName} - ${typeLabel}`;
+  const place = input.homeAddress
+    ? {
+        summarySuffix: " (Home visit)",
+        address: formatHomeAddress(input.homeAddress),
+        venue: HOME_VISIT_VENUE,
+        notes: homeVisitNotes(input.homeAddress, input.homeVisitFee),
+      }
+    : { summarySuffix: "", address: input.location.address, venue: input.location.address, notes: [] };
+  const summary = `${input.guestName} - ${typeLabel}${place.summarySuffix}`;
 
   const eventId = await createEvent({
     startIso: input.startIso,
     endIso: input.endIso,
     summary,
-    locationAddress: input.location.address,
-    locationId: input.location.id,
+    locationAddress: place.address,
+    locationId: input.location?.id,
+    visit: input.homeAddress ? "home" : "studio",
     guestName: input.guestName,
     phone: input.phone,
     email: input.email,
-    notes: [...(input.notes ?? []), "", `Change your booking: ${getSiteOrigin()}/account/bookings`],
+    notes: [...place.notes, ...(input.notes ?? []), "", `Change your booking: ${getSiteOrigin()}/account/bookings`],
     readjustmentBookingId: input.readjustmentBookingId,
     partySize: input.partySize,
   });
@@ -135,11 +179,11 @@ export async function bookCalendarSlot(input: BookSlotInput): Promise<BookSlotRe
     try {
       if (missed === "day_before") {
         const { label } = resolveAppointmentType(summary, input.settings);
-        await sendDayBeforeReminder({ ...target, typeLabel: label });
+        await sendDayBeforeReminder({ ...target, typeLabel: reminderTypeLabel(label, input.homeAddress ? "home" : "studio") });
       } else {
         await sendMorningOfReminder({
           ...target,
-          venue: input.location.address,
+          venue: place.venue,
           from: "pending",
         });
       }

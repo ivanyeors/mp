@@ -1,13 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { hasRoomFor } from "@/lib/appointments/book-slot";
-import { getGuestBooking, moveEvent, type GuestBooking } from "@/lib/appointments/calendar";
+import { hasRoomFor, hasRoomForHomeVisit } from "@/lib/appointments/book-slot";
+import { getGuestBooking, moveEvent, patchEventTimes, type GuestBooking } from "@/lib/appointments/calendar";
+import { HOME_VISIT_PLACE_LABEL, HOME_VISIT_VENUE, reminderTypeLabel } from "@/lib/appointments/home-visit";
 import { isPhoneAllowed } from "@/lib/appointments/phone";
 import { getReminderByEventId, updateReminder } from "@/lib/appointments/reminders-db";
 import { sendDayBeforeReminder, sendMorningOfReminder } from "@/lib/appointments/remind";
 import type { AppointmentSettings } from "@/lib/appointments/settings";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
-import { isOfferableSlot, partySpanMs } from "@/lib/appointments/slots";
+import { bookedHomeVisit, isOfferableHomeVisitSlot, isOfferableSlot, partySpanMs } from "@/lib/appointments/slots";
 import { LIVE_STATUSES, missedReminder } from "@/lib/appointments/state";
 import { matchAppointmentType } from "@/lib/appointments/type";
 import { getLocation } from "@/lib/locations";
@@ -17,9 +18,16 @@ import { sendTelegram } from "@/lib/telegram/notify";
 
 export type BookingOwner = { customerId: string; email: string };
 
-export type RescheduleRequest = { eventId: string; startIso: string; locationId: string };
+export type RescheduleRequest = { eventId: string; startIso: string; locationId?: string };
 
-export type RescheduleRefusal = "not_found" | "closed" | "not_bookable" | "location" | "taken";
+export type RescheduleRefusal =
+  | "not_found"
+  | "closed"
+  | "not_bookable"
+  | "location"
+  | "location_required"
+  | "home_visit_place"
+  | "taken";
 
 export type RescheduleOutcome =
   | { ok: true; startsAt: string; endsAt: string; locationName: string; partySize: number }
@@ -73,6 +81,9 @@ export async function rescheduleOwnBooking(
   const { event } = owned;
   if (!changeWindowOpen(event.startsAt, now)) return { ok: false, reason: "closed" };
 
+  if (event.visit === "home") return moveHomeVisit(req, event, settings, now);
+  if (!req.locationId) return { ok: false, reason: "location_required" };
+
   const party = event.partySize;
   const own = { startMs: Date.parse(event.startsAt), endMs: Date.parse(event.endsAt) };
   const startMs = Date.parse(req.startIso);
@@ -123,6 +134,34 @@ export async function rescheduleOwnBooking(
   return { ok: true, startsAt: startIso, endsAt: endIso, locationName: location.name, partySize: party };
 }
 
+async function moveHomeVisit(
+  req: RescheduleRequest,
+  event: GuestBooking,
+  settings: AppointmentSettings,
+  now: Date,
+): Promise<RescheduleOutcome> {
+  if (req.locationId) return { ok: false, reason: "home_visit_place" };
+  const startMs = Date.parse(req.startIso);
+  if (!Number.isFinite(startMs)) return { ok: false, reason: "not_bookable" };
+
+  const party = event.partySize;
+  const moving = bookedHomeVisit(event);
+  const startIso = new Date(startMs).toISOString();
+  const endIso = new Date(startMs + moving.spanMinutes * 60_000).toISOString();
+  if (!isOfferableHomeVisitSlot(startIso, endIso, settings, now, party, moving)) {
+    return { ok: false, reason: "not_bookable" };
+  }
+  if (!(await hasRoomForHomeVisit(startIso, party, settings, { excludeEventId: event.id, moving }))) {
+    return { ok: false, reason: "taken" };
+  }
+
+  await patchEventTimes(event.id, startIso, endIso);
+  if (startMs !== Date.parse(event.startsAt)) {
+    await rearmReminder(event, { startIso, venue: HOME_VISIT_VENUE }, settings, now);
+  }
+  return { ok: true, startsAt: startIso, endsAt: endIso, locationName: HOME_VISIT_PLACE_LABEL, partySize: party };
+}
+
 async function rearmReminder(
   event: GuestBooking,
   next: { startIso: string; venue: string },
@@ -146,7 +185,8 @@ async function rearmReminder(
       startsAt: next.startIso,
     };
     if (missed === "day_before") {
-      const typeLabel = matchAppointmentType(event.summary, settings)?.label ?? "appointment";
+      const label = matchAppointmentType(event.summary, settings)?.label ?? "appointment";
+      const typeLabel = reminderTypeLabel(label, event.visit);
       await sendDayBeforeReminder({ ...target, typeLabel, from: "rescheduled" }, now);
     } else if (missed === "morning_of") {
       await sendMorningOfReminder({ ...target, venue: next.venue, from: "rescheduled" }, now);

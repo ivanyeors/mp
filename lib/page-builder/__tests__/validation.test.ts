@@ -25,6 +25,19 @@ function section(over: Partial<LandingSection> = {}): LandingSection {
   };
 }
 
+describe("the home fitting section", () => {
+  it("is a built-in Staff can edit but not add twice", () => {
+    expect(isSingletonSectionType("home_fitting")).toBe(true);
+    expect(isCustomSectionType("home_fitting")).toBe(false);
+    expect(CreatableSectionTypeSchema.safeParse("home_fitting").success).toBe(false);
+  });
+
+  it("can be hidden and reordered like any other row", () => {
+    const rows = [section({ slug: "home-fitting", section_type: "home_fitting", visible: false }), section({ slug: "b" })];
+    expect(selectRenderableSections(rows).map((r) => r.slug)).toEqual(["b"]);
+  });
+});
+
 describe("creatable section types", () => {
   it("accepts custom types", () => {
     expect(CreatableSectionTypeSchema.safeParse("custom_rich_text").success).toBe(true);

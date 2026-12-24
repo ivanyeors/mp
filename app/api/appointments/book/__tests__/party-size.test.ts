@@ -25,7 +25,7 @@ vi.mock("@/lib/locations", () => ({
   getLocation: vi.fn(async () => ({ id: "loc-1", name: "Studio", address: "1 Road", bookable: true })),
 }));
 vi.mock("@/lib/appointments/calendar", () => ({
-  listOccupancy: async () => ({ blocks: [], seats: h.seats }),
+  listOccupancy: async () => ({ blocks: [], seats: h.seats, homeVisits: [] }),
   createEvent: vi.fn(),
 }));
 vi.mock("@/lib/appointments/settings-store", () => ({ getAppointmentSettings: vi.fn() }));

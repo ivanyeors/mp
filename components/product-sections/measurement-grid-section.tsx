@@ -9,7 +9,7 @@ import { ProductSlideSection } from "./product-slide-section";
 
 type MeasurementGridSectionProps = {
   title: string;
-  intro: string;
+  intro?: string;
   steps: Array<{ title: string; description: string }>;
   stepImages: ImageMediaConfig[];
   borderTop?: boolean;
@@ -33,7 +33,7 @@ export function MeasurementGridSection({
   return (
     <ProductSlideSection borderTop={borderTop} className="space-y-3">
       <SectionTitle>{title}</SectionTitle>
-      <p className="text-sm leading-relaxed text-muted-foreground">{intro}</p>
+      {intro ? <p className="text-sm leading-relaxed text-muted-foreground">{intro}</p> : null}
 
       <div className="grid gap-4 md:grid-cols-2">
         {steps.map((step, index) => {

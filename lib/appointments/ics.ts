@@ -1,3 +1,5 @@
+import { HOME_VISIT_CALENDAR_PLACE } from "./home-visit";
+
 type VEventInput = {
   summary: string;
   startIso: string;
@@ -7,6 +9,31 @@ type VEventInput = {
   uid: string;
   stampIso?: string;
 };
+
+export type IcsLinkInput = {
+  summary: string;
+  startIso: string;
+  endIso: string;
+  description: string;
+  uid: string;
+  place: { visit: "studio"; location: string } | { visit: "home" };
+};
+
+export function appointmentIcsHref(input: IcsLinkInput): string {
+  const params = new URLSearchParams({
+    summary: input.summary,
+    start: input.startIso,
+    end: input.endIso,
+    ...(input.place.visit === "home" ? { visit: "home" } : { location: input.place.location }),
+    description: input.description,
+    uid: input.uid,
+  });
+  return `/api/appointments/ics?${params.toString()}`;
+}
+
+export function icsPlace(params: URLSearchParams): string | undefined {
+  return params.get("visit") === "home" ? HOME_VISIT_CALENDAR_PLACE : (params.get("location") ?? undefined);
+}
 
 export function toIcsUtc(iso: string): string {
   const ms = Date.parse(iso);

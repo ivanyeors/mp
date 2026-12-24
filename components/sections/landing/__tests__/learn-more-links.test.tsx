@@ -6,6 +6,7 @@ import { enUS } from "@/lib/i18n/messages/en-US";
 import { zhCN } from "@/lib/i18n/messages/zh-CN";
 import type { Messages } from "@/lib/i18n/messages/types";
 import type { Locale } from "@/lib/i18n/locales";
+import { DEFAULT_HOME_FITTING_TERMS } from "@/lib/home-fitting/terms";
 import { SLIDE_IN_PAGE_KEYS, SLIDE_IN_PAGES } from "@/lib/slide-in-pages/pages";
 import type { LandingSection, SectionType } from "@/lib/types/landing-sections";
 
@@ -18,6 +19,7 @@ vi.mock("next/navigation", () => ({
 const { PickMpillowSection } = await import("../pick-mpillow-section");
 const { ProductCardSection } = await import("../product-card-section");
 const { TextImageSection } = await import("../text-image-section");
+const { HomeFittingSection } = await import("../home-fitting-section");
 const { NeckPainsSection } = await import("../neck-pains-section");
 
 function section(slug: string, section_type: string): LandingSection {
@@ -49,6 +51,13 @@ function landingHtml(locale: Locale): string {
         images={images}
         prices={{ basicXsFromPrice: "$1", premiumXsFromPrice: "$2" }}
       />
+      <HomeFittingSection
+        section={section("home-fitting", "home_fitting")}
+        messages={m}
+        locale={locale}
+        images={images}
+        homeFitting={{ enabled: true, terms: DEFAULT_HOME_FITTING_TERMS, faq: null, serviceCopy: null }}
+      />
       <ProductCardSection
         section={section("mbolster", "product_card")}
         messages={m}
@@ -73,7 +82,7 @@ describe("the landing page's server HTML", () => {
 
   it("names each link for where it goes", () => {
     const html = landingHtml("en-US");
-    for (const name of ["Mpillow Basic", "Mpillow Premium", "Mbolster", "Cervical Neck Support", "pillow size", "ambassadors"]) {
+    for (const name of ["Mpillow Basic", "Mpillow Premium", "Mbolster", "Cervical Neck Support", "pillow size", "ambassadors", "home fitting"]) {
       expect(html).toMatch(new RegExp(`<span class="sr-only -left-\\[10000px\\]">[^<]*${name}[^<]*</span>`));
     }
   });

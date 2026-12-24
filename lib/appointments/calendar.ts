@@ -1,4 +1,5 @@
 import { getGoogleAccessToken } from "./google-auth";
+import { HOME_VISIT_PLACE_LABEL, HOME_VISIT_VENUE, isHomeVisit, visitKindOf, type VisitKind } from "./home-visit";
 import { normalizePhone } from "./phone";
 import { matchAppointmentType, resolveAppointmentType } from "./type";
 import type { AppointmentSettings, AppointmentType } from "./settings";
@@ -11,6 +12,7 @@ import {
   buildEventInsertBody,
   sgtLocalToUtcMs,
   sgtParts,
+  widenByTravel,
 } from "./slots";
 
 const CAL_BASE = "https://www.googleapis.com/calendar/v3";
@@ -28,6 +30,7 @@ export type CalendarGuestEvent = {
   bookingUrl: string;
   typeLabel: string;
   guestDeclined: boolean;
+  visit: VisitKind;
 };
 
 export type EventState = "live" | "declined" | "cancelled" | "gone";
@@ -52,6 +55,7 @@ export type CalendarRangeEvent = {
   cancelled: boolean;
   readjustmentBookingId: string | null;
   partySize: number | null;
+  visit: VisitKind;
   siteBlock: boolean;
 };
 
@@ -87,6 +91,7 @@ export function resolveEventLocation(
   ev: Pick<GCalEvent, "location" | "extendedProperties">,
   locations: readonly LocationRef[],
 ): LocationRef | null {
+  if (isHomeVisit(ev.extendedProperties?.private)) return null;
   const stamped = ev.extendedProperties?.private?.[LOCATION_ID_PROP];
   if (stamped) {
     const byId = locations.find((l) => l.id === stamped);
@@ -157,6 +162,7 @@ export function mapGCalItemToRangeEvent(
   }
 
   const busy = isGCalBusyKind(ev, matched != null);
+  const visit = busy ? "studio" : visitKindOf(ev.extendedProperties?.private);
   const phone = extractPhoneFromEvent(ev);
   const guestName = extractGuestName(ev);
   const description = plainDescription(ev.description);
@@ -175,7 +181,8 @@ export function mapGCalItemToRangeEvent(
     eventType: ev.eventType ?? null,
     location: ev.location?.trim() || null,
     locationId: resolved?.id ?? null,
-    locationName: resolved?.name ?? null,
+    locationName: visit === "home" ? HOME_VISIT_PLACE_LABEL : (resolved?.name ?? null),
+    visit,
     guestName,
     phone,
     appointmentType: matched?.type ?? null,
@@ -240,8 +247,15 @@ export function extractPhoneFromEvent(ev: {
   summary?: string;
   description?: string;
   location?: string;
+  extendedProperties?: { private?: Record<string, string> };
 }): string | null {
-  const blob = [ev.description, ev.summary, ev.location].filter(Boolean).join("\n");
+  const home = isHomeVisit(ev.extendedProperties?.private);
+  if (home) {
+    const line = /^phone:\s*(.+)$/im.exec(plainDescription(ev.description) ?? "");
+    const stated = line && normalizePhone(line[1]!);
+    if (stated) return stated;
+  }
+  const blob = [ev.description, ev.summary, home ? null : ev.location].filter(Boolean).join("\n");
   const patterns = [
     /\+65[\s-]?\d{4}[\s-]?\d{4}/,
     /\b65[\s-]?\d{4}[\s-]?\d{4}\b/,
@@ -326,6 +340,7 @@ export function mapGCalItemToGuestEvent(
     bookingUrl: resolved.bookingUrl,
     typeLabel: resolved.label,
     guestDeclined: guestRsvp(ev) === "declined",
+    visit: visitKindOf(ev.extendedProperties?.private),
   };
 }
 
@@ -409,7 +424,7 @@ export function occupancyFromEvents(
   settings: AppointmentSettings,
   opts: { excludeEventId?: string } = {},
 ): Occupancy {
-  const occ: Occupancy = { blocks: [], seats: [] };
+  const occ: Occupancy = { blocks: [], seats: [], homeVisits: [] };
   for (const ev of items) {
     if (ev.id && ev.id === opts.excludeEventId) continue;
     if (ev.status === "cancelled" || ev.transparency === "transparent") continue;
@@ -420,8 +435,10 @@ export function occupancyFromEvents(
     if (!span) continue;
     const timed = Boolean(ev.start?.dateTime);
     const appointment = timed && eventType === "default" && matchAppointmentType(ev.summary, settings) != null;
-    if (appointment) occ.seats.push({ ...span, party: partySizeOf(ev.extendedProperties?.private) });
-    else occ.blocks.push(span);
+    const priv = ev.extendedProperties?.private;
+    if (!appointment) occ.blocks.push(span);
+    else if (isHomeVisit(priv)) occ.homeVisits.push(widenByTravel(span, settings));
+    else occ.seats.push({ ...span, party: partySizeOf(priv) });
   }
   return occ;
 }
@@ -434,11 +451,14 @@ export async function listOccupancy(
 ): Promise<Occupancy> {
   const id = encodeURIComponent(calendarId());
   const items: GCalEvent[] = [];
+  const travelReachMs = 2 * settings.homeVisitTravelMinutes * 60_000;
+  const timeMin = new Date(Date.parse(toGCalRfc3339(timeMinIso)) - travelReachMs).toISOString();
+  const timeMax = new Date(Date.parse(toGCalRfc3339(timeMaxIso)) + travelReachMs).toISOString();
   let pageToken: string | undefined;
   do {
     const qs = new URLSearchParams({
-      timeMin: toGCalRfc3339(timeMinIso),
-      timeMax: toGCalRfc3339(timeMaxIso),
+      timeMin,
+      timeMax,
       singleEvents: "true",
       maxResults: "2500",
     });
@@ -573,6 +593,7 @@ export type GuestBooking = {
   locationId: string | null;
   readjustmentBookingId: string | null;
   partySize: number;
+  visit: VisitKind;
   privateProps: Record<string, string>;
 };
 
@@ -587,9 +608,10 @@ export function toGuestBooking(ev: GCalEvent): GuestBooking | null {
     state: eventStateOf(ev),
     guestEmail: extractGuestEmail(ev),
     location: ev.location?.trim() || null,
-    locationId: priv[LOCATION_ID_PROP] ?? null,
+    locationId: isHomeVisit(priv) ? null : (priv[LOCATION_ID_PROP] ?? null),
     readjustmentBookingId: priv[READJUSTMENT_BOOKING_PROP] ?? null,
     partySize: partySizeOf(priv),
+    visit: visitKindOf(priv),
     privateProps: priv,
   };
 }
@@ -641,6 +663,7 @@ export async function moveEvent(
   location: { id: string; address: string },
   privateProps: Record<string, string>,
 ): Promise<void> {
+  if (isHomeVisit(privateProps)) return patchEventTimes(eventId, startIso, endIso);
   const id = encodeURIComponent(calendarId());
   const eid = encodeURIComponent(eventId);
   const res = await calFetch(`/calendars/${id}/events/${eid}?sendUpdates=all`, {
@@ -725,6 +748,8 @@ export async function stopCalendarChannel(channelId: string, resourceId: string)
 export function venueForEvent(
   location: string | null | undefined,
   settingsVenue: string,
+  visit: VisitKind,
 ): string {
+  if (visit === "home") return HOME_VISIT_VENUE;
   return location?.trim() || settingsVenue;
 }

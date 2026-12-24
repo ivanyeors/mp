@@ -20,6 +20,7 @@ const FEES = {
   measurement_premium: { msrp: 55, currency: "SGD" },
   measurement_basic: { msrp: 35, currency: "SGD" },
   readjustment: { msrp: 42, currency: "SGD" },
+  home_visit: { msrp: 25, currency: "SGD" },
 };
 
 const PRICES = { basic: "$129", premium: "$219", bolster: "$89" } as const;
@@ -39,6 +40,7 @@ function stubs(over: Partial<ChatKnowledgeDeps> = {}): Partial<ChatKnowledgeDeps
       { name: "Partner Clinic Tampines", address: "2 Sample Street, Singapore 500002" },
     ],
     readAvailability: async () => DEFAULT_APPOINTMENT_SETTINGS.availability,
+    readHomeVisits: async () => ({ enabled: false, leadDays: 2 }),
     ...over,
   };
 }
@@ -116,6 +118,38 @@ describe("buildChatKnowledge with every reader stubbed", () => {
     expect(k.text).toContain("from $129");
     expect(k.text).not.toContain("How do I choose my pillow size?");
     expect(k.text).not.toContain("Q:");
+  });
+});
+
+describe("Chat knowledge about home visits", () => {
+  const on = async () => ({ enabled: true, leadDays: 2 });
+  const withFee = (msrp: number) => async () => ({ ...FEES, home_visit: { msrp, currency: "SGD" } });
+
+  it("says nothing while they are off, or when the settings cannot be read", async () => {
+    for (const readHomeVisits of [async () => ({ enabled: false, leadDays: 2 }), async () => Promise.reject(new Error("db down"))]) {
+      const k = await build({ readHomeVisits });
+      expect(k.text).not.toMatch(/home visit|visit=home|call-out/i);
+      expect(k.missing).toEqual([]);
+    }
+  });
+
+  it("says how to book one, the notice and the fee paid in person while they are on", async () => {
+    const k = await build({ readHomeVisits: on }, ["locations"]);
+    expect(k.text).toContain("[Book a home visit](/appointments?type=customisation&visit=home)");
+    expect(k.links).toContain("/appointments?type=customisation&visit=home");
+    expect(k.text).toContain("Book at least 2 days ahead.");
+    expect(k.text).toContain("Home visit fee: $25 per visit, paid in person at the visit, never online.");
+    expect(k.text).toContain("Mpillow Studio Bugis");
+    expect(findClaims(k.text)).toEqual([]);
+  });
+
+  it("says there is no call-out fee at $0, and guesses no amount when the fee cannot be read", async () => {
+    const free = await build({ readHomeVisits: on, readServiceFees: withFee(0) }, ["locations"]);
+    expect(free.text).toContain("No call-out fee.");
+    expect(free.text).not.toContain("$");
+    const unread = await build({ readHomeVisits: on, readServiceFees: async () => Promise.reject(new Error("down")) }, ["locations"]);
+    expect(unread.text).toContain("paid in person at the visit; the team can confirm the amount");
+    expect(unread.text).not.toContain("$");
   });
 });
 

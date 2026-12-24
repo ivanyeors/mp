@@ -60,6 +60,7 @@ const booking = (kind: MyBooking["kind"], over: Partial<MyBooking> = {}): MyBook
   locationId: null,
   locationName: "Mpillow Studio",
   partySize: 1,
+  visit: "studio",
   changeable: true,
   feeDueAtVisit: null,
   orderItemId: kind === "readjustment" ? "i-premium" : null,
@@ -199,6 +200,16 @@ describe("AccountHome", () => {
     expect(at("washDay")).toBeGreaterThan(filled.indexOf('id="settings"'));
     expect(text(filled)).toContain("EarnCare");
     expect(text(empty)).not.toContain("Earn");
+  });
+});
+
+describe("Next visit: a home visit", () => {
+  it("is labelled Home visit where a studio's name goes", () => {
+    const next = booking("customisation", { visit: "home", locationName: "Home visit" });
+    const html = renderToStaticMarkup(
+      <NextVisitTile visits={{ next, upcoming: [next], readjustments: [], visitPoints: 50 }} links={{ bookings: "/b", book: "/a" }} />,
+    );
+    expect(text(html)).toMatch(/Customisation.*2:30.*· Home visit/i);
   });
 });
 

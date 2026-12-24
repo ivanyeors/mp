@@ -7,9 +7,10 @@
 // made up.
 //
 // The slide-ins quote Costings → Service fees in their policy copy, so the
-// three service fees are here too, at the migration's launch defaults.
+// three service fees are here too, at the migration's launch defaults. The
+// `home-visits-fee` scenario (landing.mjs) charges for the home visit.
 
-export default function slideInPages({ now }) {
+export default function slideInPages({ now, scenario }) {
   const at = (daysAgo) => new Date(now.getTime() - daysAgo * 86_400_000).toISOString();
 
   const heroTitle = { copy: { "en-US": { title: "Sleep made easy, every night" } } };
@@ -71,6 +72,7 @@ export default function slideInPages({ now }) {
         { key: "measurement_premium", msrp: 50, updated_at: at(30) },
         { key: "measurement_basic", msrp: 30, updated_at: at(30) },
         { key: "readjustment", msrp: 30, updated_at: at(30) },
+        { key: "home_visit", msrp: scenario === "home-visits-fee" ? 80 : 0, updated_at: at(30) },
       ],
       slide_in_page_publishes: [
         {

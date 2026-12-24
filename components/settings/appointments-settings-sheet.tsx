@@ -34,6 +34,11 @@ import type { Locale } from "@/lib/i18n/locales";
 import type { ResolvedLocation } from "@/lib/locations";
 import { cn } from "@/lib/utils";
 import { InfoTip } from "@/components/ui/info-tip";
+import {
+  HomeVisitSettings,
+  cappedHomeVisitSeats,
+  homeVisitSettingsError,
+} from "@/components/settings/home-visit-settings";
 
 type Props = {
   canEdit: boolean;
@@ -59,7 +64,7 @@ function SectionHeading({ title, hint, info }: { title: string; hint?: string; i
 
 const DAY_ORDER = [0, 1, 2, 3, 4, 5, 6] as const;
 
-type SheetTab = "locations" | "availability" | "booking" | "whatsapp" | "calendar";
+type SheetTab = "locations" | "availability" | "booking" | "whatsapp" | "calendar" | "home-visits";
 
 function AvailabilityEditor({
   value,
@@ -197,6 +202,7 @@ export function AppointmentsSettingsSheet({
   const [tab, setTab] = useState<SheetTab>("locations");
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const availabilityError = validateAvailability(draft.availability);
+  const homeVisitError = homeVisitSettingsError(draft);
   const pathname = usePathname() ?? "/";
   const locale = (getLocaleFromPathname(pathname) ?? "en-US") as Locale;
 
@@ -215,6 +221,7 @@ export function AppointmentsSettingsSheet({
 
   const [serviceFees, setServiceFees] = useState<{
     readjustment: number;
+    homeVisit: number;
     freeVisits: number;
     freeWindowDays: number;
   } | null>(null);
@@ -227,6 +234,7 @@ export function AppointmentsSettingsSheet({
         if (!alive || !d?.ok) return;
         setServiceFees({
           readjustment: d.services.readjustment.msrp,
+          homeVisit: d.services.home_visit.msrp,
           freeVisits: d.readjustmentPolicy.freeVisits,
           freeWindowDays: d.readjustmentPolicy.freeWindowDays,
         });
@@ -241,6 +249,11 @@ export function AppointmentsSettingsSheet({
     if (availabilityError) {
       setTab("availability");
       toast.error(availabilityError);
+      return;
+    }
+    if (homeVisitError) {
+      setTab("home-visits");
+      toast.error(homeVisitError);
       return;
     }
     setSaving(true);
@@ -261,6 +274,13 @@ export function AppointmentsSettingsSheet({
           slotOfferCount: draft.slotOfferCount,
           showCancelled: draft.showCancelled,
           availability: draft.availability,
+          homeVisitsEnabled: draft.homeVisitsEnabled,
+          homeVisitMinutes: draft.homeVisitMinutes,
+          homeVisitExtraPersonMinutes: draft.homeVisitExtraPersonMinutes,
+          homeVisitTravelMinutes: draft.homeVisitTravelMinutes,
+          homeVisitLeadDays: draft.homeVisitLeadDays,
+          homeVisitSeats: cappedHomeVisitSeats(draft),
+          homeVisitExcludedSectors: draft.homeVisitExcludedSectors,
         }),
       });
       const json = (await res.json()) as {
@@ -291,7 +311,8 @@ export function AppointmentsSettingsSheet({
         <SheetHeader>
           <SheetTitle>Appointment settings</SheetTitle>
           <SheetDescription>
-            Locations, weekly hours, booking links, WhatsApp slot rules and calendar display.
+            Locations, weekly hours, booking links, WhatsApp slot rules, calendar display and home
+            visits.
             Blocks are added on the calendar.
           </SheetDescription>
         </SheetHeader>
@@ -309,6 +330,7 @@ export function AppointmentsSettingsSheet({
                 ["booking", "Booking"],
                 ["whatsapp", "WhatsApp"],
                 ["calendar", "Calendar"],
+                ["home-visits", "Home visits"],
               ] as [SheetTab, string][]
             ).map(([id, label]) => (
               <TabsTrigger
@@ -317,6 +339,7 @@ export function AppointmentsSettingsSheet({
                 className={cn(
                   "min-h-10 shrink-0 px-3 md:min-h-7",
                   id === "availability" && availabilityError && "text-destructive",
+                  id === "home-visits" && homeVisitError && "text-destructive",
                 )}
               >
                 {label}
@@ -324,288 +347,305 @@ export function AppointmentsSettingsSheet({
             ))}
           </TabsList>
 
-          <fieldset disabled={!canEdit} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-1 pb-2">
-            <TabsContent value="locations" className="space-y-3">
-              <SectionHeading
-                title="Bookable locations"
-                hint={`${bookableCount} of ${addressed.length} taking bookings.${canEdit ? " Switches apply at once." : ""}`}
-              />
-              {addressed.length === 0 ? (
-                <p className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
-                  No locations with an address yet.{" "}
-                  <Link
-                    className="underline underline-offset-2"
-                    href={withLocale("/settings/partners", locale)}
-                  >
-                    Add one on the Partners page
-                  </Link>
-                  .
-                </p>
-              ) : (
-                <ul className="divide-y divide-border rounded-md border border-border">
-                  {addressed.map((loc) => {
-                    const busy = togglingId === loc.id;
-                    return (
-                      <li key={loc.id}>
-                        <label
-                          htmlFor={`bookable-${loc.id}`}
-                          className={cn(
-                            "flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 transition-colors active:bg-press",
-                            busy && "opacity-70",
-                          )}
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-center gap-2">
-                              <span
-                                aria-hidden
-                                className="mp-loc-dot"
-                                style={{ backgroundColor: colors.get(loc.id) }}
-                              />
-                              <span className="truncate text-sm font-medium">{loc.name}</span>
-                              <span className="shrink-0 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                                {loc.type === "own" ? "Own studio" : "Partner"}
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-1 pb-2">
+            <fieldset disabled={!canEdit} className="min-w-0">
+              <TabsContent value="locations" className="space-y-3">
+                <SectionHeading
+                  title="Bookable locations"
+                  hint={`${bookableCount} of ${addressed.length} taking bookings.${canEdit ? " Switches apply at once." : ""}`}
+                />
+                {addressed.length === 0 ? (
+                  <p className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
+                    No locations with an address yet.{" "}
+                    <Link
+                      className="underline underline-offset-2"
+                      href={withLocale("/settings/partners", locale)}
+                    >
+                      Add one on the Partners page
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border rounded-md border border-border">
+                    {addressed.map((loc) => {
+                      const busy = togglingId === loc.id;
+                      return (
+                        <li key={loc.id}>
+                          <label
+                            htmlFor={`bookable-${loc.id}`}
+                            className={cn(
+                              "flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 transition-colors active:bg-press",
+                              busy && "opacity-70",
+                            )}
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center gap-2">
+                                <span
+                                  aria-hidden
+                                  className="mp-loc-dot"
+                                  style={{ backgroundColor: colors.get(loc.id) }}
+                                />
+                                <span className="truncate text-sm font-medium">{loc.name}</span>
+                                <span className="shrink-0 rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                  {loc.type === "own" ? "Own studio" : "Partner"}
+                                </span>
+                              </span>
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {loc.address}
                               </span>
                             </span>
-                            <span className="block truncate text-xs text-muted-foreground">
-                              {loc.address}
-                            </span>
-                          </span>
-                          <Switch
-                            id={`bookable-${loc.id}`}
-                            checked={loc.bookable}
-                            disabled={busy}
-                            aria-label={`${loc.name}: taking bookings`}
-                            onCheckedChange={(checked) => void toggle(loc, checked)}
-                          />
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </TabsContent>
+                            <Switch
+                              id={`bookable-${loc.id}`}
+                              checked={loc.bookable}
+                              disabled={busy}
+                              aria-label={`${loc.name}: taking bookings`}
+                              onCheckedChange={(checked) => void toggle(loc, checked)}
+                            />
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </TabsContent>
 
-            <TabsContent value="availability" className="space-y-3">
-              <SectionHeading
-                title="Weekly hours (SGT)"
-                info="One shared schedule for every location, like Google Calendar's appointment availability."
-                hint={canEdit ? "Saved with the button below." : undefined}
-              />
-              <AvailabilityEditor
-                value={draft.availability}
-                onChange={(availability) => setDraft((p) => ({ ...p, availability }))}
-                readOnly={!canEdit}
-              />
-              {availabilityError ? (
-                <p role="alert" className="text-xs text-destructive">
-                  {availabilityError}
-                </p>
-              ) : null}
-              <div className="grid gap-1.5">
-                <Label htmlFor="duration">Appointment length (minutes)</Label>
-                <Input
-                  id="duration"
-                  type="number"
-                  min={15}
-                  max={240}
-                  value={draft.durationMinutes}
-                  onChange={(e) =>
-                    setDraft((p) => ({
-                      ...p,
-                      durationMinutes: Number(e.target.value) || 60,
-                    }))
-                  }
+              <TabsContent value="availability" className="space-y-3">
+                <SectionHeading
+                  title="Weekly hours (SGT)"
+                  info="One shared schedule for every location, like Google Calendar's appointment availability."
+                  hint={canEdit ? "Saved with the button below." : undefined}
                 />
-                <p className="text-xs text-muted-foreground">
-                  Slots step by this length inside each window; a slot must end within its window.
-                </p>
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="slot-capacity">People per time slot</Label>
-                <Input
-                  id="slot-capacity"
-                  type="number"
-                  min={1}
-                  max={MAX_SLOT_CAPACITY}
-                  value={draft.slotCapacity}
-                  onChange={(e) =>
-                    setDraft((p) => ({
-                      ...p,
-                      slotCapacity: Math.min(MAX_SLOT_CAPACITY, Math.max(1, Math.round(Number(e.target.value)) || 1)),
-                    }))
-                  }
-                  aria-describedby="slot-capacity-hint"
+                <AvailabilityEditor
+                  value={draft.availability}
+                  onChange={(availability) => setDraft((p) => ({ ...p, availability }))}
+                  readOnly={!canEdit}
                 />
-                <p id="slot-capacity-hint" className="text-xs text-muted-foreground">
-                  How many people the team measures at the same time. A bigger party books the next slot too:
-                  with 2, a party of 3 takes two slots back to back.
-                </p>
-              </div>
-            </TabsContent>
-
-            <TabsContent value="booking" className="space-y-4">
-              <SectionHeading title="Booking" hint={canEdit ? "Saved with the button below." : undefined} />
-              <div className="grid gap-1.5">
-                <Label htmlFor="venue">Default venue</Label>
-                <Input
-                  id="venue"
-                  value={draft.venue}
-                  onChange={(e) => setDraft((p) => ({ ...p, venue: e.target.value }))}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Used in reminders when an event carries no location.
-                </p>
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="cust-url">Customisation booking URL</Label>
-                <Input
-                  id="cust-url"
-                  value={draft.customisationBookingUrl}
-                  onChange={(e) =>
-                    setDraft((p) => ({ ...p, customisationBookingUrl: e.target.value }))
-                  }
-                />
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="readj-url">Re-adjustment booking URL</Label>
-                <Input
-                  id="readj-url"
-                  value={draft.readjustmentBookingUrl}
-                  onChange={(e) =>
-                    setDraft((p) => ({ ...p, readjustmentBookingUrl: e.target.value }))
-                  }
-                />
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="cust-match">Customisation summary match</Label>
-                <Input
-                  id="cust-match"
-                  value={draft.customisationSummaryMatch}
-                  onChange={(e) =>
-                    setDraft((p) => ({
-                      ...p,
-                      customisationSummaryMatch: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="readj-match">Re-adjustment summary match</Label>
-                <Input
-                  id="readj-match"
-                  value={draft.readjustmentSummaryMatch}
-                  onChange={(e) =>
-                    setDraft((p) => ({
-                      ...p,
-                      readjustmentSummaryMatch: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-              {serviceFees ? (
-                <p className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
-                  Re-adjustment fee{" "}
-                  <span className="font-medium text-foreground tabular-nums">
-                    ${serviceFees.readjustment.toFixed(2)}
-                  </span>
-                  {serviceFees.freeVisits > 0
-                    ? `, with ${serviceFees.freeVisits} free visit${serviceFees.freeVisits === 1 ? "" : "s"} within ${serviceFees.freeWindowDays} days of purchase for Premium Mpillow`
-                    : ", with no complimentary visits"}
-                  . Collected in person at the visit, not online.{" "}
-                  <Link
-                    href={withLocale("/settings/costings/services", locale)}
-                    className="underline underline-offset-4"
-                  >
-                    Edit in Costings → Service fees
-                  </Link>
-                </p>
-              ) : null}
-            </TabsContent>
-
-            <TabsContent value="whatsapp" className="space-y-4">
-              <SectionHeading
-                title="Notifications"
-                info="The master switch for every automated WhatsApp message."
-              />
-              <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
-                <div className="space-y-1">
-                  <Label htmlFor="wa-enabled">WhatsApp notifications</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Booking confirmations, day-before reminders, morning-of nudges,
-                    and replies to Confirm or Reschedule. Off pauses all of them.
-                    Bookings, calendar events and email invites are unaffected.
+                {availabilityError ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {availabilityError}
+                  </p>
+                ) : null}
+                <div className="grid gap-1.5">
+                  <Label htmlFor="duration">Appointment length (minutes)</Label>
+                  <Input
+                    id="duration"
+                    type="number"
+                    min={15}
+                    max={240}
+                    value={draft.durationMinutes}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        durationMinutes: Number(e.target.value) || 60,
+                      }))
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Slots step by this length inside each window; a slot must end within its window.
                   </p>
                 </div>
-                <Switch
-                  id="wa-enabled"
-                  checked={draft.whatsappEnabled}
-                  onCheckedChange={(next) =>
-                    setDraft((p) => ({ ...p, whatsappEnabled: next }))
-                  }
-                  aria-label="WhatsApp appointment notifications"
-                />
-              </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="slot-capacity">People per time slot</Label>
+                  <Input
+                    id="slot-capacity"
+                    type="number"
+                    min={1}
+                    max={MAX_SLOT_CAPACITY}
+                    value={draft.slotCapacity}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        slotCapacity: Math.min(MAX_SLOT_CAPACITY, Math.max(1, Math.round(Number(e.target.value)) || 1)),
+                      }))
+                    }
+                    aria-describedby="slot-capacity-hint"
+                  />
+                  <p id="slot-capacity-hint" className="text-xs text-muted-foreground">
+                    How many people the team measures at the same time. A bigger party books the next slot too:
+                    with 2, a party of 3 takes two slots back to back.
+                  </p>
+                </div>
+              </TabsContent>
 
-              <SectionHeading
-                title="WhatsApp slot offers"
-                hint={`How reschedule offers are built.${canEdit ? " Saved with the button below." : ""}`}
-              />
-              <div className="grid gap-1.5">
-                <Label htmlFor="lookahead">Slot lookahead (days)</Label>
-                <Input
-                  id="lookahead"
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={draft.slotLookaheadDays}
-                  onChange={(e) =>
-                    setDraft((p) => ({
-                      ...p,
-                      slotLookaheadDays: Number(e.target.value) || 14,
-                    }))
-                  }
-                />
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="offer-count">Slots offered</Label>
-                <Input
-                  id="offer-count"
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={draft.slotOfferCount}
-                  onChange={(e) =>
-                    setDraft((p) => ({
-                      ...p,
-                      slotOfferCount: Number(e.target.value) || 3,
-                    }))
-                  }
-                />
-              </div>
-            </TabsContent>
+              <TabsContent value="booking" className="space-y-4">
+                <SectionHeading title="Booking" hint={canEdit ? "Saved with the button below." : undefined} />
+                <div className="grid gap-1.5">
+                  <Label htmlFor="venue">Default venue</Label>
+                  <Input
+                    id="venue"
+                    value={draft.venue}
+                    onChange={(e) => setDraft((p) => ({ ...p, venue: e.target.value }))}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Used in reminders when an event carries no location.
+                  </p>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="cust-url">Customisation booking URL</Label>
+                  <Input
+                    id="cust-url"
+                    value={draft.customisationBookingUrl}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, customisationBookingUrl: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="readj-url">Re-adjustment booking URL</Label>
+                  <Input
+                    id="readj-url"
+                    value={draft.readjustmentBookingUrl}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, readjustmentBookingUrl: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="cust-match">Customisation summary match</Label>
+                  <Input
+                    id="cust-match"
+                    value={draft.customisationSummaryMatch}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        customisationSummaryMatch: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="readj-match">Re-adjustment summary match</Label>
+                  <Input
+                    id="readj-match"
+                    value={draft.readjustmentSummaryMatch}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        readjustmentSummaryMatch: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+                {serviceFees ? (
+                  <p className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
+                    Re-adjustment fee{" "}
+                    <span className="font-medium text-foreground tabular-nums">
+                      ${serviceFees.readjustment.toFixed(2)}
+                    </span>
+                    {serviceFees.freeVisits > 0
+                      ? `, with ${serviceFees.freeVisits} free visit${serviceFees.freeVisits === 1 ? "" : "s"} within ${serviceFees.freeWindowDays} days of purchase for Premium Mpillow`
+                      : ", with no complimentary visits"}
+                    . Collected in person at the visit, not online.{" "}
+                    <Link
+                      href={withLocale("/settings/costings/services", locale)}
+                      className="underline underline-offset-4"
+                    >
+                      Edit in Costings → Service fees
+                    </Link>
+                  </p>
+                ) : null}
+              </TabsContent>
 
-            <TabsContent value="calendar" className="space-y-4">
-              <SectionHeading title="Calendar" hint={canEdit ? "Saved with the button below." : undefined} />
-              <label
-                htmlFor="show-cancelled"
-                className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-md border border-border px-3 py-2 transition-colors active:bg-press"
-              >
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium">Show cancelled appointments</span>
-                  <span className="block text-xs text-muted-foreground">
-                    Struck-through on the calendar. Off keeps cancellations out of the grid.
+              <TabsContent value="whatsapp" className="space-y-4">
+                <SectionHeading
+                  title="Notifications"
+                  info="The master switch for every automated WhatsApp message."
+                />
+                <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="wa-enabled">WhatsApp notifications</Label>
+                    <p className="text-sm text-muted-foreground">
+                      Booking confirmations, day-before reminders, morning-of nudges,
+                      and replies to Confirm or Reschedule. Off pauses all of them.
+                      Bookings, calendar events and email invites are unaffected.
+                    </p>
+                  </div>
+                  <Switch
+                    id="wa-enabled"
+                    checked={draft.whatsappEnabled}
+                    onCheckedChange={(next) =>
+                      setDraft((p) => ({ ...p, whatsappEnabled: next }))
+                    }
+                    aria-label="WhatsApp appointment notifications"
+                  />
+                </div>
+
+                <SectionHeading
+                  title="WhatsApp slot offers"
+                  hint={`How reschedule offers are built.${canEdit ? " Saved with the button below." : ""}`}
+                />
+                <div className="grid gap-1.5">
+                  <Label htmlFor="lookahead">Slot lookahead (days)</Label>
+                  <Input
+                    id="lookahead"
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={draft.slotLookaheadDays}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        slotLookaheadDays: Number(e.target.value) || 14,
+                      }))
+                    }
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="offer-count">Slots offered</Label>
+                  <Input
+                    id="offer-count"
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={draft.slotOfferCount}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        slotOfferCount: Number(e.target.value) || 3,
+                      }))
+                    }
+                  />
+                </div>
+              </TabsContent>
+
+              <TabsContent value="calendar" className="space-y-4">
+                <SectionHeading title="Calendar" hint={canEdit ? "Saved with the button below." : undefined} />
+                <label
+                  htmlFor="show-cancelled"
+                  className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-md border border-border px-3 py-2 transition-colors active:bg-press"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium">Show cancelled appointments</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Struck-through on the calendar. Off keeps cancellations out of the grid.
+                    </span>
                   </span>
-                </span>
-                <Switch
-                  id="show-cancelled"
-                  checked={draft.showCancelled}
-                  onCheckedChange={(checked) =>
-                    setDraft((p) => ({ ...p, showCancelled: checked }))
-                  }
+                  <Switch
+                    id="show-cancelled"
+                    checked={draft.showCancelled}
+                    onCheckedChange={(checked) =>
+                      setDraft((p) => ({ ...p, showCancelled: checked }))
+                    }
+                  />
+                </label>
+              </TabsContent>
+
+              <TabsContent value="home-visits" className="space-y-4">
+                <SectionHeading
+                  title="Home visits"
+                  info="A customisation appointment at the customer's home instead of a studio. The team measures and customises on the customer's own bed."
+                  hint={canEdit ? "Saved with the button below." : undefined}
                 />
-              </label>
-            </TabsContent>
-          </fieldset>
+                <HomeVisitSettings
+                  draft={draft}
+                  onPatch={(patch) => setDraft((p) => ({ ...p, ...patch }))}
+                  canEdit={canEdit}
+                  fee={serviceFees?.homeVisit ?? null}
+                  feesHref={withLocale("/settings/costings/services", locale)}
+                />
+              </TabsContent>
+            </fieldset>
+          </div>
         </Tabs>
 
         {canEdit ? (

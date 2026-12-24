@@ -7,7 +7,7 @@ import { computeOrderTotal, computeTax, resolveTaxRuleForRegion } from "@/lib/ec
 import type { StockVariant } from "@/lib/ecommerce/inventory-deduction";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/lib/i18n/locales";
 import { getLocation } from "@/lib/locations";
-import { SERVICE_LABELS, SERVICE_SKUS, loadServicePrices, type ServicePrices } from "@/lib/pricing/service-prices";
+import { SERVICE_LABELS, SERVICE_SKUS, isServiceOffered, loadServicePrices, type ServicePrices } from "@/lib/pricing/service-prices";
 import { toShippableLine } from "@/lib/shipping/lines";
 import { quoteShippingMethods } from "@/lib/shipping/quote";
 import { collectionAddress, isSelfCollect, methodDeliversTo } from "@/lib/shipping/self-collect";
@@ -230,6 +230,9 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
   if (services.length > 0) {
     servicePrices = await loadServicePrices(admin);
     for (const s of services) {
+      if (!isServiceOffered(s.key, servicePrices[s.key].msrp)) {
+        return refuse(400, `The ${SERVICE_LABELS[s.key]} is $0 in Costings → Service fees, so there is nothing to charge. Remove it to continue.`);
+      }
       lines.push({
         kind: "service",
         serviceKey: s.key,

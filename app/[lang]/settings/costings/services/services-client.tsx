@@ -22,7 +22,7 @@ import {
   READJUSTMENT_POLICY_LIMITS,
   SERVICE_KEYS,
   SERVICE_LABELS,
-  isValidReadjustmentFeeCents,
+  isValidServiceFeeCents,
   type ReadjustmentPolicy,
   type ServiceKey,
   type ServicePrices,
@@ -36,6 +36,8 @@ const CHARGED_WHEN: Record<ServiceKey, string> = {
   measurement_basic: "staff measure a Basic Mpillow customer. Mbolster has no measurement fee.",
   readjustment:
     "a re-adjustment isn't complimentary. It is the amount quoted to the customer when they book, and Staff collect it in person at the visit with a Staff order. It is never charged online.",
+  home_visit:
+    "the pillow team customises a pillow at the customer's home. It is the amount quoted to the customer when they book, and Staff collect it in person at the visit with a Staff order. It is never charged online. $0 means there is no home visit fee.",
 };
 
 type Draft = {
@@ -104,7 +106,7 @@ export default function ServiceFeesClient({
     for (const key of SERVICE_KEYS) {
       const msrp = toCents(draft.services[key].msrp);
       if (msrp == null) out[`${key}.msrp`] = "Enter a price, e.g. 50.00";
-      else if (key === "readjustment" && !isValidReadjustmentFeeCents(msrp)) {
+      else if (!isValidServiceFeeCents(key, msrp)) {
         out[`${key}.msrp`] = "Enter $0, or $0.50 or more. Card payments can't be smaller.";
       }
       const cost = draft.services[key].cost.trim();
@@ -164,7 +166,7 @@ export default function ServiceFeesClient({
         <div className="flex items-center gap-1.5">
           <h1>Service fees</h1>
           <InfoTip label="About Service fees">
-            What customers pay for measurement and re-adjustment, set like everything else in{" "}
+            What customers pay for measurement, re-adjustment and home visits, set like everything else in{" "}
             <Link href={withLocale("/settings/costings", locale)} className="underline underline-offset-4">
               Costings
             </Link>

@@ -120,3 +120,8 @@ than being simply free or busy.
 - Still last-writer-wins: two submits racing for the last seats of a slot can
   both pass the count (the existing `ponytail:` note in the book route).
 
+## Amendment (2026-12-23): a Home visit has no Location
+
+ADR 0077 adds the **Home visit**: a customisation booking at the customer's home. Its event carries
+`mpVisit = "home"` and the customer's address instead of a Location's, and it takes seats from the
+studio slots it overlaps, travel included.

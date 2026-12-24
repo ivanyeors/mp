@@ -17,12 +17,15 @@ export const APPOINTMENTS_PAGE_GUIDE: PageGuide = {
     {
       id: "see-appointment",
       title: "See who is booked",
-      summary: "Find an appointment on the calendar and read the guest's details.",
+      summary: "Find an appointment on the calendar, read the guest's details and see where a home visit is.",
       steps: [
         { text: "Open Appointments. The calendar opens in Week view.", go: APPOINTMENTS },
         { text: "Press Day, Week or Month to change the view. Use the arrows and Today to move through the dates." },
         { text: "Press an appointment. A panel opens with the Guest, Phone, When, Type, Party size, Status and Location." },
         { text: "Appointments come from Google Calendar and are read-only here. Open Legend & tips to see what each colour and icon means." },
+        { text: "A house icon marks a home visit, where a studio booking has a coloured dot. Its panel shows Where, Visit length and Travel time. The unit and any access notes are in the Description." },
+        { text: "Press the address under Where to open it in Google Maps." },
+        { text: "The striped band before and after a home visit, marked Travel, is time kept free for the team to get there and back. It is not a booking, and the customer does not see it. Month view leaves it out." },
       ],
     },
     {
@@ -61,6 +64,31 @@ export const APPOINTMENTS_PAGE_GUIDE: PageGuide = {
         { text: "Set Appointment length (minutes) and People per time slot." },
         { text: "Press Save." },
         { text: "For a quick change, drag over the hours on one day of the calendar. The bar then offers a button that starts with Set and names the weekday. Press it and that weekday keeps those hours every week." },
+      ],
+    },
+    {
+      id: "home-visit-settings",
+      title: "Offer home visits",
+      summary: "Let customers book the team to come to their home, and set how long a visit takes, how far ahead it is booked and where you go.",
+      needs: NEEDS_EDIT,
+      steps: [
+        { text: "Open Appointments and press Appointment settings.", go: APPOINTMENTS },
+        {
+          text: "Press the Home visits tab.",
+          shot: {
+            id: "appointments-home-visit-settings",
+            path: "/settings/appointments",
+            alt: "The Home visits tab of Appointment settings, with the Offer home visits switch and the visit length, extra person and travel times.",
+            clicks: ["Appointment settings", "Home visits"],
+            crop: "dialog",
+            tolerate: NO_CALENDAR,
+          },
+        },
+        { text: "Switch Offer home visits on. The home page section, the home fitting page and the choice in booking appear together. Switching it off only stops new bookings. Visits already booked stay and can still be moved." },
+        { text: "Set Visit length, Each extra person and Travel time kept free before and after. The example below the numbers shows what a visit for 2 people comes to. A new travel time also applies to visits already booked." },
+        { text: "Set Earliest booking (days ahead), and Team members on a home visit: how many fewer people the studio takes while they are out. It cannot be more than People per time slot." },
+        { text: "Under Areas we don't visit, type the first two digits of a postal code and press Add area. Press the cross on an area to visit it again." },
+        { text: "Press Save." },
       ],
     },
     {
@@ -136,12 +164,15 @@ export const APPOINTMENTS_PAGE_GUIDE: PageGuide = {
   ],
   goodToKnow: [
     "This page has no button to book or move an appointment. Customers book on the website, and the booking then shows here from Google Calendar.",
-    "Every location shares one set of hours. The location only sets the address of the booking.",
+    "Every location shares one set of hours, and a home visit must start and end within them. The location only sets the address of the booking.",
+    "A home visit is not at a location, so it is not counted in the Locations figure.",
+    "A home visit's address is kept on its Google Calendar event only. If the event is deleted, the address is gone.",
+    "The home visit fee is set in Costings, under Service fees, and is taken at the visit on a Staff order.",
     "All hours are in Singapore time (SGT).",
     "Location switches apply at once. Everything else in Appointment settings is saved with Save.",
     "The re-adjustment fee is set in Costings, under Service fees. A fee that was not paid online is collected at the visit on a Staff order.",
     "Turning WhatsApp notifications off does not change bookings, calendar events or email invites.",
   ],
   related: ["partners", "costings-services", "orders", "results"],
-  keywords: ["booking", "calendar", "schedule", "opening hours", "availability", "block time", "re-adjustment", "WhatsApp"],
+  keywords: ["booking", "calendar", "schedule", "opening hours", "availability", "block time", "re-adjustment", "WhatsApp", "home visit", "home fitting", "travel"],
 };

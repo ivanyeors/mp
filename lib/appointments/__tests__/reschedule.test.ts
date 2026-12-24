@@ -10,6 +10,10 @@ const h = vi.hoisted(() => ({
   updates: [] as Row[],
   lookups: [] as string[],
   move: vi.fn(async () => {}),
+  patch: vi.fn(async () => {}),
+  homeFree: vi.fn(async () => true),
+  homeVisitsEnabled: true,
+  homeVisitLeadDays: 2,
   free: vi.fn(async () => true),
   offerable: vi.fn(() => true),
   location: { id: "loc-2", name: "Mpillow Studio", address: "1 Studio Rd", bookable: true } as Row | null,
@@ -20,8 +24,8 @@ const h = vi.hoisted(() => ({
   telegram: vi.fn(async () => "sent"),
 }));
 
-vi.mock("@/lib/appointments/calendar", () => ({ getGuestBooking: async () => h.event, moveEvent: h.move }));
-vi.mock("@/lib/appointments/book-slot", () => ({ hasRoomFor: h.free }));
+vi.mock("@/lib/appointments/calendar", () => ({ getGuestBooking: async () => h.event, moveEvent: h.move, patchEventTimes: h.patch }));
+vi.mock("@/lib/appointments/book-slot", () => ({ hasRoomFor: h.free, hasRoomForHomeVisit: h.homeFree }));
 vi.mock("@/lib/appointments/slots", async (real) => ({
   ...(await real<typeof import("@/lib/appointments/slots")>()),
   isOfferableSlot: h.offerable,
@@ -32,6 +36,8 @@ vi.mock("@/lib/appointments/settings-store", async () => {
     getAppointmentSettings: async () => ({
       ...DEFAULT_APPOINTMENT_SETTINGS,
       whatsappEnabled: true,
+      homeVisitsEnabled: h.homeVisitsEnabled,
+      homeVisitLeadDays: h.homeVisitLeadDays,
       customisationSummaryMatch: "Customisation",
       readjustmentSummaryMatch: "Re-adjustment",
     }),
@@ -102,6 +108,11 @@ beforeEach(() => {
   h.updates = [];
   h.lookups = [];
   h.move.mockClear();
+  h.patch.mockClear();
+  h.homeFree.mockReset();
+  h.homeFree.mockResolvedValue(true);
+  h.homeVisitsEnabled = true;
+  h.homeVisitLeadDays = 2;
   h.free.mockReset();
   h.free.mockResolvedValue(true);
   h.offerable.mockReset();
@@ -281,5 +292,93 @@ describe("rescheduleOwnBooking", () => {
     await rescheduleOwnBooking(REQ, ME, DAY_BEFORE, admin);
     expect(h.dayBefore).not.toHaveBeenCalled();
     expect(h.morningOf).not.toHaveBeenCalled();
+  });
+});
+
+describe("rescheduleOwnBooking: a home visit", () => {
+  const ADDRESS = "Blk 123 Example Street 4, #05-67, Singapore 560123";
+  const at = (day: number, hour: number, minute = 0) => new Date(Date.UTC(2026, 10, day, hour - 8, minute)).toISOString();
+  const NOW = new Date(at(24, 11));
+  const visit = (extra: Row = {}) =>
+    customisation({
+      summary: "Ada Tan - Customisation (Home visit)",
+      startsAt: at(28, 10),
+      endsAt: at(28, 12),
+      location: ADDRESS,
+      locationId: null,
+      partySize: 2,
+      visit: "home",
+      privateProps: { mpVisit: "home", mpPartySize: "2" },
+      ...extra,
+    });
+  const move = (startIso: string, extra: Row = {}, now = NOW) =>
+    rescheduleOwnBooking({ eventId: "ev-1", startIso, ...extra }, ME, now, admin);
+
+  beforeEach(() => {
+    h.event = visit();
+  });
+
+  it("moves the start and end only, for its whole length, and answers with Home visit", async () => {
+    expect(await move(at(27, 14))).toEqual({
+      ok: true,
+      startsAt: at(27, 14),
+      endsAt: at(27, 16),
+      locationName: "Home visit",
+      partySize: 2,
+    });
+    expect(h.patch.mock.calls).toEqual([["ev-1", at(27, 14), at(27, 16)]]);
+    expect(h.move).not.toHaveBeenCalled();
+    expect(h.homeFree).toHaveBeenCalledWith(at(27, 14), 2, expect.any(Object), {
+      excludeEventId: "ev-1",
+      moving: { spanMinutes: 120 },
+    });
+    expect(h.updateReminder).toHaveBeenCalledWith(
+      "ev-1",
+      { status: "rescheduled", starts_at: at(27, 14), offered_slots: null },
+      "reminded",
+    );
+  });
+
+  it("keeps a length Staff changed by hand", async () => {
+    h.event = visit({ endsAt: at(28, 13) });
+    expect(await move(at(27, 14))).toMatchObject({ endsAt: at(27, 17) });
+  });
+
+  it("can still move while home visits are switched off", async () => {
+    h.homeVisitsEnabled = false;
+    expect((await move(at(27, 14))).ok).toBe(true);
+  });
+
+  it("refuses a time inside the notice days, off the steps, or ending after closing", async () => {
+    for (const startIso of [at(25, 14), at(27, 14, 30), at(27, 18), "soon"]) {
+      expect(await move(startIso)).toEqual({ ok: false, reason: "not_bookable" });
+    }
+    expect((await move(at(26, 14))).ok).toBe(true);
+    expect(h.patch).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a time with no room, a Location, and a change on the visit day", async () => {
+    h.homeFree.mockResolvedValue(false);
+    expect(await move(at(27, 14))).toEqual({ ok: false, reason: "taken" });
+    h.homeFree.mockResolvedValue(true);
+    expect(await move(at(27, 14), { locationId: "loc-2" })).toEqual({ ok: false, reason: "home_visit_place" });
+    expect(await move(at(30, 14), {}, new Date(at(28, 1)))).toEqual({ ok: false, reason: "closed" });
+    expect(h.patch).not.toHaveBeenCalled();
+    expect(h.updateReminder).not.toHaveBeenCalled();
+  });
+
+  it("sends a missed reminder with \"your home\" and the home label, never a studio or the address", async () => {
+    h.homeVisitLeadDays = 0;
+    await move(at(25, 14));
+    expect(h.dayBefore).toHaveBeenCalledWith(expect.objectContaining({ typeLabel: "home customisation" }), NOW);
+    await move(at(24, 14));
+    expect(h.morningOf).toHaveBeenCalledWith(expect.objectContaining({ venue: "your home" }), NOW);
+    expect(JSON.stringify([h.dayBefore.mock.calls, h.morningOf.mock.calls])).not.toMatch(/Example Street|Studio Rd/);
+  });
+
+  it("still needs a Location for a studio visit", async () => {
+    h.event = customisation({ visit: "studio" });
+    expect(await move(REQ.startIso)).toEqual({ ok: false, reason: "location_required" });
+    expect(h.move).not.toHaveBeenCalled();
   });
 });

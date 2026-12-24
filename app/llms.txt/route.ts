@@ -1,3 +1,4 @@
+import { loadHomeVisitOffer } from "@/lib/appointments/home-visit-offer";
 import { getProducts } from "@/lib/ecommerce/products";
 import { buildLlmsIndex } from "@/lib/seo/llms-index";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
@@ -14,7 +15,7 @@ export async function GET() {
     // ponytail: llms.txt still useful without product list
   }
 
-  const content = buildLlmsIndex(products);
+  const content = buildLlmsIndex(products, { homeVisitsOn: (await loadHomeVisitOffer()).enabled });
 
   return new Response(content, {
     headers: {
