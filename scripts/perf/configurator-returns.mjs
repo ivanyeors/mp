@@ -5,17 +5,20 @@
  * the paired build, and Staff assist. Prints one line per case, with no
  * timings, so two builds can be compared with `diff`; exits 1 if a case fails.
  *
- * ONLY runs the cases whose name holds it. SHOTS is a folder for the maker's screenshots.
+ * ONLY runs the cases whose name holds it; name a path, since the cases of one path build on each other. SHOTS is a folder for the maker's screenshots.
  *
  * Usage: node scripts/perf/configurator-returns.mjs <origin> <mobile|desktop> <stand-in database origin>
- * Lab builds only: it saves Drafts.
+ * It saves Drafts, so it refuses an app that does not run on that database.
  */
+import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { dismissNotice, stepOf, walk } from "./configurator-walk.mjs";
+import { mustRunOnStandIn } from "./stand-in.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const [origin, profile = "desktop", database] = process.argv.slice(2);
+await mustRunOnStandIn(origin, database);
 const browser = await chromium.launch();
 let failed = 0;
 
@@ -83,6 +86,7 @@ for (const [path, key] of [
   await check(`${path} cancelled payment`, async () => {
     await page.goto(`${origin}${path}?hold_cancelled=1`);
     await page.getByText("Payment cancelled").first().waitFor({ timeout: 15000 });
+    await page.waitForTimeout(1000);
     must((await stepOf(page)) === "preview", `on ${await stepOf(page)}`);
     must(!page.url().includes("hold_cancelled"), "the query was left in the address");
     must((await session(page, key)).id === draft.id, "the Result changed");
@@ -218,7 +222,7 @@ async function pay(page) {
   });
   for (const name of ["Satin White", "Natural White Linen", "Camel"]) {
     const choice = page.getByRole("button", { name }).filter({ visible: true }).first();
-    if (await choice.count()) await choice.click();
+    if ((await choice.count()) && (await choice.getAttribute("aria-pressed")) !== "true") await choice.click();
   }
   await page.locator("#hold-email").fill("lab-visitor@example.com");
   await page.locator("#hold-phone").fill("87805311");
@@ -231,57 +235,154 @@ async function pay(page) {
   await page.waitForTimeout(2500);
   await page.getByRole("button", { name: /^(Pay|Pre-order)$/ }).filter({ visible: true }).last().click({ timeout: 15000 });
   await page.waitForTimeout(2500);
+  await page.unroute("**/api/results/hold");
   must(holds.length === 1, `the hold was not asked for: ${JSON.stringify(await page.locator("[data-sonner-toast], .text-destructive").allInnerTexts())}`);
   return holds[0];
 }
 
-for (const [path, key, marker] of [
-  ["/en-sg/mp-config", "mp_config_response_id", "mp_hold_cancel_mp-full_v1"],
-  ["/en-sg/mp-basic", "mp_basic_response_id", "mp_hold_cancel_mp-basic_v1"],
-  ["/en-sg/mbolster-config", "mbolster_config_session_id", "mp_hold_cancel_mbolster_v1"],
+async function emptyCache(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.clearBrowserCache");
+  await cdp.detach();
+}
+
+/** What a configurator keeps on the device. */
+const device = (page) =>
+  page.evaluate(() => {
+    const kept = {};
+    for (const [where, store] of [["local", localStorage], ["session", sessionStorage]]) {
+      for (const key of Object.keys(store)) if (/^(mp_(?!visit)|mbolster_config)/.test(key)) kept[`${where} ${key}`] = store.getItem(key);
+    }
+    return kept;
+  });
+
+const lineIsBack = async (page, network) => {
+  network.down = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+};
+
+for (const [path, key, marker, typed] of [
+  ["/en-sg/mp-config", "mp_config_response_id", "mp_hold_cancel_mp-full_v1", "age"],
+  ["/en-sg/mp-basic", "mp_basic_response_id", "mp_hold_cancel_mp-basic_v1", "age"],
+  ["/en-sg/mbolster-config", "mbolster_config_session_id", "mp_hold_cancel_mbolster_v1", "sleep-position"],
 ]) {
-  await check(`${path} opened again while its review scripts cannot download`, async () => {
-    const late = await lateScripts(path);
-    const page = await visitor();
+  let page;
+  let late;
+  let normal;
+  let id;
+  const saves = [];
+  const reopenCutOff = async () => {
+    const before = await device(page);
+    const network = await cutOff(page, late);
+    await emptyCache(page);
+    await page.goto(origin + path, { waitUntil: "load" });
+    await page.waitForTimeout(5000);
+    must(network.refused > 0, "nothing was cut off");
+    must((await stepOf(page)) === "welcome", `on ${await stepOf(page)}`);
+    assert.deepEqual(await device(page), before);
+    saves.length = 0;
+    return network;
+  };
+  const sameHold = async () => {
+    const hold = await pay(page);
+    must(hold.responseId === id, `the hold is for ${hold.responseId}, not the kept Result ${id}`);
+    assert.deepEqual(hold, normal, "the hold is not the one a normal visit asks for");
+    must((await page.evaluate((k) => localStorage.getItem(k), key)) === id, "the device holds another Result");
+    clean(page);
+  };
+  await check(`${path} a normal visit asks for the hold`, async () => {
+    late = await lateScripts(path);
+    page = await visitor();
+    page.on("request", (r) => r.method() === "POST" && r.url().endsWith("/api/mp-config/responses") && saves.push(r.postDataJSON()));
     await open(page, path);
     await walk(page);
     await page.waitForTimeout(2500);
-    const before = await page.evaluate((k) => localStorage.getItem(k), key);
+    normal = await pay(page);
+    id = await page.evaluate((k) => localStorage.getItem(k), key);
+    must(normal.responseId === id, "the hold is for another Result");
     must(await page.evaluate((k) => localStorage.getItem(k), marker), "no choices were kept on the device");
-    const saves = [];
-    page.on("request", (r) => r.method() === "POST" && r.url().endsWith("/api/mp-config/responses") && saves.push(r.postDataJSON()));
-    const network = await cutOff(page, late);
-    await page.context().newCDPSession(page).then(async (cdp) => {
-      await cdp.send("Network.enable");
-      await cdp.send("Network.clearBrowserCache");
-    });
-    await page.goto(origin + path, { waitUntil: "load" });
-    await page.waitForTimeout(5000);
-    const at = await stepOf(page);
-    network.down = false;
-    must(network.refused > 0, "nothing was cut off");
-    must(at === "welcome", `on ${at}`);
+    return `on the device's Result, with ${Object.keys(normal).length} fields`;
+  });
+  await check(`${path} opened again, its review scripts fail, then arrive before any answer`, async () => {
+    const network = await reopenCutOff();
+    await lineIsBack(page, network);
+    await page.waitForFunction(() => document.querySelector("[data-step]")?.getAttribute("data-step") === "preview", null, { timeout: 15000 });
+    await page.waitForTimeout(2500);
+    await sameHold();
+    return "nothing lost, back on the review step, the same hold on the same Result";
+  });
+  await check(`${path} opened again, its review scripts fail, then arrive after an answer`, async () => {
+    const network = await reopenCutOff();
+    await walk(page, { until: typed });
+    await lineIsBack(page, network);
+    await page.waitForTimeout(2500);
+    must((await stepOf(page)) === typed, `moved to ${await stepOf(page)}`);
     await walk(page);
     await page.waitForTimeout(2500);
-    const after = await page.evaluate((k) => localStorage.getItem(k), key);
-    must(!(await shows(page, "Still checking this device")), "the session check never settled");
-    if (!path.includes("mbolster")) {
-      must(saves.some((s) => s.id === after && s.draftEmail), "the name and email step did not save");
-      must(saves.some((s) => s.id === after && !s.draftEmail && !s.isFinal), "no autosave");
+    if (typed === "age") {
+      must(saves.some((s) => s.draftEmail), "the name and email step did not save");
+      must(saves.some((s) => !s.draftEmail && !s.isFinal), "no autosave");
     }
-    await pay(page);
+    must(saves.every((s) => s.id === id), "something was saved to another Result");
+    await sameHold();
+    return "nothing lost, the visitor stays where they are, the same hold on the same Result";
+  });
+  await check(`${path} the same while that Result awaits a card`, async () => {
+    const awaiting = async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const answer = await route.fetch();
+      const body = await answer.json();
+      return route.fulfill({ response: answer, json: { ...body, response: { ...body.response, awaiting_card: true } } });
+    };
+    await page.route(`**/api/mp-config/responses/${id}*`, awaiting);
+    const network = await reopenCutOff();
+    await walk(page, { until: typed });
+    await lineIsBack(page, network);
+    await walk(page);
+    await page.waitForTimeout(2500);
+    await sameHold();
+    must(saves.length === 0, "answers were saved over the held Result");
+    return "the same hold on the same Result, and nothing saved over it";
+  });
+  await check(`${path} back from a cancelled payment on a line that is down`, async () => {
+    const network = await cutOff(page, late);
+    await emptyCache(page);
+    const at = [];
+    page.on("request", (r) => network.down && late.has(r.url()) && at.push(Date.now()));
+    await page.goto(`${origin}${path}?hold_cancelled=1`, { waitUntil: "load" });
+    const notice = page.getByRole("alert").filter({ hasText: "This page couldn't finish loading" });
+    await notice.waitFor({ timeout: 15000 });
+    at.length = 0;
+    await page.waitForTimeout(20000);
+    const cycles = at.filter((t, i) => i === 0 || t - at[i - 1] > 500).length;
+    must(cycles <= 3, `${cycles} tries in 20 s`);
+    must((await notice.count()) === 1, `${await notice.count()} notices`);
+    must(page.url().includes("hold_cancelled=1"), "the return was lost from the address");
+    await notice.getByRole("button", { name: "Try again" }).click();
+    await notice.getByRole("button", { name: "Try again" }).waitFor({ timeout: 15000 });
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${profile}-stuck${path.replaceAll("/", "-")}.png` });
+    network.down = false;
+    await notice.getByRole("button", { name: "Try again" }).click();
+    await page.getByText("Payment cancelled").first().waitFor({ timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector("[data-step]")?.getAttribute("data-step") === "preview", null, { timeout: 15000 });
+    must((await notice.count()) === 0, "the notice stayed");
+    must((await page.evaluate((k) => localStorage.getItem(k), key)) === id, "the Result changed");
     clean(page);
     await page.context().close();
-    return `${after === before ? "the same" : "a new"} Result, saved, and the hold is asked for`;
+    return "one notice, a few tries, and Try again finishes the return on the same Result";
   });
 }
 
-await check("/en-sg/mbolster-config on a line that is down: every Continue says so, one Back goes back", async () => {
-  const late = await lateScripts("/en-sg/mbolster-config");
+for (const [path, lastStep, backTo] of [
+  ["/en-sg/mp-config", "neck-length", "head-to-back"],
+  ["/en-sg/mbolster-config", "recommendation", "sleep-position"],
+]) await check(`${path} on a line that is down: every Continue says so once, one Back goes back`, async () => {
+  const late = await lateScripts(path);
   const page = await visitor();
   const network = await cutOff(page, late);
-  await open(page, "/en-sg/mbolster-config");
-  await walk(page, { until: "recommendation" });
+  await open(page, path);
+  await walk(page, { until: lastStep });
   const press = (name) => page.getByRole("button", { name }).filter({ visible: true }).last().click();
   const notices = () => page.evaluate(() => window.__told.length);
   await page.evaluate(() => {
@@ -296,14 +397,16 @@ await check("/en-sg/mbolster-config on a line that is down: every Continue says 
     }).observe(document.body, { subtree: true, childList: true });
   });
   for (const count of [1, 2, 3]) {
+    if (lastStep === "neck-length") await page.locator('input[inputmode="decimal"]').first().fill("4");
     await press("Continue");
     await page.waitForFunction((n) => window.__told.length >= n, count, { timeout: 8000 });
+    await page.waitForTimeout(1500);
     must((await notices()) === count, `${await notices()} notices after ${count} presses`);
-    must((await stepOf(page)) === "recommendation", `on ${await stepOf(page)}`);
+    must((await stepOf(page)) === lastStep, `on ${await stepOf(page)}`);
   }
   await press("Back");
   await page.waitForTimeout(800);
-  must((await stepOf(page)) === "sleep-position", `one Back: on ${await stepOf(page)}`);
+  must((await stepOf(page)) === backTo, `one Back: on ${await stepOf(page)}`);
   network.down = false;
   await walk(page);
   clean(page);
@@ -366,6 +469,7 @@ await check("/en-sg/mbolster-config reload and cancelled payment", async () => {
   must((await stepOf(page)) === "preview", `reload: on ${await stepOf(page)}`);
   await page.goto(`${origin}/en-sg/mbolster-config?hold_cancelled=1`);
   await page.getByText("Payment cancelled").first().waitFor({ timeout: 15000 });
+  await page.waitForTimeout(1000);
   must((await stepOf(page)) === "preview", `cancelled: on ${await stepOf(page)}`);
   clean(page);
   await page.context().close();
@@ -427,7 +531,7 @@ await check("/en-sg/mp-maker from the first question into the cart", async () =>
   return `${drawn} backdrop canvases; ends on ${where} ${JSON.stringify(notices)}`;
 });
 
-if (database) {
+{
   const user = await (await fetch(`${database}/__preview/session?email=owner%40preview.local`)).json();
   const value = `base64-${Buffer.from(JSON.stringify(user)).toString("base64url")}`;
   const parts = value.length <= 3180 ? [["", value]] : value.match(/.{1,3180}/g).map((v, i) => [`.${i}`, v]);

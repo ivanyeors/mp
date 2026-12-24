@@ -28,6 +28,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { readCollectStudios } from "@/lib/locations";
 import { publishedInputLimits } from "@/lib/rules-engine/recommend";
 import { MpConfigClient } from "./mp-config-client";
+import { returnsToPillow } from "@/lib/configurator/returning";
 
 const INTRO: Record<Locale, { h1: string; lede: string }> = {
   "en-US": {
@@ -58,6 +59,7 @@ type Props = {
 
 export default async function MpConfigPage({ params, searchParams }: Props) {
   const { lang } = await params;
+  const query = await searchParams;
   const {
     partner: partnerCode,
     assist: assistCode,
@@ -65,9 +67,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
     token: resultToken,
     edit: editFlag,
     draft: draftId,
-    hold_cancelled: holdCancelled,
-    paired,
-  } = await searchParams;
+  } = query;
   const staffEditRequested = editFlag === "1";
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const intro = INTRO[locale];
@@ -179,7 +179,7 @@ export default async function MpConfigPage({ params, searchParams }: Props) {
         askEmailFirst={!staffCtx}
         staffDevice={Boolean(staffCtx)}
         resumeDraft={resumeDraft}
-        returning={holdCancelled === "1" || paired === "details"}
+        returning={returnsToPillow(query)}
         pillowOwner={pillowOwner}
         readjustmentPolicy={readjustmentPolicy}
         pointsPerDollar={pointsPerDollar}

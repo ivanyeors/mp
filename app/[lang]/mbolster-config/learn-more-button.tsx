@@ -10,7 +10,7 @@ import { lateParts } from "@/lib/late-parts";
 
 const learnMore = lateParts(
   () => import("@/components/slide-in-pages/mbolster-learn-more-slide-in"),
-  () => toast.error("Couldn't open this page. Check your connection, then try again."),
+  { pressFailed: () => void toast.error("Couldn't open this page. Check your connection, then try again.") },
 );
 const warmOnceShown = (link: HTMLAnchorElement | null) => {
   if (link) learnMore.warm();

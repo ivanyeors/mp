@@ -30,7 +30,7 @@ const TSX = path.join(ROOT, "node_modules/.bin/tsx");
 // you mean. explore-resize drives Chromium against the preview app
 // (`.claude/skills/preview/preview start`), or EXPLORE_URL, and so does
 // section-tree-fit, which also resets the preview's sample data.
-// configurator-returns needs a production build at CONFIGURATOR_URL.
+// The scripts/perf checks also need the addresses in NEEDS_BUILD.
 const LIVE = new Set([
   "app/[lang]/mp-config/configurator-page-faq.check.ts",
   "app/[lang]/shop/[slug]/pdp-page-faq.check.ts",
@@ -64,12 +64,16 @@ const LIVE = new Set([
   "lib/rules-engine/api-roundtrip.check.ts",
   "lib/seo/answer-lede-coverage.check.ts",
   "lib/seo/page-faq-staging-signoff.check.ts",
+  "scripts/perf/configurator-reload.check.ts",
   "scripts/perf/configurator-returns.check.ts",
 ]);
 
 const TIME_LIMIT_MS = 120_000;
 // Walks three configurators to their review step many times over, twice.
-const LONGER_LIMIT_MS = { "scripts/perf/configurator-returns.check.ts": 1_800_000 };
+const LONGER_LIMIT_MS = {
+  "scripts/perf/configurator-reload.check.ts": 1_800_000,
+  "scripts/perf/configurator-returns.check.ts": 3_600_000,
+};
 
 // These need a Postgres with every migration applied, named by
 // CRM_CHECK_DATABASE_URL. The sql job in CI (and
@@ -82,6 +86,16 @@ const NEEDS_DB = new Set([
   "lib/crm/reach-filters.check.ts",
 ]);
 const hasDb = Boolean(process.env.CRM_CHECK_DATABASE_URL);
+
+// These save Drafts through a production build on the preview's stand-in
+// database. They have no default address, and without one they are reported
+// as skipped, never as passed.
+const BUILD = ["CONFIGURATOR_URL", "CONFIGURATOR_SUPABASE_URL"];
+const NEEDS_BUILD = {
+  "scripts/perf/configurator-reload.check.ts": [...BUILD, "CONFIGURATOR_BASELINE_URL", "CONFIGURATOR_BASELINE_SUPABASE_URL"],
+  "scripts/perf/configurator-returns.check.ts": BUILD,
+};
+const lacksBuild = (f) => (NEEDS_BUILD[f] ?? []).filter((name) => !process.env[name]);
 
 const args = process.argv.slice(2);
 const live = args.includes("--live");
@@ -106,20 +120,24 @@ function checksFor(file) {
 const wanted = [...new Set(named.length ? named.flatMap(checksFor) : allChecks())];
 const skipped = live ? [] : wanted.filter((f) => LIVE.has(f));
 const noDb = hasDb ? [] : wanted.filter((f) => NEEDS_DB.has(f));
-const run = wanted.filter((f) => (live || !LIVE.has(f)) && (hasDb || !NEEDS_DB.has(f)));
+const noBuild = live ? wanted.filter((f) => lacksBuild(f).length > 0) : [];
+const run = wanted.filter((f) => (live || !LIVE.has(f)) && (hasDb || !NEEDS_DB.has(f)) && !noBuild.includes(f));
 
 if (!existsSync(TSX)) {
   console.error("checks: node_modules/.bin/tsx is missing. Run `pnpm install` first.");
   process.exit(1);
 }
+const notRun = () =>
+  (noDb.length ? `, ${noDb.length} skipped (need a database)` : "") + (noBuild.length ? `, ${noBuild.length} skipped (need a build)` : "");
 function reportSkipped() {
   for (const f of noDb) console.log(`SKIPPED ${f}: needs CRM_CHECK_DATABASE_URL (./scripts/check-dropped-filter-sql.sh runs it)`);
+  for (const f of noBuild) console.log(`SKIPPED ${f}: needs ${lacksBuild(f).join(", ")}`);
 }
 
 if (run.length === 0) {
   reportSkipped();
   if (named.length === 0) console.log("checks: none found");
-  else if (noDb.length) console.log(`\nchecks: 0 passed, 0 failed, ${noDb.length} skipped (need a database)`);
+  else if (noDb.length + noBuild.length) console.log(`\nchecks: 0 passed, 0 failed${notRun()}`);
   process.exit(0);
 }
 
@@ -155,6 +173,6 @@ reportSkipped();
 console.log(
   `\nchecks: ${results.length - failed.length} passed, ${failed.length} failed` +
     (skipped.length ? `, ${skipped.length} skipped (need --live)` : "") +
-    (noDb.length ? `, ${noDb.length} skipped (need a database)` : ""),
+    notRun(),
 );
 process.exit(failed.length ? 1 : 0);

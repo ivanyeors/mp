@@ -85,6 +85,10 @@ export function pairedDetailsPath(configPath: string): string {
   return `${configPath}?paired=details`;
 }
 
+export function opensPairedBolster(search: string): boolean {
+  return new URLSearchParams(search).get("paired") === "1";
+}
+
 export function opensPairedDetails(search: string): boolean {
   return new URLSearchParams(search).get("paired") === "details";
 }

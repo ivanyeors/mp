@@ -38,7 +38,9 @@ function answersFor(page, given) {
   };
 }
 
-const FORWARD = /^(Get Started|Continue|Get Recommendation|Customise)$/;
+// The dock's own "Customise" can still be fading out on any other step.
+const forwardFrom = (step) =>
+  step === "welcome" ? /^(Get Started|Customise)$/ : step === "photos" ? /^(Continue|Customise)$/ : /^(Continue|Get Recommendation)$/;
 
 /** Walks on from the step on screen until `until`, and gives the steps seen. */
 export async function walk(page, { until = "preview", pause = 700, onStep, ...given } = {}) {
@@ -50,7 +52,7 @@ export async function walk(page, { until = "preview", pause = 700, onStep, ...gi
     if (at === until) return seen;
     await answers[at]?.();
     await onStep?.(at);
-    const forward = page.getByRole("button", { name: FORWARD }).filter({ visible: true });
+    const forward = page.getByRole("button", { name: forwardFrom(at) }).filter({ visible: true });
     const next = at === "welcome" ? forward.first() : forward.last();
     await next.click({ timeout: 20000 }).catch(async () => {
       const names = await page.getByRole("button").filter({ visible: true }).allInnerTexts();

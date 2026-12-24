@@ -1,15 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { toast } from "sonner";
 
+import { reviewNotices } from "@/components/configurator/late-notices";
 import { holdCancelDraftKey, type HoldCancelDraft, type HoldCancelSurface } from "@/lib/configurator/hold-cancel-draft";
 import { lateParts } from "@/lib/late-parts";
 
-export const previewParts = lateParts(
-  () => import("./preview-parts"),
-  () => toast.error("Couldn't load the next step. Check your connection, then try again."),
-);
+export const previewParts = lateParts(() => import("./preview-parts"), reviewNotices);
 
 export const PreviewPartsHint = dynamic(() => import("./preview-parts").then((m) => m.PreviewPartsHint));
 
@@ -46,7 +43,7 @@ export function hasHoldCancelDraft(surface: HoldCancelSurface): boolean {
   }
 }
 
-if (hasHoldCancelDraft("mbolster")) previewParts.preload().catch(() => undefined);
+if (hasHoldCancelDraft("mbolster")) void previewParts.preloadQuietly();
 
 export function readHoldCancelDraft(storage: Storage, surface: HoldCancelSurface): HoldCancelDraft | null {
   return hasHoldCancelDraft(surface) ? readStoredDraft(storage, surface) : null;

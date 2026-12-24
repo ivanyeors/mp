@@ -191,6 +191,7 @@ import { soleCaseId } from "@/lib/configurator/preference-policy";
 import { PairedStepperBar } from "@/components/configurator/paired-stepper";
 import {
   clearPairedHandoff,
+  opensPairedBolster,
   pairedDetailsPath,
   pairedPillowRows,
   writePairedHandoff,
@@ -321,7 +322,7 @@ const lengthLabel = (length: string) => length.charAt(0).toUpperCase() + length.
 
 function pairedHandoffOnPage(): PairedHandoff | null {
   if (typeof window === "undefined") return null;
-  if (new URLSearchParams(window.location.search).get("paired") !== "1") return null;
+  if (!opensPairedBolster(window.location.search)) return null;
   return readPairedHandoff(window.sessionStorage);
 }
 
@@ -396,7 +397,8 @@ export function MbolsterConfigClient({
   const [restoringHoldCancel, setRestoringHoldCancel] = React.useState(false);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
 
-  if (returning && !previewParts.isLoaded()) React.use(previewParts.preload());
+  previewParts.useParts(returning);
+  const partsLoaded = previewParts.useLoaded();
   const [asked, setState] = React.useState<State>({
     step: "welcome",
     heightUnit: "in",
@@ -489,6 +491,9 @@ export function MbolsterConfigClient({
   const [sessionCheck, setSessionCheck] = React.useState<SessionCheck | null>(null);
   const sessionCheckedRef = React.useRef(false);
   const restoreDecidedRef = React.useRef(false);
+  const restoreLateRef = React.useRef(false);
+  const answered = asked.heightCm !== "" || asked.sleepPosition !== null || asked.heightUnit !== "in";
+  const entered = answered || heightDraft !== "";
   React.useEffect(() => {
     if (pairedHandoffOnPage()) {
       sessionCheckedRef.current = true;
@@ -505,7 +510,7 @@ export function MbolsterConfigClient({
         sessionCheckedRef.current = true;
         setSessionCheck(check);
       };
-      if (check.kept && hasHoldCancelDraft("mbolster")) previewParts.whenLoaded(settle, () => startFresh(check.id));
+      if (check.kept && hasHoldCancelDraft("mbolster")) previewParts.afterFirstTry(settle);
       else settle();
     };
     const startFresh = (previous: string | null) => {
@@ -691,7 +696,12 @@ export function MbolsterConfigClient({
     }
     const holdCancelled = isHoldCancelledQuery(window.location.search);
     if (!holdCancelled && !sessionCheck) return;
+    if (sessionCheck?.kept && hasHoldCancelDraft("mbolster") && !previewParts.isLoaded()) {
+      restoreLateRef.current = true;
+      return;
+    }
     restoreDecidedRef.current = true;
+    if (restoreLateRef.current && entered) return;
     const check = sessionCheck ?? { id: null, kept: false };
     const draft = holdCancelled || check.kept ? readHoldCancelDraft(window.localStorage, "mbolster") : null;
     let savedStep: Step | null = null;
@@ -778,15 +788,16 @@ export function MbolsterConfigClient({
         `${window.location.pathname}${stripHoldCancelledFromSearch(window.location.search)}`,
       );
     }
-    // ponytail: runs once, when the mount check has decided whether this device keeps its Result
-  }, [sessionCheck]);
+    // ponytail: runs once, when the mount check has decided whether this device keeps its Result and the code that reads the kept copy is here
+  }, [sessionCheck, partsLoaded, entered]);
 
   React.useEffect(() => {
-    if (pairedHandoffOnPage() || !restoreDecidedRef.current) return;
+    if (pairedHandoffOnPage()) return;
+    if (!restoreDecidedRef.current && !(restoreLateRef.current && answered)) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {}
-  }, [state]);
+  }, [state, answered]);
 
   const pairedAnswers = React.useMemo((): PairedBolsterAnswers => {
     const assist = !staffAssist

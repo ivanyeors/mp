@@ -28,6 +28,7 @@ vi.mock("sonner", () => ({
 }));
 
 const COULD_NOT_LOAD = "Couldn't load the next step. Check your connection, then try again.";
+const STUCK = "This page couldn't finish loading. Check your connection, then try again.";
 const STILL_LOADING = 60_000;
 
 let net: "held" | "down" | "up" = "held";
@@ -61,6 +62,12 @@ const show = async (node: ReactNode) => {
   await act(async () => root!.render(<Suspense fallback={<p>Not yet</p>}>{node}</Suspense>));
   await settle();
 };
+const lineIsBack = () =>
+  act(async () => {
+    net = "up";
+    window.dispatchEvent(new Event("online"));
+  });
+const kept = () => ({ local: { ...window.localStorage }, session: { ...window.sessionStorage } });
 const step = () => host.querySelector("[data-step]")?.getAttribute("data-step");
 const reaches = (name: string) => until(() => step() === name || null, 400);
 
@@ -128,6 +135,8 @@ const RECOMMENDATION = {
   recommendation_record: { flow: "mbolster", size: "medium", templateId: null, flowRoute: null },
 };
 const SESSION_KEY = "mbolster_config_session_id";
+const STATE_KEY = "mbolster_config_v4";
+const ANSWERS = { step: "preview", heightUnit: "cm", heightCm: "170", sleepPosition: "side" };
 const leftOnReview = () => {
   window.localStorage.setItem(SESSION_KEY, KEPT);
   window.localStorage.setItem(
@@ -188,6 +197,7 @@ describe("the bolster configurator before its review step's code has arrived", (
     );
     await freshPage();
     await show(page({ returning: true }));
+    expect(host.textContent).toBe("Not yet");
     await letThrough();
     await reaches("height");
     expect(host.querySelector<HTMLInputElement>('input[placeholder^="e.g."]')!.value).toBe("170");
@@ -234,6 +244,8 @@ describe("the bolster configurator before its review step's code has arrived", (
   it("restores the review step on a device that left it there", { timeout: STILL_LOADING }, async () => {
     leftOnReview();
     await freshPage();
+    await until(() => waiting.length || null);
+    expect(waiting).toHaveLength(1);
     await show(page());
     await settle(50);
     expect(waiting).toHaveLength(1);
@@ -243,22 +255,81 @@ describe("the bolster configurator before its review step's code has arrived", (
     expect(window.localStorage.getItem(SESSION_KEY)).toBe(KEPT);
   });
 
-  it("starts a new Result that keeps its answers when that code cannot be downloaded", { timeout: STILL_LOADING }, async () => {
+  it("says it is stuck when it comes back on a line that is down, keeps the return, and finishes it on Try again", { timeout: STILL_LOADING }, async () => {
     leftOnReview();
+    const before = kept();
+    window.history.replaceState({}, "", "/en-sg/mbolster-config?hold_cancelled=1");
+    net = "down";
+    await freshPage();
+    await show(page({ returning: true }));
+    const notices = () => [...document.querySelectorAll("[role=alert]")].map((n) => n.textContent);
+    const again = () => document.querySelector<HTMLButtonElement>("[role=alert] button")!;
+    await until(() => notices().length || null, 400);
+    expect(notices()).toEqual([`${STUCK}Try again`]);
+    expect(window.location.search).toBe("?hold_cancelled=1");
+    expect(kept()).toEqual(before);
+    const first = again();
+    await click(first);
+    expect(first.disabled).toBe(true);
+    await until(() => (again() !== first ? true : null));
+    expect(notices()).toEqual([`${STUCK}Try again`]);
+    expect(window.location.search).toBe("?hold_cancelled=1");
+    net = "up";
+    await click(again());
+    await reaches("preview");
+    expect(told.message).toEqual(["Payment cancelled"]);
+    expect(notices()).toEqual([]);
+    expect(window.location.search).toBe("");
+    expect(window.localStorage.getItem(SESSION_KEY)).toBe(KEPT);
+  });
+
+  it("keeps the Result and everything on the device when that code cannot be had, and restores it when it lands before any answer", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    window.localStorage.setItem(STATE_KEY, JSON.stringify(ANSWERS));
+    const before = kept();
     net = "down";
     await freshPage();
     await show(page());
-    await until(() => (window.localStorage.getItem(SESSION_KEY) !== KEPT ? true : null), 400);
+    await settle(2500);
     expect(told.error).toEqual([]);
-    net = "up";
-    await toRecommendation();
-    expect(JSON.parse(window.localStorage.getItem("mbolster_config_v4")!)).toMatchObject({ step: "recommendation", sleepPosition: "side" });
-    await click(byLabel("Continue")!);
+    expect(step()).toBe("welcome");
+    await click(byLabel("Get Started")!);
+    await reaches("height");
+    expect(kept()).toEqual(before);
+    await lineIsBack();
     await reaches("preview");
+    expect(JSON.parse(window.localStorage.getItem(holdCancelDraftKey("mbolster"))!)).toMatchObject({
+      responseId: KEPT,
+      heightCm: "170",
+      selections: { holdEmail: "ada@example.com" },
+    });
+    expect(window.localStorage.getItem(SESSION_KEY)).toBe(KEPT);
+  });
+
+  it("leaves a visitor who has typed where they are when the code lands late, on the same Result", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    window.localStorage.setItem(STATE_KEY, JSON.stringify(ANSWERS));
+    const before = kept();
+    net = "down";
+    await freshPage();
+    await show(page());
+    await settle(2500);
+    await click(byLabel("Get Started")!);
+    await reaches("height");
+    typeField(host.querySelector<HTMLInputElement>('input[placeholder^="e.g."]')!, "67");
+    await lineIsBack();
+    await settle(300);
+    expect(step()).toBe("height");
+    expect(host.querySelector<HTMLInputElement>('input[placeholder^="e.g."]')!.value).toBe("67");
+    expect(kept()).toEqual(before);
+    await click(byLabel("Continue")!);
+    await reaches("sleep-position");
+    expect(JSON.parse(window.localStorage.getItem(STATE_KEY)!)).toMatchObject({ step: "sleep-position", heightUnit: "in" });
+    expect({ ...kept().local, [STATE_KEY]: "" }).toEqual({ ...before.local, [STATE_KEY]: "" });
   });
 
   it("is told by its page to wait for that code on both returns", () => {
     const source = readFileSync("app/[lang]/mbolster-config/page.tsx", "utf8");
-    expect(source).toContain('returning={holdCancelled === "1" || paired === "1"}');
+    expect(source).toContain("returning={returnsToBolster(query)}");
   });
 });

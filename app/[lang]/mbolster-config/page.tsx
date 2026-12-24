@@ -18,6 +18,7 @@ import { readCollectStudios } from "@/lib/locations";
 import { publishedInputLimits } from "@/lib/rules-engine/recommend";
 import type { InputLimits } from "@/lib/rules-engine/types";
 import { MbolsterConfigClient } from "./mbolster-config-client";
+import { returnsToBolster } from "@/lib/configurator/returning";
 
 const INTRO: Record<Locale, { h1: string; lede: string }> = {
   "en-US": {
@@ -39,7 +40,8 @@ type Props = {
 
 export default async function MbolsterConfigPage({ params, searchParams }: Props) {
   const { lang } = await params;
-  const { partner: partnerCode, hold_cancelled: holdCancelled, paired } = await searchParams;
+  const query = await searchParams;
+  const partnerCode = query.partner;
   const locale: Locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const intro = INTRO[locale];
   const [offer, faq, staffCtx, partner, discoverySourceOptions] = await Promise.all([
@@ -84,7 +86,7 @@ export default async function MbolsterConfigPage({ params, searchParams }: Props
         staffDevice={Boolean(staffCtx)}
         canTakePayment={canTakePayment}
         studios={studios}
-        returning={holdCancelled === "1" || paired === "1"}
+        returning={returnsToBolster(query)}
         servicePrices={servicePrices}
         measuredByStaff={Boolean(measuringProfile)}
         discoverySourceOptions={discoverySourceOptions}

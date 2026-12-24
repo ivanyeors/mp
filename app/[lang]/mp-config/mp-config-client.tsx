@@ -5,7 +5,6 @@ import { resultServiceLines, sumServiceLines, type ServiceLine } from "@/lib/pri
 import type { ServiceFees } from "@/lib/pricing/service-prices";
 
 import {
-  use,
   useEffect,
   useMemo,
   useRef,
@@ -591,7 +590,8 @@ export function MpConfigClient({
         : "welcome",
   );
   const [opensOnPreviewParts] = useState(() => returning || stepNeedsPreviewParts(askedStep));
-  if (opensOnPreviewParts && !previewParts.isLoaded()) use(previewParts.preload());
+  previewParts.useParts(opensOnPreviewParts);
+  const partsLoaded = previewParts.useLoaded();
   const currentStep = previewParts.useShownStep(askedStep, stepNeedsPreviewParts);
   const [restoringHoldCancel, setRestoringHoldCancel] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
@@ -607,6 +607,7 @@ export function MpConfigClient({
     }
     return drafts;
   });
+  const [firstDrafts] = useState(measurementDrafts);
   const [measurementData, setMeasurementData] = useState<MeasurementData>(() => ({
     name: "",
     gender: "",
@@ -627,6 +628,9 @@ export function MpConfigClient({
     ...(staffEdit?.measurements as Partial<MeasurementData> | undefined),
   }));
 
+  const [firstAnswers] = useState(measurementData);
+  const emailTypedRef = useRef(false);
+
   const assisted = Boolean(assistCode);
   const paysAtCounter = paysAtTheCounter({
     staff: canViewResults,
@@ -646,6 +650,7 @@ export function MpConfigClient({
   const heldUnpaidRef = useRef(false);
   const sessionCheckedRef = useRef(false);
   const restoreDecidedRef = useRef(false);
+  const restoreLateRef = useRef(false);
   const [sessionCheck, setSessionCheck] = useState<SessionCheck | null>(null);
   const transitionTimeoutRef = useRef<number | null>(null);
   const gridResetTimeoutRef = useRef<number | null>(null);
@@ -935,6 +940,7 @@ export function MpConfigClient({
       if (handoff.targetFlow === "premium-mpillow") setUpsoldToPremium(true);
       if (missing.length > 0) {
         setPostUpsellSteps([...missing, "preview"]);
+        if (stepNeedsPreviewParts(missing[0]!)) previewParts.loadOrTell();
         setCurrentStep(missing[0]!);
       }
     } catch {
@@ -1316,7 +1322,7 @@ export function MpConfigClient({
         sessionCheckedRef.current = true;
         setSessionCheck(check);
       };
-      if (check.kept && hasHoldCancelDraft(holdSurface)) previewParts.whenLoaded(settle, startOver);
+      if (check.kept && hasHoldCancelDraft(holdSurface)) previewParts.afterFirstTry(settle);
       else settle();
     };
     const startOver = () => {
@@ -1325,7 +1331,6 @@ export function MpConfigClient({
       writeToken(tokenStorageKey, null);
       setResponseId(newId);
       lastSavedRef.current = "";
-      heldUnpaidRef.current = false;
       setSaveStatus("idle");
       resolved({ id: newId, kept: false });
     };
@@ -1362,7 +1367,18 @@ export function MpConfigClient({
     if (staffEdit || resumeDraft || restoreDecidedRef.current) return;
     const holdCancelled = isHoldCancelledQuery(window.location.search);
     if (!holdCancelled && !sessionCheck) return;
+    if (sessionCheck?.kept && hasHoldCancelDraft(holdSurface) && !previewParts.isLoaded()) {
+      restoreLateRef.current = true;
+      return;
+    }
     restoreDecidedRef.current = true;
+    if (restoreLateRef.current) {
+      const untouched = measurementData === firstAnswers && measurementDrafts === firstDrafts && !emailTypedRef.current;
+      if (!untouched) return;
+      clearTransitionTimers();
+      setIsTransitioning(false);
+      setGridSpeed("slow");
+    }
     const draft = holdCancelled || sessionCheck?.kept ? readHoldCancelDraft(window.localStorage, holdSurface) : null;
     if (
       !shouldRestorePreview({
@@ -1460,8 +1476,8 @@ export function MpConfigClient({
         `${window.location.pathname}${stripHoldCancelledFromSearch(window.location.search)}`,
       );
     }
-    // ponytail: runs once, when the mount check has decided whether this device keeps its Result; holdSurface/sessionStorageKey stable per page
-  }, [sessionCheck]);
+    // ponytail: runs once, when the mount check has decided whether this device keeps its Result and the code that reads the kept copy is here; holdSurface/sessionStorageKey stable per page
+  }, [sessionCheck, partsLoaded]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1756,6 +1772,11 @@ export function MpConfigClient({
     setSavingFirstEmail(false);
     if (saved?.notSaved && !sessionCheckedRef.current) {
       toast.message("Still checking this device's customisation. Try again in a moment.");
+      return;
+    }
+    if (saved?.notSaved && heldUnpaidRef.current) {
+      setFirstEmailSaved(true);
+      goToNextStep();
       return;
     }
     if (!saved || saved.notSaved) {
@@ -4320,7 +4341,10 @@ export function MpConfigClient({
                       inputMode="email"
                       placeholder="you@example.com"
                       value={holdEmail}
-                      onChange={(e) => setHoldEmail(e.target.value)}
+                      onChange={(e) => {
+                        emailTypedRef.current = true;
+                        setHoldEmail(e.target.value);
+                      }}
                       onKeyDown={(e) => {
                         if (enterContinues(e, nameContinueEnabled)) continueName();
                       }}

@@ -33,6 +33,7 @@ Element.prototype.scrollTo ??= () => undefined;
 window.scrollTo = () => undefined;
 
 const COULD_NOT_LOAD = "Couldn't load the next step. Check your connection, then try again.";
+const STUCK = "This page couldn't finish loading. Check your connection, then try again.";
 const STILL_LOADING = 60_000;
 
 let net: "held" | "down" | "up" = "held";
@@ -66,6 +67,12 @@ const show = async (node: ReactNode) => {
   await act(async () => root!.render(<Suspense fallback={<p>Not yet</p>}>{node}</Suspense>));
   await settle();
 };
+const lineIsBack = () =>
+  act(async () => {
+    net = "up";
+    window.dispatchEvent(new Event("online"));
+  });
+const kept = () => ({ local: { ...window.localStorage }, session: { ...window.sessionStorage } });
 const step = () => host.querySelector("[data-step]")?.getAttribute("data-step");
 const reaches = (name: string) => until(() => step() === name || null, 400);
 
@@ -144,6 +151,22 @@ const ANSWERS: Partial<DraftAnswers> = {
   neckToBack: "10",
   headToBack: "12",
 };
+const PAIR = {
+  v: 2,
+  anchorId: KEPT,
+  companionId: "companion-1",
+  sleepPosition: "side",
+  reason: "",
+  configPath: "/mp-config",
+  pillow: { label: "Mpillow", ballpark: 200, currency: "SGD" },
+  choice: { bolster: null },
+};
+const toName = async () => {
+  await click(byLabel("Get Started")!);
+  await reaches("what-to-expect");
+  await click(byLabel("Continue")!);
+  await reaches("name");
+};
 const leftOnReview = () => {
   window.localStorage.setItem("mp_config_response_id", KEPT);
   window.localStorage.setItem(
@@ -179,21 +202,10 @@ describe("the pillow configurator before its review step's code has arrived", ()
   it("comes back from the Mbolster of a pair onto the details", { timeout: STILL_LOADING }, async () => {
     leftOnReview();
     window.history.replaceState({}, "", "/en-sg/mp-config?paired=details");
-    window.sessionStorage.setItem(
-      PAIRED_HANDOFF_KEY,
-      JSON.stringify({
-        v: 2,
-        anchorId: KEPT,
-        companionId: "companion-1",
-        sleepPosition: "side",
-        reason: "",
-        configPath: "/mp-config",
-        pillow: { label: "Mpillow", ballpark: 200, currency: "SGD" },
-        choice: { bolster: null },
-      }),
-    );
+    window.sessionStorage.setItem(PAIRED_HANDOFF_KEY, JSON.stringify(PAIR));
     await freshPage();
     await show(page({ returning: true }));
+    expect(host.textContent).toBe("Not yet");
     await letThrough();
     await reaches("preview");
     await until(() => (window.location.search === "" ? true : null));
@@ -240,6 +252,8 @@ describe("the pillow configurator before its review step's code has arrived", ()
   it("restores the review step on a device that left it there", { timeout: STILL_LOADING }, async () => {
     leftOnReview();
     await freshPage();
+    await until(() => waiting.length || null);
+    expect(waiting).toHaveLength(1);
     await show(page());
     await settle(50);
     expect(waiting).toHaveLength(1);
@@ -249,30 +263,150 @@ describe("the pillow configurator before its review step's code has arrived", ()
     expect(window.localStorage.getItem("mp_config_response_id")).toBe(KEPT);
   });
 
-  it("starts a new Result that saves and takes the email when that code cannot be downloaded", { timeout: STILL_LOADING }, async () => {
+  it("says it is stuck when it comes back on a line that is down, keeps the return, and finishes it on Try again", { timeout: STILL_LOADING }, async () => {
     leftOnReview();
+    const before = kept();
+    window.history.replaceState({}, "", "/en-sg/mp-config?hold_cancelled=1");
+    net = "down";
+    await freshPage();
+    await show(page({ returning: true }));
+    const notices = () => [...document.querySelectorAll("[role=alert]")].map((n) => n.textContent);
+    const again = () => document.querySelector<HTMLButtonElement>("[role=alert] button")!;
+    await until(() => notices().length || null, 400);
+    expect(notices()).toEqual([`${STUCK}Try again`]);
+    expect(window.location.search).toBe("?hold_cancelled=1");
+    expect(kept()).toEqual(before);
+    const first = again();
+    await click(first);
+    expect(first.disabled).toBe(true);
+    await until(() => (again() !== first ? true : null));
+    expect(notices()).toEqual([`${STUCK}Try again`]);
+    expect(window.location.search).toBe("?hold_cancelled=1");
+    net = "up";
+    await click(again());
+    await reaches("preview");
+    expect(told.message).toEqual(["Payment cancelled"]);
+    expect(notices()).toEqual([]);
+    expect(window.location.search).toBe("");
+    expect(window.localStorage.getItem("mp_config_response_id")).toBe(KEPT);
+  });
+
+  it("keeps the Result and everything on the device when that code cannot be had, and restores it when it lands before any answer", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    window.sessionStorage.setItem(PAIRED_HANDOFF_KEY, JSON.stringify(PAIR));
+    const before = kept();
     net = "down";
     await freshPage();
     await show(page({ askEmailFirst: true }));
-    const fresh = await until(() => {
-      const id = window.localStorage.getItem("mp_config_response_id");
-      return id && id !== KEPT ? id : null;
-    }, 400);
+    await settle(2500);
     expect(told.error).toEqual([]);
+    expect(step()).toBe("welcome");
+    expect(kept()).toEqual(before);
     await click(byLabel("Get Started")!);
     await reaches("what-to-expect");
-    await click(byLabel("Continue")!);
-    await reaches("name");
-    typeField(host.querySelector<HTMLInputElement>("#mp-name")!, "Mei");
-    typeField(host.querySelector<HTMLInputElement>("#mp-email")!, "mei@example.com");
+    expect(kept()).toEqual(before);
+    await lineIsBack();
+    await reaches("preview");
+    await settle(500);
+    expect(step()).toBe("preview");
+    const draft = JSON.parse(window.localStorage.getItem(holdCancelDraftKey("mp-full"))!);
+    expect(draft).toMatchObject({ responseId: KEPT, measurementData: { name: "Mei", neckLength: "9" }, selections: { holdEmail: "ada@example.com" } });
+    expect(window.localStorage.getItem("mp_config_response_id")).toBe(KEPT);
+    expect(window.sessionStorage.getItem(PAIRED_HANDOFF_KEY)).toBe(before.session[PAIRED_HANDOFF_KEY]);
+  });
+
+  for (const field of ["#mp-name", "#mp-email"]) {
+    it(`leaves a visitor who has typed in ${field} where they are when the code lands late, on the same Result`, { timeout: STILL_LOADING }, async () => {
+      leftOnReview();
+      const before = kept();
+      net = "down";
+      await freshPage();
+      await show(page({ askEmailFirst: true }));
+      await settle(2500);
+      await toName();
+      typeField(host.querySelector<HTMLInputElement>(field)!, field === "#mp-name" ? "Ben" : "ben@example.com");
+      await lineIsBack();
+      await settle(800);
+      expect(step()).toBe("name");
+      expect(host.querySelector<HTMLInputElement>(field)!.value).toMatch(/^ben/i);
+      expect(kept()).toEqual(before);
+      typeField(host.querySelector<HTMLInputElement>("#mp-name")!, "Ben");
+      typeField(host.querySelector<HTMLInputElement>("#mp-email")!, "ben@example.com");
+      await click(byLabel("Continue")!);
+      await reaches("age");
+      expect(saved.some((s) => s.id === KEPT && s.draftEmail === "ben@example.com")).toBe(true);
+      expect(new Set(saved.map((s) => s.id))).toEqual(new Set([KEPT]));
+      expect(kept()).toEqual(before);
+    });
+  }
+
+  it("goes on past the email on the same Result when that Result awaits a card, and saves nothing over it", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    const before = kept();
+    storedResult = () => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } });
+    net = "down";
+    await freshPage();
+    await show(page({ askEmailFirst: true }));
+    await settle(2500);
+    await toName();
+    typeField(host.querySelector<HTMLInputElement>("#mp-name")!, "Ben");
+    typeField(host.querySelector<HTMLInputElement>("#mp-email")!, "ben@example.com");
     await click(byLabel("Continue")!);
     await reaches("age");
-    expect(told.message).toEqual([]);
-    expect(saved[0]).toMatchObject({ id: fresh, draftEmail: "mei@example.com" });
+    await settle(900);
+    expect(saved).toEqual([]);
+    expect(kept()).toEqual(before);
+  });
+
+  it("restores over what was typed while the code was only slow, and saves none of it", { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    window.sessionStorage.setItem(PAIRED_HANDOFF_KEY, JSON.stringify(PAIR));
+    await freshPage();
+    await show(page({ askEmailFirst: true }));
+    await toName();
+    typeField(host.querySelector<HTMLInputElement>("#mp-name")!, "Ben");
+    typeField(host.querySelector<HTMLInputElement>("#mp-email")!, "ben@example.com");
+    await click(byLabel("Continue")!);
+    await settle(900);
+    expect(told.message).toEqual(["Still checking this device's customisation. Try again in a moment."]);
+    expect(saved).toEqual([]);
+    await letThrough();
+    await reaches("preview");
+    expect(JSON.parse(window.localStorage.getItem(holdCancelDraftKey("mp-full"))!).measurementData.name).toBe("Mei");
+  });
+
+  it("says once per press that it cannot go on, walked there after the quiet warm-up has failed", { timeout: STILL_LOADING }, async () => {
+    net = "down";
+    await freshPage();
+    await show(page({ resumeDraft: { id: KEPT, token: "tok", answers: { ...ANSWERS, headToBack: undefined } } as never }));
+    await reaches("head-to-back");
+    typeField(host.querySelector<HTMLInputElement>("input[inputmode=decimal]")!, "5");
+    await click(byLabel("Continue")!);
+    await reaches("neck-length");
+    await settle(5000);
+    expect(told.error).toEqual([]);
+    typeField(host.querySelector<HTMLInputElement>("input[inputmode=decimal]")!, "9");
+    for (const press of [1, 2]) {
+      await click(byLabel("Continue")!);
+      await settle(1500);
+      expect(told.error).toEqual(Array(press).fill(COULD_NOT_LOAD));
+      expect(step()).toBe("neck-length");
+    }
+  });
+
+  it("downloads nothing early for a review left on the other pillow's page", { timeout: STILL_LOADING }, async () => {
+    window.localStorage.setItem(holdCancelDraftKey("mp-basic"), "{}");
+    await freshPage();
+    await settle(200);
+    expect(waiting).toHaveLength(0);
+    window.history.replaceState({}, "", "/en-sg/mp-basic");
+    await freshPage();
+    await until(() => waiting.length || null);
+    expect(waiting).toHaveLength(1);
   });
 
   it("is told by its page to wait for that code on both returns", () => {
     const source = readFileSync("app/[lang]/mp-config/page.tsx", "utf8");
-    expect(source).toContain('returning={holdCancelled === "1" || paired === "details"}');
+    expect(source).toContain("returning={returnsToPillow(query)}");
   });
 });
