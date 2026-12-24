@@ -1590,6 +1590,9 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     const cookies = await sessionCookies(APP);
     const routes = ["", "/faq", "/shop", "/mp-config", "/country", "/settings", "/settings/orders", "/settings/login"];
     const missed: string[] = [];
+    const extra: string[] = [];
+    const rootNotFound = new Set(rows.find((r) => r.route === "/_not-found")?.files.map((file) => file.split("/").at(-1)!));
+    assert.ok(rootNotFound.size > 0);
     for (const route of routes) {
       const row = rows.find((r) => r.route === `/[lang]${route}`) ?? rows.find((r) => r.route === `/[lang]${route}/(index)`);
       assert.ok(row, `the budget knows ${route || "/"}`);
@@ -1597,8 +1600,10 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
       const loaded = await chunksInHtml(`/en-sg${route}`, route.startsWith("/settings") && route !== "/settings/login" ? cookies : []);
       assert.ok(loaded.size > 5, `${route || "/"} has scripts`);
       for (const name of loaded) if (name.endsWith(".js") && !counted.has(name)) missed.push(`${route || "/"} ${name}`);
+      extra.push(...[...counted].filter((name) => rootNotFound.has(name) && !loaded.has(name)).map((name) => `${route || "/"} ${name}`));
     }
     assert.deepEqual(missed, []);
+    assert.deepEqual(extra, [], "the document of app/not-found is counted, though the page does not load it");
     return `${routes.length} routes`;
   },
 };
