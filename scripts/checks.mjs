@@ -30,7 +30,7 @@ const TSX = path.join(ROOT, "node_modules/.bin/tsx");
 // you mean. explore-resize drives Chromium against the preview app
 // (`.claude/skills/preview/preview start`), or EXPLORE_URL, and so does
 // section-tree-fit, which also resets the preview's sample data.
-// The scripts/perf checks also need the addresses in NEEDS_BUILD.
+// The scripts/perf checks also need the addresses in ALONE.
 const LIVE = new Set([
   "app/[lang]/mp-config/configurator-page-faq.check.ts",
   "app/[lang]/shop/[slug]/pdp-page-faq.check.ts",
@@ -69,12 +69,6 @@ const LIVE = new Set([
 ]);
 
 const TIME_LIMIT_MS = 120_000;
-// Walks three configurators to their review step many times over, twice.
-const LONGER_LIMIT_MS = {
-  "scripts/perf/configurator-reload.check.ts": 1_800_000,
-  "scripts/perf/configurator-returns.check.ts": 3_600_000,
-};
-
 // These need a Postgres with every migration applied, named by
 // CRM_CHECK_DATABASE_URL. The sql job in CI (and
 // scripts/check-dropped-filter-sql.sh locally) builds one and runs them;
@@ -87,15 +81,24 @@ const NEEDS_DB = new Set([
 ]);
 const hasDb = Boolean(process.env.CRM_CHECK_DATABASE_URL);
 
-// These save Drafts through a production build on the preview's stand-in
-// database. They have no default address, and without one they are reported
-// as skipped, never as passed.
-const BUILD = ["CONFIGURATOR_URL", "CONFIGURATOR_SUPABASE_URL"];
-const NEEDS_BUILD = {
-  "scripts/perf/configurator-reload.check.ts": [...BUILD, "CONFIGURATOR_BASELINE_URL", "CONFIGURATOR_BASELINE_SUPABASE_URL"],
-  "scripts/perf/configurator-returns.check.ts": BUILD,
-};
-const lacksBuild = (f) => (NEEDS_BUILD[f] ?? []).filter((name) => !process.env[name]);
+// These run one at a time after every other check has ended: another check
+// resets the stand-in database they work on, or would skew their timings.
+// `needs` names the addresses they have no default for: without one they are
+// reported as skipped, never as passed.
+const ALONE = [
+  {
+    file: "scripts/perf/configurator-returns.check.ts",
+    limitMs: 5_400_000,
+    needs: ["CONFIGURATOR_URL", "CONFIGURATOR_SUPABASE_URL"],
+  },
+  {
+    file: "scripts/perf/configurator-reload.check.ts",
+    limitMs: 1_800_000,
+    needs: ["CONFIGURATOR_URL", "CONFIGURATOR_SUPABASE_URL", "CONFIGURATOR_BASELINE_URL", "CONFIGURATOR_BASELINE_SUPABASE_URL"],
+  },
+];
+const aloneEntry = (f) => ALONE.find((entry) => entry.file === f);
+const lacksBuild = (f) => (aloneEntry(f)?.needs ?? []).filter((name) => !process.env[name]);
 
 const args = process.argv.slice(2);
 const live = args.includes("--live");
@@ -147,7 +150,7 @@ function runOne(file) {
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
-    const limit = LONGER_LIMIT_MS[file] ?? TIME_LIMIT_MS;
+    const limit = aloneEntry(file)?.limitMs ?? TIME_LIMIT_MS;
     const timer = setTimeout(() => child.kill("SIGKILL"), limit);
     child.on("close", (code, signal) => {
       clearTimeout(timer);
@@ -156,13 +159,14 @@ function runOne(file) {
   });
 }
 
-const queue = [...run];
+const queue = run.filter((f) => !aloneEntry(f));
 const results = [];
 await Promise.all(
-  Array.from({ length: Math.min(availableParallelism(), 6, run.length) }, async () => {
+  Array.from({ length: Math.min(availableParallelism(), 6, queue.length) }, async () => {
     while (queue.length) results.push(await runOne(queue.shift()));
   }),
 );
+for (const { file } of ALONE) if (run.includes(file)) results.push(await runOne(file));
 
 const failed = results.filter((r) => !r.ok).sort((a, b) => a.file.localeCompare(b.file));
 for (const r of failed) {

@@ -28,3 +28,21 @@ it("takes Try again on a page that has not hydrated, once per notice, and leaves
   await arrived;
   expect(notice()).toBeNull();
 });
+
+it("loads a stuck page again when the browser brings it back from its cache, and only then", async () => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { ...window.location, reload });
+  let open!: () => void;
+  const arrived = new Promise<void>((resolve) => (open = resolve));
+  const comesBack = (persisted: boolean) => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted }));
+  reviewNotices.pageStuck({ tryAgain: () => undefined, arrived });
+  comesBack(false);
+  expect(reload).not.toHaveBeenCalled();
+  comesBack(true);
+  expect(reload).toHaveBeenCalledTimes(1);
+  open();
+  await arrived;
+  comesBack(true);
+  expect(reload).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
+});

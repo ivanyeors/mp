@@ -45,6 +45,12 @@ async function open(page, path) {
 const session = (page, key) => page.evaluate((k) => ({ id: localStorage.getItem(k), token: localStorage.getItem(k.replace(/response_id$/, "response_token")) }), key);
 const shows = async (page, text) => (await page.locator("body").innerText()).includes(text);
 
+const reaches = (page, step) =>
+  page.waitForFunction((s) => document.querySelector("[data-step]")?.getAttribute("data-step") === s, step, { timeout: 15000 });
+const photo = async (page, name) => {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${profile}-${name}.png` });
+};
+
 const only = process.env.ONLY;
 async function check(name, run) {
   if (only && !name.includes(only)) return;
@@ -86,8 +92,7 @@ for (const [path, key] of [
   await check(`${path} cancelled payment`, async () => {
     await page.goto(`${origin}${path}?hold_cancelled=1`);
     await page.getByText("Payment cancelled").first().waitFor({ timeout: 15000 });
-    await page.waitForTimeout(1000);
-    must((await stepOf(page)) === "preview", `on ${await stepOf(page)}`);
+    await reaches(page, "preview");
     must(!page.url().includes("hold_cancelled"), "the query was left in the address");
     must((await session(page, key)).id === draft.id, "the Result changed");
     clean(page);
@@ -166,7 +171,7 @@ await check("paired build, out to the Mbolster and back to the review", async ()
   await press("Natural White Linen");
   await press("Next: Mbolster");
   await page.waitForURL(/mbolster-config\?paired=1/, { timeout: 15000 });
-  await page.waitForFunction(() => document.querySelector("[data-step]")?.getAttribute("data-step") === "height", null, { timeout: 15000 });
+  await reaches(page, "height");
   await walk(page);
   await page.waitForTimeout(1500);
   const first = page.locator("[data-buy-flow-stage]");
@@ -307,7 +312,7 @@ for (const [path, key, marker, typed] of [
   await check(`${path} opened again, its review scripts fail, then arrive before any answer`, async () => {
     const network = await reopenCutOff();
     await lineIsBack(page, network);
-    await page.waitForFunction(() => document.querySelector("[data-step]")?.getAttribute("data-step") === "preview", null, { timeout: 15000 });
+    await reaches(page, "preview");
     await page.waitForTimeout(2500);
     await sameHold();
     return "nothing lost, back on the review step, the same hold on the same Result";
@@ -329,21 +334,61 @@ for (const [path, key, marker, typed] of [
     return "nothing lost, the visitor stays where they are, the same hold on the same Result";
   });
   await check(`${path} the same while that Result awaits a card`, async () => {
+    // A Mbolster has no row until its hold, so the answer is written out whole: the stand-in's would be a 404.
+    let asked = 0;
     const awaiting = async (route) => {
       if (route.request().method() !== "GET") return route.continue();
-      const answer = await route.fetch();
-      const body = await answer.json();
-      return route.fulfill({ response: answer, json: { ...body, response: { ...body.response, awaiting_card: true } } });
+      asked += 1;
+      return route.fulfill({ status: 200, json: { response: { id, is_final: true, awaiting_card: true, awaiting_payment: false, waiting_order_id: null } } });
     };
     await page.route(`**/api/mp-config/responses/${id}*`, awaiting);
     const network = await reopenCutOff();
-    await walk(page, { until: typed });
-    await lineIsBack(page, network);
-    await walk(page);
+    const start = page.getByRole("button", { name: "Get Started" }).filter({ visible: true });
+    must(asked > 0, "the device's Result was not asked about");
+    must(await start.isDisabled(), "Get Started can be pressed");
+    const notice = page.getByRole("alert").filter({ hasText: "This page couldn't finish loading" });
+    must((await notice.count()) === 1, `${await notice.count()} notices`);
+    await start.click({ force: true });
+    await page.waitForTimeout(1000);
+    must((await stepOf(page)) === "welcome", `walked on to ${await stepOf(page)}`);
+    await photo(page, `awaits-card${path.replaceAll("/", "-")}`);
+    network.down = false;
+    await notice.getByRole("button", { name: "Try again" }).click();
+    await reaches(page, "preview");
+    must((await notice.count()) === 0, "the notice stayed");
     await page.waitForTimeout(2500);
     await sameHold();
     must(saves.length === 0, "answers were saved over the held Result");
-    return "the same hold on the same Result, and nothing saved over it";
+    return "no way into the walk, then the review step and the same hold on the same Result, with nothing saved over it";
+  });
+  await check(`${path} pressed while it is stuck coming back`, async () => {
+    const network = await cutOff(page, late);
+    await emptyCache(page);
+    await page.goto(`${origin}${path}?hold_cancelled=1`, { waitUntil: "load" });
+    const notice = page.getByRole("alert").filter({ hasText: "This page couldn't finish loading" });
+    await notice.waitFor({ timeout: 15000 });
+    const before = await device(page);
+    const words = await page.locator("body").innerText();
+    const controls = page.getByRole("button").filter({ visible: true, hasNotText: /Try again|Trying/ });
+    must((await page.getByRole("button", { name: "Get Started" }).filter({ visible: true }).count()) === 1, "no Get Started to press");
+    const pressed = await controls.count();
+    for (let i = 0; i < pressed; i += 1) {
+      await controls.nth(i).click({ timeout: 5000, force: true });
+      await controls.nth(i).press("Enter");
+      await page.waitForTimeout(150);
+    }
+    await page.waitForTimeout(1500);
+    must(page.url().endsWith("?hold_cancelled=1"), `went to ${page.url()}`);
+    must((await page.locator("body").innerText()).replace("Trying…", "Try again") === words, "the page changed");
+    assert.deepEqual(await device(page), before);
+    clean(page);
+    await lineIsBack(page, network);
+    await page.getByText("Payment cancelled").first().waitFor({ timeout: 15000 });
+    await reaches(page, "preview");
+    must((await page.evaluate((k) => localStorage.getItem(k), key)) === id, "the Result changed");
+    clean(page);
+    await page.unrouteAll({ behavior: "wait" });
+    return `${pressed} controls pressed, nothing happened, and it finished once the line was back`;
   });
   await check(`${path} back from a cancelled payment on a line that is down`, async () => {
     const network = await cutOff(page, late);
@@ -361,11 +406,11 @@ for (const [path, key, marker, typed] of [
     must(page.url().includes("hold_cancelled=1"), "the return was lost from the address");
     await notice.getByRole("button", { name: "Try again" }).click();
     await notice.getByRole("button", { name: "Try again" }).waitFor({ timeout: 15000 });
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${profile}-stuck${path.replaceAll("/", "-")}.png` });
+    await photo(page, `stuck${path.replaceAll("/", "-")}`);
     network.down = false;
     await notice.getByRole("button", { name: "Try again" }).click();
     await page.getByText("Payment cancelled").first().waitFor({ timeout: 15000 });
-    await page.waitForFunction(() => document.querySelector("[data-step]")?.getAttribute("data-step") === "preview", null, { timeout: 15000 });
+    await reaches(page, "preview");
     must((await notice.count()) === 0, "the notice stayed");
     must((await page.evaluate((k) => localStorage.getItem(k), key)) === id, "the Result changed");
     clean(page);
@@ -373,6 +418,78 @@ for (const [path, key, marker, typed] of [
     return "one notice, a few tries, and Try again finishes the return on the same Result";
   });
 }
+
+await check("paired build on a line that is down: says so on the page asked for, and leaves nothing behind elsewhere", async () => {
+  const late = new Set([...(await lateScripts("/en-sg/mbolster-config")), ...(await lateScripts("/en-sg/mp-config"))]);
+  const onPillow = new Set();
+  const page = await visitor();
+  page.on("response", (r) => onPillow.add(r.url()));
+  await page.route("**/api/shop/customize*", async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    if (body.recommendation_record && body.pillow_product) {
+      body.recommendation_record.flowRoute = { targetFlow: "mbolster", reason: "You sleep holding a bolster" };
+    }
+    await route.fulfill({ response: answer, json: body });
+  });
+  const press = (name) => page.getByRole("button", { name }).filter({ visible: true }).first().click({ timeout: 15000 });
+  await open(page, "/en-sg/mp-config");
+  await walk(page, { usesBolster: true });
+  await page.waitForTimeout(2000);
+  await press("Satin White");
+  await press("Natural White Linen");
+  const network = await cutOff(page, new Set([...late].filter((url) => !onPillow.has(url))));
+  await press("Next: Mbolster");
+  await page.waitForTimeout(700);
+  await photo(page, "paired-opening");
+  const notice = page.getByRole("alert").filter({ hasText: "This page couldn't finish loading" });
+  await notice.waitFor({ timeout: 15000 });
+  await page.waitForTimeout(800);
+  await photo(page, "paired-stuck");
+  must(network.refused > 0, "nothing was cut off");
+  must(page.url().includes("mbolster-config?paired=1"), `on ${page.url()}`);
+  must((await page.locator("#preview").filter({ visible: true }).count()) === 0, "the message is over the pillow's review");
+  await page.evaluate(() => window.next.router.push("/en-sg/faq"));
+  await page.waitForURL(/faq/, { timeout: 15000 });
+  await page.waitForTimeout(6000);
+  must((await notice.count()) === 0, "the notice followed the visitor");
+  const refused = network.refused;
+  await page.waitForTimeout(20000);
+  must(network.refused === refused, `${network.refused - refused} more tries elsewhere`);
+  await page.goBack();
+  await notice.waitFor({ timeout: 15000 });
+  network.down = false;
+  await notice.getByRole("button", { name: "Try again" }).click();
+  await reaches(page, "height");
+  must((await notice.count()) === 0, "the notice stayed");
+  clean(page);
+  await page.context().close();
+  return "one message on the Mbolster's own page, none and no tries elsewhere, and Try again opens it";
+});
+
+await check("/en-sg/mbolster-config on a slow line: Continue waits 12 s without a word, then goes on", async () => {
+  const late = await lateScripts("/en-sg/mbolster-config");
+  const page = await visitor();
+  await page.route("**/_next/static/chunks/**", async (route) => {
+    if (late.has(route.request().url())) await new Promise((resolve) => setTimeout(resolve, 12000));
+    await route.continue();
+  });
+  await open(page, "/en-sg/mbolster-config");
+  await walk(page, { until: "recommendation" });
+  const pressedAt = Date.now();
+  await page.getByRole("button", { name: "Continue" }).filter({ visible: true }).last().click();
+  let toasts = 0;
+  while ((await stepOf(page)) !== "preview" && Date.now() - pressedAt < 30000) {
+    toasts += await page.locator("[data-sonner-toast]").filter({ hasText: "Couldn't load" }).count();
+    await page.waitForTimeout(250);
+  }
+  must((await stepOf(page)) === "preview", `on ${await stepOf(page)}`);
+  must(Date.now() - pressedAt > 8000, "it was not slow");
+  must(toasts === 0, "it was told that the download failed");
+  clean(page);
+  await page.context().close();
+  return "no message, then the review step";
+});
 
 for (const [path, lastStep, backTo] of [
   ["/en-sg/mp-config", "neck-length", "head-to-back"],
@@ -469,8 +586,7 @@ await check("/en-sg/mbolster-config reload and cancelled payment", async () => {
   must((await stepOf(page)) === "preview", `reload: on ${await stepOf(page)}`);
   await page.goto(`${origin}/en-sg/mbolster-config?hold_cancelled=1`);
   await page.getByText("Payment cancelled").first().waitFor({ timeout: 15000 });
-  await page.waitForTimeout(1000);
-  must((await stepOf(page)) === "preview", `cancelled: on ${await stepOf(page)}`);
+  await reaches(page, "preview");
   clean(page);
   await page.context().close();
   return seen.join(" > ");

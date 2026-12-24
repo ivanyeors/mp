@@ -12,7 +12,7 @@ export async function mustRunOnStandIn(app, database) {
   const status = await fetch(`${database}/__preview/status`).then((r) => (r.ok ? r.json() : null), () => null);
   if (!status?.tables) throw new Error(`no stand-in database answers at ${database}`);
 
-  const marker = { id: randomUUID(), access_token: randomUUID(), status: "draft", data: {}, is_final: false };
+  const marker = { id: randomUUID(), access_token: randomUUID(), status: null, data: {}, is_final: false };
   const table = `${database}/rest/v1/mp_config_responses`;
   const put = await fetch(table, { method: "POST", headers: { "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(marker) });
   if (!put.ok) throw new Error(`the stand-in at ${database} did not take the marker row (${put.status})`);
@@ -23,6 +23,8 @@ export async function mustRunOnStandIn(app, database) {
     );
     if (seen.id !== marker.id) throw new Error(`the app at ${app} does not read the stand-in at ${database} (${seen.status}); nothing was saved`);
   } finally {
-    await fetch(`${table}?id=eq.${marker.id}`, { method: "DELETE" });
+    const gone = await fetch(`${table}?id=eq.${marker.id}`, { method: "DELETE" });
+    const left = await fetch(`${table}?id=eq.${marker.id}&select=id`).then((r) => r.json());
+    if (!gone.ok || left.length !== 0) throw new Error(`the marker row ${marker.id} is still in the stand-in at ${database} (${gone.status})`);
   }
 }

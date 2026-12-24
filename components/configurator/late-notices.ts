@@ -1,9 +1,15 @@
 import { toast } from "sonner";
 
 import type { Stuck } from "@/lib/late-parts";
+import { STUCK_TEXT } from "@/components/configurator/late-wait";
 import { cn } from "@/lib/utils";
 
 const STUCK_ID = "late-parts-stuck";
+
+// ponytail: what useReloadOnBackCache does for a hydrated page
+function reloadIfKept(event: PageTransitionEvent) {
+  if (event.persisted) window.location.reload();
+}
 
 // ponytail: plain DOM, because a page stuck while it hydrates has no Toaster yet; a Suspense boundary would give it one but shows every return about 300 ms later
 function stuckNotice({ tryAgain, arrived }: Stuck): HTMLElement {
@@ -16,7 +22,7 @@ function stuckNotice({ tryAgain, arrived }: Stuck): HTMLElement {
   );
   const text = document.createElement("p");
   text.className = "flex-1";
-  text.textContent = "This page couldn't finish loading. Check your connection, then try again.";
+  text.textContent = STUCK_TEXT;
   const again = document.createElement("button");
   again.type = "button";
   again.className =
@@ -32,8 +38,10 @@ function stuckNotice({ tryAgain, arrived }: Stuck): HTMLElement {
   };
   // ponytail: on window, before React's own listener on the document, which stops every click until the page has hydrated
   window.addEventListener("click", onPress, true);
+  window.addEventListener("pageshow", reloadIfKept);
   void arrived.then(() => {
     window.removeEventListener("click", onPress, true);
+    window.removeEventListener("pageshow", reloadIfKept);
     notice.remove();
   });
   return notice;

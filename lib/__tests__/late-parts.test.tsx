@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { Suspense, act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FIRST_WAIT_MS, LONGEST_WAIT_MS, TRY_LIMIT_MS, lateParts, type Stuck } from "@/lib/late-parts";
+import { FIRST_WAIT_MS, LONGEST_WAIT_MS, SETTLE_WITHIN_MS, TELL_MS, lateParts, type Stuck } from "@/lib/late-parts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -120,6 +120,7 @@ describe("lateParts", () => {
     const online = vi.spyOn(navigator, "onLine", "get");
     let up = false;
     let stuck: Stuck[] = [];
+    let open = false;
     const load = vi.fn(async () => {
       if (!up) throw new Error("the network is down");
       return partsModule;
@@ -130,20 +131,35 @@ describe("lateParts", () => {
       stuck = [];
       load.mockClear();
       const parts = lateParts(load, { pageStuck: (told) => stuck.push(told) });
-      const Page = () => {
-        parts.useParts();
-        return <p>Open</p>;
-      };
+      open = false;
       host = document.createElement("div");
-      root = createRoot(host);
-      await act(async () =>
-        root!.render(
-          <Suspense fallback={<p>Not yet</p>}>
-            <Page />
+      host.innerHTML = "<!--$--><p>Open</p><!--/$-->";
+      root = await act(async () =>
+        hydrateRoot(
+          host,
+          <Suspense fallback={null}>
+            <parts.Opens when waiting={<p>Waiting</p>}>
+              <p ref={() => void (open = true)}>Open</p>
+            </parts.Opens>
           </Suspense>,
         ),
       );
       await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    };
+    const Page = ({ parts }: { parts: ReturnType<typeof lateParts<typeof partsModule>> }) => (
+      <parts.Opens when waiting={<Wait parts={parts} />}>
+        <p>Open</p>
+      </parts.Opens>
+    );
+    const Wait = ({ parts }: { parts: ReturnType<typeof lateParts<typeof partsModule>> }) => (
+      <button onClick={parts.tellWhenStuck}>{parts.usePhase()}</button>
+    );
+    const comeByLink = async (parts: ReturnType<typeof lateParts<typeof partsModule>>) => {
+      const { startTransition } = await import("react");
+      host = document.createElement("div");
+      root = createRoot(host);
+      await act(async () => root!.render(<Suspense><p>The page before</p></Suspense>));
+      await act(async () => startTransition(() => root!.render(<Suspense><Page parts={parts} /></Suspense>)));
     };
     beforeEach(() => {
       visible.mockReturnValue("visible");
@@ -154,7 +170,7 @@ describe("lateParts", () => {
       await openOnReview();
       expect(load).toHaveBeenCalledTimes(3);
       expect(stuck).toHaveLength(1);
-      expect(host.textContent).toContain("Not yet");
+      expect(open).toBe(false);
       const triedAt: number[] = [];
       let seen = load.mock.calls.length;
       for (let second = 1; second <= 300; second += 1) {
@@ -168,7 +184,7 @@ describe("lateParts", () => {
       expect(stuck).toHaveLength(1);
       up = true;
       await act(async () => vi.advanceTimersByTimeAsync(LONGEST_WAIT_MS));
-      expect(host.textContent).toBe("Open");
+      expect(open).toBe(true);
       expect(vi.getTimerCount()).toBe(0);
     });
 
@@ -186,7 +202,7 @@ describe("lateParts", () => {
         await vi.advanceTimersByTimeAsync(0);
       });
       expect(load).toHaveBeenCalledTimes(2);
-      expect(host.textContent).toBe("Open");
+      expect(open).toBe(true);
     });
 
     it("tries nothing while the tab is hidden, and goes on once it is shown", async () => {
@@ -200,7 +216,7 @@ describe("lateParts", () => {
         document.dispatchEvent(new Event("visibilitychange"));
         await vi.advanceTimersByTimeAsync(0);
       });
-      expect(host.textContent).toBe("Open");
+      expect(open).toBe(true);
     });
 
     it("lets the visitor try again: says so again if that fails, opens if it does not", async () => {
@@ -216,8 +232,95 @@ describe("lateParts", () => {
         stuck.at(-1)!.tryAgain();
         await vi.advanceTimersByTimeAsync(0);
       });
-      expect(host.textContent).toBe("Open");
+      expect(open).toBe(true);
       expect(stuck).toHaveLength(2);
+    });
+
+    it("keeps the page before while it tries, then says it is stuck on the page asked for, and opens when the line is back", async () => {
+      vi.useFakeTimers();
+      up = false;
+      load.mockClear();
+      const pageStuck = vi.fn();
+      const parts = lateParts(load, { pageStuck });
+      await comeByLink(parts);
+      expect(host.textContent).toBe("The page before");
+      await act(async () => vi.advanceTimersByTimeAsync(2_000));
+      expect(host.textContent).toBe("stuck");
+      expect(pageStuck).not.toHaveBeenCalled();
+      const before = load.mock.calls.length;
+      await act(async () => {
+        host.querySelector("button")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(load).toHaveBeenCalledTimes(before + 1);
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(host.textContent).toBe("stuck");
+      up = true;
+      await act(async () => vi.advanceTimersByTimeAsync(LONGEST_WAIT_MS));
+      expect(host.textContent).toBe("Open");
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("shows that it is trying again until that try has ended", async () => {
+      vi.useFakeTimers();
+      up = false;
+      load.mockClear();
+      const parts = lateParts(load);
+      await comeByLink(parts);
+      await act(async () => vi.advanceTimersByTimeAsync(2_000));
+      const slow = held();
+      load.mockImplementationOnce(slow.load);
+      await act(async () => parts.tellWhenStuck());
+      expect(host.textContent).toBe("trying");
+      await act(async () => vi.advanceTimersByTimeAsync(TELL_MS));
+      expect(host.textContent).toBe("stuck");
+      await act(async () => slow.give());
+      expect(host.textContent).toBe("Open");
+    });
+
+    it.each([["while it still waits on the page before", 0], ["once it has said so", 2_000]])("stops trying when the visitor goes elsewhere %s, and starts anew when they return", async (_, after) => {
+      vi.useFakeTimers();
+      up = false;
+      load.mockClear();
+      const parts = lateParts(load);
+      await comeByLink(parts);
+      await act(async () => vi.advanceTimersByTimeAsync(after));
+      await act(async () => root!.render(<p>Elsewhere</p>));
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      const tried = load.mock.calls.length;
+      await act(async () => vi.advanceTimersByTimeAsync(600_000));
+      expect(load).toHaveBeenCalledTimes(tried);
+      expect(tried).toBeLessThanOrEqual(3);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(host.textContent).toBe("Elsewhere");
+      await act(async () => root!.unmount());
+      await comeByLink(parts);
+      expect(load).toHaveBeenCalledTimes(tried + 1);
+      expect(host.textContent).toBe("stuck");
+      up = true;
+      await act(async () => vi.advanceTimersByTimeAsync(LONGEST_WAIT_MS));
+      expect(host.textContent).toBe("Open");
+    });
+
+    it("says nothing of a return whose download takes 12 s, and tells at 15 s of one that then lands", async () => {
+      for (const [lands, said] of [[12_000, 0], [17_000, 1]] as const) {
+        vi.useFakeTimers();
+        const slow = held();
+        const pageStuck = vi.fn();
+        const parts = lateParts(slow.load, { pageStuck });
+        const page = document.createElement("div");
+        page.innerHTML = "<!--$--><p>Open</p><!--/$-->";
+        let on = false;
+        const here = await act(async () =>
+          hydrateRoot(page, <Suspense fallback={null}><parts.Opens when waiting={null}><p ref={() => void (on = true)}>Open</p></parts.Opens></Suspense>),
+        );
+        await act(async () => vi.advanceTimersByTimeAsync(Math.min(lands, TELL_MS - 1)));
+        expect(pageStuck).not.toHaveBeenCalled();
+        await act(async () => vi.advanceTimersByTimeAsync(Math.max(0, lands - TELL_MS + 1)));
+        expect(pageStuck).toHaveBeenCalledTimes(said);
+        await act(async () => slow.give());
+        expect(on).toBe(true);
+        await act(async () => here.unmount());
+      }
     });
   });
 
@@ -231,13 +334,11 @@ describe("lateParts", () => {
       });
       const Page = () => {
         const [before] = useState("Open");
-        parts.useParts();
         const [after] = useState("now");
-        return <p>{`${before} ${after}`}</p>;
+        return <parts.Opens when waiting={null}><p>{`${before} ${after}`}</p></parts.Opens>;
       };
       const page = document.createElement("div");
       page.innerHTML = "<!--$--><p>Open now</p><!--/$-->";
-      const { hydrateRoot } = await import("react-dom/client");
       const hydrated = await act(async () => hydrateRoot(page, <Suspense fallback={null}><Page /></Suspense>, { onRecoverableError: (e) => errors.push(e), onUncaughtError: (e) => errors.push(e) }));
       await act(async () => parts.preload());
       expect(page.textContent).toBe("Open now");
@@ -246,13 +347,13 @@ describe("lateParts", () => {
     expect(errors).toEqual([]);
   });
 
-  it("counts a download that hangs as failed, and still takes it when it lands", async () => {
+  it("lets the session check settle at 10 s on a download that hangs, and still takes it when it lands", async () => {
     vi.useFakeTimers();
     const { load, give } = held();
     const parts = lateParts(load);
     const goOn = vi.fn();
     parts.afterFirstTry(goOn);
-    await vi.advanceTimersByTimeAsync(TRY_LIMIT_MS - 1);
+    await vi.advanceTimersByTimeAsync(SETTLE_WITHIN_MS - 1);
     expect(goOn).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(goOn).toHaveBeenCalledTimes(1);
@@ -263,6 +364,67 @@ describe("lateParts", () => {
     await vi.advanceTimersByTimeAsync(300_000);
     expect(load).toHaveBeenCalledTimes(1);
     expect(goOn).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the session check settle at the first try that fails, not after the whole cycle", async () => {
+    vi.useFakeTimers();
+    const load = vi.fn(async (): Promise<typeof partsModule> => {
+      throw new Error("the network is down");
+    });
+    const goOn = vi.fn();
+    lateParts(load).afterFirstTry(goOn);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(goOn).toHaveBeenCalledTimes(1);
+  });
+
+  describe("a press whose download is slow", () => {
+    const pressed = async () => {
+      vi.useFakeTimers();
+      const slow = held();
+      const pressFailed = vi.fn();
+      const parts = lateParts(slow.load, { pressFailed });
+      await mount(parts);
+      const press = () => {
+        window.dispatchEvent(new Event("pointerdown"));
+        parts.loadOrTell();
+        goTo("preview");
+      };
+      await act(async () => press());
+      return { ...slow, press, pressFailed };
+    };
+    const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+
+    it("says nothing when it lands after 12 s, and goes on", async () => {
+      const { give, pressFailed } = await pressed();
+      await wait(12_000);
+      expect(pressFailed).not.toHaveBeenCalled();
+      await act(async () => give());
+      expect(host.textContent).toBe("Review for Ann");
+      await wait(60_000);
+      expect(pressFailed).not.toHaveBeenCalled();
+    });
+
+    it("says so at 15 s, and still goes on when it lands for a visitor who has done nothing since", async () => {
+      const { give, pressFailed } = await pressed();
+      await wait(TELL_MS - 1);
+      expect(pressFailed).not.toHaveBeenCalled();
+      await wait(1);
+      expect(pressFailed).toHaveBeenCalledTimes(1);
+      await act(async () => give());
+      expect(host.textContent).toBe("Review for Ann");
+    });
+
+    it.each(["pointerdown", "keydown", "input"])("moves nothing when it lands after a %s that followed the message, until the next press", async (doing) => {
+      const { give, press } = await pressed();
+      await wait(TELL_MS);
+      window.dispatchEvent(new Event(doing));
+      await act(async () => give());
+      await wait(1_000);
+      expect(host.textContent).toBe("Photos");
+      await act(async () => press());
+      expect(host.textContent).toBe("Review for Ann");
+    });
   });
 
   it("tells of each failed attempt once, and after a first failure answers the next press at once", async () => {

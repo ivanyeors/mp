@@ -192,6 +192,7 @@ import {
 } from "@/lib/configurator/hold-cancel-draft";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
 import { checkStoredResult, storedResultCheckUrl } from "@/lib/configurator/stored-result-check";
+import { LatePage, LateWait } from "@/components/configurator/late-wait";
 import { WaitingOrderPanel } from "@/components/results/waiting-order-panel";
 import {
   DEFAULT_FULFILMENT,
@@ -500,7 +501,26 @@ async function onStaffSizeTier(
   return data;
 }
 
-export function MpConfigClient({
+type MpConfigProps = Parameters<typeof MpConfigSteps>[0];
+
+function firstStep(variant: MpConfigVariant, { resumeFinish, staffEdit, resumeDraft, pillowOwner }: Partial<MpConfigProps>): Step {
+  if (resumeFinish || staffEdit) return "preview";
+  if (!resumeDraft) return "welcome";
+  return pillowOwner && !resumeDraft.answers.pillowFor ? "name" : resumeStepFor(variant, resumeDraft.answers);
+}
+
+export function MpConfigClient(props: MpConfigProps) {
+  const variant = variantFromPathname(usePathname() ?? "/");
+  const [opensLate] = useState(() => props.returning === true || stepNeedsPreviewParts(firstStep(variant, props)));
+  return (
+    <previewParts.Opens when={opensLate} waiting={<LatePage parts={previewParts} />}>
+      {opensLate ? <PreviewPartsHint /> : null}
+      <MpConfigSteps {...props} />
+    </previewParts.Opens>
+  );
+}
+
+function MpConfigSteps({
   info,
   staffAssist = false,
   canViewResults = false,
@@ -515,7 +535,6 @@ export function MpConfigClient({
   askEmailFirst = false,
   staffDevice = false,
   resumeDraft = null,
-  returning = false,
   pillowOwner = null,
   readjustmentPolicy = DEFAULT_READJUSTMENT_POLICY,
   pointsPerDollar = null,
@@ -580,19 +599,13 @@ export function MpConfigClient({
   useReloadOnBackCache();
   const [mobileActionsSlot, setMobileActionsSlot] = useState<HTMLDivElement | null>(null);
   const [askedStep, setCurrentStep] = useState<Step>(() =>
-    resumeFinish || staffEdit
-      ? "preview"
-      : resumeDraft
-        ?
-          pillowOwner && !resumeDraft.answers.pillowFor
-          ? "name"
-          : resumeStepFor(variant, resumeDraft.answers)
-        : "welcome",
+    firstStep(variant, { resumeFinish, staffEdit, resumeDraft, pillowOwner }),
   );
-  const [opensOnPreviewParts] = useState(() => returning || stepNeedsPreviewParts(askedStep));
-  previewParts.useParts(opensOnPreviewParts);
   const partsLoaded = previewParts.useLoaded();
-  const currentStep = previewParts.useShownStep(askedStep, stepNeedsPreviewParts);
+  const [heldReview, setHeldReview] = useState(false);
+  const waitsForReview = heldReview && !partsLoaded;
+  const shownStep = previewParts.useShownStep(askedStep, stepNeedsPreviewParts);
+  const currentStep = waitsForReview ? "welcome" : shownStep;
   const [restoringHoldCancel, setRestoringHoldCancel] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [gridSpeed, setGridSpeed] = useState<"slow" | "fast" | "reverse">("slow");
@@ -1355,6 +1368,10 @@ export function MpConfigClient({
       if (check.kind !== "found" || !configuratorKeepsResult(check.response)) return startOver();
       const waiting = check.response.awaiting_payment === true;
       heldUnpaidRef.current = check.response.awaiting_card === true || waiting;
+      if (check.response.awaiting_card === true && !waiting && hasHoldCancelDraft(holdSurface) && !previewParts.isLoaded()) {
+        setHeldReview(true);
+        previewParts.tellWhenStuck();
+      }
       if (waiting && typeof check.response.waiting_order_id === "string") {
         setWaitingOrderId(check.response.waiting_order_id);
       }
@@ -1374,7 +1391,8 @@ export function MpConfigClient({
     restoreDecidedRef.current = true;
     if (restoreLateRef.current) {
       const untouched = measurementData === firstAnswers && measurementDrafts === firstDrafts && !emailTypedRef.current;
-      if (!untouched) return;
+      if (!untouched && !heldReview) return;
+      previewParts.loadOrTell();
       clearTransitionTimers();
       setIsTransitioning(false);
       setGridSpeed("slow");
@@ -1772,11 +1790,6 @@ export function MpConfigClient({
     setSavingFirstEmail(false);
     if (saved?.notSaved && !sessionCheckedRef.current) {
       toast.message("Still checking this device's customisation. Try again in a moment.");
-      return;
-    }
-    if (saved?.notSaved && heldUnpaidRef.current) {
-      setFirstEmailSaved(true);
-      goToNextStep();
       return;
     }
     if (!saved || saved.notSaved) {
@@ -3313,7 +3326,6 @@ export function MpConfigClient({
     return (
       <>
         {completionDialog}
-        {opensOnPreviewParts ? <PreviewPartsHint /> : null}
         {waitingPanel}
         <ConfiguratorExitDialog
           open={exitDialogOpen}
@@ -4025,7 +4037,6 @@ export function MpConfigClient({
         aria-hidden
       />
       {completionDialog}
-      {opensOnPreviewParts ? <PreviewPartsHint /> : null}
       {waitingPanel}
       <ConfiguratorExitDialog
         open={exitDialogOpen}
@@ -4101,18 +4112,21 @@ export function MpConfigClient({
                     : "Let's create your perfect pillow, customized just for you"}
                 </p>
               </div>
-              {askMeasurer && pickMeasurer && (
-                <WhoIsMeasuring profiles={pickMeasurer} chosen={measurer} onChosen={setMeasurer} />
-              )}
-              <Button
-                size="lg"
-                onClick={handleStart}
-                className="group"
-                disabled={askMeasurer && measurer == null}
-              >
-                Get Started
-                <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
-              </Button>
+              <fieldset disabled={waitsForReview} className="flex w-full min-w-0 flex-col items-center space-y-8">
+                {askMeasurer && pickMeasurer && (
+                  <WhoIsMeasuring profiles={pickMeasurer} chosen={measurer} onChosen={setMeasurer} />
+                )}
+                <Button
+                  size="lg"
+                  onClick={handleStart}
+                  className="group"
+                  disabled={askMeasurer && measurer == null}
+                >
+                  Get Started
+                  <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
+                </Button>
+              </fieldset>
+              {waitsForReview && <LateWait parts={previewParts} opening="Opening your review…" />}
               {studioMeasureFee != null && (
                 <p className="text-sm text-muted-foreground">
                   Prefer our team to measure you? Get it customised, adjusted and bring home immediately for

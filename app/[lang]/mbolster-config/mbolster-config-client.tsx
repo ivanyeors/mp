@@ -79,6 +79,7 @@ import {
 } from "@/lib/configurator/hold-cancel-draft";
 import { configuratorKeepsResult } from "@/lib/results/awaiting-card";
 import { checkStoredResult, storedResultCheckUrl } from "@/lib/configurator/stored-result-check";
+import { LatePage, LateWait } from "@/components/configurator/late-wait";
 import { WaitingOrderPanel } from "@/components/results/waiting-order-panel";
 import { newResponseId } from "@/lib/mp-config/flow-variant";
 import {
@@ -352,7 +353,17 @@ const FAQ_VIEW_ALL: Record<Locale, string> = {
   "zh-CN": "查看全部常见问题",
 };
 
-export function MbolsterConfigClient({
+export function MbolsterConfigClient(props: Parameters<typeof MbolsterConfigSteps>[0]) {
+  const [opensLate] = React.useState(props.returning === true);
+  return (
+    <previewParts.Opens when={opensLate} waiting={<LatePage parts={previewParts} />}>
+      {opensLate ? <PreviewPartsHint /> : null}
+      <MbolsterConfigSteps {...props} />
+    </previewParts.Opens>
+  );
+}
+
+function MbolsterConfigSteps({
   info,
   staffAssist = false,
   staffDevice = false,
@@ -363,7 +374,6 @@ export function MbolsterConfigClient({
   discoverySourceOptions,
   heightEngineLimit,
   studios = [],
-  returning = false,
 }: {
   info: MbolsterConfigInfo;
   studios?: Studio[];
@@ -397,7 +407,6 @@ export function MbolsterConfigClient({
   const [restoringHoldCancel, setRestoringHoldCancel] = React.useState(false);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
 
-  previewParts.useParts(returning);
   const partsLoaded = previewParts.useLoaded();
   const [asked, setState] = React.useState<State>({
     step: "welcome",
@@ -405,7 +414,10 @@ export function MbolsterConfigClient({
     heightCm: "",
     sleepPosition: null,
   });
-  const shownStep = previewParts.useShownStep(asked.step, stepNeedsPreviewParts);
+  const [heldReview, setHeldReview] = React.useState(false);
+  const waitsForReview = heldReview && !partsLoaded;
+  const reachedStep = previewParts.useShownStep(asked.step, stepNeedsPreviewParts);
+  const shownStep = waitsForReview ? "welcome" : reachedStep;
   const state = React.useMemo(() => (shownStep === asked.step ? asked : { ...asked, step: shownStep }), [asked, shownStep]);
   const [heightDraft, setHeightDraft] = React.useState("");
   const [paired, setPaired] = React.useState<PairedHandoff | null>(null);
@@ -534,6 +546,10 @@ export function MbolsterConfigClient({
       const waitingOrder = check.response.waiting_order_id;
       const waiting = check.response.awaiting_payment === true && typeof waitingOrder === "string";
       if (waiting) setWaitingOrderId(waitingOrder);
+      if (check.response.awaiting_card === true && !waiting && hasHoldCancelDraft("mbolster") && !previewParts.isLoaded()) {
+        setHeldReview(true);
+        previewParts.tellWhenStuck();
+      }
       resolved({ id: held, kept: !waiting });
     });
   }, []);
@@ -701,7 +717,10 @@ export function MbolsterConfigClient({
       return;
     }
     restoreDecidedRef.current = true;
-    if (restoreLateRef.current && entered) return;
+    if (restoreLateRef.current) {
+      if (entered && !heldReview) return;
+      previewParts.loadOrTell();
+    }
     const check = sessionCheck ?? { id: null, kept: false };
     const draft = holdCancelled || check.kept ? readHoldCancelDraft(window.localStorage, "mbolster") : null;
     let savedStep: Step | null = null;
@@ -789,15 +808,16 @@ export function MbolsterConfigClient({
       );
     }
     // ponytail: runs once, when the mount check has decided whether this device keeps its Result and the code that reads the kept copy is here
-  }, [sessionCheck, partsLoaded, entered]);
+  }, [sessionCheck, partsLoaded, entered, heldReview]);
 
   React.useEffect(() => {
     if (pairedHandoffOnPage()) return;
+    if (waitsForReview) return;
     if (!restoreDecidedRef.current && !(restoreLateRef.current && answered)) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {}
-  }, [state, answered]);
+  }, [state, answered, waitsForReview]);
 
   const pairedAnswers = React.useMemo((): PairedBolsterAnswers => {
     const assist = !staffAssist
@@ -1655,7 +1675,6 @@ export function MbolsterConfigClient({
           className="pointer-events-none absolute left-0 top-0 z-30 h-4 w-full"
           aria-hidden
         />
-        {returning ? <PreviewPartsHint /> : null}
         {waitingPanel}
         <ConfiguratorExitDialog
           open={exitDialogOpen}
@@ -2293,7 +2312,6 @@ export function MbolsterConfigClient({
         className="pointer-events-none absolute left-0 top-0 z-30 h-4 w-full"
         aria-hidden
       />
-      {returning ? <PreviewPartsHint /> : null}
       {waitingPanel}
       <ConfiguratorExitDialog
         open={exitDialogOpen}
@@ -2395,7 +2413,7 @@ export function MbolsterConfigClient({
             </div>
 
             <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Button size="lg" onClick={goNext} className="group">
+              <Button size="lg" onClick={goNext} className="group" disabled={waitsForReview}>
                 Get Started
                 <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
               </Button>
@@ -2409,6 +2427,7 @@ export function MbolsterConfigClient({
                 }
               />
             </div>
+            {waitsForReview ? <LateWait parts={previewParts} opening="Opening your review…" /> : null}
             {!staffAssist && !measuredByStaff && !partnerAssisted ? (
               <p className="text-sm text-muted-foreground">
                 Prefer our team to measure you? Get it customised, adjusted and bring home immediately — no

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { Suspense, act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { byLabel, click, settle, typeField, until } from "@/components/block-editor/__tests__/dom";
@@ -60,6 +60,13 @@ const show = async (node: ReactNode) => {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<Suspense fallback={<p>Not yet</p>}>{node}</Suspense>));
+  await settle();
+};
+const showUnhydrated = async (node: ReactNode) => {
+  host = document.createElement("div");
+  host.innerHTML = "<!--$--><!--/$-->";
+  document.body.append(host);
+  root = await act(async () => hydrateRoot(host, <Suspense fallback={null}>{node}</Suspense>, { onRecoverableError: () => undefined }));
   await settle();
 };
 const lineIsBack = () =>
@@ -255,13 +262,13 @@ describe("the bolster configurator before its review step's code has arrived", (
     expect(window.localStorage.getItem(SESSION_KEY)).toBe(KEPT);
   });
 
-  it("says it is stuck when it comes back on a line that is down, keeps the return, and finishes it on Try again", { timeout: STILL_LOADING }, async () => {
+  for (const how of ["a page load", "a link"]) it(`says it is stuck when it comes back by ${how} on a line that is down, keeps the return, and finishes it on Try again`, { timeout: STILL_LOADING }, async () => {
     leftOnReview();
     const before = kept();
     window.history.replaceState({}, "", "/en-sg/mbolster-config?hold_cancelled=1");
     net = "down";
     await freshPage();
-    await show(page({ returning: true }));
+    await (how === "a link" ? show : showUnhydrated)(page({ returning: true }));
     const notices = () => [...document.querySelectorAll("[role=alert]")].map((n) => n.textContent);
     const again = () => document.querySelector<HTMLButtonElement>("[role=alert] button")!;
     await until(() => notices().length || null, 400);
@@ -270,8 +277,8 @@ describe("the bolster configurator before its review step's code has arrived", (
     expect(kept()).toEqual(before);
     const first = again();
     await click(first);
-    expect(first.disabled).toBe(true);
-    await until(() => (again() !== first ? true : null));
+    if (how === "a page load") expect(first.disabled).toBe(true);
+    await until(() => (again().disabled ? null : true));
     expect(notices()).toEqual([`${STUCK}Try again`]);
     expect(window.location.search).toBe("?hold_cancelled=1");
     net = "up";
@@ -326,6 +333,61 @@ describe("the bolster configurator before its review step's code has arrived", (
     await reaches("sleep-position");
     expect(JSON.parse(window.localStorage.getItem(STATE_KEY)!)).toMatchObject({ step: "sleep-position", heightUnit: "in" });
     expect({ ...kept().local, [STATE_KEY]: "" }).toEqual({ ...before.local, [STATE_KEY]: "" });
+  });
+
+  for (const lines of ["is down", "is only slow"]) {
+    it(`offers no way into the walk while a Result that awaits a card waits for that code on a line that ${lines}, then restores the review`, { timeout: STILL_LOADING }, async () => {
+      leftOnReview();
+      const before = kept();
+      storedResult = () => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } });
+      if (lines === "is down") net = "down";
+      await freshPage();
+      await show(page());
+      await until(() => byLabel("Get Started")?.matches(":disabled") || null);
+      if (lines === "is down") {
+        const again = await until(() => byLabel("Try again"), 400);
+        expect(host.querySelector("[role=alert]")?.textContent).toBe(`${STUCK}Try again`);
+        await click(again);
+        await until(() => byLabel("Try again"), 400);
+      } else expect(host.querySelector("[role=status]")?.textContent).toContain("Opening your review…");
+      await click(byLabel("Get Started")!);
+      await settle(1200);
+      expect(step()).toBe("welcome");
+      expect(kept()).toEqual(before);
+      expect(saved).toEqual([]);
+      if (lines === "is down") {
+        net = "up";
+        await click(byLabel("Try again")!);
+      } else await letThrough();
+      await reaches("preview");
+      expect(window.localStorage.getItem(SESSION_KEY)).toBe(KEPT);
+      expect(document.querySelector("[role=alert]")?.textContent ?? "").not.toContain(STUCK);
+    });
+  }
+
+  for (const lines of ["is down", "is only slow"]) it(`takes a visitor who walked on before the check answered back to the review of a Result that awaits a card, on a line that ${lines}`, { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    let answer!: () => void;
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    storedResult = () => asked.then(() => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } }));
+    if (lines === "is down") net = "down";
+    await freshPage();
+    await show(page());
+    await click(byLabel("Get Started")!);
+    await reaches("height");
+    typeField(host.querySelector<HTMLInputElement>('input[placeholder^="e.g."]')!, "67");
+    await click(byLabel("Continue")!);
+    await reaches("sleep-position");
+    const before = kept();
+    await act(async () => answer());
+    await until(() => (step() === "welcome" ? true : null));
+    expect(byLabel("Get Started")!.matches(":disabled")).toBe(true);
+    if (lines === "is down") await until(() => byLabel("Try again"), 400);
+    await settle(700);
+    expect(kept()).toEqual(before);
+    await (lines === "is down" ? lineIsBack() : letThrough());
+    await reaches("preview");
+    expect(window.localStorage.getItem(SESSION_KEY)).toBe(KEPT);
   });
 
   it("is told by its page to wait for that code on both returns", () => {
