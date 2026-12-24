@@ -1,10 +1,12 @@
 "use client";
 
+import { useCallback, useRef, useState } from "react";
+import Image from "next/image";
 import { Plus, Star } from "lucide-react";
 
 import { Carousel } from "@/components/ui/apple-cards-carousel";
 import { Card, CardContent } from "@/components/ui/card";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useNearScreen } from "@/hooks/use-near-screen";
 import type { Testimonial } from "@/lib/google/fallback-testimonials";
 import { cn } from "@/lib/utils";
 
@@ -36,7 +38,48 @@ function initialsFromName(name: string): string {
   return initials || "G";
 }
 
-export function TestimonialCard({ testimonial: t }: { testimonial: Testimonial }) {
+/**
+ * The reviewer's photo over their initials. The photos come from Google, so they
+ * wait (`loading="lazy"`) until the card is near the screen; the shared Avatar
+ * fetches its photo as soon as it mounts, in a hidden copy of the cards too.
+ */
+function ReviewerPhoto({ testimonial: t, loading }: { testimonial: Testimonial; loading: "lazy" | "eager" }) {
+  const [state, setState] = useState<"loading" | "loaded" | "failed">(t.avatarSrc ? "loading" : "failed");
+  return (
+    <span data-slot="avatar" className="relative flex size-12 shrink-0 overflow-hidden rounded-full">
+      {state === "loaded" ? null : (
+        <span
+          data-slot="avatar-fallback"
+          aria-hidden={state === "loading" || undefined}
+          className="bg-muted flex size-full items-center justify-center rounded-full text-sm font-semibold text-muted-foreground"
+        >
+          {initialsFromName(t.name)}
+        </span>
+      )}
+      {state === "failed" || !t.avatarSrc ? null : (
+        <Image
+          data-slot="avatar-image"
+          src={t.avatarSrc}
+          alt={t.avatarAlt ?? t.name}
+          fill
+          unoptimized
+          loading={loading}
+          referrerPolicy="no-referrer"
+          onLoad={() => setState("loaded")}
+          onError={() => setState("failed")}
+        />
+      )}
+    </span>
+  );
+}
+
+export function TestimonialCard({
+  testimonial: t,
+  photoLoading = "lazy",
+}: {
+  testimonial: Testimonial;
+  photoLoading?: "lazy" | "eager";
+}) {
   return (
     <Card className="h-full hover:shadow-lg transition-shadow">
       <CardContent className="flex h-full flex-col p-6">
@@ -46,16 +89,7 @@ export function TestimonialCard({ testimonial: t }: { testimonial: Testimonial }
         </blockquote>
         {/* mt-auto: in an equal-height carousel row the author lines up along the bottom */}
         <div className="mt-auto flex items-center gap-3">
-          <Avatar className="size-12">
-            <AvatarImage
-              src={t.avatarSrc}
-              alt={t.avatarAlt ?? t.name}
-              referrerPolicy="no-referrer"
-            />
-            <AvatarFallback className="text-sm font-semibold text-muted-foreground">
-              {initialsFromName(t.name)}
-            </AvatarFallback>
-          </Avatar>
+          <ReviewerPhoto testimonial={t} loading={photoLoading} />
           <div>
             <p className="font-semibold">{t.name}</p>
             <p className="text-muted-foreground text-sm">{t.title}</p>
@@ -127,17 +161,24 @@ export function TestimonialsCarouselWithAdd({
 }) {
   // ~82vw: the next card peeks in at the edge, so the row reads as scrollable.
   const itemClassName = "h-full w-[82vw] max-w-sm";
+  // A lazy photo inside a side-scroller waits until its own card is swiped in,
+  // so once the row is near, every photo in it loads.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useNearScreen(rowRef, useCallback(() => setNear(true), []));
   return (
-    <Carousel
-      itemsContainerClassName="w-full px-0 mx-0 max-w-none"
-      items={[
-        ...testimonials.map((t) => (
-          <div key={t.name} className={itemClassName}>
-            <TestimonialCard testimonial={t} />
-          </div>
-        )),
-        <AddReviewCard key="add-review" writeReviewUrl={writeReviewUrl} className={itemClassName} />,
-      ]}
-    />
+    <div ref={rowRef}>
+      <Carousel
+        itemsContainerClassName="w-full px-0 mx-0 max-w-none"
+        items={[
+          ...testimonials.map((t) => (
+            <div key={t.name} className={itemClassName}>
+              <TestimonialCard testimonial={t} photoLoading={near ? "eager" : "lazy"} />
+            </div>
+          )),
+          <AddReviewCard key="add-review" writeReviewUrl={writeReviewUrl} className={itemClassName} />,
+        ]}
+      />
+    </div>
   );
 }

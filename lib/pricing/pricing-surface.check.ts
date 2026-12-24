@@ -26,6 +26,7 @@ const PRICE_TABLE_READERS: Record<string, string> = {
   "app/[lang]/settings/costings/save/route.ts": "writes Costings, then reprojects variants",
   "lib/landing-page-data.ts": '"from $X" marketing label; shows the cheapest family row',
   "lib/results/composed-sellable.ts": "THE loader — every money path goes through it",
+  "lib/cache/public-tables.ts": "names the tables whose writes drop the saved public pages; reads nothing",
   "lib/shop/price-sync.ts": "projects Costings into product_variants for the storefront",
   "lib/results/__tests__/composed-sellable.test.ts": "tests the loader",
   "app/[lang]/settings/costings/save/__tests__/stripe-warnings.test.ts":
@@ -53,6 +54,7 @@ assert.deepEqual(
 );
 
 const SERVICE_TABLE_READERS: Record<string, string> = {
+  "lib/cache/public-tables.ts": "names the tables whose writes drop the saved public pages; reads nothing",
   "lib/pricing/service-prices.ts": "THE loader — every service fee is read through it",
   "app/[lang]/settings/costings/save/route.ts": "writes Costings → Service fees",
   "app/[lang]/settings/costings/save/__tests__/service-fees.test.ts": "tests the writer",

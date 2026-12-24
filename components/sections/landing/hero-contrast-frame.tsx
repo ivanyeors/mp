@@ -28,9 +28,18 @@ export function HeroContrastFrame({ className, children }: { className?: string;
 
     let raf = 0;
     let disposed = false;
+    let fontsWatched = false;
+    let measured = "";
     const measure = () => {
       raf = 0;
+      if (!fontsWatched) {
+        fontsWatched = true;
+        void document.fonts?.ready.then(schedule);
+      }
       if (disposed || !img.complete || !img.naturalWidth) return;
+      const view = viewKey(frame, img);
+      if (view === measured) return;
+      measured = view;
       const next = measureContrast(frame, img, canvas, ctx);
       setContrast((prev) => (sameContrast(prev, next) ? prev : next));
     };
@@ -42,7 +51,6 @@ export function HeroContrastFrame({ className, children }: { className?: string;
     const observer = new ResizeObserver(schedule);
     observer.observe(frame);
     frame.querySelectorAll("[data-hero-copy]").forEach((el) => observer.observe(el));
-    void document.fonts?.ready.then(schedule);
     schedule();
 
     return () => {
@@ -83,6 +91,14 @@ export function HeroContrastFrame({ className, children }: { className?: string;
 
 function aa(decision: ToneDecision): "pass" | "fail" {
   return decision.passes ? "pass" : "fail";
+}
+
+function viewKey(frame: HTMLElement, img: HTMLImageElement): string {
+  const boxes = [img, ...frame.querySelectorAll("[data-hero-copy]")].map((el) => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    return [left, top + window.scrollY, width, height].map(Math.round).join(" ");
+  });
+  return [img.currentSrc, window.matchMedia(PHONE_QUERY).matches, ...boxes].join("|");
 }
 
 function washAlpha(alpha: readonly [number, number, number], fromBottom: number): number {

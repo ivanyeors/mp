@@ -3,7 +3,9 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { LOGO_SRC } from "@/lib/brand-logo";
+import { persistently } from "@/lib/persistent-load";
+import { loadCartButton } from "@/lib/shop/cart-parts";
+import { LOGO_IMAGE, LOGO_SRC } from "@/lib/brand-logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -19,12 +21,9 @@ import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
 // cart. The popover, its line items and the currency table are worth ~8KB gzip
 // there, enough to blow the settings budget. Split them out: both only ever
 // render on a storefront route, and the cart is client-only anyway.
-const CartButton = dynamic(
-  () => import("@/components/shop/cart-button").then((m) => m.CartButton),
-  { ssr: false },
-);
+const CartButton = dynamic(loadCartButton, { ssr: false });
 const CurrencySelector = dynamic(
-  () => import("@/components/shop/currency-selector").then((m) => m.CurrencySelector),
+  persistently(() => import("@/components/shop/currency-selector").then((m) => m.CurrencySelector)),
   { ssr: false },
 );
 
@@ -82,7 +81,7 @@ export function HomeHeader() {
           <Link href={homeHref} className="shrink-0" aria-label="Mpillow home">
             <Image
               src={LOGO_SRC}
-              unoptimized
+              {...LOGO_IMAGE}
               alt="Mpillow"
               width={48}
               height={48}
@@ -130,7 +129,7 @@ export function HomeHeader() {
               <Link href={homeHref} className="shrink-0" aria-label="Mpillow home">
                 <Image
                   src={LOGO_SRC}
-                  unoptimized
+                  {...LOGO_IMAGE}
                   alt="Mpillow"
                   width={120}
                   height={120}

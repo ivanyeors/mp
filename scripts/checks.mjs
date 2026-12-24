@@ -30,6 +30,10 @@ const TSX = path.join(ROOT, "node_modules/.bin/tsx");
 // you mean. explore-resize drives Chromium against the preview app
 // (`.claude/skills/preview/preview start`), or EXPLORE_URL, and so does
 // section-tree-fit, which also resets the preview's sample data.
+// The scripts/perf checks also need the addresses in ALONE or their own header.
+// home-page-loading drives Chromium against the preview app, or HOME_URL.
+// brand-logo drives Chromium too, against LOGO_URL: run it against a production
+// build, since that is what picks the logo's file.
 const LIVE = new Set([
   "app/[lang]/mp-config/configurator-page-faq.check.ts",
   "app/[lang]/shop/[slug]/pdp-page-faq.check.ts",
@@ -54,8 +58,10 @@ const LIVE = new Set([
   "components/explore/star-catch-sheep.check.ts",
   "components/page-faq/page-faq-section.check.ts",
   "components/sections/landing/home-page-faq.check.ts",
+  "components/sections/landing/home-page-loading.check.ts",
   "components/settings/page-builder/section-tree-fit.check.ts",
   "components/settings/settings-faq.check.ts",
+  "components/ui/brand-logo.check.ts",
   "lib/crm/dropped-columns.check.ts",
   "lib/marketing-consent/unsubscribe-route.check.ts",
   "lib/page-faq/page-faq.integration.check.ts",
@@ -63,8 +69,13 @@ const LIVE = new Set([
   "lib/rules-engine/api-roundtrip.check.ts",
   "lib/seo/answer-lede-coverage.check.ts",
   "lib/seo/page-faq-staging-signoff.check.ts",
+  "scripts/perf/configurator-reload.check.ts",
+  "scripts/perf/configurator-returns.check.ts",
+  "scripts/perf/shell-features.check.ts",
+  "scripts/perf/saved-pages.check.ts",
 ]);
 
+const TIME_LIMIT_MS = 120_000;
 // These need a Postgres with every migration applied, named by
 // CRM_CHECK_DATABASE_URL. The sql job in CI (and
 // scripts/check-dropped-filter-sql.sh locally) builds one and runs them;
@@ -76,6 +87,33 @@ const NEEDS_DB = new Set([
   "lib/crm/reach-filters.check.ts",
 ]);
 const hasDb = Boolean(process.env.CRM_CHECK_DATABASE_URL);
+
+// These run one at a time after every other check has ended: another check
+// resets the stand-in database they work on, or would skew their timings.
+// `needs` names the addresses they have no default for: without one they are
+// reported as skipped, never as passed.
+const ALONE = [
+  {
+    file: "scripts/perf/configurator-returns.check.ts",
+    limitMs: 5_400_000,
+    needs: ["CONFIGURATOR_URL", "CONFIGURATOR_SUPABASE_URL"],
+  },
+  {
+    file: "scripts/perf/configurator-reload.check.ts",
+    limitMs: 1_800_000,
+    needs: ["CONFIGURATOR_URL", "CONFIGURATOR_SUPABASE_URL", "CONFIGURATOR_BASELINE_URL", "CONFIGURATOR_BASELINE_SUPABASE_URL"],
+  },
+  // Runs freshness.mjs, static-pages-browser.mjs, staff-edit-browser.mjs and
+  // tab-copy-browser.mjs. It writes to that database and makes it fail, so it
+  // comes last.
+  {
+    file: "scripts/perf/saved-pages.check.ts",
+    limitMs: 1_200_000,
+    needs: ["SAVED_PAGES_URL", "SAVED_PAGES_DB_URL"],
+  },
+];
+const aloneEntry = (f) => ALONE.find((entry) => entry.file === f);
+const lacksBuild = (f) => (aloneEntry(f)?.needs ?? []).filter((name) => !process.env[name]);
 
 const args = process.argv.slice(2);
 const live = args.includes("--live");
@@ -100,20 +138,24 @@ function checksFor(file) {
 const wanted = [...new Set(named.length ? named.flatMap(checksFor) : allChecks())];
 const skipped = live ? [] : wanted.filter((f) => LIVE.has(f));
 const noDb = hasDb ? [] : wanted.filter((f) => NEEDS_DB.has(f));
-const run = wanted.filter((f) => (live || !LIVE.has(f)) && (hasDb || !NEEDS_DB.has(f)));
+const noBuild = live ? wanted.filter((f) => lacksBuild(f).length > 0) : [];
+const run = wanted.filter((f) => (live || !LIVE.has(f)) && (hasDb || !NEEDS_DB.has(f)) && !noBuild.includes(f));
 
 if (!existsSync(TSX)) {
   console.error("checks: node_modules/.bin/tsx is missing. Run `pnpm install` first.");
   process.exit(1);
 }
+const notRun = () =>
+  (noDb.length ? `, ${noDb.length} skipped (need a database)` : "") + (noBuild.length ? `, ${noBuild.length} skipped (need a build)` : "");
 function reportSkipped() {
   for (const f of noDb) console.log(`SKIPPED ${f}: needs CRM_CHECK_DATABASE_URL (./scripts/check-dropped-filter-sql.sh runs it)`);
+  for (const f of noBuild) console.log(`SKIPPED ${f}: needs ${lacksBuild(f).join(", ")}`);
 }
 
 if (run.length === 0) {
   reportSkipped();
   if (named.length === 0) console.log("checks: none found");
-  else if (noDb.length) console.log(`\nchecks: 0 passed, 0 failed, ${noDb.length} skipped (need a database)`);
+  else if (noDb.length + noBuild.length) console.log(`\nchecks: 0 passed, 0 failed${notRun()}`);
   process.exit(0);
 }
 
@@ -123,21 +165,23 @@ function runOne(file) {
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
-    const timer = setTimeout(() => child.kill("SIGKILL"), 120_000);
+    const limit = aloneEntry(file)?.limitMs ?? TIME_LIMIT_MS;
+    const timer = setTimeout(() => child.kill("SIGKILL"), limit);
     child.on("close", (code, signal) => {
       clearTimeout(timer);
-      resolve({ file, ok: code === 0, out: signal ? `${out}\n(killed after 120s)` : out });
+      resolve({ file, ok: code === 0, out: signal ? `${out}\n(killed after ${limit / 1000}s)` : out });
     });
   });
 }
 
-const queue = [...run];
+const queue = run.filter((f) => !aloneEntry(f));
 const results = [];
 await Promise.all(
-  Array.from({ length: Math.min(availableParallelism(), 6, run.length) }, async () => {
+  Array.from({ length: Math.min(availableParallelism(), 6, queue.length) }, async () => {
     while (queue.length) results.push(await runOne(queue.shift()));
   }),
 );
+for (const { file } of ALONE) if (run.includes(file)) results.push(await runOne(file));
 
 const failed = results.filter((r) => !r.ok).sort((a, b) => a.file.localeCompare(b.file));
 for (const r of failed) {
@@ -148,6 +192,6 @@ reportSkipped();
 console.log(
   `\nchecks: ${results.length - failed.length} passed, ${failed.length} failed` +
     (skipped.length ? `, ${skipped.length} skipped (need --live)` : "") +
-    (noDb.length ? `, ${noDb.length} skipped (need a database)` : ""),
+    notRun(),
 );
 process.exit(failed.length ? 1 : 0);

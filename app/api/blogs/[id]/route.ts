@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { blogPostUrls, pingIndexNow } from "@/lib/seo/indexnow";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { DRAFT_ONLY } from "@/lib/supabase/tagged-fetch";
 import { requireAdmin } from "@/lib/auth/admin";
 import { touchLastUsed } from "@/lib/media-assets";
 import { BLOG_POSTS_TAG, getAdminBlogPostById, type BlogLocalizedContent } from "@/lib/blogs";
@@ -40,12 +41,14 @@ export async function PATCH(req: Request, { params }: RouteParams) {
 
     const updates: Record<string, unknown> = { ...parsed.data };
 
-    if (parsed.data.content || parsed.data.slug) {
+    let statusBefore: string | undefined;
+    if (parsed.data.content || parsed.data.slug || parsed.data.status) {
         const { data: existing } = await supabaseAdmin()
             .from("blog_posts")
-            .select("slug, content")
+            .select("slug, content, status")
             .eq("id", id)
             .maybeSingle();
+        statusBefore = existing?.status as string | undefined;
         const renamed = parsed.data.slug !== undefined && parsed.data.slug !== existing?.slug;
         if (renamed && !BLOG_SLUG_PATTERN.test(parsed.data.slug ?? "")) {
             return NextResponse.json({ error: BLOG_SLUG_MESSAGE }, { status: 400 });
@@ -62,16 +65,16 @@ export async function PATCH(req: Request, { params }: RouteParams) {
         updates.published_at = new Date().toISOString();
     }
 
-    const admin = supabaseAdmin();
-    let { data, error } = await admin
-        .from("blog_posts")
-        .update(updates)
-        .eq("id", id)
-        .select("*")
-        .single();
+    const notPublic = (status: string | undefined) => status === "draft" || status === "unpublished";
+    const draftOnly = notPublic(statusBefore) && notPublic(parsed.data.status ?? statusBefore);
+    const save = () => {
+        const query = supabaseAdmin().from("blog_posts").update(updates).eq("id", id);
+        return (draftOnly ? query.setHeader(DRAFT_ONLY, "1") : query).select("*").single();
+    };
+    let { data, error } = await save();
     if (error && "content_updated_at" in updates && /content_updated_at/.test(error.message)) {
         delete updates.content_updated_at;
-        ({ data, error } = await admin.from("blog_posts").update(updates).eq("id", id).select("*").single());
+        ({ data, error } = await save());
     }
 
     if (error) {
@@ -82,7 +85,7 @@ export async function PATCH(req: Request, { params }: RouteParams) {
         );
     }
 
-    invalidateTag(BLOG_POSTS_TAG);
+    if (!draftOnly) invalidateTag(BLOG_POSTS_TAG);
 
     const imageUrl = parsed.data.image_url;
     if (

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { LOGO_SRC } from "@/lib/brand-logo";
+import { LOGO_IMAGE, LOGO_SRC } from "@/lib/brand-logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { MouseEvent } from "react";
@@ -92,7 +92,7 @@ export function MarketingFooter({ googlePlaceId, homeVisitsOn = false }: { googl
               <Link href={to("/")} aria-label="Mpillow home" className="inline-flex">
                 <Image
                   src={LOGO_SRC}
-                  unoptimized
+                  {...LOGO_IMAGE}
                   alt="Mpillow"
                   width={80}
                   height={80}

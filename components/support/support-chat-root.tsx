@@ -4,6 +4,9 @@ import { useEffect, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { MessageCircleMore } from "lucide-react";
+import { openWhenLoaded } from "@/lib/open-when-loaded";
+import { persistently } from "@/lib/persistent-load";
+import { useWarmUp } from "@/hooks/use-warm-up";
 import { useScreenBottomPin } from "@/hooks/use-screen-bottom-pin";
 import { stripLocale } from "@/lib/i18n/routing";
 import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
@@ -33,8 +36,11 @@ export function enableSupportChat() {
 
 export function openSupportChat() {
   if (state) return state.setView("open");
-  openOnLoad = true;
-  enableSupportChat();
+  openWhenLoaded([loadEngine], () => {
+    if (state) return state.setView("open");
+    openOnLoad = true;
+    enableSupportChat();
+  });
 }
 
 export function shouldOpenOnLoad() {
@@ -54,7 +60,9 @@ export function useSupportChatState(): SupportChatState | null {
   return useSyncExternalStore(subscribe, () => state, () => null);
 }
 
-const SupportChatEngine = dynamic(() => import("./support-chat-engine"), { ssr: false });
+const loadEngine = persistently(() => import("./support-chat-engine"));
+const SupportChatEngine = dynamic(loadEngine, { ssr: false });
+const loadEngineSoon = () => void loadEngine();
 
 export function SupportChatRoot() {
   const on = useSyncExternalStore(subscribe, () => enabled, () => false);
@@ -79,13 +87,17 @@ function SupportChatLaunchButton() {
   const chat = useSupportChatState();
   const pathname = usePathname() ?? "/";
   const pin = useScreenBottomPin<HTMLButtonElement>();
-  if (!isMarketingRoute(stripLocale(pathname))) return null;
+  const offered = isMarketingRoute(stripLocale(pathname));
+  useWarmUp(loadEngine, offered);
+  if (!offered) return null;
   if (chat && chat.view !== "closed") return null;
   return (
     <button
       ref={pin}
       type="button"
       onClick={openSupportChat}
+      onPointerEnter={loadEngineSoon}
+      onFocus={loadEngineSoon}
       aria-label="Chat with us"
       className="fixed right-4 z-50 flex size-14 items-center justify-center rounded-full text-white transition-transform hover:-translate-y-0.5 active:scale-[0.97] md:right-6"
       style={{

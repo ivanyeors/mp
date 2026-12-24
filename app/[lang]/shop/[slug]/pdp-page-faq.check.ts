@@ -13,7 +13,7 @@ function read(rel: string) {
   return readFileSync(join(ROOT, rel), "utf8");
 }
 
-const pageSrc = read("app/[lang]/shop/[slug]/page.tsx");
+const pageSrc = read("app/[lang]/shop/[slug]/product-detail.tsx");
 assert.match(pageSrc, /PageFaqSectionView|PageFaqSection/);
 assert.match(pageSrc, /productSurfaceKey\(product\.id\)/);
 assert.match(pageSrc, /pageFaq=/);

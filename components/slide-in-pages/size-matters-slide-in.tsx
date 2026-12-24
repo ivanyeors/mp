@@ -3,18 +3,14 @@
 import * as React from "react";
 
 import { Progress } from "@/components/ui/progress";
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger, sheetStickyBottomClassName, sheetStickyTopClassName } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, sheetStickyBottomClassName, sheetStickyTopClassName } from "@/components/ui/sheet";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
-import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import type { ControlledSheetProps } from "@/components/slide-in-pages/controlled-sheet";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/use-i18n";
 
-type Props = {
-  className?: string;
-};
-
-export function SizeMattersSlideIn({ className }: Props) {
+export function SizeMattersSheet({ open, onOpenChange, contentProps }: ControlledSheetProps) {
   const { m } = useI18n();
   const header = useSlideInHeader("size-matters");
   const [progress, setProgress] = React.useState(0);
@@ -55,16 +51,7 @@ export function SizeMattersSlideIn({ className }: Props) {
   }, [viewportEl]);
 
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <SlideInPageLink
-          page="size-matters"
-          label={m.slides.sizeMatters.trigger}
-          variant="secondary"
-          className={cn("h-auto px-6 py-4 text-base", className)}
-        />
-      </SheetTrigger>
-
+    <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
         mobilePreset="full"
@@ -72,6 +59,7 @@ export function SizeMattersSlideIn({ className }: Props) {
         animation="fade-up"
         hideClose
         className="w-full max-w-none sm:max-w-none p-0 md:p-6 bg-transparent border-0 shadow-none overflow-hidden"
+        {...contentProps}
       >
         <div className="flex h-[100dvh] flex-col overflow-hidden rounded-none border-0 bg-background md:rounded-2xl md:border md:shadow-sm">
           <div className={sheetStickyTopClassName}>

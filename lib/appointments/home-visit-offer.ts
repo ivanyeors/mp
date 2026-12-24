@@ -1,6 +1,7 @@
 import { copyMoney } from "@/lib/pricing/service-copy";
 import { readHomeVisitFee } from "@/lib/pricing/service-prices";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { saveBriefly } from "@/lib/supabase/tagged-fetch";
 import type { HomeVisitBooking } from "./home-visit";
 import { DEFAULT_APPOINTMENT_SETTINGS } from "./settings";
 import { getAppointmentSettings } from "./settings-store";
@@ -13,8 +14,9 @@ export type HomeVisitOffer = {
 };
 
 export async function loadHomeVisitOffer(): Promise<HomeVisitOffer> {
-  const read = await getAppointmentSettings().catch((e) => {
+  const read = await getAppointmentSettings().catch(async (e) => {
     console.error("[appointments/home-visit-offer]", e instanceof Error ? e.message : e);
+    await saveBriefly();
     return null;
   });
   const settings = read ?? DEFAULT_APPOINTMENT_SETTINGS;

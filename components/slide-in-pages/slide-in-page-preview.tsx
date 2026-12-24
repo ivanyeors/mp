@@ -11,7 +11,7 @@ import { HEADER_SECTION_TYPE } from "@/lib/slide-in-pages/fields";
 import { SLIDE_IN_PAGES, type SlideInPageKey } from "@/lib/slide-in-pages/pages";
 import type { SlideInSectionView } from "@/lib/slide-in-pages/sections";
 
-import { PreviewSectionFrame, SlideInPageSections, useSlideInHeader } from "./slide-in-content";
+import { PreviewSectionFrame, SlideInPageSections, useSlideInHeader } from "./slide-in-sections";
 
 export function SlideInPagePreview({
   page,

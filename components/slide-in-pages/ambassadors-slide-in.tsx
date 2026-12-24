@@ -11,20 +11,15 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
   sheetStickyBottomClassName,
   sheetStickyTopClassName,
 } from "@/components/ui/sheet";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
-import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
+import type { ControlledSheetProps } from "@/components/slide-in-pages/controlled-sheet";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { SheetScrollProgress } from "@/components/slide-in-pages/sheet-scroll-progress";
 
-type Props = {
-  className?: string;
-};
-
-export function AmbassadorsSlideIn({ className }: Props) {
+export function AmbassadorsSheet({ open, onOpenChange, contentProps }: ControlledSheetProps) {
   const { m } = useI18n();
   const header = useSlideInHeader("ambassadors");
   const [viewportEl, setViewportEl] = React.useState<HTMLDivElement | null>(null);
@@ -34,16 +29,7 @@ export function AmbassadorsSlideIn({ className }: Props) {
   }, []);
 
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <SlideInPageLink
-          page="ambassadors"
-          label={m.slides.ambassadors.trigger}
-          variant="secondary"
-          className={cn("h-auto px-6 py-4 text-base", className)}
-        />
-      </SheetTrigger>
-
+    <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
         mobilePreset="full"
@@ -51,6 +37,7 @@ export function AmbassadorsSlideIn({ className }: Props) {
         animation="fade-up"
         hideClose
         className="w-full max-w-none sm:max-w-none p-0 md:p-6 bg-transparent border-0 shadow-none overflow-hidden"
+        {...contentProps}
       >
         <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-none border-0 bg-background md:rounded-2xl md:border md:shadow-sm">
           <div className={sheetStickyTopClassName}>

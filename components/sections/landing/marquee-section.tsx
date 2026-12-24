@@ -18,6 +18,7 @@ export function MarqueeSection({ section, images }: MarqueeSectionProps) {
           <InfiniteImageMarquee
             src={image}
             alt="Three-way sleep positions illustration"
+            sizes="(min-width: 768px) 108vw, 140vw"
             imageClassName="object-cover"
           />
         </div>

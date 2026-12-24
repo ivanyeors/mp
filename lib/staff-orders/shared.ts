@@ -10,6 +10,15 @@ import {
   SECTIONS,
   SUB_SECTIONS,
 } from "@/lib/spatial-fillings/core";
+import { lineDiscountLabel, round2, sgd } from "./line-discount";
+
+export {
+  LINE_TWICE_WITH_A_DISCOUNT,
+  lineDiscountLabel,
+  lineDiscountOff,
+  lineDiscountTooMuch,
+  round2,
+} from "./line-discount";
 
 export const PAY_LINK_LIFETIME_DAYS = 7;
 
@@ -195,28 +204,9 @@ export function mergeUndiscounted<
   return mergeQuantities(rows, key);
 }
 
-export function round2(n: number): number {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
-}
-
 export function isFreeTotal(total: number): boolean {
   return round2(total) <= 0;
 }
-
-export function lineDiscountOff(gross: number, discount: LineDiscount): number | null {
-  if (discount.kind === "percent") return round2((gross * Math.min(discount.value, 100)) / 100);
-  return round2(discount.value) > round2(gross) ? null : round2(discount.value);
-}
-
-export function lineDiscountLabel(discount: LineDiscount, money: (n: number) => string): string {
-  if (discount.kind === "amount") return `${money(discount.value)} off`;
-  return discount.value >= 100 ? "Free" : `${Number(discount.value.toFixed(2))}% off`;
-}
-
-const sgd = (n: number) => `S$${n.toFixed(2)}`;
-
-export const LINE_TWICE_WITH_A_DISCOUNT =
-  "A line with a discount is in this order twice. Keep it on one line and try again.";
 
 export function discountsNote(lines: ReadonlyArray<{ name: string; discount: StaffOrderLineDiscount }>): {
   text: string;
@@ -227,10 +217,6 @@ export function discountsNote(lines: ReadonlyArray<{ name: string; discount: Sta
     text: lines.map((l) => `${l.name}: ${lineDiscountLabel(l.discount, sgd)} (−${sgd(l.discount.amount)})`).join("; "),
     metadata: lines.map((l) => ({ line: l.name, kind: l.discount.kind, value: l.discount.value, amount: l.discount.amount })),
   };
-}
-
-export function lineDiscountTooMuch(name: string, gross: number, asked: LineDiscount): string {
-  return `${name} comes to ${sgd(gross)}, so ${sgd(asked.value)} can't come off it. Take less off, or use 100% to make it free.`;
 }
 
 export type StaffOrderBuildSummary = {

@@ -1,6 +1,5 @@
 import Image from "next/image";
-import { AmbassadorsSlideIn } from "@/components/slide-in-pages/ambassadors-slide-in";
-import { SizeMattersSlideIn } from "@/components/slide-in-pages/size-matters-slide-in";
+import { LearnMoreSlideIn } from "@/components/slide-in-pages/learn-more-slide-in";
 import type { Messages } from "@/lib/i18n/messages/types";
 import type { Locale } from "@/lib/i18n/locales";
 import { SectionElementButtons } from "./section-elements";
@@ -54,8 +53,7 @@ export function TextImageSection({ section, messages: m, images }: TextImageSect
               {description}
             </p>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              {isSizeMatters && <SizeMattersSlideIn />}
-              {isAmbassadors && <AmbassadorsSlideIn />}
+              {(isSizeMatters || isAmbassadors) && <LearnMoreSlideIn page={slug} className="h-auto px-6 py-4 text-base" />}
               <SectionElementButtons elements={renderableElements(c.elements)} look="column" />
             </div>
           </div>

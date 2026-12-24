@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 
+import { answeredFaqItems } from "@/components/page-faq/answered-faq-items";
 import { PageFaqAccordion } from "@/components/page-faq/page-faq-accordion";
 import { useHomeFittingCopyFill } from "@/hooks/use-home-fitting-copy";
 import { useServiceCopy } from "@/hooks/use-service-copy";
@@ -16,7 +17,7 @@ export function HomeFittingFaqBlock({ faq }: { faq: HomeFittingFaq }) {
   const { locale } = useI18n();
   const fill = useHomeFittingCopyFill();
   const serviceCopy = useServiceCopy();
-  const items = interpolateServiceCopyDeep(fill(faq.items), serviceCopy);
+  const items = answeredFaqItems(interpolateServiceCopyDeep(fill(faq.items), serviceCopy), locale);
 
   return (
     <section className="border-t px-4 py-10 md:px-6 md:py-12">
@@ -29,7 +30,7 @@ export function HomeFittingFaqBlock({ faq }: { faq: HomeFittingFaq }) {
           {LEARN_PAGE_LABELS[locale].viewAllFaqs}
         </Link>
       </div>
-      <PageFaqAccordion items={items} locale={locale} />
+      <PageFaqAccordion items={items} />
     </section>
   );
 }

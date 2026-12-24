@@ -1,3 +1,4 @@
+import { COUNTRY_OPEN_LABEL } from "@/lib/i18n/messages/shell";
 import type { Messages } from "./types";
 
 export const zhCN: Messages = {
@@ -885,7 +886,7 @@ export const zhCN: Messages = {
   country: {
     title: "选择您的国家或地区",
     subtitle: "我们会以您的语言显示网站，并以您的货币显示价格。订单以新加坡元结算。",
-    openLabel: "国家和语言",
+    openLabel: COUNTRY_OPEN_LABEL["zh-CN"],
     previousRegion: "上一个区域",
     nextRegion: "下一个区域",
     regionOf: "第 {n} 个区域，共 {total} 个",

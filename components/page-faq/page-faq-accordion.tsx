@@ -1,28 +1,22 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { FaqAnswer } from "@/components/marketing/faq-content";
-import type { Locale } from "@/lib/i18n/locales";
 
 export type PageFaqAccordionItem = {
   id: string;
   slug: string;
   question: string;
-  answer: string;
+  answer: ReactNode;
 };
 
-export function PageFaqAccordion({
-  items,
-  locale,
-}: {
-  items: PageFaqAccordionItem[];
-  locale: Locale;
-}) {
+export function PageFaqAccordion({ items }: { items: PageFaqAccordionItem[] }) {
   return (
     <Accordion type="single" collapsible className="w-full">
       {items.map((item) => (
@@ -30,9 +24,7 @@ export function PageFaqAccordion({
           <AccordionTrigger className="text-base font-medium hover:no-underline">
             {item.question}
           </AccordionTrigger>
-          <AccordionContent forceMount>
-            <FaqAnswer answer={item.answer} locale={locale} />
-          </AccordionContent>
+          <AccordionContent forceMount>{item.answer}</AccordionContent>
         </AccordionItem>
       ))}
     </Accordion>

@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
+import "./admin.css";
 import { getAdminContext } from "@/lib/auth/admin";
 import { getWorkingAs, memberProfiles } from "@/lib/staff/working-as";
+import { AdminPanelDock } from "@/components/ui/app-dock-admin";
 import { SettingsSidebarNav } from "@/components/settings/settings-sidebar-nav";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
@@ -17,5 +21,10 @@ export default async function SettingsLayout({ children }: { children: React.Rea
         workingAs: { profiles, current: workingAs?.id ?? null },
       }
     : { signedIn: false as const, permissions: [] };
-  return <SettingsSidebarNav initialAuth={initialAuth}>{children}</SettingsSidebarNav>;
+  return (
+    <>
+      <SettingsSidebarNav initialAuth={initialAuth}>{children}</SettingsSidebarNav>
+      <AdminPanelDock />
+    </>
+  );
 }

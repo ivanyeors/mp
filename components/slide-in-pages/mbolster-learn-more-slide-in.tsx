@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import type { ControlledSheetProps } from "@/components/slide-in-pages/controlled-sheet";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
-import { PageFaqAccordion } from "@/components/page-faq/page-faq-accordion";
-import type { PageFaqSectionItem } from "@/components/page-faq/page-faq-section";
+import { answeredFaqItems } from "@/components/page-faq/answered-faq-items";
+import { PageFaqAccordion, type PageFaqAccordionItem } from "@/components/page-faq/page-faq-accordion";
 import { openBookAppointment } from "@/lib/book-appointment";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -20,7 +21,7 @@ import { useI18n } from "@/lib/i18n/use-i18n";
 
 export type MbolsterLearnMoreFaq = {
   title: string;
-  items: PageFaqSectionItem[];
+  items: PageFaqAccordionItem[];
 };
 
 type Props = {
@@ -29,11 +30,7 @@ type Props = {
   faq?: MbolsterLearnMoreFaq | null;
 };
 
-type ControlledSheetProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  faq?: MbolsterLearnMoreFaq | null;
-};
+type SheetProps = ControlledSheetProps & { faq?: MbolsterLearnMoreFaq | null };
 
 const FAQ_VIEW_ALL: Record<Locale, string> = {
   "en-US": "View all FAQs",
@@ -47,19 +44,22 @@ function resolveMbolsterFaq(locale: Locale, faq?: MbolsterLearnMoreFaq | null): 
   if (!def?.items.length) return null;
   return {
     title: def.titles[locale] ?? def.titles["en-US"],
-    items: def.items.map((item) => {
-      const localized = item.content[locale] ?? item.content["en-US"];
-      return {
-        id: item.slug,
-        slug: item.slug,
-        question: localized.question,
-        answer: localized.answer,
-      };
-    }),
+    items: answeredFaqItems(
+      def.items.map((item) => {
+        const localized = item.content[locale] ?? item.content["en-US"];
+        return {
+          id: item.slug,
+          slug: item.slug,
+          question: localized.question,
+          answer: localized.answer,
+        };
+      }),
+      locale,
+    ),
   };
 }
 
-function MbolsterLearnMoreSheetInner({ faq }: { faq?: MbolsterLearnMoreFaq | null }) {
+export function MbolsterLearnMoreSheetInner({ faq, contentProps }: Pick<SheetProps, "faq" | "contentProps">) {
   const { m, locale } = useI18n();
   const header = useSlideInHeader("mbolster");
   const to = React.useCallback((href: string) => withLocale(href, locale), [locale]);
@@ -110,6 +110,7 @@ function MbolsterLearnMoreSheetInner({ faq }: { faq?: MbolsterLearnMoreFaq | nul
       animation="fade-up"
       hideClose
       className="w-full max-w-none sm:max-w-none p-0 md:p-6 bg-transparent border-0 shadow-none overflow-hidden"
+      {...contentProps}
     >
       <div className="flex h-[100dvh] flex-col overflow-hidden rounded-none border-0 bg-background md:rounded-2xl md:border md:shadow-sm">
         <div className={sheetStickyTopClassName}>
@@ -143,7 +144,7 @@ function MbolsterLearnMoreSheetInner({ faq }: { faq?: MbolsterLearnMoreFaq | nul
                     {FAQ_VIEW_ALL[locale]}
                   </Link>
                 </div>
-                <PageFaqAccordion items={resolvedFaq.items} locale={locale} />
+                <PageFaqAccordion items={resolvedFaq.items} />
               </section>
             ) : null}
           </div>
@@ -186,10 +187,10 @@ export function MbolsterLearnMoreSlideIn({ className, triggerLabel, faq }: Props
   );
 }
 
-export function MbolsterLearnMoreSheet({ open, onOpenChange, faq }: ControlledSheetProps) {
+export function MbolsterLearnMoreSheet({ open, onOpenChange, contentProps, faq }: SheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <MbolsterLearnMoreSheetInner faq={faq} />
+      <MbolsterLearnMoreSheetInner faq={faq} contentProps={contentProps} />
     </Sheet>
   );
 }

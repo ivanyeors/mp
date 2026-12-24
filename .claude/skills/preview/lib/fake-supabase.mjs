@@ -12,6 +12,11 @@
 //   GET  /__preview/status              tables, scenario, warnings
 //   POST /__preview/reset?scenario=x    reload fixtures from disk, drop writes
 //   GET  /__preview/session?email=e     a signed-in session for a fixture user
+//   GET  /__preview/fail?mode=m         every table read and write fails until mode=off:
+//                                      500, 429, 503 and timeout as a real one words
+//                                      them, hang (no answer, then the line drops), or
+//                                      slow (the right answer, after a second)
+//   GET  /__preview/asked?for=text       whether a recent table read had this text in its address
 //   GET  /__preview/notes?since=n       warnings since the n-th (missing rows, RPCs)
 
 import { createServer } from "node:http";
@@ -366,6 +371,25 @@ async function storage(req, res, path) {
   return send(res, 200, {});
 }
 
+// How a real project fails. PostgREST's own errors carry a code; one from the
+// gateway in front of it does not.
+const FAILURES = {
+  500: [500, { message: "Internal server error" }],
+  429: [429, { message: "Too many requests" }],
+  503: [503, { code: "PGRST002", message: "Could not query the database for the schema cache. Retrying.", details: null, hint: null }],
+  timeout: [500, { code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null }],
+  hang: null,
+  slow: null,
+};
+let failing = "off";
+const asked = [];
+
+function fail(req, res) {
+  const answer = FAILURES[failing];
+  if (answer) return send(res, ...answer);
+  req.socket.destroy();
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://127.0.0.1:${port}`);
@@ -384,7 +408,20 @@ const server = createServer(async (req, res) => {
       const u = findUser(url.searchParams.get("email"));
       return u ? send(res, 200, sessionFor(u)) : send(res, 404, { message: `no fixture user ${url.searchParams.get("email")}` });
     }
+    if (p === "/__preview/asked") return send(res, 200, { asked: asked.some((address) => address.includes(url.searchParams.get("for") || "\0")) });
     if (p === "/__preview/notes") return send(res, 200, notes.slice(Number(url.searchParams.get("since") ?? 0)));
+    if (p === "/__preview/fail") {
+      const mode = url.searchParams.get("mode") ?? "off";
+      if (mode !== "off" && !(mode in FAILURES)) return send(res, 400, { message: `mode is off or one of ${Object.keys(FAILURES)}` });
+      failing = mode;
+      return send(res, 200, { failing });
+    }
+    if (p.startsWith("/rest/v1/") && asked.push(req.url) > 200) asked.shift();
+    if (failing !== "off" && p.startsWith("/rest/v1/")) {
+      const slow = failing === "slow";
+      if (slow || failing === "hang") await new Promise((r) => setTimeout(r, 1000));
+      if (!slow) return fail(req, res);
+    }
     let m;
     if ((m = p.match(/^\/rest\/v1\/(.+)$/))) return await rest(req, res, url, m[1]);
     if (p === "/rest/v1/" || p === "/rest/v1") return send(res, 200, {});

@@ -3,26 +3,17 @@
 import * as React from "react";
 import Link from "next/link";
 
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
-import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
+import type { ControlledSheetProps } from "@/components/slide-in-pages/controlled-sheet";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { openBookAppointment } from "@/lib/book-appointment";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger, sheetStickyBottomClassName, sheetStickyTopClassName } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, sheetStickyBottomClassName, sheetStickyTopClassName } from "@/components/ui/sheet";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
-import { cn } from "@/lib/utils";
 import { withLocale } from "@/lib/i18n/routing";
 import { useI18n } from "@/lib/i18n/use-i18n";
 
-type Props = {
-  className?: string;
-  triggerLabel?: string;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  children?: React.ReactNode;
-};
-
-function PremiumLearnMoreSheetInner() {
+function PremiumLearnMoreSheetInner({ contentProps }: Pick<ControlledSheetProps, "contentProps">) {
   const { m, locale } = useI18n();
   const header = useSlideInHeader("premium-mpillow");
   const to = React.useCallback((href: string) => withLocale(href, locale), [locale]);
@@ -72,6 +63,7 @@ function PremiumLearnMoreSheetInner() {
       animation="fade-up"
       hideClose
       className="w-full max-w-none sm:max-w-none p-0 md:p-6 bg-transparent border-0 shadow-none overflow-hidden"
+      {...contentProps}
     >
       <div className="flex h-[100dvh] flex-col overflow-hidden rounded-none border-0 bg-background md:rounded-2xl md:border md:shadow-sm">
         <div className={sheetStickyTopClassName}>
@@ -118,19 +110,10 @@ function PremiumLearnMoreSheetInner() {
   );
 }
 
-export function PremiumLearnMoreSheet({ open, onOpenChange, children, className, triggerLabel }: Props) {
-  const { m } = useI18n();
-  const label = triggerLabel ?? m.slides.premiumMpillow.trigger;
+export function PremiumLearnMoreSheet({ open, onOpenChange, contentProps }: ControlledSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      {open === undefined && (
-        <SheetTrigger asChild>
-          {children ?? (
-            <SlideInPageLink page="premium-mpillow" label={label} variant="secondary" className={cn("h-auto py-2.5", className)} />
-          )}
-        </SheetTrigger>
-      )}
-      <PremiumLearnMoreSheetInner />
+      <PremiumLearnMoreSheetInner contentProps={contentProps} />
     </Sheet>
   );
 }

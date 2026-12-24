@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { usesPostalCode } from "@/lib/shipping/countries";
 import { LineDiscountSchema } from "@/lib/staff-orders/shared";
+import { MAX_ADDON_QUANTITY } from "./addon-quantity";
 
-export const MAX_ADDON_QUANTITY = 20;
+export { MAX_ADDON_QUANTITY };
 
 export const PreferenceLineSchema = z.object({
   item_id: z.number().int().positive(),

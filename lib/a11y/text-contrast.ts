@@ -42,9 +42,12 @@ export interface ToneDecision {
 export function legiblePixels(region: ContrastRegion, tone: TextTone): number {
   const { pixels, minRatio } = region;
   const text = relativeLuminance(...TONE_RGB[tone]);
+  const lightEnough = (text + 0.05) * minRatio - 0.05;
+  const darkEnough = (text + 0.05) / minRatio - 0.05;
   let count = 0;
   for (let o = 0; o + 3 < pixels.length; o += 4) {
-    if (contrastRatio(text, relativeLuminance(pixels[o], pixels[o + 1], pixels[o + 2])) >= minRatio) count++;
+    const behind = relativeLuminance(pixels[o], pixels[o + 1], pixels[o + 2]);
+    if (behind >= lightEnough || behind <= darkEnough) count++;
   }
   return count;
 }

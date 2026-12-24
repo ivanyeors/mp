@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
-vi.mock("@/components/slide-in-pages/slide-in-content", () => ({
+vi.mock("@/components/slide-in-pages/slide-in-sections", () => ({
   useSlideInHeader: () => ({ title: "Sheet title", description: "Sheet description" }),
   SlideInPageSections: () => {
     sectionRenders.count += 1;
@@ -19,7 +19,7 @@ vi.mock("@/components/slide-in-pages/slide-in-content", () => ({
   },
 }));
 
-const { AmbassadorsSlideIn } = await import("../ambassadors-slide-in");
+const { AmbassadorsSheet } = await import("../ambassadors-slide-in");
 const { BasicMpillowLearnMoreSheet } = await import("../basic-mpillow-learn-more-slide-in");
 const { CervicalNeckSupportSheet, openCervicalNeckSupportSheet } = await import("../cervical-neck-support");
 
@@ -39,13 +39,7 @@ async function mount(node: ReactNode) {
 }
 
 const sheets: [string, () => Promise<void>][] = [
-  [
-    "Ambassadors",
-    async () => {
-      await mount(<AmbassadorsSlideIn />);
-      await act(async () => document.querySelector<HTMLAnchorElement>("a[href]")!.click());
-    },
-  ],
+  ["Ambassadors", () => mount(<AmbassadorsSheet open onOpenChange={() => {}} />)],
   ["Basic Mpillow", () => mount(<BasicMpillowLearnMoreSheet open onOpenChange={() => {}} />)],
   [
     "Cervical neck support",

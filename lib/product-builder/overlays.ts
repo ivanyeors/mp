@@ -97,18 +97,4 @@ export function overlaysDiffer(items: OverlayMappingItem[]): boolean {
   return new Set(items.map((i) => overlaySignature(i.mapping))).size > 1;
 }
 
-export function overlayFrame(
-  fit: OverlayFit | null | undefined,
-  viewW = 664,
-  viewH = 374,
-): { x: number; y: number; width: number; height: number } {
-  const scale = fit?.scale ?? 1;
-  const width = viewW * scale;
-  const height = viewH * scale;
-  return {
-    x: (viewW - width) / 2 + (fit?.x ?? 0),
-    y: (viewH - height) / 2 + (fit?.y ?? 0),
-    width,
-    height,
-  };
-}
+export { overlayFrame } from "./overlay-frame";

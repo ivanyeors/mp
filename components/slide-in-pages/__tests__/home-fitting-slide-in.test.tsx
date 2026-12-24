@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { settle } from "@/components/block-editor/__tests__/dom";
+import { settle, until } from "@/components/block-editor/__tests__/dom";
 import { HomeFittingTermsProvider } from "@/hooks/use-home-fitting-copy";
 import { ServiceCopyProvider } from "@/hooks/use-service-copy";
 import { DEFAULT_HOME_FITTING_TERMS } from "@/lib/home-fitting/terms";
@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {} }),
 }));
 
-const { HomeFittingSlideIn } = await import("../home-fitting-slide-in");
+const { LearnMoreSlideIn } = await import("../learn-more-slide-in");
 
 let root: Root | null = null;
 afterEach(async () => {
@@ -39,7 +39,7 @@ it("shows the sections, the FAQ with its fee filled in, and the booking link", a
       <I18nMessagesProvider locale="en-US" messages={enUS}>
         <ServiceCopyProvider values={DEFAULT_SERVICE_COPY_VALUES}>
           <HomeFittingTermsProvider terms={{ ...DEFAULT_HOME_FITTING_TERMS, fee: 80 }}>
-            <HomeFittingSlideIn faq={{ title: "Home fitting FAQs", items }} />
+            <LearnMoreSlideIn page="home-fitting" faq={{ title: "Home fitting FAQs", items }} />
           </HomeFittingTermsProvider>
         </ServiceCopyProvider>
       </I18nMessagesProvider>,
@@ -47,7 +47,7 @@ it("shows the sections, the FAQ with its fee filled in, and the booking link", a
   );
   await act(async () => host.querySelector("a")!.click());
 
-  const sheet = document.querySelector('[role="dialog"]')!;
+  const sheet = await until(() => document.querySelector('[role="dialog"]'));
   expect(sheet.textContent).toContain("Mpillow home fitting");
   expect(sheet.textContent).toContain("Why your own bed matters");
   expect(sheet.textContent).toContain("How much does it cost?");

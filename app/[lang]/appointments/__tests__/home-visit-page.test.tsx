@@ -1,8 +1,9 @@
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPOINTMENT_SETTINGS } from "@/lib/appointments/settings";
+import { perRequestRoute } from "@/lib/routing/search-param-pages";
 
-const h = vi.hoisted(() => ({ settings: vi.fn(), fee: vi.fn(), user: vi.fn() }));
+const h = vi.hoisted(() => ({ settings: vi.fn(), fee: vi.fn(), user: vi.fn(), briefly: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/appointments",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -11,6 +12,7 @@ vi.mock("@/lib/appointments/settings-store", () => ({ getAppointmentSettings: h.
 vi.mock("@/lib/auth/user", () => ({ getAuthUser: h.user }));
 vi.mock("@/lib/auth/customer-identity", () => ({ linkCustomerToAuthUser: vi.fn() }));
 vi.mock("@/lib/locations", () => ({ readBookingLocations: async () => [] }));
+vi.mock("@/lib/supabase/tagged-fetch", () => ({ saveBriefly: h.briefly }));
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => ({}) }));
 vi.mock("@/lib/pricing/service-prices", async (original) => ({
   ...(await original<typeof import("@/lib/pricing/service-prices")>()),
@@ -18,12 +20,17 @@ vi.mock("@/lib/pricing/service-prices", async (original) => ({
   loadServiceFees: async () => ({ measurement_premium: { msrp: 50 }, measurement_basic: { msrp: 30 } }),
 }));
 
-const { default: AppointmentsPage, generateMetadata } = await import("@/app/[lang]/appointments/page");
+const choosing = await import("@/app/[lang]/appointments/page");
+const booking = await import("@/app/[lang]/appointments/booking/page");
 const { loadHomeVisitBooking } = await import("@/lib/appointments/home-visit-offer");
 
 type Search = { type?: string; visit?: string };
 const props = (search: Search) => ({ params: Promise.resolve({ lang: "en-US" }), searchParams: Promise.resolve(search) });
-const html = async (search: Search) => renderToString(await AppointmentsPage(props(search))).replace(/<!-- -->/g, "");
+const pageFor = (search: Search) =>
+  perRequestRoute("/appointments", new URLSearchParams(search)) === "/appointments/booking" ? booking : choosing;
+const metadata = (search: Search) => pageFor(search).generateMetadata(props(search));
+const html = async (search: Search) =>
+  renderToString(await pageFor(search).default(props(search))).replace(/<!-- -->/g, "");
 const switchHomeVisits = (homeVisitsEnabled: boolean) =>
   h.settings.mockResolvedValue({ ...DEFAULT_APPOINTMENT_SETTINGS, homeVisitsEnabled, homeVisitExcludedSectors: ["62"] });
 
@@ -67,11 +74,11 @@ describe("/appointments?visit=home", () => {
     expect(page.toLowerCase()).not.toContain("home visit");
     expect(page).not.toContain('name="booking-visit"');
     expect(h.user).not.toHaveBeenCalled();
-    expect(await generateMetadata(props(HOME_LINK))).toEqual(await generateMetadata(props(STUDIO_LINK)));
+    expect(await metadata(HOME_LINK)).toEqual(await metadata(STUDIO_LINK));
   });
 
   it("titles the page as a home visit", async () => {
-    const meta = await generateMetadata(props(HOME_LINK));
+    const meta = await metadata(HOME_LINK);
     expect(meta.title).toMatch(/home visit/i);
     expect(String(meta.alternates?.canonical)).toMatch(/\/appointments\?type=customisation&visit=home$/);
   });
@@ -83,6 +90,15 @@ describe("/appointments?visit=home", () => {
     expect(page).not.toContain("visit=home");
     expect(page).toContain("type=readjustment");
   });
+});
+
+it("keeps a saved page for a moment only when the settings could not be read", async () => {
+  await html({});
+  expect(h.briefly).not.toHaveBeenCalled();
+  vi.spyOn(console, "error").mockImplementationOnce(() => {});
+  h.settings.mockRejectedValue(new Error("db down"));
+  expect(await html({})).not.toContain("visit=home");
+  expect(h.briefly).toHaveBeenCalledTimes(1);
 });
 
 describe("loadHomeVisitBooking", () => {

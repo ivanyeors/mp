@@ -17,6 +17,7 @@ let seedPromise: Promise<void> | null = null;
 
 /** ponytail: lazy one-time seed from defaults.ts when tables are empty */
 export async function ensureFaqSeeded(): Promise<void> {
+  if (process.env.NEXT_PHASE === "phase-production-build") return;
   if (!seedPromise) {
     seedPromise = seedFaqDatabase().then((r) => {
       if (!r.ok) console.error("[ensureFaqSeeded]", r.message);

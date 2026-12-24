@@ -2,7 +2,6 @@
 
 import Image from "next/image"
 import { IconArrowNarrowLeft, IconArrowNarrowRight } from "@tabler/icons-react"
-import { motion } from "motion/react"
 import React, { createContext, useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 
@@ -126,27 +125,20 @@ export const Carousel = ({ items, initialScroll = 0, itemsContainerClassName }: 
             )}
           >
             {items.map((item, index) => (
-              <motion.div
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                  transition: {
-                    duration: 0.5,
-                    delay: 0.2 * index,
-                    ease: "easeOut",
-                  },
-                }}
-                className="snap-start rounded-3xl last:pr-0 md:last:pr-[33%]"
-                initial={{
-                  opacity: 0,
-                  y: 20,
+              <div
+                className="animate-in fade-in-0 slide-in-from-bottom-5 snap-start rounded-3xl last:pr-0 md:last:pr-[33%]"
+                style={{
+                  animationDuration: "0.5s",
+                  animationDelay: `${0.2 * index}s`,
+                  animationTimingFunction: "cubic-bezier(0, 0, 0.58, 1)",
+                  animationFillMode: "backwards",
                 }}
                 data-ui="apple-cards-carousel-item"
                 data-index={index}
                 key={`card${index}`}
               >
                 {item}
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>

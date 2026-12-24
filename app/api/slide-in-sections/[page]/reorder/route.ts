@@ -8,6 +8,7 @@ import { isSlideInPageKey, SLIDE_IN_PAGES } from "@/lib/slide-in-pages/pages";
 import { reorderableSlugs, slideInSectionViews, type SlideInSectionRow } from "@/lib/slide-in-pages/sections";
 import { listSlideInRows } from "@/lib/slide-in-pages/store";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { DRAFT_ONLY } from "@/lib/supabase/tagged-fetch";
 
 export const runtime = "nodejs";
 
@@ -74,7 +75,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ page: st
 
     const { error } = await supabaseAdmin()
       .from("slide_in_sections")
-      .upsert(upserts, { onConflict: "page,slug" });
+      .upsert(upserts, { onConflict: "page,slug" })
+      .setHeader(DRAFT_ONLY, "1");
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
     await recordAdminAction({

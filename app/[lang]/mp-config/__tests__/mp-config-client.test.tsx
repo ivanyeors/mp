@@ -52,6 +52,8 @@ vi.mock("@/components/configurator/staff-assist-panel", async (importOriginal) =
 }));
 
 const { MpConfigClient } = await import("../mp-config-client");
+const { previewParts } = await import("../late-preview");
+await previewParts.preload();
 
 const INFO = { h1: "Customise your Mpillow", lede: "", faqTitle: null, faqItems: [] };
 

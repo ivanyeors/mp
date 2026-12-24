@@ -2,7 +2,7 @@ import { BedDouble, PackageOpen, Users } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { HomeFittingSlideIn } from "@/components/slide-in-pages/home-fitting-slide-in";
+import { LearnMoreSlideIn } from "@/components/slide-in-pages/learn-more-slide-in";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -45,7 +45,13 @@ export function HomeFittingSection({
     { Icon: Users, ...t.points.fourPeople },
     { Icon: PackageOpen, ...t.points.bringEverything },
   ];
-  const learnMore = <HomeFittingSlideIn className="min-h-11 w-full sm:w-auto sm:flex-1" faq={homeFittingFaqIn(locale, faq)} />;
+  const learnMore = (
+    <LearnMoreSlideIn
+      page="home-fitting"
+      className="h-auto min-h-11 w-full px-4 py-3 sm:w-auto sm:flex-1"
+      faq={homeFittingFaqIn(locale, faq)}
+    />
+  );
 
   return (
     <section className="relative">

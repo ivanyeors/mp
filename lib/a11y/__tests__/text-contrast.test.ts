@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   AA_LARGE_TEXT,
   AA_NORMAL_TEXT,
+  TONE_RGB,
   contrastRatio,
   decideTextTone,
   relativeLuminance,
@@ -52,6 +53,18 @@ describe("legiblePixels", () => {
     const region = { pixels, minRatio: AA_NORMAL_TEXT };
     expect(legiblePixels(region, "light")).toBe(30);
     expect(legiblePixels(region, "dark")).toBe(70);
+  });
+});
+
+describe("legiblePixels against contrastRatio", () => {
+  it.each(["light", "dark"] as const)("agrees with the ratio for every grey behind %s text", (tone) => {
+    const text = relativeLuminance(...TONE_RGB[tone]);
+    for (const minRatio of [AA_NORMAL_TEXT, AA_LARGE_TEXT]) {
+      for (let v = 0; v < 256; v++) {
+        const legible = contrastRatio(text, relativeLuminance(v, v, v)) >= minRatio;
+        expect([v, legiblePixels({ pixels: solid([v, v, v], 1), minRatio }, tone)]).toEqual([v, legible ? 1 : 0]);
+      }
+    }
   });
 });
 

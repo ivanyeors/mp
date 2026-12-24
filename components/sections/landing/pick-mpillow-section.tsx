@@ -1,8 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
-import { BasicMpillowLearnMoreSheet } from "@/components/slide-in-pages/basic-mpillow-learn-more-slide-in";
-import { PremiumLearnMoreSheet } from "@/components/slide-in-pages/premium-learn-more-dialog";
+import { LearnMoreSlideIn } from "@/components/slide-in-pages/learn-more-slide-in";
 import { ProductRatingBadge } from "@/components/shop/review-stars";
 import type { ReviewAggregate } from "@/lib/seo/review-aggregate";
 import { REVIEWED_PRODUCTS } from "@/lib/reviews/product-page-reviews";
@@ -141,14 +140,14 @@ export function PickMpillowSection({ section, messages: m, locale, images, price
                 <CardFooter className="p-4 pt-0">
                   {card.title === "Basic" ? (
                     <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
-                      <BasicMpillowLearnMoreSheet className="flex-1" />
+                      <LearnMoreSlideIn page="basic-mpillow" className="h-auto flex-1 py-2.5" />
                       <Button asChild className="flex-1">
                         <Link href={withLocale("/mp-basic", locale)}>{m.home.pickYourMpillow.buttonCustomise}</Link>
                       </Button>
                     </div>
                   ) : (
                     <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
-                      <PremiumLearnMoreSheet className="flex-1" />
+                      <LearnMoreSlideIn page="premium-mpillow" className="h-auto flex-1 py-2.5" />
                       <Button asChild className="flex-1">
                         <Link href={withLocale("/mp-config", locale)}>{m.home.pickYourMpillow.buttonCustomise}</Link>
                       </Button>

@@ -3,7 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { settle } from "@/components/block-editor/__tests__/dom";
+import { settle, until } from "@/components/block-editor/__tests__/dom";
 import { I18nMessagesProvider } from "@/lib/i18n/messages/provider";
 import { enUS } from "@/lib/i18n/messages/en-US";
 import { zhCN } from "@/lib/i18n/messages/zh-CN";
@@ -16,17 +16,15 @@ vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {} }),
 }));
-vi.mock("@/components/slide-in-pages/slide-in-content", () => ({
+vi.mock("@/components/slide-in-pages/slide-in-sections", () => ({
   useSlideInHeader: () => ({ title: "Sheet title", description: "Sheet description" }),
   SlideInPageSections: () => <p>Sections</p>,
 }));
 
-const { AmbassadorsSlideIn } = await import("../ambassadors-slide-in");
+const { LearnMoreSlideIn } = await import("../learn-more-slide-in");
 const { BasicMpillowLearnMoreSheet } = await import("../basic-mpillow-learn-more-slide-in");
 const { PremiumLearnMoreSheet } = await import("../premium-learn-more-dialog");
 const { MbolsterLearnMoreSlideIn } = await import("../mbolster-learn-more-slide-in");
-const { HomeFittingSlideIn } = await import("../home-fitting-slide-in");
-const { SizeMattersSlideIn } = await import("../size-matters-slide-in");
 const { CervicalNeckSupportLearnMoreCta } = await import("../cervical-neck-support-learn-more-cta");
 const { CervicalNeckSupportSheet } = await import("../cervical-neck-support");
 
@@ -65,13 +63,13 @@ type Trigger = {
 const TRIGGERS: Trigger[] = [
   {
     page: "basic-mpillow",
-    node: <BasicMpillowLearnMoreSheet />,
+    node: <LearnMoreSlideIn page="basic-mpillow" />,
     visible: (m) => m.slides.basicMpillow.trigger,
     destination: { "en-US": "Mpillow Basic", "zh-CN": "Mpillow Basic" },
   },
   {
     page: "premium-mpillow",
-    node: <PremiumLearnMoreSheet />,
+    node: <LearnMoreSlideIn page="premium-mpillow" />,
     visible: (m) => m.slides.premiumMpillow.trigger,
     destination: { "en-US": "Mpillow Premium", "zh-CN": "Mpillow Premium" },
   },
@@ -82,20 +80,26 @@ const TRIGGERS: Trigger[] = [
     destination: { "en-US": "Mbolster", "zh-CN": "Mbolster" },
   },
   {
+    page: "mbolster",
+    node: <LearnMoreSlideIn page="mbolster" />,
+    visible: (m) => m.slides.mbolster.trigger,
+    destination: { "en-US": "Mbolster", "zh-CN": "Mbolster" },
+  },
+  {
     page: "size-matters",
-    node: <SizeMattersSlideIn />,
+    node: <LearnMoreSlideIn page="size-matters" />,
     visible: (m) => m.slides.sizeMatters.trigger,
     destination: { "en-US": "pillow size", "zh-CN": "枕头尺寸" },
   },
   {
     page: "ambassadors",
-    node: <AmbassadorsSlideIn />,
+    node: <LearnMoreSlideIn page="ambassadors" />,
     visible: (m) => m.slides.ambassadors.trigger,
     destination: { "en-US": "ambassadors", "zh-CN": "品牌大使" },
   },
   {
     page: "home-fitting",
-    node: <HomeFittingSlideIn faq={null} />,
+    node: <LearnMoreSlideIn page="home-fitting" faq={null} />,
     visible: (m) => m.slides.homeFitting.trigger,
     destination: { "en-US": "home fitting", "zh-CN": "上门定制" },
   },
@@ -158,7 +162,7 @@ describe("Learn more triggers are links to the popup's own page", () => {
     expect(sheetOpen()).toBe(false);
     const prevented = await click(trigger());
     expect(prevented).toBe(true);
-    expect(sheetOpen()).toBe(true);
+    await until(() => sheetOpen() || null);
   });
 
   it.each(
@@ -169,7 +173,28 @@ describe("Learn more triggers are links to the popup's own page", () => {
     await mount("en-US", t.node);
     const prevented = await click(trigger(), { [key]: true });
     expect(prevented).toBe(false);
+    await settle();
     expect(sheetOpen()).toBe(false);
+  });
+});
+
+describe("a popup whose code loads apart from its link", () => {
+  it("says it is open, and gives the focus back to the link when it closes", async () => {
+    await mount("en-US", <LearnMoreSlideIn page="ambassadors" />);
+    const a = trigger();
+    expect(a.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(a.getAttribute("aria-expanded")).toBe("false");
+    await click(a);
+    const dialog = await until(() => document.querySelector('[role="dialog"]'));
+    expect(a.getAttribute("aria-expanded")).toBe("true");
+    expect(a.getAttribute("aria-controls")).toBe(dialog.id);
+
+    await act(async () => {
+      dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await until(() => (sheetOpen() ? null : true));
+    await until(() => document.activeElement === a || null);
+    expect(a.getAttribute("aria-expanded")).toBe("false");
   });
 });
 

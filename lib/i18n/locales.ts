@@ -6,8 +6,6 @@ export const DEFAULT_LOCALE: Locale = "en-US";
 
 export const LOCALE_COOKIE_NAME = "mp_lang";
 
-export const LOCALE_HEADER_NAME = "x-mp-locale";
-
 export function isSupportedLocale(value: string): value is Locale {
   return (SUPPORTED_LOCALES as readonly string[]).includes(value);
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { byLabel, choose, click, settle, typeField, until } from "@/components/block-editor/__tests__/dom";
-import { act } from "react";
+import { act, type ComponentType } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HomeVisitBooking } from "@/lib/appointments/home-visit";
@@ -8,31 +8,34 @@ import type { HomeVisitBooking } from "@/lib/appointments/home-visit";
 const h = vi.hoisted(() => ({ ga: vi.fn(), push: vi.fn(), leave: vi.fn(), stripe: vi.fn(async (): Promise<object | null> => null) }));
 vi.mock("@/lib/appointments/leave-for-payment", () => ({ leaveForPayment: h.leave }));
 vi.mock("@/lib/stripe/browser", () => ({ stripeJs: h.stripe }));
-vi.mock("next/dynamic", () => ({
-  default: (loader: () => unknown) => {
-    if (!/home-visit-pay-step/.test(String(loader))) return () => null;
-    return function PayStepStub(props: {
-      orderId: string;
-      clientSecret: string;
-      deadlineMs: number;
-      when: string;
-      address: string;
-      feeLabel: string;
-      onExit: (why: "back" | "expired" | "failed") => void;
-    }) {
-      return (
-        <div data-testid="pay-step" data-order={props.orderId} data-secret={props.clientSecret} data-deadline={props.deadlineMs}>
-          {props.when} | {props.address} | {props.feeLabel}
-          {(["back", "expired", "failed"] as const).map((why) => (
-            <button key={why} type="button" data-exit={why} onClick={() => props.onExit(why)}>
-              {why}
-            </button>
-          ))}
-        </div>
-      );
-    };
-  },
-}));
+vi.mock("next/dynamic", async (original) => {
+  const real = await original<typeof import("next/dynamic")>();
+  return {
+    default: (loader: () => Promise<ComponentType>, options?: object) => {
+      if (!/home-visit-pay-step/.test(String(loader))) return real.default(loader, options);
+      return function PayStepStub(props: {
+        orderId: string;
+        clientSecret: string;
+        deadlineMs: number;
+        when: string;
+        address: string;
+        feeLabel: string;
+        onExit: (why: "back" | "expired" | "failed") => void;
+      }) {
+        return (
+          <div data-testid="pay-step" data-order={props.orderId} data-secret={props.clientSecret} data-deadline={props.deadlineMs}>
+            {props.when} | {props.address} | {props.feeLabel}
+            {(["back", "expired", "failed"] as const).map((why) => (
+              <button key={why} type="button" data-exit={why} onClick={() => props.onExit(why)}>
+                {why}
+              </button>
+            ))}
+          </div>
+        );
+      };
+    },
+  };
+});
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/appointments",
   useRouter: () => ({ push: h.push, replace: vi.fn(), refresh: vi.fn() }),
@@ -505,6 +508,7 @@ describe("the booking overlay", () => {
   it("shows Home visit between the two others only when it is on", async () => {
     await act(async () => root.render(<BookAppointmentOverlay />));
     await act(async () => openBookAppointment());
+    await until(() => pills().length || null);
     expect(pills()).toEqual(["Customisation", "Readjustment"]);
 
     await act(async () => root.render(<BookAppointmentOverlay homeVisits />));

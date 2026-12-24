@@ -1,4 +1,4 @@
-import type { AddonDiscounts } from "@/lib/results/addon-discounts";
+import type { AddonDiscounts } from "@/lib/results/addon-discount-lines";
 import type { LineDiscount } from "@/lib/staff-orders/shared";
 import {
   MAX_LAYERS_PER_CELL,

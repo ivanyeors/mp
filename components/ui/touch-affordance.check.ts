@@ -10,7 +10,7 @@ const ROOT = process.cwd();
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
 
 const upload = read("components/configurator/config-image-upload.tsx");
-const dock = read("components/ui/app-dock.tsx");
+const dock = read("components/ui/app-dock-admin.tsx");
 
 // config-image-upload remove control: no longer relies SOLELY on hover-reveal.
 // The remove button must carry a touch/focus reveal token.
@@ -35,7 +35,7 @@ assert.doesNotMatch(
   "must not rely solely on bare opacity-0 group-hover",
 );
 
-// app-dock: ≥44px tap target on mobile (text captions intentionally removed).
+// app-dock-admin: ≥44px tap target on mobile (text captions intentionally removed).
 assert.match(
   dock,
   /max-md:min-h-11 max-md:min-w-11/,

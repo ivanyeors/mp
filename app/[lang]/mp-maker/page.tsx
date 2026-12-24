@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, Suspense } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -17,8 +18,7 @@ import {
   DialogTrigger,
   DialogClose,
 } from "@/components/ui/dialog";
-import { Particles } from "@/components/ui/particles";
-import { DotPattern } from "@/components/ui/shadcn-io/dot-pattern";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 import { BuilderProvider, useBuilder, type ProductType } from "./components/BuilderProvider";
@@ -41,6 +41,8 @@ import {
   computeComponentLines,
 } from "@/components/shop/customization-steps";
 
+const Particles = dynamic(() => import("@/components/ui/particles").then((m) => m.Particles), { ssr: false });
+const DotPattern = dynamic(() => import("@/components/ui/shadcn-io/dot-pattern").then((m) => m.DotPattern), { ssr: false });
 
 function BuilderSteps() {
   const builder = useBuilder();
@@ -155,7 +157,8 @@ function MakerContent() {
   const router = useRouter();
   const locale = getLocaleFromPathname(pathname) ?? DEFAULT_LOCALE;
   const builder = useBuilder();
-  const isMobile = useIsMobile();
+  const isWide = useMediaQuery("(min-width: 768px)");
+  const isMobile = useIsMobile() || !isWide;
 
   return (
     <div className="min-h-dvh bg-background">
@@ -230,17 +233,19 @@ function MakerContent() {
             <Suspense>
               <ConfigLoader />
             </Suspense>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={builder.step}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
-              >
-                <BuilderSteps />
-              </motion.div>
-            </AnimatePresence>
+            <div className="transition duration-200 ease-out starting:translate-y-3 starting:opacity-[0.01]">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={builder.step}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -12 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                >
+                  <BuilderSteps />
+                </motion.div>
+              </AnimatePresence>
+            </div>
           </div>
 
           <AddToCartHandler>

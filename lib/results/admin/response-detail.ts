@@ -9,7 +9,7 @@ import {
   type BolsterAnswers,
   type PairedSummary,
 } from "@/lib/results/admin/detail-pair";
-import { addonDisplayRows, type AddonDisplayRow } from "@/lib/results/addons";
+import { addonDisplayRows, type AddonDisplayRow } from "@/lib/results/addon-display-rows";
 import { pickPartner } from "@/lib/results/paired-build";
 import { isMbolsterResult } from "@/lib/results/product-kind";
 import { withoutLinkMarks } from "@/lib/results/owner";

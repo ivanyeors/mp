@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import ReactMarkdown from "react-markdown";
 import { Search } from "lucide-react";
 
 import {
@@ -11,56 +9,16 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { FaqAnswer } from "@/components/marketing/faq-answer";
 import { Input } from "@/components/ui/input";
 import type { FaqCategoryWithItems } from "@/lib/faq";
 import type { Locale } from "@/lib/i18n/locales";
-import { withLocale } from "@/lib/i18n/routing";
 
 type FaqContentProps = {
   categories: FaqCategoryWithItems[];
   locale: Locale;
   initialSlug?: string;
 };
-
-export function FaqAnswer({ answer, locale }: { answer: string; locale: Locale }) {
-  return (
-    <ReactMarkdown
-      components={{
-        a: ({ href, children }) => {
-          const isInternal = href?.startsWith("/");
-          if (isInternal && href) {
-            return (
-              <Link href={withLocale(href, locale)} className="link-brand link-brand-inline">
-                {children}
-              </Link>
-            );
-          }
-          return (
-            <a
-              href={href}
-              className="link-brand link-brand-inline"
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              {children}
-            </a>
-          );
-        },
-        p: ({ children }) => <p className="mb-3 last:mb-0 leading-relaxed text-muted-foreground">{children}</p>,
-        ol: ({ children }) => (
-          <ol className="mb-3 list-decimal space-y-1 pl-5 text-muted-foreground">{children}</ol>
-        ),
-        ul: ({ children }) => (
-          <ul className="mb-3 list-disc space-y-1 pl-5 text-muted-foreground">{children}</ul>
-        ),
-        li: ({ children }) => <li className="leading-relaxed">{children}</li>,
-        strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
-      }}
-    >
-      {answer}
-    </ReactMarkdown>
-  );
-}
 
 export function FaqContent({ categories, locale, initialSlug }: FaqContentProps) {
   const [query, setQuery] = useState("");

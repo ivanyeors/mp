@@ -6,12 +6,20 @@
  * summary, so this reconstructs one from the build output:
  *
  *   - Every client route leaves a `page_client-reference-manifest.js` under
- *     `.next/server/app/<route>/`. Its `"entryJSFiles"` object maps each client
+ *     `.next/server/app/<route>/`. Running it yields `entryJSFiles`, which maps each client
  *     entry to the `static/chunks/*.js` it needs; the union over all entries is
  *     the route's own client JS.
  *   - The framework/runtime chunks every route also pays for live in
  *     `rootMainFiles` and `polyfillFiles` of the sibling
  *     `.next/server/app/<route>/page/build-manifest.json`.
+ *
+ *   - A `next/dynamic` part that is server-rendered is needed by the first HTML
+ *     but sits only in `react-loadable-manifest.json`. It counts on every route
+ *     whose own JS declares it.
+ *     Parts with `ssr: false` load later and do not count.
+ *   - Every manifest also lists app/not-found, which mounts the whole document
+ *     for an address with no layout of its own. No page's HTML loads it, so it
+ *     counts only on `/_not-found`.
  *
  * First-load JS = gzip size of that union. That is what a visitor downloads
  * before the route is interactive, which is the number worth defending.
@@ -20,6 +28,7 @@
  *   node scripts/bundle-budget.mjs            # print table, enforce budgets
  *   node scripts/bundle-budget.mjs --update   # re-baseline budgets to today
  *   node scripts/bundle-budget.mjs --json     # machine-readable output
+ *   node scripts/bundle-budget.mjs --json --files  # ...naming each route's chunks
  *
  * Budgets live in scripts/bundle-budget.json as { "<route pattern>": maxGzipKB }.
  * A pattern is either an exact route or a `/**` suffix glob; `"**"` is the
@@ -30,6 +39,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import vm from "node:vm";
 import zlib from "node:zlib";
 
 const NEXT_DIR = ".next";
@@ -43,6 +53,7 @@ const ROUND_TO = 5;
 const args = new Set(process.argv.slice(2));
 const UPDATE = args.has("--update");
 const AS_JSON = args.has("--json");
+const WITH_FILES = args.has("--files");
 
 // ---------------------------------------------------------------- measurement
 
@@ -74,20 +85,44 @@ function findManifests(dir, out = []) {
   return out;
 }
 
-/**
- * Pull `"entryJSFiles":{...}` out of a client reference manifest.
- *
- * The manifest is a JS file that assigns a large object literal, so it is not
- * JSON-parseable as a whole. The entryJSFiles value itself is plain JSON, and
- * it is followed either by `"entryCSSFiles"` or by the end of the object.
- */
-function parseEntryJSFiles(source) {
-  const m = source.match(/"entryJSFiles":(\{.*?\})(?:,"entryCSSFiles"|\})/s);
-  if (!m) return null;
-  try {
-    return JSON.parse(m[1]);
-  } catch {
-    return null;
+function readEntryJSFiles(source) {
+  const context = { globalThis: {} };
+  vm.runInNewContext(source, context);
+  const [manifest] = Object.values(context.globalThis.__RSC_MANIFEST ?? {});
+  return manifest?.entryJSFiles ?? null;
+}
+
+function objectAt(source, start) {
+  let depth = 0;
+  for (let i = start; i < source.length; i++) {
+    if (source[i] === "{") depth += 1;
+    else if (source[i] === "}" && --depth === 0) return source.slice(start, i + 1);
+  }
+  return source.slice(start);
+}
+
+const serverRenderedCache = new Map();
+
+function serverRenderedParts(file) {
+  const cached = serverRenderedCache.get(file);
+  if (cached) return cached;
+  const abs = path.join(NEXT_DIR, file);
+  const source = file.endsWith(".js") && fs.existsSync(abs) ? fs.readFileSync(abs, "utf8") : "";
+  const parts = [];
+  for (const match of source.matchAll(/\{loadableGenerated:\{modules:\[([\d,]+)\]\}/g)) {
+    if (/ssr:(!1|false)/.test(objectAt(source, match.index))) continue;
+    parts.push(...match[1].split(","));
+  }
+  serverRenderedCache.set(file, parts);
+  return parts;
+}
+
+function addServerRenderedChunks(route, files, manifestPath) {
+  const loadables = path.join(path.dirname(manifestPath), "page", "react-loadable-manifest.json");
+  if (!fs.existsSync(loadables)) return;
+  const chunksOf = JSON.parse(fs.readFileSync(loadables, "utf8"));
+  for (const file of [...files]) {
+    for (const id of serverRenderedParts(file)) for (const chunk of chunksOf[id]?.files ?? []) files.add(chunk);
   }
 }
 
@@ -107,13 +142,16 @@ function collectRoutes() {
         .replace(/[\\/]page_client-reference-manifest\.js$/, "")
         .replace(/\\/g, "/") || "/";
 
-    const entries = parseEntryJSFiles(fs.readFileSync(manifestPath, "utf8"));
+    const entries = readEntryJSFiles(fs.readFileSync(manifestPath, "utf8"));
     if (!entries) continue;
 
     const files = new Set();
-    for (const list of Object.values(entries)) {
+    for (const [entry, list] of Object.entries(entries)) {
+      if (/[\\/]app[\\/]not-found(\.\w+)?$/.test(entry) && route !== "/_not-found") continue;
       for (const f of list) files.add(f);
     }
+
+    addServerRenderedChunks(route, files, manifestPath);
 
     // Shared runtime + polyfills: paid on first load of every route.
     const buildManifest = path.join(
@@ -136,7 +174,7 @@ function collectRoutes() {
       gzip += s.gzip;
     }
 
-    rows.push({ route, chunks: js.length, rawKB: raw / 1024, gzipKB: gzip / 1024 });
+    rows.push({ route, chunks: js.length, rawKB: raw / 1024, gzipKB: gzip / 1024, files: js });
   }
 
   rows.sort((a, b) => b.gzipKB - a.gzipKB || a.route.localeCompare(b.route));
@@ -272,8 +310,9 @@ const budgets = readBudgets();
 if (AS_JSON) {
   console.log(
     JSON.stringify(
-      rows.map((r) => ({
+      rows.map(({ files, ...r }) => ({
         ...r,
+        ...(WITH_FILES ? { files } : {}),
         rawKB: Number(r.rawKB.toFixed(1)),
         gzipKB: Number(r.gzipKB.toFixed(1)),
         budgetKB: budgets ? (budgetFor(budgets, r.route)?.limit ?? null) : null,
@@ -301,24 +340,24 @@ for (const r of rows) {
   if (r.gzipKB > b.limit) violations.push({ ...r, ...b });
 }
 
+// No process.exit from here on: it would cut off the --json output on a pipe.
 if (violations.length === 0) {
   if (!AS_JSON) {
     console.log(`\nAll ${rows.length} routes are within budget.`);
   }
-  process.exit(0);
-}
-
-console.error(`\nBundle budget exceeded by ${violations.length} route(s):\n`);
-for (const v of violations) {
+} else {
+  console.error(`\nBundle budget exceeded by ${violations.length} route(s):\n`);
+  for (const v of violations) {
+    console.error(
+      `  ${v.route}\n` +
+        `    ${v.gzipKB.toFixed(1)} KB gzip vs ${v.limit} KB budget ` +
+        `(+${(v.gzipKB - v.limit).toFixed(1)} KB) via pattern "${v.pattern}"`,
+    );
+  }
   console.error(
-    `  ${v.route}\n` +
-      `    ${v.gzipKB.toFixed(1)} KB gzip vs ${v.limit} KB budget ` +
-      `(+${(v.gzipKB - v.limit).toFixed(1)} KB) via pattern "${v.pattern}"`,
+    `\nEither trim the route's client JS, or — if the growth is intended — ` +
+      `re-baseline deliberately with:\n  pnpm bundle:check --update\nand commit ` +
+      `${BUDGET_FILE} as part of the change.`,
   );
+  process.exitCode = 1;
 }
-console.error(
-  `\nEither trim the route's client JS, or — if the growth is intended — ` +
-    `re-baseline deliberately with:\n  pnpm bundle:check --update\nand commit ` +
-    `${BUDGET_FILE} as part of the change.`,
-);
-process.exit(1);

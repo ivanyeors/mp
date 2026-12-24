@@ -75,8 +75,8 @@ function defaultExportBody(source: string): string {
 describe("pages that show the loading animation", () => {
   const pages = pagesUsingTheLoader();
 
-  it("are the home page and Explore", () => {
-    expect(pages.sort()).toEqual(["app/[lang]/explore/page.tsx", "app/[lang]/page.tsx"]);
+  it("are Explore alone", () => {
+    expect(pages.sort()).toEqual(["app/[lang]/explore/page.tsx"]);
   });
 
   it.each(pages)("%s sends the animation before it reads any data", (file) => {
