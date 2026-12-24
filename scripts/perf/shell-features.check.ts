@@ -1478,7 +1478,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
       for (const name of loaded) if (name.endsWith(".js") && !counted.has(name)) missed.push(`${route || "/"} ${name}`);
     }
     assert.deepEqual(missed, []);
-    return `other downloads that failed: ${notes.join(", ")}`;
+    return `${routes.length} routes`;
   },
 };
 
