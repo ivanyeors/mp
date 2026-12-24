@@ -188,8 +188,8 @@ const leftOnReview = (copyOf = KEPT) => {
     }),
   );
 };
-const page = (props: Partial<Parameters<typeof MbolsterConfigClient>[0]> = {}) => (
-  <MbolsterConfigClient info={{ h1: "Customise", lede: "", faqTitle: null, faqItems: [] }} discoverySourceOptions={[]} {...props} />
+const page = ({ key, ...props }: Partial<Parameters<typeof MbolsterConfigClient>[0]> & { key?: string } = {}) => (
+  <MbolsterConfigClient key={key} info={{ h1: "Customise", lede: "", faqTitle: null, faqItems: [] }} discoverySourceOptions={[]} {...props} />
 );
 const PAIR = {
   v: 2,
@@ -466,7 +466,8 @@ describe("the bolster configurator before its review step's code has arrived", (
     await reaches("height");
   });
 
-  it("asks for nothing and says nothing once the visitor has left the walk", { timeout: STILL_LOADING }, async () => {
+  // ponytail: catches a restore that takes the visitor's leaving for a press; tries the wait for the kept review makes by itself go on, since that page is still open here
+  it("does not take leaving the walk for a press: Exit asks for nothing and says nothing", { timeout: STILL_LOADING }, async () => {
     phone.on = true;
     leftOnReview();
     net = "down";
@@ -515,6 +516,23 @@ describe("the bolster configurator before its review step's code has arrived", (
     await reaches("preview");
   });
 
+  it("reaches the paired review by a plain link from a page whose press had failed", { timeout: STILL_LOADING }, async () => {
+    net = "down";
+    await freshPage();
+    await show(page());
+    await toRecommendation();
+    await click(byLabel("Continue")!);
+    await until(() => told.error.length || null, 200);
+    window.dispatchEvent(new Event("pointerdown"));
+    net = "up";
+    window.history.replaceState({}, "", "/en-sg/mbolster-config?paired=1");
+    window.sessionStorage.setItem(PAIRED_HANDOFF_KEY, JSON.stringify(PAIR));
+    await act(async () => root!.render(<Suspense fallback={<p>Not yet</p>}>{page({ returning: true, key: "paired" })}</Suspense>));
+    await until(() => host.querySelector<HTMLInputElement>('input[placeholder^="e.g."]')?.value === "170" || null, 400);
+    await click(byLabel("Continue")!);
+    await reaches("preview");
+  });
+
   it("restores the review when the check answers after a visitor has gone on from a failed press", { timeout: STILL_LOADING }, async () => {
     leftOnReview();
     let answer!: () => void;
@@ -532,6 +550,33 @@ describe("the bolster configurator before its review step's code has arrived", (
     expect(step()).toBe("recommendation");
     await act(async () => answer());
     await reaches("preview");
+  });
+
+  // ponytail: pins what the page did before its review step loaded late: a review reached before the check answers replaces the kept copy
+  for (const code of ["is already here", "lands after the answer", "lands after the visitor has gone on"]) it(`keeps the fresh walk of a visitor who pressed on to the review before the check answered, when its code ${code}`, { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    let answer!: () => void;
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    storedResult = () => asked.then(() => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } }));
+    if (code === "is already here") net = "up";
+    await freshPage();
+    if (code === "is already here") await (await import("../late-preview")).previewParts.preload();
+    await show(page());
+    await pressedOnASlowLine();
+    if (code === "lands after the visitor has gone on") {
+      await pass(15_000);
+      expect(told.error).toEqual([COULD_NOT_LOAD]);
+      window.dispatchEvent(new Event("pointerdown"));
+    }
+    vi.useRealTimers();
+    await act(async () => answer());
+    await letThrough();
+    await reaches("preview");
+    await settle(300);
+    const draft = JSON.parse(window.localStorage.getItem(holdCancelDraftKey("mbolster"))!);
+    expect(draft).toMatchObject({ responseId: KEPT, heightCm: "170.18", selections: { holdEmail: "" } });
+    expect(window.localStorage.getItem(SESSION_KEY)).toBe(KEPT);
+    expect(saved).toEqual([]);
   });
 
   it("says nothing of a press taken back with Back", { timeout: STILL_LOADING }, async () => {

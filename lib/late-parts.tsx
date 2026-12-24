@@ -66,6 +66,7 @@ export function lateParts<Parts extends object>(
   let hydrationWaits = false;
   let telling = false;
   let asked = 0;
+  let left: number | null = null;
   let dropped = false;
   let watchedFrom = 0;
   let phase: WaitPhase = "opening";
@@ -232,7 +233,7 @@ export function lateParts<Parts extends object>(
   const loadOrTell = () => {
     unwatch();
     goOnAgain();
-    if (loaded || telling) return;
+    if (loaded || (telling && left !== asked)) return;
     telling = true;
     asked += 1;
     const mine = asked;
@@ -267,12 +268,22 @@ export function lateParts<Parts extends object>(
     };
   };
 
-  // ponytail: one page has one walk, so a press ends with it, even when the next page brings its own walk in the same commit
-  const subscribeWalk = (tell: () => void) => {
-    const stop = subscribe(tell);
-    return () => {
-      stop();
-      forgetPress();
+  // ponytail: one page has one walk, so a press ends with it, even when the next page brings its own walk in the same commit; StrictMode only takes a walk away and puts it back, and a press made since is the next page's own
+  const newWalk = () => {
+    let here = false;
+    return (tell: () => void) => {
+      here = true;
+      const stop = subscribe(tell);
+      return () => {
+        here = false;
+        const last = asked;
+        left = last;
+        stop();
+        queueMicrotask(() => {
+          left = null;
+          if (!here && last === asked) forgetPress();
+        });
+      };
     };
   };
 
@@ -337,6 +348,7 @@ export function lateParts<Parts extends object>(
     },
     useShownStep<Step extends string>(asked: Step, needsParts: (step: Step) => boolean): Step {
       const needed = needsParts(asked);
+      const [subscribeWalk] = useState(newWalk);
       const ready = useSyncExternalStore(subscribeWalk, canGoOn, canGoOn) || !needed;
       const [shown, setShown] = useState(asked);
       if (ready && shown !== asked) setShown(asked);

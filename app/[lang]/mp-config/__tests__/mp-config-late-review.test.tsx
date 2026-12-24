@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { Suspense, act, type ReactNode } from "react";
+import { Fragment, StrictMode, Suspense, act, type ElementType, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -73,11 +73,11 @@ const freshPage = async () => {
   });
   ({ MpConfigClient } = await import("../mp-config-client"));
 };
-const show = async (node: ReactNode) => {
+const show = async (node: ReactNode, Around: ElementType = Fragment) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<Suspense fallback={<p>Not yet</p>}>{node}</Suspense>));
+  await act(async () => root!.render(<Around><Suspense fallback={<p>Not yet</p>}>{node}</Suspense></Around>));
   await settle();
 };
 const showUnhydrated = async (node: ReactNode) => {
@@ -498,11 +498,47 @@ describe("the pillow configurator before its review step's code has arrived", ()
     vi.useFakeTimers();
     await click(byLabel("Continue")!);
   };
-  const sentHereForPhotos = () =>
+  const sentHereFor = (missingSteps: string[]) =>
     window.sessionStorage.setItem(
       "mp_flow_route_handoff",
-      JSON.stringify({ journey: { flowRoute: { targetFlow: "premium-mpillow" } }, targetFlow: "premium-mpillow", missingSteps: ["photos"] }),
+      JSON.stringify({ journey: { flowRoute: { targetFlow: "premium-mpillow" } }, targetFlow: "premium-mpillow", missingSteps }),
     );
+
+  // ponytail: pins what the page did before its review step loaded late: a review reached before the check answers replaces the kept copy
+  for (const code of ["is already here", "lands after the answer"]) it(`keeps the fresh answers of Staff who went on to the review before the check answered, when its code ${code}`, { timeout: STILL_LOADING }, async () => {
+    leftOnReview();
+    sentHereFor(["neck-length"]);
+    let answer!: () => void;
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    storedResult = () => asked.then(() => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } }));
+    if (code === "is already here") net = "up";
+    await freshPage();
+    if (code === "is already here") await (await import("../late-preview")).previewParts.preload();
+    await show(page());
+    await reaches("neck-length");
+    typeField(host.querySelector<HTMLInputElement>("input[inputmode=decimal]")!, "4");
+    await click(byLabel("Continue")!);
+    await settle(400);
+    await act(async () => answer());
+    await letThrough();
+    await reaches("preview");
+    await settle(300);
+    expect(JSON.parse(window.localStorage.getItem(holdCancelDraftKey("mp-full"))!)).toMatchObject({
+      responseId: KEPT,
+      measurementData: { neckLength: "10.16" },
+      selections: { holdEmail: "" },
+    });
+    expect(saved).toEqual([]);
+  });
+
+  it("says so at 15 s to a visitor sent on to a step whose code hangs, under StrictMode as `next dev` runs it", { timeout: STILL_LOADING }, async () => {
+    sentHereFor(["photos"]);
+    await freshPage();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await show(page(), StrictMode);
+    await pass(16_000);
+    expect(told.error).toEqual([COULD_NOT_LOAD]);
+  });
 
   it("says nothing of a press taken back with Back, and moves nowhere when the code lands", { timeout: STILL_LOADING }, async () => {
     await freshPage();
@@ -510,7 +546,8 @@ describe("the pillow configurator before its review step's code has arrived", ()
     await pass(3_000);
     await click(byLabel("Back")!);
     await letThrough();
-    await act(() => new Promise<void>((resolve) => realTimeout(resolve, 500)));
+    const { previewParts } = await import("../late-preview");
+    while (!previewParts.isLoaded()) await act(() => new Promise<void>((resolve) => realTimeout(resolve, 5)));
     expect(step()).toBe("neck-length");
     await pass(15_000);
     expect(step()).toBe("head-to-back");
@@ -540,7 +577,7 @@ describe("the pillow configurator before its review step's code has arrived", ()
 
   it("gives one message, the wait's own, to a visitor sent on before the check answered", { timeout: STILL_LOADING }, async () => {
     leftOnReview();
-    sentHereForPhotos();
+    sentHereFor(["photos"]);
     let answer!: () => void;
     const asked = new Promise<void>((resolve) => (answer = resolve));
     storedResult = () => asked.then(() => answered({ response: { id: KEPT, is_final: true, awaiting_card: true } }));
@@ -560,7 +597,7 @@ describe("the pillow configurator before its review step's code has arrived", ()
 
   it("restores the review when the check answers after a visitor has gone on from a failed download", { timeout: STILL_LOADING }, async () => {
     leftOnReview();
-    sentHereForPhotos();
+    sentHereFor(["photos"]);
     let answer!: () => void;
     const asked = new Promise<void>((resolve) => (answer = resolve));
     storedResult = () => asked.then(() => answered({ response: { id: KEPT, is_final: false } }));

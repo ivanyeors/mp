@@ -3,6 +3,7 @@ import { StrictMode, Suspense, act } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useOncePerKey } from "@/hooks/use-once-per-key";
 import { FIRST_WAIT_MS, LONGEST_WAIT_MS, SETTLE_WITHIN_MS, TELL_MS, lateParts, type Stuck } from "@/lib/late-parts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -523,6 +524,38 @@ describe("lateParts", () => {
       await leave(parts);
       await wait(TELL_MS);
       expect(pressFailed).not.toHaveBeenCalled();
+    });
+
+    it.each(["alone", "right after a page whose own press was still under way"])("tells of a press a page makes as it opens under StrictMode, %s", async (how) => {
+      vi.useFakeTimers();
+      const { useState } = await import("react");
+      const pressFailed = vi.fn();
+      const parts = lateParts(held().load, { pressFailed });
+      let handedOver = false;
+      const Page = () => {
+        const [asked, setAsked] = useState<Step>("photos");
+        const step = parts.useShownStep(asked, (s) => s === "preview");
+        useOncePerKey("opened", () => {
+          if (!handedOver) return;
+          handedOver = false;
+          parts.loadOrTell();
+          setAsked("preview");
+        });
+        return <p>{step}</p>;
+      };
+      root = createRoot(document.createElement("div"));
+      const show = (key: string) => act(async () => root!.render(<StrictMode><Page key={key} /></StrictMode>));
+      if (how !== "alone") {
+        await show("first");
+        parts.loadOrTell();
+        await wait(10_000);
+      }
+      handedOver = true;
+      await show("second");
+      await wait(TELL_MS - 1000);
+      expect(pressFailed).not.toHaveBeenCalled();
+      await wait(1000);
+      expect(pressFailed).toHaveBeenCalledTimes(1);
     });
 
     it("tells nothing of a press left behind on a page that has no walk", async () => {
