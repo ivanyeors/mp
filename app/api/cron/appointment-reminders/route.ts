@@ -18,6 +18,7 @@ import { cancelAppointment } from "@/lib/appointments/cancel";
 import { syncGuestContact } from "@/lib/appointments/contacts";
 import { sweepUpcomingContacts } from "@/lib/appointments/contacts-sweep";
 import { reminderTypeLabel } from "@/lib/appointments/home-visit";
+import { sweepLapsedHomeVisitHolds } from "@/lib/appointments/home-visit-payment";
 import { sendDayBeforeReminder, sendMorningOfReminder } from "@/lib/appointments/remind";
 import {
   LIVE_STATUSES,
@@ -81,10 +82,18 @@ export async function GET(req: Request) {
   const stored = await getSiteSettings([...APPOINTMENT_SETTING_KEYS]);
   const settings = parseAppointmentSettings(stored);
 
+  let holds: number | { ok: false; error: string };
+  try {
+    holds = await sweepLapsedHomeVisitHolds();
+  } catch (e) {
+    holds = { ok: false, error: e instanceof Error ? e.message : "hold sweep failed" };
+  }
+
   if (!settings.whatsappEnabled) {
     return NextResponse.json({
       ok: true,
       disabled: true,
+      holds,
       scanned: 0,
       reminded: 0,
       morning: 0,
@@ -305,7 +314,7 @@ export async function GET(req: Request) {
     console.error("[cron/appointment-reminders]", summary.errors.join(" | "));
   }
 
-  return NextResponse.json({ ...summary, watch, contacts });
+  return NextResponse.json({ ...summary, watch, contacts, holds });
 }
 
 export async function POST(req: Request) {

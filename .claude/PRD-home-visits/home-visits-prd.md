@@ -35,7 +35,7 @@ the customer's own bed is a better fitting, not only a more convenient one.
 | D6 | Capacity | A home visit takes `appointments_home_visit_seats` seats (default 1) out of every studio slot it overlaps, travel included, and only one home visit may run at a time. No more than `appointments_home_visits_per_day` (default 1) start on one Singapore day (owner, 2026-12-24). |
 | D7 | Notice | Bookable from 2 Singapore calendar days ahead (setting), so the team can plan the trip. |
 | D8 | Area | Any valid Singapore postal code (6 digits, sector 01–82 except 74). Staff can exclude postal sectors (first two digits). |
-| D9 | Fee | A **Service fee** in Costings, key `home_visit`, seeded at **$0**. Quoted at booking, paid in person at the visit with a **Staff order** (same rule as ADR 0064). $0 = no home visit fee is mentioned as a charge ("No call-out fee"). The measurement service fee applies as in the studio. Never charged online. |
+| D9 | Fee | A **Service fee** in Costings, key `home_visit`, seeded at **$0**. Above $0 the customer pays it online when booking and the visit is booked once it is paid; the payment is an **Order** on the Orders page (owner, 2026-12-24, ADR 0078; first built as paid in person). $0 = no home visit fee is mentioned as a charge ("No call-out fee") and the visit is booked at once. The measurement service fee applies as in the studio and is paid at the visit. |
 | D10 | Address privacy | The address lives only on the Google Calendar event (the customer is its attendee). It never goes into a URL, GA, the AI chat prompt or a new table. |
 | D11 | Change and cancel | Date and time can be changed from Account → Bookings and from the WhatsApp reminder under the existing rules; the visit stays a home visit at the same address. Changing between home and studio means cancelling and booking again. |
 
@@ -49,20 +49,23 @@ the customer's own bed is a better fitting, not only a more convenient one.
 3. **Booking** — `/appointments?type=customisation&visit=home`, also reachable from the
    booking overlay and from the *Where* choice inside the customisation form:
    where (studio | home) → postal code (area check) → address, unit, access notes → how many
-   people → date → time → name, mobile, email → language → **Book home visit**.
+   people → date → time → name, mobile, email → language → **Book home visit**, or
+   **Continue to payment** when there is a home visit fee (ADR 0078): the time is held for the
+   customer while they pay the fee on Stripe Checkout.
 4. **Confirmation** — date, time, address, what happens next, what to prepare, save to
-   calendar, change link.
+   calendar, change link. With a fee, this is the page Stripe returns to
+   (`/appointments/home-visit/confirmed`), which also says the fee was paid.
 5. **Before the visit** — Google invite at once; WhatsApp reminder the day before and on the
    morning; reschedule or cancel by the existing routes.
 6. **Staff** — the Admin Panel calendar marks home visits with a house icon, a legend entry
    and a maps link; Settings → Appointments has a *Home visits* tab.
 7. **At the visit** — unchanged: Staff measure and customise on a Staff device and take
-   payment, plus the home visit fee (if any) by **Staff order**.
+   payment. The home visit fee, if any, was paid when the customer booked.
 
 ## Out of scope (v1)
 
 Staff assignment and routing, per-staff calendars, address autocomplete, an "on the way"
-WhatsApp template (needs Meta approval), online prepayment or deposit, home re-adjustments,
+WhatsApp template (needs Meta approval), a deposit on the pillow, home re-adjustments,
 saved-address prefill, a staff-made booking UI.
 
 ## Slices

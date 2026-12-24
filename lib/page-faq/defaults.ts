@@ -236,11 +236,11 @@ export const PAGE_FAQ_DEFAULTS: PageFaqDefaultSet[] = [
         content: {
           "en-US": {
             question: "How much does it cost?",
-            answer: "The measurement service costs {measurementPremium} for Premium, the same as in our studio. {homeVisitFeeLine} Fees are paid in person at the visit. Nothing is charged when you book.",
+            answer: "The measurement service costs {measurementPremium} for Premium, the same as in our studio, and is paid in person at the visit. {homeVisitFeeLine}",
           },
           "zh-CN": {
             question: "怎么收费？",
-            answer: "Premium 的量身服务费为 {measurementPremium}，与门店相同。{homeVisitFeeLine}费用在上门当天当面支付，预约时不收取任何费用。",
+            answer: "Premium 的量身服务费为 {measurementPremium}，与门店相同，在上门当天当面支付。{homeVisitFeeLine}",
           },
         },
       },

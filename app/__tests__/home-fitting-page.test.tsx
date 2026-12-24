@@ -74,15 +74,16 @@ describe("/home-fitting", () => {
 
   it("promises no call-out fee, and never $0, at fee 0", async () => {
     const html = await pageHtml();
-    expect(html).toContain("There&#x27;s no call-out fee.");
+    expect(html).toContain("There&#x27;s no call-out fee, and nothing is charged when you book.");
     expect(html).not.toMatch(/\$0\b/);
   });
 
   it("states the amount when a fee is charged", async () => {
     h.loadHomeVisitFee.mockResolvedValue(80);
     const html = await pageHtml();
-    expect(html).toContain("The home visit fee is $80.");
+    expect(html).toContain("The home visit fee is $80. You pay it online when you book, and that confirms your visit.");
     expect(html).not.toContain("no call-out fee");
+    expect(html).not.toContain("paid in person at your visit");
   });
 
   it("still renders when the FAQ cannot be read", async () => {

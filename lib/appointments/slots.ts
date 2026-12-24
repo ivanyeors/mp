@@ -1,4 +1,12 @@
-import { HOME_VISIT_PROP, HOME_VISIT_VALUE, homeVisitSpanMinutes, type VisitKind } from "./home-visit";
+import {
+  HOME_VISIT_ORDER_PROP,
+  HOME_VISIT_PAY_BY_PROP,
+  HOME_VISIT_PAY_PROP,
+  HOME_VISIT_PROP,
+  HOME_VISIT_VALUE,
+  homeVisitSpanMinutes,
+  type VisitKind,
+} from "./home-visit";
 import { minutesOf, type AppointmentSettings } from "./settings";
 
 export type BusyInterval = { startMs: number; endMs: number };
@@ -430,6 +438,7 @@ export type EventGuest = {
   readjustmentBookingId?: string;
   partySize?: number;
   visit?: VisitKind;
+  hold?: { payBy: string; orderId: string };
 };
 
 export const LOCATION_ID_PROP = "mpLocationId";
@@ -470,10 +479,15 @@ export function buildEventInsertBody(guest: EventGuest): EventInsertBody {
     start: { dateTime: guest.startIso, timeZone: "Asia/Singapore" },
     end: { dateTime: guest.endIso, timeZone: "Asia/Singapore" },
   };
-  if (guest.email) {
+  if (guest.email && !guest.hold) {
     body.attendees = [{ email: guest.email, displayName: guest.guestName }];
   }
   const priv: Record<string, string> = {};
+  if (guest.hold) {
+    priv[HOME_VISIT_PAY_PROP] = "awaiting";
+    priv[HOME_VISIT_PAY_BY_PROP] = guest.hold.payBy;
+    priv[HOME_VISIT_ORDER_PROP] = guest.hold.orderId;
+  }
   if (guest.visit === "home") priv[HOME_VISIT_PROP] = HOME_VISIT_VALUE;
   else if (guest.locationId) priv[LOCATION_ID_PROP] = guest.locationId;
   if (guest.readjustmentBookingId) priv[READJUSTMENT_BOOKING_PROP] = guest.readjustmentBookingId;

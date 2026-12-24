@@ -45,9 +45,9 @@ owner's to change.
   calendar's place name say "Home visit", and the calendar file says "Your home". The morning-of
   WhatsApp reminder says only "your home": the address is never sent to Meta. The customer's own
   Account → Bookings page reads it from the event and shows it to them alone.
-- **The fee is paid in person.** A home visit fee is a **Service fee** quoted at booking, written on
-  the event when it is above $0, and taken by **Staff** with a **Staff order**, as ADR 0064 does for a
-  **Re-adjustment**. It is never charged online and nothing on the booking records that it was paid.
+- **The fee.** A home visit fee is a **Service fee** in **Costings**. First decided as paid in person;
+  since ADR 0078 (owner, 2026-12-24) it is paid online when the customer books, and the visit is
+  booked once it is paid.
 - **A change moves the time only.** The visit stays a home visit at the same address and keeps the
   length it has on the calendar. The notice days apply to the new time. Changing between home and
   studio is a cancel and a new booking. Switching home visits off stops new bookings only: a visit
@@ -82,5 +82,5 @@ owner's to change.
 ## Deferred
 
 Staff assignment and routing, per-staff calendars, travel worked out from the address, address
-autocomplete, an "on the way" WhatsApp template, online prepayment or a deposit, home
+autocomplete, an "on the way" WhatsApp template, a deposit on the pillow, home
 **Re-adjustments**, prefilling a saved address, and booking a home visit from the Admin Panel.

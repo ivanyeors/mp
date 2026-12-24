@@ -173,13 +173,13 @@ function writers(deps: ChatKnowledgeDeps): Writers {
       visits.leadDays > 0 ? ` Book at least ${visits.leadDays} ${visits.leadDays === 1 ? "day" : "days"} ahead.` : "";
     const feeLine =
       fee === null
-        ? "Any home visit fee is paid in person at the visit; the team can confirm the amount."
+        ? "Any home visit fee is paid online when booking; the booking page shows the amount."
         : fee === copyMoney(0)
           ? "No call-out fee."
-          : `Home visit fee: ${fee} per visit, paid in person at the visit, never online.`;
+          : `Home visit fee: ${fee} per visit, paid online when booking. The visit is confirmed once it is paid.`;
     return [
       `- Home visit: we come to the customer's home in Singapore for a customisation fitting (not a re-adjustment). ${link("Book a home visit", "/appointments", "?type=customisation&visit=home")}.${notice}`,
-      `- ${feeLine} The measurement fee applies as in the studio.`,
+      `- ${feeLine} The measurement fee applies as in the studio and is paid in person.`,
       "- A booked home visit can move to another date or time, but not to another place: to switch to a studio visit, the customer cancels it and books again.",
     ];
   };

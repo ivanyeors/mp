@@ -23,6 +23,7 @@ import {
   type VisitKind,
 } from "@/lib/appointments/home-visit";
 import { appointmentIcsHref } from "@/lib/appointments/ics";
+import { leaveForPayment } from "@/lib/appointments/leave-for-payment";
 import { MAX_PARTY_SIZE, addSgtDays } from "@/lib/appointments/slots";
 import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import { LANGUAGE_PREFERENCES, type LanguagePreference } from "@/lib/appointments/language";
@@ -340,6 +341,8 @@ export function BookingFlow({
         return t.homeVisit.postalInvalid;
       case "postal_outside":
         return t.homeVisit.postalOutside;
+      case "fee_unread":
+        return t.homeVisit.errorFeeUnread;
       case "location_closed":
         return t.errorLocationClosed;
       default:
@@ -367,6 +370,7 @@ export function BookingFlow({
       }
       return;
     }
+    let leavingToPay = false;
     try {
       const res = await fetch("/api/appointments/book", {
         method: "POST",
@@ -381,10 +385,16 @@ export function BookingFlow({
           appointment_type: type,
           language_preference: language,
           marketing_email: marketingEmail,
+          locale,
         }),
       });
       if (res.ok) {
         const body = await res.json().catch(() => null);
+        if (typeof body?.checkoutUrl === "string") {
+          leavingToPay = true;
+          leaveForPayment(body.checkoutUrl);
+          return;
+        }
         setConfirmedEventId(body?.eventId ?? null);
         setConfirmed(place);
         trackGaEvent({
@@ -408,7 +418,7 @@ export function BookingFlow({
     } catch {
       setError(t.errorGeneric);
     } finally {
-      setSubmitting(false);
+      if (!leavingToPay) setSubmitting(false);
     }
   }
 
@@ -797,7 +807,7 @@ export function BookingFlow({
       ) : null}
 
       <Button type="submit" disabled={!canSubmit} className="mt-1 h-12 text-base">
-        {submitting ? t.submitting : home ? t.homeVisit.submit : t.submit}
+        {submitting ? t.submitting : home ? (home.feeLabel ? t.homeVisit.submitPay : t.homeVisit.submit) : t.submit}
       </Button>
     </form>,
   );

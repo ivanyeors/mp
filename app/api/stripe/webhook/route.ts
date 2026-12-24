@@ -32,6 +32,11 @@ import { releasePoints } from "@/lib/points/spend";
 import { sendTelegram } from "@/lib/telegram/notify";
 import { scheduleAutoLabel, scheduleLabelCancel } from "@/lib/shipping/schedule-labels";
 import { STAFF_ORDER_PURPOSE } from "@/lib/staff-orders/shared";
+import {
+  HOME_VISIT_PURPOSE,
+  finalizeHomeVisitBooking,
+  releaseHomeVisitHold,
+} from "@/lib/appointments/home-visit-payment";
 import { settleResultOrder } from "@/lib/staff-orders/result-settlement";
 import { recordPaidOrderVisit } from "@/lib/analytics/journey/identity";
 import type Stripe from "stripe";
@@ -678,11 +683,28 @@ export async function POST(req: Request) {
           }
         }
 
+        const homeVisitEventId = session.metadata?.calendar_event_id;
+        if (session.metadata?.purpose === HOME_VISIT_PURPOSE && homeVisitEventId) {
+          try {
+            await finalizeHomeVisitBooking(admin, orderId, homeVisitEventId);
+          } catch (err) {
+            throw new CriticalWebhookError(
+              `Paid home visit for order ${orderId} could not be booked: ${
+                err instanceof Error ? err.message : String(err)
+              }`,
+              err,
+            );
+          }
+        }
+
         break;
       }
 
       case "checkout.session.async_payment_failed": {
         const session = event.data.object as Stripe.Checkout.Session;
+        if (session.metadata?.purpose === HOME_VISIT_PURPOSE && session.metadata?.calendar_event_id) {
+          await releaseHomeVisitHold(session.metadata.calendar_event_id);
+        }
         const { data: order } = await admin
           .from("orders")
           .select("id, status")
@@ -718,6 +740,10 @@ export async function POST(req: Request) {
           session.metadata?.readjustment_booking_id
         ) {
           await expireReadjustmentBooking(admin, session.metadata.readjustment_booking_id);
+        }
+
+        if (session.metadata?.purpose === HOME_VISIT_PURPOSE && session.metadata?.calendar_event_id) {
+          await releaseHomeVisitHold(session.metadata.calendar_event_id);
         }
 
         if (session.metadata?.purpose === STAFF_ORDER_PURPOSE) break;

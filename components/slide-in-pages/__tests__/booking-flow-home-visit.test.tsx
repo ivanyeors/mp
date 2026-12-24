@@ -5,7 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HomeVisitBooking } from "@/lib/appointments/home-visit";
 
-const h = vi.hoisted(() => ({ ga: vi.fn(), push: vi.fn() }));
+const h = vi.hoisted(() => ({ ga: vi.fn(), push: vi.fn(), leave: vi.fn() }));
+vi.mock("@/lib/appointments/leave-for-payment", () => ({ leaveForPayment: h.leave }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/appointments",
   useRouter: () => ({ push: h.push, replace: vi.fn(), refresh: vi.fn() }),
@@ -264,10 +265,18 @@ describe("the summary", () => {
     expect(summary).toContain("An adult aged 18 or over needs to be home.");
   });
 
-  it("quotes a fee above zero as paid in person", async () => {
+  it("quotes a fee above zero as paid now, and the button goes to payment", async () => {
     await show({ homeVisits: { ...HOME, feeLabel: "$40" } });
-    expect(host.textContent).toContain("Home visit fee $40, paid in person at your visit.");
+    expect(host.textContent).toContain("Home visit fee $40, paid now to confirm your booking.");
+    expect(host.textContent).toContain("We hold your time for 30 minutes while you pay.");
     expect(host.textContent).not.toContain("No call-out fee.");
+    expect(submitButton().textContent).toBe("Continue to payment");
+  });
+
+  it("keeps the plain booking button and says nothing about paying when there is no fee", async () => {
+    await show();
+    expect(submitButton().textContent).toBe("Book home visit");
+    expect(host.textContent).not.toContain("while you pay");
   });
 });
 
@@ -323,6 +332,29 @@ describe("booking", () => {
     ].join("\n");
     for (const secret of ["560123", "Example Street", "05-67", "Two cats"]) expect(seen).not.toContain(secret);
     logs.forEach((log) => log.mockRestore());
+  });
+
+  it("goes to the payment page for a visit with a fee, and counts no booking until it is paid", async () => {
+    await show({ homeVisits: { ...HOME, feeLabel: "$40" } });
+    fillAddress();
+    fillContact();
+    await pickSlot();
+    bookReply = { status: 200, body: { ok: true, checkoutUrl: "https://pay.test/c/1" } };
+    await book();
+
+    expect(posted()).toMatchObject({ visit: "home", locale: "en-US" });
+    expect(h.leave).toHaveBeenCalledWith("https://pay.test/c/1");
+    expect(h.ga).not.toHaveBeenCalled();
+    expect(host.textContent).not.toContain("We'll come to you");
+    expect(submitButton().disabled).toBe(true);
+  });
+
+  it("says so when the fee could not be checked", async () => {
+    await ready();
+    bookReply = { status: 503, body: { error: "x", code: "fee_unread" } };
+    await book();
+    expect(host.textContent).toContain("We couldn't check the home visit fee just now.");
+    expect(submitButton().disabled).toBe(false);
   });
 
   it("offers no link to Bookings to someone signed out", async () => {

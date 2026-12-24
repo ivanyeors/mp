@@ -257,7 +257,7 @@ export function HomeVisitSettings({
           <span className="font-medium text-foreground tabular-nums">
             {fee === null ? "not loaded" : fee > 0 ? `$${fee.toFixed(2)}` : "None"}
           </span>
-          . Any fee is paid in person at the visit, not online.{" "}
+          . A fee is paid online when the customer books, and shows on the Orders page.{" "}
           <Link href={feesHref} className="underline underline-offset-4">
             Edit in Costings → Service fees
           </Link>

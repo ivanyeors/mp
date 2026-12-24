@@ -401,11 +401,26 @@ export type Messages = {
           summaryTitle: string;
           summarySpan: string;
           feeLine: string;
+          payNote: string;
           feeNone: string;
           measurementNote: string;
           adultNote: string;
           submit: string;
+          submitPay: string;
           errorDisabled: string;
+          errorFeeUnread: string;
+          paid: {
+            confirmingTitle: string;
+            confirmingSlow: string;
+            feePaid: string;
+            unpaidTitle: string;
+            unpaidBody: string;
+            bookAgain: string;
+            contactTitle: string;
+            contactBody: string;
+            notFoundTitle: string;
+            notFoundBody: string;
+          };
           confirmedTitle: string;
           nextTitle: string;
           nextInvite: string;

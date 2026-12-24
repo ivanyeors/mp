@@ -123,16 +123,6 @@ describe("POST /api/appointments/book — visit: home", () => {
     expect(event!.description).not.toContain("Home visit fee");
   });
 
-  it("quotes the Home visit fee from Costings on the event, and says it is paid in person", async () => {
-    h.fee = 40;
-    const res = await post();
-    expect(res.status).toBe(200);
-    expect(String(h.inserted[0]!.description).split("\n")).toContain(
-      "Home visit fee: $40, paid in person at the visit",
-    );
-    expect(JSON.stringify(await res.json())).not.toContain("40");
-  });
-
   it("says nothing about a fee when the fee is $0", async () => {
     h.fee = 0;
     await post();

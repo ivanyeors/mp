@@ -15,8 +15,15 @@ const {
   venueForEvent,
 } = await import("@/lib/appointments/calendar");
 const { homeAddressSchema } = await import("@/lib/appointments/home-address");
-const { formatHomeAddress, homeVisitAreaCheck, homeVisitNotes, homeVisitSpanMinutes, isHomeVisit, parseSgPostalCode } =
-  await import("@/lib/appointments/home-visit");
+const {
+  formatHomeAddress,
+  homeVisitAreaCheck,
+  homeVisitNotes,
+  homeVisitPayState,
+  homeVisitSpanMinutes,
+  isHomeVisit,
+  parseSgPostalCode,
+} = await import("@/lib/appointments/home-visit");
 const { loadHomeVisitOffer } = await import("@/lib/appointments/home-visit-offer");
 const { mergeMyBookings } = await import("@/lib/appointments/my-bookings");
 const { DEFAULT_APPOINTMENT_SETTINGS, appointmentSettingsToStored, parseAppointmentSettings } = await import(
@@ -24,6 +31,7 @@ const { DEFAULT_APPOINTMENT_SETTINGS, appointmentSettingsToStored, parseAppointm
 );
 const {
   bookedHomeVisit,
+  buildEventInsertBody,
   isOfferableHomeVisitSlot,
   listDaySlots,
   listHomeVisitDaySlots,
@@ -157,9 +165,13 @@ describe("home address", () => {
 
   it("mentions the fee only above 0", () => {
     expect(homeVisitNotes(valid)).toEqual(["Home visit"]);
-    expect(homeVisitNotes(valid, 0)).toEqual(["Home visit"]);
-    expect(homeVisitNotes(valid, 40)).toContain("Home visit fee: $40, paid in person at the visit");
-    expect(homeVisitNotes(valid, 42.5)).toContain("Home visit fee: $42.50, paid in person at the visit");
+    const note = { state: "paid" as const, orderNumber: "MP-1" };
+    expect(homeVisitNotes(valid, { ...note, fee: 0 })).toEqual(["Home visit"]);
+    expect(homeVisitNotes(valid, { ...note, fee: 40 })).toContain("Home visit fee: $40, paid online. Order #MP-1");
+    expect(homeVisitNotes(valid, { ...note, fee: 42.5 })).toContain("Home visit fee: $42.50, paid online. Order #MP-1");
+    expect(homeVisitNotes(valid, { fee: 40, state: "awaiting", orderNumber: "MP-1" }).join("\n")).toMatch(
+      /\$40, not paid yet\. Order #MP-1\. This is a hold, not a booking\./,
+    );
   });
 });
 
@@ -450,6 +462,88 @@ describe("a home visit's calendar event", () => {
       start: { dateTime: iso(14), timeZone: "Asia/Singapore" },
       end: { dateTime: iso(15, 30), timeZone: "Asia/Singapore" },
     });
+  });
+});
+
+describe("a time held while the customer pays the fee", () => {
+  const payBy = new Date(NOW.getTime() + 36 * 60_000).toISOString();
+  const hold = (priv: Record<string, string> = {}) => ({
+    id: "hold-1",
+    summary: "Awaiting payment: Ada Tan - Customisation (Home visit)",
+    description: "Name: Ada Tan\nPhone: +6591234567\nEmail: ada@example.com",
+    start: { dateTime: new Date(at(14)).toISOString() },
+    end: { dateTime: new Date(at(17)).toISOString() },
+    extendedProperties: { private: { mpVisit: "home", mpPay: "awaiting", mpPayBy: payBy, mpOrder: "o-1", ...priv } },
+  });
+  const later = NOW.getTime() + 40 * 60_000;
+
+  it("is awaiting until its time runs out, then lapsed; paid stays paid; other events have no state", () => {
+    const priv = hold().extendedProperties.private;
+    expect(homeVisitPayState(priv, NOW.getTime())).toBe("awaiting");
+    expect(homeVisitPayState(priv, later)).toBe("lapsed");
+    expect(homeVisitPayState({ ...priv, mpPayBy: "soon" }, NOW.getTime())).toBe("lapsed");
+    expect(homeVisitPayState({ ...priv, mpPay: "paid" }, later)).toBe("paid");
+    expect(homeVisitPayState({ mpVisit: "home" }, later)).toBe("none");
+    expect(homeVisitPayState(undefined, later)).toBe("none");
+  });
+
+  it("is written with no invite and the marks that make it a hold", () => {
+    const body = buildEventInsertBody({
+      startIso: new Date(at(14)).toISOString(),
+      endIso: new Date(at(17)).toISOString(),
+      summary: "Awaiting payment: Ada Tan - Customisation (Home visit)",
+      locationAddress: "1 Example Lane, Singapore 560123",
+      guestName: "Ada Tan",
+      phone: "+6591234567",
+      email: "ada@example.com",
+      visit: "home",
+      partySize: 1,
+      hold: { payBy, orderId: "o-1" },
+    });
+    expect(body).not.toHaveProperty("attendees");
+    expect(body.extendedProperties).toEqual({
+      private: { mpVisit: "home", mpPartySize: "1", mpPay: "awaiting", mpPayBy: payBy, mpOrder: "o-1" },
+    });
+    expect(body.description).toContain("Email: ada@example.com");
+  });
+
+  it("takes the day's one home visit while it is live, and gives it back when it runs out", () => {
+    const live = occupancyFromEvents([hold()], D, { nowMs: NOW.getTime() });
+    expect(live.homeVisits).toHaveLength(1);
+    expect(listHomeVisitDaySlots(live, D, WED, NOW)).toEqual([]);
+
+    const lapsed = occupancyFromEvents([hold()], D, { nowMs: later });
+    expect(lapsed).toEqual({ blocks: [], seats: [], homeVisits: [] });
+    expect(listHomeVisitDaySlots(lapsed, D, WED, NOW).length).toBeGreaterThan(0);
+
+    const paid = occupancyFromEvents([hold({ mpPay: "paid" })], D, { nowMs: later });
+    expect(paid.homeVisits).toHaveLength(1);
+  });
+
+  it("gets no reminder, is not the customer's booking to see or move while unpaid, and is hidden from Staff once it has run out", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    expect(mapGCalItemToGuestEvent(hold(), D)).toBeNull();
+    expect(mapGCalItemToGuestEvent(hold({ mpPay: "paid" }), D)).toMatchObject({ visit: "home", phone: "+6591234567" });
+    expect(toGuestBooking(hold())).toBeNull();
+    expect(toGuestBooking(hold({ mpPay: "paid" }))).toMatchObject({ guestEmail: "ada@example.com", visit: "home" });
+    expect(
+      mergeMyBookings({
+        readjustments: [],
+        events: [hold(), hold({ mpPay: "paid" })].map(toGuestBooking).filter((b) => b !== null),
+        locationNames: new Map(),
+        settings: D,
+        now: NOW,
+      }),
+    ).toHaveLength(1);
+
+    expect(mapGCalItemToRangeEvent(hold(), D, { nowMs: NOW.getTime() })).toMatchObject({
+      summary: "Awaiting payment: Ada Tan - Customisation (Home visit)",
+      kind: "appointment",
+      visit: "home",
+    });
+    expect(mapGCalItemToRangeEvent(hold(), D, { nowMs: later })).toBeNull();
+    vi.useRealTimers();
   });
 });
 

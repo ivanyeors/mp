@@ -64,7 +64,7 @@ export const COSTINGS_SERVICES_PAGE_GUIDE: PageGuide = {
     "The Re-adjustment fee is the amount quoted to the customer when they book. Staff collect it in person at the visit with a Staff order. It is never charged online.",
     "Complimentary re-adjustments are for Mpillow Premium only. Mpillow Basic always pays the fee, and an Mbolster cannot book a re-adjustment.",
     "Free visits are counted per pillow, from the purchase date, in Singapore calendar days.",
-    "The Home visit fee is the amount quoted to the customer when they book a home visit. Staff collect it in person at the visit with a Staff order. It is never charged online. At $0 there is no home visit fee, and customers are told there is no call-out fee.",
+    "The Home visit fee is paid online by the customer when they book a home visit. The booking is confirmed only after it is paid, and the payment shows on the Orders page as an order with one Home visit fee line. At $0 there is no home visit fee: customers are told there is no call-out fee and book without paying.",
     "The Re-adjustment fee and the Home visit fee must each be $0, or $0.50 or more. Every service needs an MSRP, so that box cannot be left empty.",
   ],
   related: ["costings", "appointments", "orders", "results"],

@@ -133,12 +133,12 @@ describe("Chat knowledge about home visits", () => {
     }
   });
 
-  it("says how to book one, the notice and the fee paid in person while they are on", async () => {
+  it("says how to book one, the notice and the fee paid online when booking while they are on", async () => {
     const k = await build({ readHomeVisits: on }, ["locations"]);
     expect(k.text).toContain("[Book a home visit](/appointments?type=customisation&visit=home)");
     expect(k.links).toContain("/appointments?type=customisation&visit=home");
     expect(k.text).toContain("Book at least 2 days ahead.");
-    expect(k.text).toContain("Home visit fee: $25 per visit, paid in person at the visit, never online.");
+    expect(k.text).toContain("Home visit fee: $25 per visit, paid online when booking. The visit is confirmed once it is paid.");
     expect(k.text).toContain("Mpillow Studio Bugis");
     expect(findClaims(k.text)).toEqual([]);
   });
@@ -148,7 +148,7 @@ describe("Chat knowledge about home visits", () => {
     expect(free.text).toContain("No call-out fee.");
     expect(free.text).not.toContain("$");
     const unread = await build({ readHomeVisits: on, readServiceFees: async () => Promise.reject(new Error("down")) }, ["locations"]);
-    expect(unread.text).toContain("paid in person at the visit; the team can confirm the amount");
+    expect(unread.text).toContain("paid online when booking; the booking page shows the amount");
     expect(unread.text).not.toContain("$");
   });
 });
