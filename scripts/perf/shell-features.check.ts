@@ -36,7 +36,7 @@ async function sessionCookies(app: string, email?: string) {
 }
 
 type Opened = { ctx: BrowserContext; page: Page; errors: string[] };
-type OpenOptions = BrowserContextOptions & { signedIn?: boolean; app?: string; before?: (page: Page) => Promise<unknown> };
+type OpenOptions = BrowserContextOptions & { signedIn?: boolean | string; app?: string; before?: (page: Page) => Promise<unknown> };
 
 const interactive = (page: Page) =>
   page.waitForFunction(() => document.documentElement.dataset.typographyScope === "marketing");
@@ -45,7 +45,7 @@ async function open(browser: Browser, route: string, options: OpenOptions = {}):
   const { signedIn, app = APP, before, ...context } = options;
   const ctx = await browser.newContext({ ...DESKTOP, ...context });
   await ctx.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
-  if (signedIn) await ctx.addCookies(await sessionCookies(app));
+  if (signedIn) await ctx.addCookies(await sessionCookies(app, typeof signedIn === "string" ? signedIn : undefined));
   const page = await ctx.newPage();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -788,6 +788,67 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
       await page.getByRole("menuitem", { name: "Admin Panel" }).waitFor();
       await shot(page, "signed-in");
     }),
+
+  "signed in on a page saved for everyone: header, dock and footer end as on the baseline, and the saved copy holds nothing of it": async (browser) => {
+    const baseline = needsBaseline();
+    const CUSTOMER = "mei.tan@example.com";
+    const STAFF = "owner@preview.local";
+    const saved = async (route: string, cookies: { name: string; value: string }[] = []) => {
+      const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
+      for (let i = 0; i < 20; i++) {
+        const response = await fetch(APP + route, { headers: { cookie } });
+        const html = await response.text();
+        if (response.headers.get("x-nextjs-cache") === "HIT") return html;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      return assert.fail(`${route} is not served from its saved copy`);
+    };
+    const shell = async (app: string, route: string, context: BrowserContextOptions, signedIn: string | false) => {
+      const o = await open(browser, "/en-sg/faq", { ...context, app, signedIn });
+      try {
+        const response = await o.page.goto(app + route, { waitUntil: "load" });
+        if (app === APP) assert.equal(response!.headers()["x-nextjs-cache"], "HIT", `${route} came from the saved copy`);
+        await o.page.waitForTimeout(3000);
+        const controls = await o.page.evaluate(
+          ([header, dock]) =>
+            [header, dock, "footer"].map((selector) =>
+              [...document.querySelectorAll<HTMLElement>(`${selector} :is(a,button,input,h2,h3)`)]
+                .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+                .map((el) => `${el.tagName} ${el.getAttribute("href") ?? ""} ${el.getAttribute("aria-label") ?? ""} ${el.innerText.trim()} ${Math.round(el.offsetWidth)}x${Math.round(el.offsetHeight)}`.replaceAll(location.origin, "")),
+            ),
+          [HEADER, DOCK] as const,
+        );
+        await dockButton(o.page, "Menu").click();
+        await o.page.getByRole("menu", { name: "Menu links" }).waitFor();
+        const menu = await o.page.getByRole("menuitem").evaluateAll((els) => els.map((el) => `${el.textContent?.trim()} ${el.getAttribute("href") ?? ""}`));
+        assert.deepEqual(o.errors, []);
+        return { controls, menu };
+      } finally {
+        await o.ctx.close();
+      }
+    };
+    const notes: string[] = [];
+    for (const route of ["/en-sg", "/en-sg/shop"]) {
+      const forNobody = await saved(route);
+      for (const email of [CUSTOMER, STAFF]) {
+        const cookies = await sessionCookies(APP, email);
+        assert.equal(await saved(route, cookies), forNobody, `${route} is the same copy for ${email}`);
+      }
+      for (const own of [CUSTOMER, STAFF, "Admin Panel", 'aria-label="Account"']) assert.ok(!forNobody.includes(own), `the copy of ${route} does not hold ${own}`);
+      for (const [size, context] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
+        const seen: Record<string, string> = {};
+        for (const who of [CUSTOMER, STAFF, false] as const) {
+          const [is, was] = await Promise.all([shell(APP, route, context, who), shell(baseline, route, context, who)]);
+          assert.deepEqual(is, was, `${route} (${size}) for ${who || "a signed-out visitor"}`);
+          assert.ok(is.controls.every((part) => part.length > 0));
+          seen[String(who)] = JSON.stringify(is);
+          if (route === "/en-sg") notes.push(`${size} ${who || "signed out"}: last menu item ${is.menu.at(-1)}`);
+        }
+        assert.equal(new Set(Object.values(seen)).size, 3, "a customer, Staff and a signed-out visitor each see their own");
+      }
+    }
+    return notes.join("; ");
+  },
 
   "signed in: the Account button is no later than the baseline (median of 9, within 10% + 50 ms)": async (browser) => {
     const baseline = needsBaseline();
