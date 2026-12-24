@@ -6,7 +6,7 @@ import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, sheetStickyBottomClassName, sheetStickyTopClassName } from "@/components/ui/sheet";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
 import type { ControlledSheetProps } from "@/components/slide-in-pages/controlled-sheet";
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/use-i18n";
 

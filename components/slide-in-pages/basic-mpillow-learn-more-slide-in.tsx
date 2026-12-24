@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/sheet";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
 import type { ControlledSheetProps } from "@/components/slide-in-pages/controlled-sheet";
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { SheetScrollProgress } from "@/components/slide-in-pages/sheet-scroll-progress";
 import { withLocale } from "@/lib/i18n/routing";
 import { BASIC_MPILLOW_CONFIGURATOR_PATH } from "@/lib/routing/basic-configurator";

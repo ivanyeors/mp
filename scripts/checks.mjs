@@ -65,6 +65,7 @@ const LIVE = new Set([
   "lib/rules-engine/api-roundtrip.check.ts",
   "lib/seo/answer-lede-coverage.check.ts",
   "lib/seo/page-faq-staging-signoff.check.ts",
+  "scripts/perf/shell-features.check.ts",
 ]);
 
 // These need a Postgres with every migration applied, named by

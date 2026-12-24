@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 
 import type { ControlledSheetProps } from "@/components/slide-in-pages/controlled-sheet";
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { openBookAppointment } from "@/lib/book-appointment";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";

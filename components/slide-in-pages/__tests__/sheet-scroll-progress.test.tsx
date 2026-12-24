@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg",
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
-vi.mock("@/components/slide-in-pages/slide-in-content", () => ({
+vi.mock("@/components/slide-in-pages/slide-in-sections", () => ({
   useSlideInHeader: () => ({ title: "Sheet title", description: "Sheet description" }),
   SlideInPageSections: () => {
     sectionRenders.count += 1;

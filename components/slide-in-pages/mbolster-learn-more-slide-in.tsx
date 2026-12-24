@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 
 import type { ControlledSheetProps } from "@/components/slide-in-pages/controlled-sheet";
-import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-content";
+import { SlideInPageSections, useSlideInHeader } from "@/components/slide-in-pages/slide-in-sections";
 import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
 import { PageFaqAccordion } from "@/components/page-faq/page-faq-accordion";
 import type { PageFaqSectionItem } from "@/components/page-faq/page-faq-section";

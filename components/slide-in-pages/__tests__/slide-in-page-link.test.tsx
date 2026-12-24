@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {} }),
 }));
-vi.mock("@/components/slide-in-pages/slide-in-content", () => ({
+vi.mock("@/components/slide-in-pages/slide-in-sections", () => ({
   useSlideInHeader: () => ({ title: "Sheet title", description: "Sheet description" }),
   SlideInPageSections: () => <p>Sections</p>,
 }));

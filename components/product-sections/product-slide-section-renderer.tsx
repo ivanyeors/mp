@@ -5,7 +5,7 @@ import * as React from "react";
 import { useServiceCopy } from "@/hooks/use-service-copy";
 import { interpolateServiceCopyDeep } from "@/lib/pricing/service-copy";
 
-import { openCervicalNeckSupportSheet } from "@/components/slide-in-pages/cervical-neck-support";
+import { requestCervicalNeckSupportSheet } from "@/lib/slide-in-pages/cervical-sheet";
 import { buildFeatureCarouselItems } from "@/lib/product-slide-sections/feature-carousel-items";
 import {
   isImplementedSectionType,
@@ -182,7 +182,7 @@ export function ProductSlideSectionRenderer({
           cta={section.cta && ctaLabel ? { ...section.cta, label: ctaLabel } : undefined}
           buttonLabel={buttonLabel}
           onButtonClick={
-            section.buttonAction?.action === "openCervical" ? openCervicalNeckSupportSheet : undefined
+            section.buttonAction?.action === "openCervical" ? requestCervicalNeckSupportSheet : undefined
           }
           buttonPage={section.buttonAction?.action === "openCervical" ? "cervical-neck-support" : undefined}
           resolveHref={resolveHref}

@@ -5,10 +5,12 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 
 import { stripLocale } from "@/lib/i18n/routing";
+import { openWhenLoaded } from "@/lib/open-when-loaded";
+import { persistently } from "@/lib/persistent-load";
 import { pipFollowsTo } from "@/lib/tiktok/pip";
 import type { TikTokLabels, TikTokVideo } from "@/lib/tiktok/types";
 
-const loadPip = () => import("./tiktok-pip");
+const loadPip = persistently(() => import("./tiktok-pip"));
 const TikTokPip = dynamic(loadPip, { ssr: false });
 
 export function preloadTikTokPip() {
@@ -37,13 +39,15 @@ export function TikTokPipProvider({ children }: { children: React.ReactNode }) {
 
   const open = React.useCallback<TikTokPipApi["open"]>((videos, index, options) => {
     if (videos.length === 0) return;
-    setSession((prev) => ({
-      videos,
-      index: Math.min(Math.max(0, index), videos.length - 1),
-      labels: options.labels,
-      opener: options.opener ?? null,
-      openCount: (prev?.openCount ?? 0) + 1,
-    }));
+    openWhenLoaded([loadPip], () =>
+      setSession((prev) => ({
+        videos,
+        index: Math.min(Math.max(0, index), videos.length - 1),
+        labels: options.labels,
+        opener: options.opener ?? null,
+        openCount: (prev?.openCount ?? 0) + 1,
+      })),
+    );
   }, []);
 
   const close = React.useCallback(() => setSession(null), []);
