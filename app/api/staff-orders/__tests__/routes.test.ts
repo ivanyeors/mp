@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   listPayments: vi.fn(),
   stripeDown: false,
   asked: [] as string[],
+  permissions: [] as string[],
 }));
 
 vi.mock("@/lib/auth/admin", () => ({
@@ -21,7 +22,12 @@ vi.mock("@/lib/auth/admin", () => ({
     if (h.denied) return NextResponse.json({ error: "no" }, { status: Number(h.denied) });
     return null;
   },
-  getAdminContext: async () => ({ userId: "user-1", email: "staff@mpillow.test", memberId: "m-1" }),
+  getAdminContext: async () => ({
+    userId: "user-1",
+    email: "staff@mpillow.test",
+    memberId: "m-1",
+    permissions: new Set(h.permissions),
+  }),
 }));
 vi.mock("@/lib/auth/audit", () => ({ recordAdminAction: h.audit }));
 vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => ({}) }));
@@ -87,6 +93,7 @@ beforeEach(() => {
   h.markPaid.mockResolvedValue({ ok: true, paidAt: "2026-11-07T04:00:00.000Z", method: "cash", warnings: [] });
   h.listPayments.mockResolvedValue([]);
   h.stripeDown = false;
+  h.permissions = [];
 });
 
 describe("Staff routes need the orders permission, and orders-edit to change anything", () => {
@@ -106,6 +113,17 @@ describe("Staff routes need the orders permission, and orders-edit to change any
     expect(h.send).not.toHaveBeenCalled();
     expect(h.markPaid).not.toHaveBeenCalled();
     expect(h.listPayments).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/staff-orders/options", () => {
+  const load = async () =>
+    (await options(new Request(`https://x.test/api/staff-orders/options?customer_id=${CUSTOMER}`))).json();
+
+  it("offers to save a typed address only to Staff who can change Customers", async () => {
+    expect((await load()).canSaveAddress).toBe(false);
+    h.permissions = ["customers-edit"];
+    expect((await load()).canSaveAddress).toBe(true);
   });
 });
 

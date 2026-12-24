@@ -518,6 +518,7 @@ export function CustomerDetailClient({
                     <DraftNotice
                         kind="waiting"
                         what="order"
+                        wording="draft"
                         savedAt={orderDraftAt}
                         onRestore={() => setCreateOrderOpen(true)}
                         onDiscard={discardOrderDraft}
@@ -805,6 +806,7 @@ export function CustomerDetailClient({
                         customerEmail={customer.email}
                         ordersHref={(orderId) => to(`/settings/orders/${orderId}`)}
                         onCreated={() => setJourneyReload((n) => n + 1)}
+                        onAddressSaved={() => void fetchAddresses()}
                     />
                 ) : null}
             </div>

@@ -6,12 +6,15 @@ import { Button } from "@/components/ui/button";
 import { draftTimeLabel } from "@/lib/editor-drafts";
 import { cn } from "@/lib/utils";
 
+export type DraftWording = "unsaved" | "draft";
+
 export function DraftNotice({
   kind,
   savedAt,
   onDiscard,
   onRestore,
   what = "edit",
+  wording = "unsaved",
   className,
 }: {
   kind: "restored" | "offered" | "waiting";
@@ -19,9 +22,11 @@ export function DraftNotice({
   onDiscard: () => void;
   onRestore?: () => void;
   what?: string;
+  wording?: DraftWording;
   className?: string;
 }) {
   const at = draftTimeLabel(savedAt);
+  const draft = wording === "draft";
   return (
     <div
       role="status"
@@ -34,9 +39,11 @@ export function DraftNotice({
       <History className="h-4 w-4 shrink-0 self-start max-sm:mt-0.5 sm:self-center" aria-hidden />
       <p className="min-w-0 flex-1 basis-56">
         {kind === "restored"
-          ? `Picked up your unsaved ${what} from ${at}. It stays on this device until you save.`
+          ? draft
+            ? `Picked up your draft ${what} from ${at}. It stays on this device until you create it.`
+            : `Picked up your unsaved ${what} from ${at}. It stays on this device until you save.`
           : kind === "waiting"
-            ? `Unsaved ${what} from ${at}, kept on this device.`
+            ? `${draft ? "Draft" : "Unsaved"} ${what} from ${at}, kept on this device.`
             : `Your unsaved ${what} from ${at} was made before this was last saved, so it was not put back.`}
       </p>
       <div className="flex shrink-0 gap-2 max-sm:w-full max-sm:pl-7">
@@ -53,11 +60,19 @@ export function DraftNotice({
   );
 }
 
-export function DraftSavedHint({ savedAt, className }: { savedAt: number | null; className?: string }) {
+export function DraftSavedHint({
+  savedAt,
+  wording = "unsaved",
+  className,
+}: {
+  savedAt: number | null;
+  wording?: DraftWording;
+  className?: string;
+}) {
   if (savedAt === null) return null;
   return (
     <span className={cn("text-xs text-muted-foreground", className)} aria-live="polite" data-editor-draft-saved>
-      Unsaved, kept on this device · {draftTimeLabel(savedAt)}
+      {wording === "draft" ? "Draft kept on this device" : "Unsaved, kept on this device"} · {draftTimeLabel(savedAt)}
     </span>
   );
 }

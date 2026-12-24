@@ -71,7 +71,17 @@ export function useAutosaveDraft<T>(key: string | null, data: T, dirty: boolean)
     setWritten(null);
   }, [stopTimer]);
 
-  return { savedAt, discard };
+  const saveNow = useCallback((): number | null => {
+    stopTimer();
+    pending.current = null;
+    const { key: k, data: d } = latest.current;
+    if (k === null) return null;
+    const at = writeDraft(k, d);
+    if (at !== null) setWritten({ key: k, at });
+    return at;
+  }, [stopTimer]);
+
+  return { savedAt, discard, saveNow };
 }
 
 function subscribeDrafts(onChange: () => void) {

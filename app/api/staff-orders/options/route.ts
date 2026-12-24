@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { requireAdmin } from "@/lib/auth/admin";
+import { getAdminContext, requireAdmin } from "@/lib/auth/admin";
+import { hasPermission } from "@/lib/auth/permissions";
 import { loadStaffOrderOptions } from "@/lib/staff-orders/options";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -18,7 +19,9 @@ export async function GET(req: Request) {
 
   try {
     const options = await loadStaffOrderOptions(supabaseAdmin(), customerId);
-    return NextResponse.json({ ok: true, ...options });
+    const ctx = await getAdminContext();
+    const canSaveAddress = ctx !== null && hasPermission(ctx, "customers-edit");
+    return NextResponse.json({ ok: true, ...options, canSaveAddress });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Could not load what can be sold" },
