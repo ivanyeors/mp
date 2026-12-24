@@ -485,7 +485,7 @@ export function CreateOrderDialog({
 
     const close = (next: boolean) => {
         if (!next) {
-            if (created) reset();
+            if (created) startOver();
             setOptions(null);
             setOptionsError(null);
         }
@@ -1210,7 +1210,7 @@ export function CreateOrderDialog({
                                 <Button
                                     type="button"
                                     onClick={() => void create()}
-                                    disabled={!quote || quoting || creating || !!quoteError || (askPaid && !paidHow)}
+                                    disabled={!options || !quote || quoting || creating || !!quoteError || (askPaid && !paidHow)}
                                 >
                                     {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                                     {free ? "Create free order" : payBy === "paid" ? "Create paid order" : "Create order"}

@@ -101,6 +101,7 @@ let options: typeof OPTIONS;
 let savedAddresses: Array<Record<string, unknown>>;
 let addressSaveFails: boolean;
 let addressSaveHangs: boolean;
+let optionsAnswer: "ok" | "fail" | "hang";
 let addressCalls: number;
 const opened = vi.fn();
 
@@ -151,12 +152,17 @@ beforeEach(() => {
     savedAddresses = [];
     addressSaveFails = false;
     addressSaveHangs = false;
+    optionsAnswer = "ok";
     addressCalls = 0;
     opened.mockClear();
     vi.stubGlobal(
         "fetch",
         vi.fn((url: string, init?: RequestInit) => {
-            if (url.startsWith("/api/staff-orders/options")) return json(options);
+            if (url.startsWith("/api/staff-orders/options")) {
+                if (optionsAnswer === "hang") return new Promise(() => {});
+                if (optionsAnswer === "fail") return Promise.resolve({ ok: false, status: 500, json: async () => ({ error: "Could not load what can be sold" }) });
+                return json(options);
+            }
             if (url === `/api/shop/customers/${MEI.id}/addresses` && init?.method === "POST") {
                 addressCalls += 1;
                 if (addressSaveHangs) return new Promise(() => {});
@@ -445,6 +451,33 @@ describe("the customer's saved addresses", () => {
         expect(localStorage.getItem(STORED)).toBeNull();
         expect(sessionStorage.getItem(ORDER_OPEN_MARKER)).toBeNull();
         expect(document.body.textContent).not.toContain("saved to Mei Tan");
+    });
+});
+
+describe("an order whose saved addresses have not been read", () => {
+    const anyCreate = () => [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Create order"));
+
+    it.each(["fail", "hang"] as const)("cannot be created when the options %s, though its price has come back", async (answer) => {
+        optionsAnswer = answer;
+        keep({ ...SHIPPED, addressChoice: "a-gone", address: TYPED });
+        mount();
+        await until(() => anyCreate()?.textContent?.includes("·"));
+        await settle(100);
+        expect(anyCreate()!.disabled).toBe(true);
+        expect(created).toEqual([]);
+    });
+});
+
+describe("after an order is created", () => {
+    it("leaves no draft behind once Done is pressed, even with an address that was typed", async () => {
+        keep({ ...SHIPPED, address: TYPED });
+        mount();
+        await click(await createButton());
+        await until(() => document.body.textContent?.includes("Order #1001 created"));
+        await click(await button("Done"));
+        await settle(700);
+        expect(opened).toHaveBeenCalledWith(false);
+        expect(localStorage.getItem(STORED)).toBeNull();
     });
 });
 
