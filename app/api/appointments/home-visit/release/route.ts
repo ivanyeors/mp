@@ -35,3 +35,29 @@ export async function GET(req: Request) {
   }
   return NextResponse.redirect(booking, 303);
 }
+
+export async function POST(req: Request) {
+  const body = await req.text().catch(() => "");
+  let orderId = "";
+  try {
+    const parsed: unknown = JSON.parse(body);
+    const order = (parsed as { order?: unknown } | null)?.order;
+    if (typeof order === "string") orderId = order;
+  } catch {
+    orderId = "";
+  }
+  if (!UUID.test(orderId)) return NextResponse.json({ ok: false, error: "Not found" }, { status: 400 });
+
+  const limited = await tooManyRequests([
+    { bucket: "home-visit-release-ip", key: clientIp(req), windowMs: 10 * 60_000, max: 30 },
+  ]);
+  if (limited) return limited;
+
+  try {
+    const result = await releaseUnpaidHomeVisit(supabaseAdmin(), orderId);
+    return NextResponse.json({ ok: true, paid: result === "paid" });
+  } catch (e) {
+    console.error(`[home-visit/release] ${orderId}:`, e instanceof Error ? e.message : e);
+    return NextResponse.json({ ok: false, error: "The time could not be released" }, { status: 502 });
+  }
+}

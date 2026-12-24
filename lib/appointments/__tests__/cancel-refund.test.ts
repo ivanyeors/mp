@@ -161,12 +161,12 @@ describe("cancelling a home visit", () => {
     expect(h.noteFee).toHaveBeenLastCalledWith("admin", "ev-1", "staff", BOOKED);
   });
 
-  it("still cancels the visit when the order can't be told, and tells Staff to look", async () => {
+  it("still cancels the visit when the order can't be told", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     h.noteFee.mockRejectedValue(new Error("down"));
     h.telegram.mockClear();
     expect((await cancelAppointment(visit(), on, { cause: "guest", within24h: true, now: NOW })).kind).toBe("cancelled");
-    expect(h.telegram).toHaveBeenCalledWith(expect.stringContaining("could not be checked for a paid home visit fee"));
+    expect(h.telegram).not.toHaveBeenCalled();
     quiet.mockRestore();
   });
 });

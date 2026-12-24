@@ -41,7 +41,7 @@ const {
 } = await import("@/lib/appointments/slots");
 const { matchAppointmentType } = await import("@/lib/appointments/type");
 
-const D = { ...DEFAULT_APPOINTMENT_SETTINGS, homeVisitsEnabled: true };
+const D = { ...DEFAULT_APPOINTMENT_SETTINGS, homeVisitsEnabled: true, homeVisitLeadDays: 2 };
 const S = { ...D, homeVisitMinutes: 90, homeVisitExtraPersonMinutes: 30, homeVisitsPerDay: 10 };
 const WED = { y: 2027, m: 1, d: 6 };
 const NOW = new Date(sgtLocalToUtcMs(2027, 1, 1, 9, 0));
@@ -77,7 +77,7 @@ describe("home visit settings", () => {
       homeVisitMinutes: 180,
       homeVisitExtraPersonMinutes: 0,
       homeVisitTravelMinutes: 30,
-      homeVisitLeadDays: 2,
+      homeVisitLeadDays: 30,
       homeVisitSeats: 1,
       homeVisitsPerDay: 1,
       homeVisitExcludedSectors: [],
@@ -105,7 +105,7 @@ describe("home visit settings", () => {
         appointments_home_visit_minutes: "29",
         appointments_home_visit_extra_person_minutes: "121",
         appointments_home_visit_travel_minutes: "-1",
-        appointments_home_visit_lead_days: "31",
+        appointments_home_visit_lead_days: "91",
         appointments_home_visit_seats: "0",
         appointments_home_visits_per_day: "0",
         appointments_home_visit_excluded_sectors: "62, 1,abc,62,05",
@@ -114,7 +114,7 @@ describe("home visit settings", () => {
       homeVisitMinutes: 180,
       homeVisitExtraPersonMinutes: 0,
       homeVisitTravelMinutes: 30,
-      homeVisitLeadDays: 2,
+      homeVisitLeadDays: 30,
       homeVisitSeats: 1,
       homeVisitsPerDay: 1,
       homeVisitExcludedSectors: ["05", "62"],
@@ -192,7 +192,25 @@ describe("listHomeVisitDaySlots", () => {
     expect(starts(list([], S, 4)).at(-1)).toBe(16);
   });
 
-  it("needs two Singapore calendar days' notice by default, whatever the hour", () => {
+  it("needs a month's notice by default: 30 Singapore calendar days", () => {
+    const month = { ...S, homeVisitLeadDays: DEFAULT_APPOINTMENT_SETTINGS.homeVisitLeadDays };
+    const bookingOn = (m: number, d: number) => new Date(sgtLocalToUtcMs(m === 12 ? 2026 : 2027, m, d, 9, 0));
+    expect(listHomeVisitDaySlots([], month, WED, bookingOn(1, 1))).toEqual([]);
+    expect(listHomeVisitDaySlots([], month, WED, bookingOn(12, 8))).toEqual([]);
+    expect(listHomeVisitDaySlots([], month, WED, bookingOn(12, 7))).toHaveLength(8);
+  });
+
+  it("lets a booked visit move with two days' notice, whatever notice a new booking needs", () => {
+    const month = { ...S, homeVisitLeadDays: 30 };
+    const moving = { spanMinutes: 90 };
+    const twoDaysBefore = new Date(sgtLocalToUtcMs(2027, 1, 4, 9, 0));
+    expect(listHomeVisitDaySlots([], month, WED, twoDaysBefore)).toEqual([]);
+    expect(listHomeVisitDaySlots([], month, WED, twoDaysBefore, 1, moving)).toHaveLength(8);
+    expect(listHomeVisitDaySlots([], month, { ...WED, d: 5 }, twoDaysBefore, 1, moving)).toEqual([]);
+    expect(listHomeVisitDaySlots([], { ...S, homeVisitLeadDays: 0 }, { ...WED, d: 5 }, twoDaysBefore, 1, moving)).not.toEqual([]);
+  });
+
+  it("counts the notice in Singapore calendar days, whatever the hour", () => {
     const lateOn = (d: number) => new Date(sgtLocalToUtcMs(2027, 1, d, 23, 30));
     expect(listHomeVisitDaySlots([], S, WED, new Date(at(0, 30)))).toEqual([]);
     expect(listHomeVisitDaySlots([], S, WED, lateOn(5))).toEqual([]);

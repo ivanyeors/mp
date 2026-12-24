@@ -402,6 +402,7 @@ export type Messages = {
           summarySpan: string;
           feeLine: string;
           payNote: string;
+          noRefund: string;
           feeNone: string;
           measurementNote: string;
           adultNote: string;
@@ -409,6 +410,28 @@ export type Messages = {
           submitPay: string;
           errorDisabled: string;
           errorFeeUnread: string;
+          pay: {
+            title: string;
+            timeLeft: string;
+            timeHint: string;
+            leaveHint: string;
+            feeLabel: string;
+            payButton: string;
+            paying: string;
+            loading: string;
+            back: string;
+            secure: string;
+            expiredTitle: string;
+            expiredBody: string;
+            pickAgain: string;
+            loadFailed: string;
+            tryAgain: string;
+            released: string;
+            backFailed: string;
+            payFailed: string;
+            paidTitle: string;
+            paidBody: string;
+          };
           paid: {
             confirmingTitle: string;
             confirmingSlow: string;

@@ -176,11 +176,11 @@ function writers(deps: ChatKnowledgeDeps): Writers {
         ? "Any home visit fee is paid online when booking; the booking page shows the amount."
         : fee === copyMoney(0)
           ? "No call-out fee."
-          : `Home visit fee: ${fee} per visit, paid online when booking. The visit is confirmed once it is paid.`;
+          : `Home visit fee: ${fee} per visit, paid online when booking, within 15 minutes of choosing a time. The visit is confirmed once it is paid. There are no refunds on the fee if the customer cancels; the date or time can still be changed until the day before.`;
     return [
       `- Home visit: we come to the customer's home in Singapore for a customisation fitting (not a re-adjustment). ${link("Book a home visit", "/appointments", "?type=customisation&visit=home")}.${notice}`,
       `- ${feeLine} The measurement fee applies as in the studio and is paid in person.`,
-      "- A booked home visit can move to another date or time, but not to another place: to switch to a studio visit, the customer cancels it and books again.",
+      "- A booked home visit can move to another date or time, but not to another place: to switch to a studio visit, the customer messages us. There are no refunds on a paid home visit fee.",
     ];
   };
 

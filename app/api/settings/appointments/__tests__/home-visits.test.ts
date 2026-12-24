@@ -51,7 +51,7 @@ describe("PUT /api/settings/appointments — home visits", () => {
     ["homeVisitTravelMinutes", -1],
     ["homeVisitTravelMinutes", 121],
     ["homeVisitLeadDays", -1],
-    ["homeVisitLeadDays", 31],
+    ["homeVisitLeadDays", 91],
     ["homeVisitSeats", 0],
     ["homeVisitSeats", 5],
     ["homeVisitMinutes", 45.5],

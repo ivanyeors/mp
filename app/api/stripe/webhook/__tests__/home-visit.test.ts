@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
   rollup: vi.fn(),
   finalize: vi.fn(),
   release: vi.fn(),
+  link: vi.fn(),
+  stats: vi.fn(),
 }));
 
 vi.mock("@/lib/stripe/client", () => ({ getStripe: () => ({ webhooks: { constructEvent: () => h.event } }) }));
@@ -32,7 +34,7 @@ vi.mock("@/lib/supabase/server", async () => {
 vi.mock("@/lib/ecommerce/orders", () => ({ addOrderTimelineEvent: h.timeline }));
 vi.mock("@/lib/ecommerce/inventory-deduction", () => ({ deductInventoryForOrder: h.deduct }));
 vi.mock("@/lib/ecommerce/mp-config-sync", () => ({ createMpConfigFromCustomization: vi.fn() }));
-vi.mock("@/lib/ecommerce/customers", () => ({ updateCustomerStats: vi.fn() }));
+vi.mock("@/lib/ecommerce/customers", () => ({ updateCustomerStats: h.stats }));
 vi.mock("@/lib/ecommerce/money-ledger", () => ({ recordLedgerEntry: h.ledger, rollupOrderMoney: h.rollup }));
 vi.mock("@/lib/rma/transition", () => ({ applyRmaTransition: vi.fn() }));
 vi.mock("@/lib/commissions/ledger", () => ({
@@ -47,6 +49,7 @@ vi.mock("@/lib/shipping/schedule-labels", () => ({ scheduleAutoLabel: vi.fn(), s
 vi.mock("@/lib/appointments/home-visit-payment", () => ({
   HOME_VISIT_PURPOSE: "home_visit",
   finalizeHomeVisitBooking: h.finalize,
+  linkHomeVisitCustomer: h.link,
   releaseHomeVisitHold: h.release,
 }));
 
@@ -79,6 +82,7 @@ beforeEach(() => {
   process.env.STRIPE_WEBHOOK_SECRET = "whsec";
   vi.clearAllMocks();
   h.ledger.mockResolvedValue({ recorded: true });
+  h.link.mockResolvedValue("cust-1");
   h.rpc = [];
   h.db = {
     orders: [
@@ -132,6 +136,27 @@ describe("Stripe webhook — a home visit fee", () => {
     expect(h.finalize).toHaveBeenCalledWith(expect.anything(), ORDER, "ev-1");
   });
 
+  it("paid: only now is the customer record made and the order put under it", async () => {
+    h.finalize.mockResolvedValue("booked");
+    await paid({ metadata: { order_id: ORDER, purpose: "home_visit", calendar_event_id: "ev-1", marketing_email: "1" } });
+    expect(h.link).toHaveBeenCalledExactlyOnceWith(expect.anything(), ORDER, true);
+    expect(h.stats).toHaveBeenCalledWith("cust-1");
+
+    h.link.mockClear();
+    Object.assign(order(), { status: "pending", paid_at: null, customer_id: "cust-9" });
+    await paid();
+    expect(h.link).not.toHaveBeenCalled();
+  });
+
+  it("still confirms the payment and the booking when the customer record could not be made", async () => {
+    h.finalize.mockResolvedValue("booked");
+    h.link.mockResolvedValue(null);
+    expect((await paid()).status).toBe(200);
+    expect(order().status).toBe("confirmed");
+    expect(h.stats).not.toHaveBeenCalled();
+    expect(h.finalize).toHaveBeenCalled();
+  });
+
   it("asks Stripe to send the event again when the booking could not be confirmed", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     h.finalize.mockRejectedValue(new Error("Google is down"));
@@ -147,6 +172,7 @@ describe("Stripe webhook — a home visit fee", () => {
   it("does not book a payment for the wrong amount", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await paid({ amount_total: 100 })).status).toBe(200);
+    expect(h.link).not.toHaveBeenCalled();
     expect(order().status).toBe("pending");
     expect(h.finalize).not.toHaveBeenCalled();
     quiet.mockRestore();
@@ -154,6 +180,7 @@ describe("Stripe webhook — a home visit fee", () => {
 
   it("does not book while a delayed payment has not settled", async () => {
     expect((await paid({ payment_status: "unpaid" })).status).toBe(200);
+    expect(h.link).not.toHaveBeenCalled();
     expect(order().status).toBe("pending");
     expect(h.finalize).not.toHaveBeenCalled();
   });
@@ -163,6 +190,7 @@ describe("Stripe webhook — a home visit fee", () => {
     expect(h.release).toHaveBeenCalledWith("ev-1");
     expect(order().status).toBe("cancelled");
     expect(h.finalize).not.toHaveBeenCalled();
+    expect(h.link).not.toHaveBeenCalled();
   });
 
   it("a delayed payment that fails releases the held time too", async () => {

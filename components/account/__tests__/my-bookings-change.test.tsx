@@ -34,7 +34,7 @@ const HOME: MyBookingView = {
 const STUDIO: MyBookingView = { ...HOME, visit: "studio", homeAddress: null, locationId: "loc-1", locationName: "Mpillow Studio", partySize: 1 };
 const PLACES = [{ id: "loc-1", name: "Mpillow Studio", address: "1 Studio Rd" }];
 const SLOT = { id: "s1", startIso: "2027-01-07T06:00:00.000Z", endIso: "2027-01-07T08:00:00.000Z" };
-const NOTE = "To switch to a studio visit, cancel this one and book again, or message us.";
+const NOTE = "To switch to a studio visit, please message us. There are no refunds on a paid home visit fee.";
 
 let host: HTMLDivElement;
 let root: Root;

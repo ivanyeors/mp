@@ -248,7 +248,11 @@ export function HomeVisitSummary({
         {feeUnread ? null : (
           <p className="font-medium">{feeLabel ? t.feeLine.replace("{fee}", feeLabel) : t.feeNone}</p>
         )}
-        {feeLabel && !feeUnread ? <p className="text-muted-foreground">{t.payNote}</p> : null}
+        {feeLabel && !feeUnread ? (
+          <p className="text-muted-foreground">
+            {t.payNote} {t.noRefund}
+          </p>
+        ) : null}
         {note ? <p className="text-muted-foreground">{note}</p> : null}
         <p className="flex items-start gap-2 text-muted-foreground">
           <Info aria-hidden className="mt-0.5 size-4 shrink-0" />

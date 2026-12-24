@@ -3,6 +3,7 @@ import { z } from "zod/v4";
 import { bookCalendarSlot, hasRoomFor, hasRoomForHomeVisit } from "@/lib/appointments/book-slot";
 import { homeAddressSchema } from "@/lib/appointments/home-address";
 import { openHomeVisitCheckout } from "@/lib/appointments/home-visit-payment";
+import { resolvePaymentUi } from "@/lib/stripe/payment-ui";
 import { homeVisitAreaCheck, homeVisitSpanMinutes, parseSgPostalCode } from "@/lib/appointments/home-visit";
 import { LANGUAGE_PREFERENCES, languagePreferenceNotes } from "@/lib/appointments/language";
 import { normalizePhone } from "@/lib/appointments/phone";
@@ -37,6 +38,7 @@ const guestFields = {
   appointment_type: z.enum(["customisation", "readjustment"]).default("customisation"),
   language_preference: z.enum(LANGUAGE_PREFERENCES).default("none"),
   marketing_email: z.boolean().optional(),
+  payment_ui: z.enum(["elements", "hosted"]).optional(),
   locale: z.string().max(10).optional(),
 };
 
@@ -90,6 +92,7 @@ function homeVisitRefusal(postalCode: string, settings: AppointmentSettings): Re
   return null;
 }
 
+const HOME_VISIT_TRIES_PER_DAY = 6;
 
 export async function POST(req: Request) {
   let parsed: BookBody;
@@ -123,11 +126,12 @@ export async function POST(req: Request) {
     );
   }
 
+  const perDay = parsed.visit === "home" ? HOME_VISIT_TRIES_PER_DAY : 3;
   const limited = await tooManyRequests(
     [
       { bucket: "booking-ip", key: clientIp(req), windowMs: 60 * 60_000, max: 10 },
-      { bucket: "booking-email", key: parsed.email.trim().toLowerCase(), windowMs: 24 * 60 * 60_000, max: 3 },
-      { bucket: "booking-phone", key: phone, windowMs: 24 * 60 * 60_000, max: 3 },
+      { bucket: "booking-email", key: parsed.email.trim().toLowerCase(), windowMs: 24 * 60 * 60_000, max: perDay },
+      { bucket: "booking-phone", key: phone, windowMs: 24 * 60 * 60_000, max: perDay },
     ],
     "Too many bookings. Please contact us if you need another appointment.",
   );
@@ -191,6 +195,8 @@ export async function POST(req: Request) {
         price: homeVisitPrice,
         settings,
         notes: languagePreferenceNotes(parsed.language_preference),
+        paymentUi: resolvePaymentUi(parsed.payment_ui),
+        marketingEmail: parsed.marketing_email === true,
       });
       if (!checkout.ok) {
         return NextResponse.json(
@@ -198,8 +204,21 @@ export async function POST(req: Request) {
           { status: checkout.status },
         );
       }
-      await recordBoxConsentByEmail(admin, parsed.email, parsed.marketing_email === true, "appointment");
-      return NextResponse.json({ ok: true, checkoutUrl: checkout.url, startIso, endIso, partySize: party });
+      return NextResponse.json({
+        ok: true,
+        ...(checkout.clientSecret
+          ? {
+              pay: {
+                clientSecret: checkout.clientSecret,
+                orderId: checkout.orderId,
+                paySeconds: Math.max(0, Math.round((Date.parse(checkout.payBy) - Date.now()) / 1000)),
+              },
+            }
+          : { checkoutUrl: checkout.url }),
+        startIso,
+        endIso,
+        partySize: party,
+      });
     }
 
     const { eventId, contact } = await bookCalendarSlot({

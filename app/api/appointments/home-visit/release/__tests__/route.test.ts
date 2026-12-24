@@ -21,7 +21,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { GET } = await import("@/app/api/appointments/home-visit/release/route");
+const { GET, POST } = await import("@/app/api/appointments/home-visit/release/route");
 
 const back = (query: string) => GET(new Request(`https://x.test/api/appointments/home-visit/release?${query}`));
 const BOOKING = "https://www.mpillow.com/en-sg/appointments?type=customisation&visit=home";
@@ -58,6 +58,36 @@ describe("GET /api/appointments/home-visit/release — back from the payment pag
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     h.release.mockRejectedValue(new Error("Stripe is down"));
     expect((await back(`order=${ORDER}`)).headers.get("location")).toBe(BOOKING);
+    quiet.mockRestore();
+  });
+});
+
+describe("POST /api/appointments/home-visit/release — the customer left the payment step", () => {
+  const leave = (body: string) =>
+    POST(new Request("https://x.test/api/appointments/home-visit/release", { method: "POST", body }));
+
+  it("releases the held time", async () => {
+    const res = await leave(JSON.stringify({ order: ORDER }));
+    expect(h.release).toHaveBeenCalledExactlyOnceWith(expect.anything(), ORDER);
+    expect([res.status, await res.json()]).toEqual([200, { ok: true, paid: false }]);
+  });
+
+  it("says so when the fee was paid in the meantime, and releases nothing", async () => {
+    h.release.mockResolvedValue("paid");
+    expect(await (await leave(JSON.stringify({ order: ORDER }))).json()).toEqual({ ok: true, paid: true });
+  });
+
+  it("touches nothing for a body that names no order", async () => {
+    for (const body of ["", "not json", "null", JSON.stringify({ order: 7 }), JSON.stringify({ order: "../x" })]) {
+      expect((await leave(body)).status).toBe(400);
+    }
+    expect(h.release).not.toHaveBeenCalled();
+  });
+
+  it("answers with an error when the release fails, so the page can say so", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.release.mockRejectedValue(new Error("Stripe is down"));
+    expect((await leave(JSON.stringify({ order: ORDER }))).status).toBe(502);
     quiet.mockRestore();
   });
 });

@@ -50,7 +50,7 @@ if (process.env.PREVIEW_PAID_HOME_VISIT) {
     status: "confirmed",
     summary: "Jamie Lim - Mpillow Customisation (Home visit)",
     description:
-      "Name: Jamie Lim\nPhone: +6591230042\nEmail: jamie.lim@example.com\n\nHome visit\nHome visit fee: $80, paid online. Order #MP-20261224-0007",
+      "Name: Jamie Lim\nPhone: +6591230042\nEmail: jamie.lim@example.com\n\nHome visit\nHome visit fee: $240, paid online. Order #MP-20261224-0007",
     location: "Blk 123 Example Street 4, #05-67, Singapore 560123",
     start: { dateTime: daysOut(6, 14) },
     end: { dateTime: daysOut(6, 17) },

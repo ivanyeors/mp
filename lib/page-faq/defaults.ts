@@ -288,11 +288,11 @@ export const PAGE_FAQ_DEFAULTS: PageFaqDefaultSet[] = [
         content: {
           "en-US": {
             question: "Can I change or cancel my visit?",
-            answer: "You can change the date or time from [Account → Bookings](/account/bookings) until the day before. On the day, please message us.",
+            answer: "You can change the date or time from [Account → Bookings](/account/bookings) until the day before. On the day, please message us. There are no refunds on a home visit fee you've paid.",
           },
           "zh-CN": {
             question: "可以更改或取消预约吗？",
-            answer: "预约日的前一天之前，你可以在[账户 → 预约](/account/bookings)中更改日期或时间。当天如需更改，请发消息给我们。",
+            answer: "预约日的前一天之前，你可以在[账户 → 预约](/account/bookings)中更改日期或时间。当天如需更改，请发消息给我们。已支付的上门费不支持退款。",
           },
         },
       },

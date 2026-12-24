@@ -69,7 +69,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(sgtLocalToUtcMs(2027, 1, 1, 9, 0)));
   resetRateLimits();
-  h.stored = { appointments_home_visits_enabled: "true" };
+  h.stored = { appointments_home_visits_enabled: "true", appointments_home_visit_lead_days: "2" };
   h.fee = null;
   h.items = [];
   h.inserted = [];

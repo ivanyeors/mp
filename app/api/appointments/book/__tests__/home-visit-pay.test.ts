@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   expire: vi.fn(async () => ({})),
   reminder: vi.fn(async () => ({})),
   contact: vi.fn(async () => "created"),
+  consent: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -46,7 +47,7 @@ vi.mock("@/lib/appointments/contacts", () => ({ syncGuestContact: h.contact }));
 vi.mock("@/lib/appointments/reminders-db", () => ({ upsertPendingReminder: h.reminder }));
 vi.mock("@/lib/appointments/remind", () => ({ sendDayBeforeReminder: vi.fn(), sendMorningOfReminder: vi.fn() }));
 vi.mock("@/lib/appointments/whatsapp", () => ({ sendTemplateMessage: vi.fn() }));
-vi.mock("@/lib/marketing-consent/consent", () => ({ recordBoxConsentByEmail: vi.fn() }));
+vi.mock("@/lib/marketing-consent/consent", () => ({ recordBoxConsentByEmail: h.consent, recordBoxConsent: vi.fn() }));
 vi.mock("@/lib/telegram/notify", () => ({ sendTelegram: vi.fn(async () => "sent") }));
 
 const { POST } = await import("@/app/api/appointments/book/route");
@@ -72,6 +73,8 @@ const post = (extra: Row = {}) =>
     }),
   );
 
+const PUBLISHABLE = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+
 const eventId = (url: string) => decodeURIComponent(/\/events\/([^/?]+)/.exec(url)?.[1] ?? "");
 
 beforeEach(() => {
@@ -79,7 +82,10 @@ beforeEach(() => {
   vi.setSystemTime(new Date(NOW));
   resetRateLimits();
   h.db = {
-    site_settings: [{ key: "appointments_home_visits_enabled", value: "true" }],
+    site_settings: [
+      { key: "appointments_home_visits_enabled", value: "true" },
+      { key: "appointments_home_visit_lead_days", value: "2" },
+    ],
     service_prices: [{ key: "home_visit", msrp: "40.00", cost_price: "12.00", currency: "SGD" }],
     customers: [],
     orders: [],
@@ -96,6 +102,8 @@ beforeEach(() => {
   h.expire.mockClear();
   h.reminder.mockClear();
   h.contact.mockClear();
+  h.consent.mockClear();
+  delete process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -118,9 +126,60 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  if (PUBLISHABLE === undefined) delete process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+  else process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = PUBLISHABLE;
 });
 
 describe("POST /api/appointments/book — a home visit with a fee", () => {
+  it("pays on our page: 15 minutes on the clock, the hold two minutes longer, and a client secret back", async () => {
+    process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = "pk_test_abc";
+    h.create.mockImplementation(async () => ({ id: "cs_test_1234567890", client_secret: "cs_test_1234567890_secret_abc" }));
+    const res = await post({ payment_ui: "elements", marketing_email: true });
+    const [order] = h.db.orders;
+    expect(await res.json()).toEqual({
+      ok: true,
+      pay: { clientSecret: "cs_test_1234567890_secret_abc", orderId: order!.id, paySeconds: 900 },
+      startIso: at(14),
+      endIso: at(17),
+      partySize: 1,
+    });
+    expect(h.events[0]).toMatchObject({
+      extendedProperties: { private: { mpPay: "awaiting", mpPayBy: new Date(NOW + 17 * 60_000).toISOString() } },
+    });
+    const [params] = h.create.mock.calls[0]!;
+    expect(params).toMatchObject({
+      ui_mode: "elements",
+      return_url: "https://www.mpillow.com/zh-sg/appointments/home-visit/confirmed?session_id={CHECKOUT_SESSION_ID}",
+      metadata: { order_id: order!.id, purpose: "home_visit", marketing_email: "1" },
+      expires_at: Math.floor((NOW + 31 * 60_000) / 1000),
+    });
+    expect(params).not.toHaveProperty("success_url");
+    expect(params).not.toHaveProperty("cancel_url");
+    expect(h.db.order_timeline).toMatchObject([
+      { event_type: "home_visit_hold", metadata: { hold_until: new Date(NOW + 17 * 60_000).toISOString() } },
+    ]);
+
+    const bo = { email: "bo@example.com", phone: "+6598765432", start_iso: at(10), payment_ui: "elements" };
+    vi.setSystemTime(new Date(NOW + 16 * 60_000));
+    expect((await post(bo)).status).toBe(409);
+    vi.setSystemTime(new Date(NOW + 18 * 60_000));
+    expect((await post(bo)).status).toBe(200);
+  });
+
+  it("uses Stripe's own page when ours can't take the payment, whatever the page asked for", async () => {
+    const res = await post({ payment_ui: "elements" });
+    expect(await res.json()).toMatchObject({ ok: true, checkoutUrl: "https://pay.test/c/1" });
+    expect(h.create.mock.calls[0]![0]).not.toHaveProperty("ui_mode");
+  });
+
+  it("makes no customer record, and records no marketing tick, before the fee is paid", async () => {
+    await post({ marketing_email: true });
+    expect(h.db.customers).toEqual([]);
+    expect(h.db.orders[0]!.customer_id ?? null).toBeNull();
+    expect(h.consent).not.toHaveBeenCalled();
+    expect(h.create.mock.calls[0]![0]).toMatchObject({ metadata: { marketing_email: "1" } });
+  });
+
   it("holds the time, makes an unpaid order and sends the customer to pay", async () => {
     const res = await post({ party_size: 2 });
     expect(res.status).toBe(200);
@@ -141,7 +200,7 @@ describe("POST /api/appointments/book — a home visit with a fee", () => {
       shipping_address: { recipient: "Ada Tan", line1: "Home visit", country: "SG" },
     });
     expect(order!.paid_at ?? null).toBeNull();
-    expect(h.db.customers).toMatchObject([{ email: "ada@example.com", first_name: "Ada Tan" }]);
+    expect(h.db.customers).toEqual([]);
     expect(h.db.order_items).toMatchObject([
       {
         order_id: order!.id,
@@ -167,7 +226,7 @@ describe("POST /api/appointments/book — a home visit with a fee", () => {
           mpVisit: "home",
           mpPartySize: "2",
           mpPay: "awaiting",
-          mpPayBy: new Date(NOW + 36 * 60_000).toISOString(),
+          mpPayBy: new Date(NOW + 33 * 60_000).toISOString(),
           mpOrder: order!.id,
         },
       },
@@ -202,7 +261,7 @@ describe("POST /api/appointments/book — a home visit with a fee", () => {
     expect((await post({ email: "bo@example.com", phone: "+6598765432", start_iso: at(10) })).status).toBe(409);
     expect(h.db.orders).toHaveLength(1);
 
-    vi.setSystemTime(new Date(NOW + 37 * 60_000));
+    vi.setSystemTime(new Date(NOW + 34 * 60_000));
     expect((await post({ email: "bo@example.com", phone: "+6598765432", start_iso: at(10) })).status).toBe(200);
   });
 

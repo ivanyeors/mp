@@ -91,7 +91,7 @@ describe("loadHomeVisitBooking", () => {
       homeVisitMinutes: 180,
       homeVisitExtraPersonMinutes: 0,
       homeVisitExcludedSectors: ["62"],
-      leadDays: 2,
+      leadDays: 30,
       feeLabel: null,
     });
     h.fee.mockResolvedValue(39.5);

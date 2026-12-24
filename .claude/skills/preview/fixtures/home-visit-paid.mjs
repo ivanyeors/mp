@@ -1,5 +1,5 @@
 // `--scenario home-visits-fee`: a home visit whose fee was paid online (ADR 0078),
-// all made up. Jamie Lim booked a home visit, paid the S$80 Home visit fee on
+// all made up. Jamie Lim booked a home visit, paid the S$240 Home visit fee on
 // Stripe Checkout, and the held time became the booking.
 //
 //   Order        MP-20261224-0007  /settings/orders/00000000-0000-4000-8000-0000007a0001
@@ -58,7 +58,7 @@ export default function homeVisitPaid({ scenario, now }) {
           phone: "+6591230042",
           status: "confirmed",
           currency: "SGD",
-          subtotal: 80,
+          subtotal: 240,
           shipping_amount: 0,
           tax_amount: 0,
           discount_amount: 0,
@@ -66,7 +66,7 @@ export default function homeVisitPaid({ scenario, now }) {
           points_discount: 0,
           coupon_id: null,
           coupon_code: null,
-          total: 80,
+          total: 240,
           shipping_address: {
             recipient: "Jamie Lim",
             line1: "Home visit",
@@ -101,8 +101,8 @@ export default function homeVisitPaid({ scenario, now }) {
           product_title: "Home visit fee",
           variant_title: `Visit on ${when}`,
           quantity: 1,
-          unit_price: 80,
-          total_price: 80,
+          unit_price: 240,
+          total_price: 240,
           unit_cost: 0,
           total_cost: 0,
           image_url: null,
@@ -114,7 +114,7 @@ export default function homeVisitPaid({ scenario, now }) {
           id: "pay_preview_home_visit",
           order_id: PAID_HOME_VISIT_ORDER,
           type: "charge",
-          amount: 80,
+          amount: 240,
           currency: "SGD",
           stripe_object_id: "pi_preview_home_visit",
           metadata: {},

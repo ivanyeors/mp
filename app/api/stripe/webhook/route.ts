@@ -35,6 +35,7 @@ import { STAFF_ORDER_PURPOSE } from "@/lib/staff-orders/shared";
 import {
   HOME_VISIT_PURPOSE,
   finalizeHomeVisitBooking,
+  linkHomeVisitCustomer,
   releaseHomeVisitHold,
 } from "@/lib/appointments/home-visit-payment";
 import { settleResultOrder } from "@/lib/staff-orders/result-settlement";
@@ -626,6 +627,10 @@ export async function POST(req: Request) {
               { coupon_id: order.coupon_id },
             );
           }
+        }
+
+        if (session.metadata?.purpose === HOME_VISIT_PURPOSE && !order.customer_id) {
+          order.customer_id = await linkHomeVisitCustomer(admin, orderId, session.metadata?.marketing_email === "1");
         }
 
         if (order.customer_id) {

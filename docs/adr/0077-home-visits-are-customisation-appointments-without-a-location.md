@@ -36,8 +36,10 @@ owner's to change.
   home visit is offered only when every one of those slots has that many seats free, nothing blocks any
   part of the widened time, and no other home visit's widened time overlaps it. Two whose travel only
   touches are allowed. Travel may fall outside opening hours; the visit may not.
-- **Notice and area.** Bookable from 2 Singapore calendar days ahead, at any valid Singapore postal
-  code (sector 01 to 82 except 74) whose sector Staff have not excluded.
+- **Notice and area.** Bookable from 30 Singapore calendar days ahead (one month's notice, owner
+  2026-12-24; first 2), at any valid Singapore postal code (sector 01 to 82 except 74) whose sector
+  Staff have not excluded. A booked visit moves with 2 days' notice, not the month a new booking
+  needs.
 - **The address is only on the event.** The customer is a guest of that event. The address never goes
   into a URL of ours, an analytics event, a log line, the AI chat or a table of ours. The one link
   that carries it is the Admin Panel calendar's map link, which opens Google Maps for **Staff** on

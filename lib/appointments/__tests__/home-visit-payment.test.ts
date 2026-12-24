@@ -15,7 +15,9 @@ const h = vi.hoisted(() => ({
   contact: vi.fn(async () => "created"),
   confirm: vi.fn(),
   telegram: vi.fn(async () => "sent"),
+  consent: vi.fn(),
   closeCheckout: vi.fn(async () => "closed"),
+  retrieve: vi.fn(async (): Promise<unknown> => null),
 }));
 
 vi.mock("@/lib/supabase/server", async () => {
@@ -35,11 +37,17 @@ vi.mock("@/lib/appointments/phone", async (orig) => ({
   isPhoneAllowed: () => true,
 }));
 vi.mock("@/lib/telegram/notify", () => ({ sendTelegram: h.telegram }));
+vi.mock("@/lib/marketing-consent/consent", () => ({ recordBoxConsent: h.consent }));
 vi.mock("@/lib/stripe/client", () => ({ getStripe: () => ({}) }));
-vi.mock("@/lib/stripe/close-checkout", () => ({ closeOpenCheckout: h.closeCheckout }));
+vi.mock("@/lib/stripe/close-checkout", async (orig) => ({
+  ...(await orig<typeof import("@/lib/stripe/close-checkout")>()),
+  closeOpenCheckout: h.closeCheckout,
+  retrieveCheckout: h.retrieve,
+}));
 
 const {
   finalizeHomeVisitBooking,
+  linkHomeVisitCustomer,
   loadPaidHomeVisit,
   notePaidHomeVisitCancelled,
   releaseHomeVisitHold,
@@ -331,12 +339,18 @@ describe("a paid home visit that is cancelled", () => {
     });
   });
 
-  it("flags the order for Staff to decide on the refund, and says who cancelled", async () => {
+  it("notes on the order who cancelled and that the fee is not refunded, without asking Staff to decide", async () => {
     expect(await notePaidHomeVisitCancelled(admin(), "ev-1", "customer", at(14))).toBe(true);
-    expect(order().needs_attention).toBe(true);
-    const [note] = timeline("home_visit_cancelled");
-    expect(String(note!.message)).toMatch(/cancelled by the customer\. The fee of SGD 40\.00 is still paid/);
-    expect(h.telegram).toHaveBeenCalledTimes(1);
+    expect(order().needs_attention ?? false).toBe(false);
+    const notes = timeline("home_visit_cancelled");
+    expect(String(notes[0]!.message)).toMatch(
+      /cancelled by the customer\. The Home visit fee of SGD 40\.00 is not refunded\./,
+    );
+    expect(notes[0]).toMatchObject({ metadata: { calendar_event_id: "ev-1", cancelled_by: "customer" } });
+    expect(h.telegram).not.toHaveBeenCalled();
+
+    expect(await notePaidHomeVisitCancelled(admin(), "ev-1", "staff", at(14))).toBe(true);
+    expect(timeline("home_visit_cancelled")).toHaveLength(1);
   });
 
   it("says nothing for a visit with no fee order, or one already refunded", async () => {
@@ -349,6 +363,41 @@ describe("a paid home visit that is cancelled", () => {
   });
 });
 
+describe("the customer record of a paid home visit", () => {
+  beforeEach(() => {
+    h.db.customers = [];
+    Object.assign(order(), { customer_id: null, shipping_address: { recipient: "Ada Tan", line1: "Home visit" } });
+  });
+
+  it("makes the customer from the booking's name, email and mobile, and puts the order under it", async () => {
+    const id = await linkHomeVisitCustomer(admin(), ORDER, false);
+    expect(h.db.customers).toMatchObject([{ id, email: "ada@example.com", first_name: "Ada Tan", phone: "+6591234567" }]);
+    expect(order().customer_id).toBe(id);
+    expect(h.consent).not.toHaveBeenCalled();
+  });
+
+  it("uses the record the customer already has, fills in a missing mobile, and keeps their name", async () => {
+    h.db.customers = [{ id: "cust-1", email: "ada@example.com", first_name: "Ada", phone: null }];
+    expect(await linkHomeVisitCustomer(admin(), ORDER, true)).toBe("cust-1");
+    expect(h.db.customers).toMatchObject([{ id: "cust-1", first_name: "Ada", phone: "+6591234567" }]);
+    expect(order().customer_id).toBe("cust-1");
+    expect(h.consent).toHaveBeenCalledWith(expect.anything(), "cust-1", true, "appointment");
+  });
+
+  it("leaves an order that already has its customer alone", async () => {
+    Object.assign(order(), { customer_id: "cust-7" });
+    expect(await linkHomeVisitCustomer(admin(), ORDER, true)).toBe("cust-7");
+    expect(h.db.customers).toEqual([]);
+    expect(h.consent).not.toHaveBeenCalled();
+  });
+
+  it("answers with nothing, and does not throw, when there is no such order", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await linkHomeVisitCustomer(admin(), "orders-none", false)).toBeNull();
+    quiet.mockRestore();
+  });
+});
+
 describe("the page the customer lands on after paying", () => {
   const view = (session = "cs_test_1234567890") => loadPaidHomeVisit(admin(), session);
 
@@ -356,6 +405,33 @@ describe("the page the customer lands on after paying", () => {
     expect(await view()).toEqual({ kind: "confirming" });
     Object.assign(order(), { status: "pending", paid_at: null });
     expect(await view()).toEqual({ kind: "confirming" });
+  });
+
+  it("says it wasn't paid, and frees the time, when a payment that left for a bank's page came back failed", async () => {
+    Object.assign(order(), { status: "pending", paid_at: null });
+    h.retrieve.mockResolvedValue({ status: "open", payment_intent: { status: "requires_payment_method" } });
+    expect(await view()).toEqual({ kind: "unpaid" });
+    expect(order().status).toBe("cancelled");
+    expect(h.deleted).toEqual(["ev-1"]);
+  });
+
+  it("keeps waiting, and keeps the time, while such a payment may still go through or cannot be read", async () => {
+    Object.assign(order(), { status: "pending", paid_at: null });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const session of [
+      { status: "open", payment_intent: { status: "processing" } },
+      { status: "open", payment_intent: { status: "requires_action" } },
+      { status: "open", payment_intent: null },
+      { status: "complete", payment_intent: { status: "succeeded" } },
+    ]) {
+      h.retrieve.mockResolvedValue(session);
+      expect(await view()).toEqual({ kind: "confirming" });
+    }
+    h.retrieve.mockRejectedValue(new Error("Stripe is down"));
+    expect(await view()).toEqual({ kind: "confirming" });
+    expect(order().status).toBe("pending");
+    expect(h.deleted).toEqual([]);
+    quiet.mockRestore();
   });
 
   it("shows the booking once it is confirmed", async () => {

@@ -40,7 +40,7 @@ const FIELDS: { field: NumberField; label: string; hint: string }[] = [
   {
     field: "homeVisitLeadDays",
     label: "Earliest booking (days ahead)",
-    hint: "How much notice you need. With 2, a customer booking on Monday can pick Wednesday or later. 0 allows the same day.",
+    hint: "How much notice you need. With 30, a customer booking on 1 November can pick 1 December or later. 0 allows the same day.",
   },
   {
     field: "homeVisitSeats",

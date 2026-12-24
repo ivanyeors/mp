@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
 import { useI18n } from "@/lib/i18n/use-i18n";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/appointments/home-visit";
 import { appointmentIcsHref } from "@/lib/appointments/ics";
 import { leaveForPayment } from "@/lib/appointments/leave-for-payment";
+import { stripeJs } from "@/lib/stripe/browser";
 import { MAX_PARTY_SIZE, addSgtDays } from "@/lib/appointments/slots";
 import { SUPPORT_WHATSAPP_URL } from "@/lib/contact";
 import { LANGUAGE_PREFERENCES, type LanguagePreference } from "@/lib/appointments/language";
@@ -47,6 +49,13 @@ import {
 } from "@/components/slide-in-pages/home-visit-fields";
 import { cn } from "@/lib/utils";
 import { trackGaEvent } from "@/lib/analytics/ga-events";
+
+const HomeVisitPayStep = dynamic(() => import("@/components/slide-in-pages/home-visit-pay-step"), {
+  ssr: false,
+  loading: () => <div className="h-64 animate-pulse rounded-lg bg-muted" aria-busy="true" />,
+});
+
+type PayStep = { clientSecret: string; orderId: string; deadlineMs: number; feeLabel: string };
 
 export type BookingLocation = { id: string; name: string; type: string; address: string };
 type Location = BookingLocation;
@@ -211,6 +220,8 @@ export function BookingFlow({
   const [marketingEmail, setMarketingEmail] = React.useState(true);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [payStep, setPayStep] = React.useState<PayStep | null>(null);
+  const [payOnStripe, setPayOnStripe] = React.useState(false);
   const [confirmed, setConfirmed] = React.useState<ConfirmedPlace | null>(null);
   const [confirmedFee, setConfirmedFee] = React.useState(0);
   const [confirmedEventId, setConfirmedEventId] = React.useState<string | null>(null);
@@ -372,6 +383,7 @@ export function BookingFlow({
     }
     let leavingToPay = false;
     try {
+      const onPage = home?.feeLabel && !payOnStripe ? Boolean(await stripeJs()) : false;
       const res = await fetch("/api/appointments/book", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -386,10 +398,20 @@ export function BookingFlow({
           language_preference: language,
           marketing_email: marketingEmail,
           locale,
+          ...(home?.feeLabel ? { payment_ui: onPage ? "elements" : "hosted" } : {}),
         }),
       });
       if (res.ok) {
         const body = await res.json().catch(() => null);
+        if (home?.feeLabel && typeof body?.pay?.clientSecret === "string" && typeof body.pay.orderId === "string") {
+          setPayStep({
+            clientSecret: body.pay.clientSecret,
+            orderId: body.pay.orderId,
+            deadlineMs: Date.now() + Math.max(0, Number(body.pay.paySeconds) || 0) * 1000,
+            feeLabel: home.feeLabel,
+          });
+          return;
+        }
         if (typeof body?.checkoutUrl === "string") {
           leavingToPay = true;
           leaveForPayment(body.checkoutUrl);
@@ -422,6 +444,16 @@ export function BookingFlow({
     }
   }
 
+  function leavePayStep(why: "back" | "expired" | "failed") {
+    setPayStep(null);
+    if (why === "failed") setPayOnStripe(true);
+    if (why !== "expired") return;
+    setError(t.homeVisit.pay.released);
+    setSlot(null);
+    setRefreshKey((k) => k + 1);
+    openDays.forget();
+  }
+
   function bookAnother() {
     setConfirmed(null);
     setConfirmedEventId(null);
@@ -449,6 +481,22 @@ export function BookingFlow({
       {body}
     </>
   );
+
+  if (payStep && slot && visitWhen) {
+    return (
+      <HomeVisitPayStep
+        clientSecret={payStep.clientSecret}
+        orderId={payStep.orderId}
+        deadlineMs={payStep.deadlineMs}
+        when={visitWhen}
+        address={formatHomeAddress(homeAddressBody(address))}
+        people={peopleLabel(party)}
+        feeLabel={payStep.feeLabel}
+        copy={t.homeVisit}
+        onExit={leavePayStep}
+      />
+    );
+  }
 
   if (confirmed?.visit === "home" && slot && visitWhen) {
     return (

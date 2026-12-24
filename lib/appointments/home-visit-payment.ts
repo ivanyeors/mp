@@ -23,21 +23,25 @@ import { whenLabel } from "@/lib/appointments/messages";
 import type { AppointmentSettings } from "@/lib/appointments/settings";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
 import { partySizeOf } from "@/lib/appointments/slots";
-import { findOrCreateCustomerId, newCustomerFields } from "@/lib/crm/customisation-customer";
+import { fillEmptyMobile, findOrCreateCustomerId, newCustomerFields } from "@/lib/crm/customisation-customer";
 import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
 import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
 import { computeOrderTotal, computeTax, resolveTaxRuleForRegion } from "@/lib/ecommerce/tax";
+import { recordBoxConsent } from "@/lib/marketing-consent/consent";
 import { SERVICE_LABELS, SERVICE_SKUS, type ServicePrice } from "@/lib/pricing/service-prices";
 import { getStripe } from "@/lib/stripe/client";
-import { closeOpenCheckout } from "@/lib/stripe/close-checkout";
+import { checkoutPaymentFailed, closeOpenCheckout, retrieveCheckout } from "@/lib/stripe/close-checkout";
+import type { PaymentUi } from "@/lib/stripe/payment-ui";
 import { sendTelegram } from "@/lib/telegram/notify";
 
 export const HOME_VISIT_PURPOSE = "home_visit";
 
 export const HOME_VISIT_CHECKOUT_MS = 31 * 60_000;
 
-export const HOME_VISIT_HOLD_GRACE_MS = 5 * 60_000;
+export const HOME_VISIT_PAY_MS = 15 * 60_000;
+
+export const HOME_VISIT_HOLD_GRACE_MS = 2 * 60_000;
 
 export const HOME_VISIT_SWEEP_AFTER_MS = 60 * 60_000;
 const HOME_VISIT_SWEEP_AHEAD_MS = 400 * 24 * 60 * 60_000;
@@ -81,10 +85,12 @@ export type HomeVisitCheckoutInput = {
   price: ServicePrice;
   settings: AppointmentSettings;
   notes?: string[];
+  paymentUi: PaymentUi;
+  marketingEmail: boolean;
 };
 
 export type HomeVisitCheckoutOutcome =
-  | { ok: true; url: string; orderId: string; eventId: string }
+  | { ok: true; url: string | null; clientSecret: string | null; orderId: string; eventId: string; payBy: string }
   | { ok: false; status: number; error: string; code?: string };
 
 export async function openHomeVisitCheckout(
@@ -97,7 +103,6 @@ export async function openHomeVisitCheckout(
   const email = input.email.toLowerCase().trim();
   const when = whenLabel(input.startIso);
 
-  const customerId = await findOrCreateCustomerId(email, newCustomerFields({ name: input.guestName, phone: input.phone }));
   const taxInput = { subtotal: fee, shippingAmount: 0, discountAmount: 0 };
   const tax = computeTax(taxInput, await resolveTaxRuleForRegion("SG"));
   const total = computeOrderTotal(taxInput, tax);
@@ -107,7 +112,7 @@ export async function openHomeVisitCheckout(
     .from("orders")
     .insert({
       order_number: "",
-      customer_id: customerId,
+      customer_id: null,
       email,
       phone: input.phone,
       status: "pending",
@@ -161,7 +166,9 @@ export async function openHomeVisitCheckout(
   });
   if (itemsError) return undo(itemsError.message);
 
-  const payBy = new Date(now.getTime() + HOME_VISIT_CHECKOUT_MS + HOME_VISIT_HOLD_GRACE_MS).toISOString();
+  const onPage = input.paymentUi === "elements";
+  const payBy = new Date(now.getTime() + (onPage ? HOME_VISIT_PAY_MS : HOME_VISIT_CHECKOUT_MS)).toISOString();
+  const holdUntil = new Date(Date.parse(payBy) + HOME_VISIT_HOLD_GRACE_MS).toISOString();
   try {
     eventId = await holdHomeVisitSlot({
       startIso: input.startIso,
@@ -175,7 +182,7 @@ export async function openHomeVisitCheckout(
       partySize: input.partySize,
       fee,
       order: { id: orderId, number: orderNumber },
-      payBy,
+      payBy: holdUntil,
     });
     const stillFits = await hasRoomForHomeVisit(input.startIso, input.partySize, input.settings, {
       excludeEventId: eventId,
@@ -190,6 +197,7 @@ export async function openHomeVisitCheckout(
     order_number: orderNumber,
     purpose: HOME_VISIT_PURPOSE,
     calendar_event_id: eventId,
+    ...(input.marketingEmail ? { marketing_email: "1" } : {}),
   };
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [
     {
@@ -207,7 +215,9 @@ export async function openHomeVisitCheckout(
       price_data: { currency: currency.toLowerCase(), unit_amount: cents(taxAmount), product_data: { name: "Tax" } },
     });
   }
-  let url: string;
+  let url: string | null = null;
+  let clientSecret: string | null = null;
+  const confirmedUrl = `${input.origin}${withLocale(HOME_VISIT_CONFIRMED_PATH, input.locale)}?session_id={CHECKOUT_SESSION_ID}`;
   try {
     const session = await getStripe().checkout.sessions.create({
       mode: "payment",
@@ -215,13 +225,22 @@ export async function openHomeVisitCheckout(
       line_items: lineItems,
       metadata,
       payment_intent_data: { metadata },
-      success_url: `${input.origin}${withLocale(HOME_VISIT_CONFIRMED_PATH, input.locale)}?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${input.origin}/api/appointments/home-visit/release?order=${orderId}&lang=${input.locale}`,
+      ...(onPage
+        ? { ui_mode: "elements" as const, return_url: confirmedUrl }
+        : {
+            success_url: confirmedUrl,
+            cancel_url: `${input.origin}/api/appointments/home-visit/release?order=${orderId}&lang=${input.locale}`,
+          }),
       expires_at: Math.floor((now.getTime() + HOME_VISIT_CHECKOUT_MS) / 1000),
     });
-    if (!session.url) throw new Error("Checkout session missing url");
     sessionId = session.id;
-    url = session.url;
+    if (onPage) {
+      if (!session.client_secret) throw new Error("Checkout session missing client secret");
+      clientSecret = session.client_secret;
+    } else {
+      if (!session.url) throw new Error("Checkout session missing url");
+      url = session.url;
+    }
   } catch (e) {
     return undo(message(e), 502);
   }
@@ -238,21 +257,56 @@ export async function openHomeVisitCheckout(
     await addOrderTimelineEvent(
       orderId,
       HOME_VISIT_HOLD_EVENT,
-      `Home visit fee for the visit on ${when}. Awaiting payment. The time is held until ${whenLabel(payBy)}.`,
+      `Home visit fee for the visit on ${when}. Awaiting payment. The time is held until ${whenLabel(holdUntil)}.`,
       {
         source: HOME_VISIT_PURPOSE,
         calendar_event_id: eventId,
         starts_at: input.startIso,
         ends_at: input.endIso,
         party_size: input.partySize,
-        hold_until: payBy,
+        hold_until: holdUntil,
       },
     );
   } catch (e) {
     return undo(message(e));
   }
 
-  return { ok: true, url, orderId, eventId };
+  return { ok: true, url, clientSecret, orderId, eventId, payBy };
+}
+
+export async function linkHomeVisitCustomer(
+  admin: SupabaseClient,
+  orderId: string,
+  marketingEmail: boolean,
+): Promise<string | null> {
+  const { data: order, error: readError } = await admin
+    .from("orders")
+    .select("id, customer_id, email, phone, shipping_address")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (readError || !order) {
+    console.error(`[home-visit] the customer of order ${orderId} was not recorded:`, readError?.message ?? "no order");
+    return null;
+  }
+  if (order.customer_id) return order.customer_id as string;
+  const email = (order.email as string | null)?.toLowerCase().trim();
+  if (!email) return null;
+  const phone = order.phone as string | null;
+  try {
+    const recipient = (order.shipping_address as { recipient?: unknown } | null)?.recipient;
+    const customerId = await findOrCreateCustomerId(
+      email,
+      newCustomerFields({ name: typeof recipient === "string" ? recipient : null, phone }),
+    );
+    const { error } = await admin.from("orders").update({ customer_id: customerId }).eq("id", orderId).is("customer_id", null);
+    if (error) throw new Error(error.message);
+    await fillEmptyMobile(admin, customerId, phone);
+    if (marketingEmail) await recordBoxConsent(admin, customerId, true, "appointment");
+    return customerId;
+  } catch (e) {
+    console.error(`[home-visit] the customer of order ${orderId} was not recorded:`, message(e));
+    return null;
+  }
 }
 
 export type HomeVisitHold = {
@@ -347,7 +401,7 @@ export async function finalizeHomeVisitBooking(
       admin,
       orderId,
       "home_visit_hold_gone",
-      `⚠️ Order #${orderNumber}: the home visit fee of ${paid} was paid, but the held time was already released, so there is no booking. Contact ${order.email}${order.phone ? ` (${order.phone})` : ""} to set a time, or refund the fee.`,
+      `⚠️ Order #${orderNumber}: the home visit fee of ${paid} was paid, but the held time was already released, so there is no booking. Contact ${order.email}${order.phone ? ` (${order.phone})` : ""} to set a time.`,
       { calendar_event_id: eventId },
     );
     return "hold_gone";
@@ -463,7 +517,7 @@ export async function releaseUnpaidHomeVisit(admin: SupabaseClient, orderId: str
   await addOrderTimelineEvent(
     orderId,
     "checkout_released",
-    "The customer went back before paying. The held time was released and the order cancelled.",
+    "Not paid: the customer left the payment step or ran out of time. The held time was released and the order cancelled.",
     { calendar_event_id: hold.eventId },
   ).catch((e) => console.error(`[home-visit] release timeline for ${orderId}:`, message(e)));
   return "released";
@@ -511,13 +565,20 @@ export async function notePaidHomeVisitCancelled(
   if (!order?.paid_at || order.status === "refunded" || order.status === "cancelled") return false;
   if (Number(order.amount_refunded ?? 0) >= Number(order.total)) return false;
 
-  await flagOrder(
-    admin,
+  const { data: noted, error: notedError } = await admin
+    .from("order_timeline")
+    .select("id")
+    .eq("order_id", orderId)
+    .eq("event_type", "home_visit_cancelled")
+    .limit(1);
+  if (notedError) throw new Error(notedError.message);
+  if (noted?.length) return true;
+  await addOrderTimelineEvent(
     orderId,
     "home_visit_cancelled",
-    `Order #${order.order_number}: the home visit on ${whenLabel(startsAt)} was cancelled by ${
+    `The home visit on ${whenLabel(startsAt)} was cancelled by ${
       by === "staff" ? "Staff" : "the customer"
-    }. The fee of ${money(Number(order.total), (order.currency as string | null) ?? "SGD")} is still paid. Refund it from the order if it should go back to ${order.email}.`,
+    }. The Home visit fee of ${money(Number(order.total), (order.currency as string | null) ?? "SGD")} is not refunded.`,
     { calendar_event_id: eventId, cancelled_by: by },
   );
   return true;
@@ -542,6 +603,16 @@ export type PaidHomeVisitView =
 
 const CHECKOUT_SESSION_ID = /^cs_[A-Za-z0-9_]{10,250}$/;
 
+async function paymentFailedOnReturn(sessionId: string): Promise<boolean> {
+  try {
+    const session = await retrieveCheckout(getStripe(), sessionId);
+    return !!session && checkoutPaymentFailed(session);
+  } catch (e) {
+    console.error(`[home-visit] the payment of ${sessionId} could not be read:`, message(e));
+    return false;
+  }
+}
+
 export async function loadPaidHomeVisit(
   admin: SupabaseClient,
   sessionId: string | undefined,
@@ -557,7 +628,11 @@ export async function loadPaidHomeVisit(
   const orderId = order.id as string;
   const hold = await homeVisitHoldOfOrder(admin, orderId);
   if (!hold) return { kind: "not_found" };
-  if (!order.paid_at) return order.status === "pending" ? { kind: "confirming" } : { kind: "unpaid" };
+  if (!order.paid_at) {
+    if (order.status !== "pending") return { kind: "unpaid" };
+    if (!(await paymentFailedOnReturn(sessionId))) return { kind: "confirming" };
+    return (await releaseUnpaidHomeVisit(admin, orderId)) === "paid" ? { kind: "confirming" } : { kind: "unpaid" };
+  }
 
   const orderNumber = String(order.order_number);
   const ev = await getEvent(hold.eventId);

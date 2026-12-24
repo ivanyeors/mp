@@ -247,7 +247,7 @@ function ChangeBookingForm({
           <p className="font-medium">Home visit</p>
           {booking.homeAddress ? <p>{booking.homeAddress}</p> : null}
           <p className="text-muted-foreground">
-            To switch to a studio visit, cancel this one and book again, or message us.
+            To switch to a studio visit, please message us. There are no refunds on a paid home visit fee.
           </p>
         </div>
       ) : (

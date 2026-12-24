@@ -271,6 +271,8 @@ function sgtDaysAhead(day: SgtDay, now: Date): number {
   return (Date.UTC(day.y, day.m - 1, day.d) - Date.UTC(today.y, today.m - 1, today.d)) / 86_400_000;
 }
 
+export const HOME_VISIT_MOVE_LEAD_DAYS = 2;
+
 export function listHomeVisitDaySlots(
   taken: BusyOrOccupancy,
   settings: AppointmentSettings,
@@ -280,7 +282,8 @@ export function listHomeVisitDaySlots(
   moving?: BookedHomeVisit,
 ): SlotOffer[] {
   if (!settings.homeVisitsEnabled && !moving) return [];
-  if (sgtDaysAhead(day, now) < settings.homeVisitLeadDays) return [];
+  const leadDays = moving ? Math.min(settings.homeVisitLeadDays, HOME_VISIT_MOVE_LEAD_DAYS) : settings.homeVisitLeadDays;
+  if (sgtDaysAhead(day, now) < leadDays) return [];
   const span = moving?.spanMinutes ?? homeVisitSpanMinutes(party, settings);
   const all = withBlockedRanges(taken, settings);
   const leaveBy = now.getTime() + settings.homeVisitTravelMinutes * 60_000;

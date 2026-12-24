@@ -138,7 +138,7 @@ describe("Chat knowledge about home visits", () => {
     expect(k.text).toContain("[Book a home visit](/appointments?type=customisation&visit=home)");
     expect(k.links).toContain("/appointments?type=customisation&visit=home");
     expect(k.text).toContain("Book at least 2 days ahead.");
-    expect(k.text).toContain("Home visit fee: $25 per visit, paid online when booking. The visit is confirmed once it is paid.");
+    expect(k.text).toContain("Home visit fee: $25 per visit, paid online when booking, within 15 minutes of choosing a time. The visit is confirmed once it is paid. There are no refunds on the fee if the customer cancels");
     expect(k.text).toContain("Mpillow Studio Bugis");
     expect(findClaims(k.text)).toEqual([]);
   });

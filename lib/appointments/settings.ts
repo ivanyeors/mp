@@ -40,7 +40,7 @@ export const HOME_VISIT_BOUNDS = {
   homeVisitMinutes: { min: 30, max: 240 },
   homeVisitExtraPersonMinutes: { min: 0, max: 120 },
   homeVisitTravelMinutes: { min: 0, max: 120 },
-  homeVisitLeadDays: { min: 0, max: 30 },
+  homeVisitLeadDays: { min: 0, max: 90 },
   homeVisitSeats: { min: 1, max: 4 },
   homeVisitsPerDay: { min: 1, max: 10 },
 } as const;
@@ -75,7 +75,7 @@ export const DEFAULT_APPOINTMENT_SETTINGS: AppointmentSettings = {
   homeVisitMinutes: 180,
   homeVisitExtraPersonMinutes: 0,
   homeVisitTravelMinutes: 30,
-  homeVisitLeadDays: 2,
+  homeVisitLeadDays: 30,
   homeVisitSeats: 1,
   homeVisitsPerDay: 1,
   homeVisitExcludedSectors: [],

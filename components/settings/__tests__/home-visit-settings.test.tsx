@@ -134,7 +134,7 @@ describe("Home visits tab", () => {
     ["homeVisitsPerDay", "0", "Enter a whole number from 1 to 10."],
     ["homeVisitsPerDay", "11", "Enter a whole number from 1 to 10."],
     ["homeVisitTravelMinutes", "15.5", "Enter a whole number from 0 to 120."],
-    ["homeVisitLeadDays", "31", "Enter a whole number from 0 to 30."],
+    ["homeVisitLeadDays", "91", "Enter a whole number from 0 to 90."],
     ["homeVisitSeats", "0", "Enter a whole number from 1 to 2."],
   ])("will not save %s = %j", async (name, value, message) => {
     await openTab();
