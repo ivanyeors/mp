@@ -100,6 +100,8 @@ let created: Array<{ delivery: { address?: Record<string, unknown> } }>;
 let options: typeof OPTIONS;
 let savedAddresses: Array<Record<string, unknown>>;
 let addressSaveFails: boolean;
+let addressSaveHangs: boolean;
+let addressCalls: number;
 const opened = vi.fn();
 
 const json = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => body });
@@ -148,12 +150,16 @@ beforeEach(() => {
     options = OPTIONS;
     savedAddresses = [];
     addressSaveFails = false;
+    addressSaveHangs = false;
+    addressCalls = 0;
     opened.mockClear();
     vi.stubGlobal(
         "fetch",
         vi.fn((url: string, init?: RequestInit) => {
             if (url.startsWith("/api/staff-orders/options")) return json(options);
             if (url === `/api/shop/customers/${MEI.id}/addresses` && init?.method === "POST") {
+                addressCalls += 1;
+                if (addressSaveHangs) return new Promise(() => {});
                 if (addressSaveFails) return Promise.resolve({ ok: false, status: 403, json: async () => ({ error: "no" }) });
                 savedAddresses.push(JSON.parse(String(init.body)));
                 return json({ ok: true, row: { id: "a-new" } });
@@ -331,12 +337,37 @@ describe("the customer's saved addresses", () => {
         expect(savedAddresses).toEqual([]);
     });
 
-    it("keeps what was typed as a new address when the saved one it came from is gone", async () => {
+    it("takes the customer's default, and says so, when the saved address a draft used is gone", async () => {
         keep({ ...SHIPPED, addressChoice: "a-gone", address: TYPED });
         mount();
-        await until(() => addressSelect()?.value === "new");
-        await settle(50);
-        expect(document.querySelector<HTMLInputElement>("#addr-line1")!.value).toBe("9 Other Street");
+        await until(() => addressSelect()?.value === "a-home");
+        expect(document.querySelector<HTMLInputElement>("#addr-line1")!.value).toBe("1 Home Road");
+        expect(document.querySelector("[role='alert']")?.textContent).toContain("no longer on Mei Tan's record");
+        expect(document.querySelector("[role='alert']")?.textContent).toContain("Their default address is chosen instead");
+        expect(saveTick()).toBeNull();
+    });
+
+    it("asks for the address again when the one a draft used is gone and the customer has no other", async () => {
+        options = { ...OPTIONS, addresses: [], canSaveAddress: true };
+        keep({ ...SHIPPED, addressChoice: "a-gone", address: TYPED });
+        mount();
+        await until(() => document.querySelector("[role='alert']")?.textContent?.includes("Enter the address again"));
+        expect(addressSelect().value).toBe("new");
+        expect(document.querySelector<HTMLInputElement>("#addr-line1")!.value).toBe("");
+        await typeField(document.querySelector<HTMLInputElement>("#addr-line1")!, "3 New Lane");
+        expect(document.querySelector("[role='alert']")).toBeNull();
+    });
+
+    it("moves to the new default without a word when the one it picked by itself is deleted before reopening", async () => {
+        mount();
+        await click(await button("Add Pillow case"));
+        await click(await button("Deliver to an address"));
+        await until(() => addressSelect()?.value === "a-home");
+        options = { ...OPTIONS, addresses: [{ ...OPTIONS.addresses[1], is_default: true }] };
+        await click(await button("Save as draft"));
+        await until(() => addressSelect()?.value === "a-us");
+        expect(document.querySelector<HTMLInputElement>("#addr-line1")!.value).toBe("20 Gulf Drive");
+        expect(document.querySelector("[role='alert']")).toBeNull();
     });
 
     it("saves a typed address to the customer when the order is created, as their default when they had none", async () => {
@@ -359,7 +390,7 @@ describe("the customer's saved addresses", () => {
                 is_default: true,
             },
         ]);
-        expect(document.body.textContent).toContain("now saved to Mei Tan's addresses");
+        await until(() => document.body.textContent?.includes("now saved to Mei Tan's addresses"));
     });
 
     it("leaves the customer's addresses alone when the tick is taken off", async () => {
@@ -397,7 +428,23 @@ describe("the customer's saved addresses", () => {
         await click(await createButton());
         await until(() => document.body.textContent?.includes("Order #1001 created"));
         expect(created).toHaveLength(1);
-        expect(document.querySelector("[role='alert']")?.textContent).toContain("could not be saved to Mei Tan");
+        await until(() => document.querySelector("[role='alert']")?.textContent?.includes("could not be saved to Mei Tan"));
+        expect(localStorage.getItem(STORED)).toBeNull();
+    });
+
+    it("shows the created order and forgets the draft without waiting for the address to save", async () => {
+        options = { ...OPTIONS, canSaveAddress: true };
+        addressSaveHangs = true;
+        keep({ ...SHIPPED, address: TYPED });
+        mount();
+        await until(saveTick);
+        await click(await createButton());
+        await until(() => document.body.textContent?.includes("Order #1001 created"));
+        await settle(500);
+        expect(addressCalls).toBe(1);
+        expect(localStorage.getItem(STORED)).toBeNull();
+        expect(sessionStorage.getItem(ORDER_OPEN_MARKER)).toBeNull();
+        expect(document.body.textContent).not.toContain("saved to Mei Tan");
     });
 });
 

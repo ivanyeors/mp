@@ -103,7 +103,7 @@ export function staffOrdersGuideSections(): DocSection[] {
             `A draft is kept on the device and browser you made it on, one per customer, for ${DRAFT_MAX_AGE_MS / 86_400_000} days. It is not on your other devices, and other staff see it only on that same device.`,
             "To pick it up, press Resume on the Draft order notice at the top of the customer's page or of Orders, or press Create order for that customer again.",
             "Discard on the notice throws it away. Creating the order clears it.",
-            "A draft that uses a saved address takes that address as it is when you resume, so a correction made on the customer's page carries through.",
+            "A draft that uses a saved address takes that address as it is when you resume, so a correction made on the customer's page carries through. If that address has since been deleted, their default is chosen instead and the order says so; with none left, it asks for the address again.",
             "Prices and stock are not held for a draft: the total is worked out again when you resume.",
           ],
         },

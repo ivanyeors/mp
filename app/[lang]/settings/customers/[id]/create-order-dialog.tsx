@@ -159,6 +159,7 @@ export function CreateOrderDialog({
         setAddressChoice(choice);
     }, []);
     const [saveAddress, setSaveAddress] = useState(start.saveAddress);
+    const [addressGone, setAddressGone] = useState(false);
     const [draftError, setDraftError] = useState<string | null>(null);
     const [codeInput, setCodeInput] = useState(start.codeInput);
     const [code, setCode] = useState(start.code);
@@ -195,7 +196,10 @@ export function CreateOrderDialog({
                 if (kept) {
                     setAddress(addressFromSaved(kept));
                 } else if (choice !== NEW_ADDRESS) {
-                    pickAddress(NEW_ADDRESS);
+                    if (addressChosen.current) setAddressGone(true);
+                    addressChosen.current = false;
+                    pickAddress(preferred?.id ?? NEW_ADDRESS);
+                    setAddress(preferred ? addressFromSaved(preferred) : emptyOrderForm(customerName).address);
                 } else if (preferred && !addressChosen.current) {
                     pickAddress(preferred.id);
                     setAddress(addressFromSaved(preferred));
@@ -207,7 +211,7 @@ export function CreateOrderDialog({
         return () => {
             cancelled = true;
         };
-    }, [open, options, customerId, pickAddress]);
+    }, [open, options, customerId, customerName, pickAddress]);
 
     const products = useMemo(() => options?.products ?? [], [options]);
     const productById = useMemo(() => new Map(products.map((p) => [p.variantId, p])), [products]);
@@ -416,6 +420,7 @@ export function CreateOrderDialog({
         setRestoredAt(null);
         setDraftError(null);
         setSaveAddress(true);
+        setAddressGone(false);
         setLines([]);
         setBuildTarget(null);
         setDiscounting(null);
@@ -509,20 +514,25 @@ export function CreateOrderDialog({
                 setCreateError({ key: priceKey ?? "", error: json?.error ?? "Could not create the order" });
                 return;
             }
-            const addressSaved = keepAddress ? await saveAddressToCustomer() : null;
             autosave.discard();
+            const orderId = String(json.order.id);
             setCreated({
-                orderId: json.order.id,
+                orderId,
                 orderNumber: json.order.order_number,
                 total: Number(json.order.total),
                 url: json.link.url,
                 expiresAt: json.link.expires_at,
                 emailed: json.emailed ?? null,
                 paid: json.paid ?? null,
-                addressSaved,
+                addressSaved: null,
             });
             onCreated();
-            if (addressSaved) onAddressSaved?.();
+            if (keepAddress) {
+                void saveAddressToCustomer().then((addressSaved) => {
+                    setCreated((c) => (c && c.orderId === orderId ? { ...c, addressSaved } : c));
+                    if (addressSaved) onAddressSaved?.();
+                });
+            }
         } catch {
             setCreateError({ key: priceKey ?? "", error: "Could not create the order" });
         } finally {
@@ -921,6 +931,7 @@ export function CreateOrderDialog({
                                                         value={addressChoice}
                                                         onValueChange={(v) => {
                                                             addressChosen.current = true;
+                                                            setAddressGone(false);
                                                             pickAddress(v);
                                                             const saved = options.addresses.find((a) => a.id === v);
                                                             if (saved) setAddress(addressFromSaved(saved));
@@ -939,7 +950,15 @@ export function CreateOrderDialog({
                                                             <SelectItem value={NEW_ADDRESS}>New address</SelectItem>
                                                         </SelectContent>
                                                     </Select>
-                                                    {options.addresses.length === 0 ? (
+                                                    {addressGone ? (
+                                                        <p role="alert" className="text-xs text-destructive">
+                                                            The saved address this order used is no longer on{" "}
+                                                            {customerName}&apos;s record.{" "}
+                                                            {addressChoice !== NEW_ADDRESS
+                                                                ? "Their default address is chosen instead. Check it is the right one."
+                                                                : "Enter the address again."}
+                                                        </p>
+                                                    ) : options.addresses.length === 0 ? (
                                                         <p className="text-xs text-muted-foreground">
                                                             {customerName} has no saved address yet.
                                                         </p>
@@ -976,6 +995,7 @@ export function CreateOrderDialog({
                                                             maxLength={key === "country" ? 2 : 200}
                                                             onChange={(e) => {
                                                                 addressChosen.current = true;
+                                                                setAddressGone(false);
                                                                 pickAddress(NEW_ADDRESS);
                                                                 setAddress((a) => ({ ...a, [key]: e.target.value }));
                                                             }}
