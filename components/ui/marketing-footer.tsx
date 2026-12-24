@@ -14,7 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routing";
 import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
-import { LEARN_PAGE_KEYS, LEARN_PAGE_META, learnPagePath } from "@/lib/seo/learn-pages";
+import { LEARN_PAGE_META, learnPagePath, publicLearnPageKeys } from "@/lib/seo/learn-pages";
 import { SHOWROOM_ADDRESS, mapPlatform, mapUrl } from "@/lib/showroom";
 
 const FOOTER_LINKS = [
@@ -67,7 +67,7 @@ function openShowroomInPhoneMaps(event: MouseEvent<HTMLAnchorElement>) {
   window.location.href = mapUrl(platform);
 }
 
-export function MarketingFooter({ googlePlaceId }: { googlePlaceId?: string }) {
+export function MarketingFooter({ googlePlaceId, homeVisitsOn = false }: { googlePlaceId?: string; homeVisitsOn?: boolean }) {
   const pathname = usePathname() ?? "/";
   const basePathname = stripLocale(pathname);
 
@@ -77,7 +77,7 @@ export function MarketingFooter({ googlePlaceId }: { googlePlaceId?: string }) {
   const to = (href: string) => withLocale(href, locale);
   const year = new Date().getFullYear();
   const links = [
-    ...LEARN_PAGE_KEYS.map((key) => ({ label: LEARN_PAGE_META[key][locale].crumb, href: learnPagePath(key) })),
+    ...publicLearnPageKeys({ homeVisitsOn }).map((key) => ({ label: LEARN_PAGE_META[key][locale].crumb, href: learnPagePath(key) })),
     ...FOOTER_LINKS,
   ];
 

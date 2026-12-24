@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   servicePrices: [] as Array<{ key: string; msrp: string; cost_price: string | null; currency: string }>,
   siteSettings: [] as Array<{ key: string; value: string }>,
   upserts: [] as Array<{ table: string; rows: unknown }>,
+  homeVisitKeyAllowed: true,
   sync: vi.fn(),
   audit: vi.fn(),
   invalidate: vi.fn(),
@@ -30,6 +31,14 @@ vi.mock("@/lib/supabase/server", () => ({
           return q;
         },
         upsert(rows: Array<Record<string, unknown>>) {
+          if (!h.homeVisitKeyAllowed && rows.some((r) => r.key === "home_visit")) {
+            return Promise.resolve({
+              error: {
+                code: "23514",
+                message: 'new row for relation "service_prices" violates check constraint "service_prices_key_check"',
+              },
+            });
+          }
           h.upserts.push({ table, rows });
           const target = table === "service_prices" ? h.servicePrices : h.siteSettings;
           for (const row of rows) {
@@ -58,6 +67,7 @@ const BASE = {
   measurement_premium: { msrpCents: 5000, costCents: null },
   measurement_basic: { msrpCents: 3000, costCents: null },
   readjustment: { msrpCents: 3000, costCents: null },
+  home_visit: { msrpCents: 0, costCents: null },
 };
 const POLICY_BASE = { freeVisits: 1, freeWindowDays: 60 };
 
@@ -73,6 +83,7 @@ const post = (body: unknown) =>
 beforeEach(() => {
   vi.clearAllMocks();
   h.upserts = [];
+  h.homeVisitKeyAllowed = true;
   h.servicePrices = [
     { key: "measurement_premium", msrp: "50.00", cost_price: null, currency: "SGD" },
     { key: "measurement_basic", msrp: "30.00", cost_price: null, currency: "SGD" },
@@ -110,11 +121,83 @@ describe("Costings → Service fees save", () => {
     expect(res.status).toBe(200);
   });
 
+  it.each(["readjustment", "home_visit"] as const)(
+    "refuses a %s fee between $0.01 and $0.49, which a Staff order could not collect",
+    async (key) => {
+      const res = await post({ rows: [], services: [{ key, msrpCents: 30, costCents: null, base: BASE[key] }] });
+      expect(res.status).toBe(400);
+      expect(h.upserts).toEqual([]);
+    },
+  );
+
+  it("lets a measurement fee be any amount", async () => {
+    const res = await post({
+      rows: [],
+      services: [{ key: "measurement_basic", msrpCents: 30, costCents: null, base: BASE.measurement_basic }],
+    });
+    expect(res.status).toBe(200);
+  });
+
   it("writes the complimentary rule to site_settings and expires the cache", async () => {
     const res = await post({ rows: [], readjustmentPolicy: { freeVisits: 2, freeWindowDays: 90, base: POLICY_BASE } });
     expect(res.status).toBe(200);
     expect((await res.json()).readjustmentPolicy).toEqual({ freeVisits: 2, freeWindowDays: 90 });
     expect(h.invalidate).toHaveBeenCalledWith("site-settings");
+  });
+
+  it("saves the Home visit fee and records it in the audit entry", async () => {
+    h.servicePrices.push({ key: "home_visit", msrp: "0.00", cost_price: null, currency: "SGD" });
+    const res = await post({
+      rows: [],
+      services: [{ key: "home_visit", msrpCents: 2500, costCents: 400, base: BASE.home_visit }],
+    });
+    expect(res.status).toBe(200);
+    expect((await res.json()).services.home_visit).toEqual({ msrp: 25, costPrice: 4, currency: "SGD" });
+    const entry = h.audit.mock.calls[0][0];
+    expect([entry.before.services.home_visit.msrp, entry.after.services.home_visit.msrp]).toEqual([0, 25]);
+  });
+
+  it("takes the Home visit fee back to $0", async () => {
+    h.servicePrices.push({ key: "home_visit", msrp: "25.00", cost_price: null, currency: "SGD" });
+    const res = await post({
+      rows: [],
+      services: [{ key: "home_visit", msrpCents: 0, costCents: null, base: { msrpCents: 2500, costCents: null } }],
+    });
+    expect((await res.json()).services.home_visit.msrp).toBe(0);
+  });
+
+  describe("before the home_visit migration is applied", () => {
+    const everyService = (homeVisitCents: number) => [
+      { key: "measurement_premium", msrpCents: 5500, costCents: null, base: BASE.measurement_premium },
+      { key: "measurement_basic", msrpCents: 3000, costCents: null, base: BASE.measurement_basic },
+      { key: "readjustment", msrpCents: 3000, costCents: null, base: BASE.readjustment },
+      { key: "home_visit", msrpCents: homeVisitCents, costCents: null, base: BASE.home_visit },
+    ];
+    beforeEach(() => {
+      h.homeVisitKeyAllowed = false;
+    });
+
+    it("the page's save of another fee still works, with the Home visit fee left at $0", async () => {
+      const res = await post({ rows: [], services: everyService(0) });
+      expect(res.status).toBe(200);
+      const { services } = await res.json();
+      expect([services.measurement_premium.msrp, services.home_visit.msrp]).toEqual([55, 0]);
+      expect(h.servicePrices.map((r) => r.key)).toEqual(["measurement_premium", "measurement_basic", "readjustment"]);
+    });
+
+    it("setting the Home visit fee fails with what to do, and nothing is written", async () => {
+      const res = await post({
+        rows: [],
+        services: everyService(2500),
+        readjustmentPolicy: { freeVisits: 2, freeWindowDays: 60, base: POLICY_BASE },
+      });
+      expect(res.status).toBe(500);
+      const { error } = await res.json();
+      expect(error).toMatch(/Home visit fee can't be saved yet.*Nothing was saved.*back to 0\.00.*home_visit_service_price migration/);
+      expect(h.upserts).toEqual([]);
+      expect(h.servicePrices[0].msrp).toBe("50.00");
+      expect(h.audit).not.toHaveBeenCalled();
+    });
   });
 
   it("records one audit entry with before and after", async () => {

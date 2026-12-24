@@ -12,6 +12,9 @@ export const loadMbolsterSheet = persistently(() =>
 export const loadSizeMattersSheet = persistently(() =>
   import("@/components/slide-in-pages/size-matters-slide-in").then((m) => m.SizeMattersSheet),
 );
+export const loadHomeFittingSheet = persistently(() =>
+  import("@/components/slide-in-pages/home-fitting-slide-in").then((m) => m.HomeFittingSheet),
+);
 export const loadAmbassadorsSheet = persistently(() =>
   import("@/components/slide-in-pages/ambassadors-slide-in").then((m) => m.AmbassadorsSheet),
 );

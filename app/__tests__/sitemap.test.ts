@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ getProducts: vi.fn(), getBlogPostsFromDb: vi.fn() }));
+const h = vi.hoisted(() => ({ getProducts: vi.fn(), getBlogPostsFromDb: vi.fn(), loadHomeVisitOffer: vi.fn() }));
 vi.mock("@/lib/ecommerce/products", () => ({ getProducts: h.getProducts }));
 vi.mock("@/lib/blogs", () => ({ getBlogPostsFromDb: h.getBlogPostsFromDb }));
+vi.mock("@/lib/appointments/home-visit-offer", () => ({ loadHomeVisitOffer: h.loadHomeVisitOffer }));
 
 import sitemap from "@/app/sitemap";
 
@@ -11,6 +12,7 @@ const ORIGIN = "https://custom.mpillow.com";
 describe("sitemap", () => {
   beforeEach(() => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", ORIGIN);
+    h.loadHomeVisitOffer.mockResolvedValue({ enabled: false });
     h.getProducts.mockResolvedValue({ products: [{ slug: "satin-white-cover", updated_at: "2026-10-01" }], total: 1 });
     h.getBlogPostsFromDb.mockResolvedValue([
       { slug: "english-only", locales: ["en-US"], content_updated_at: null, published_at: "2026-09-01" },
@@ -46,6 +48,13 @@ describe("sitemap", () => {
     expect(urls).toContain(`${ORIGIN}/en-sg/shop/satin-white-cover`);
     expect(urls).toContain(`${ORIGIN}/zh-sg/shop/satin-white-cover`);
     expect(urls.some((u) => u.includes("/mp-maker"))).toBe(false);
+  });
+
+  it("lists the home fitting page only while home visits are on", async () => {
+    const listed = async () => (await sitemap()).map((e) => e.url).filter((u) => u.endsWith("/home-fitting"));
+    expect(await listed()).toEqual([]);
+    h.loadHomeVisitOffer.mockResolvedValue({ enabled: true });
+    expect(await listed()).toEqual([`${ORIGIN}/en-sg/home-fitting`, `${ORIGIN}/zh-sg/home-fitting`]);
   });
 
   it("lists each Learn more page in both languages, products and the size guide above the ambassadors", async () => {

@@ -45,10 +45,12 @@ export async function LearnPage({
   page,
   locale,
   actions,
+  children,
 }: {
   page: LearnPageKey;
   locale: Locale;
   actions: LearnPageActions;
+  children?: React.ReactNode;
 }) {
   const meta = learnPageMeta(page, locale);
   const reviewed = reviewedProductForLearnPage(page);
@@ -79,6 +81,7 @@ export async function LearnPage({
       </header>
       <ServiceCopyProvider values={serviceCopy}>
         <LearnPageSections page={page} className="pb-0" />
+        {children}
       </ServiceCopyProvider>
       {reviewed && reviews ? <ProductPageReviewsSection data={reviews} slug={reviewed} t={t} locale={locale} /> : null}
       <footer className="border-t px-4 pt-8 md:px-6">

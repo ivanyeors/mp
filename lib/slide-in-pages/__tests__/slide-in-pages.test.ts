@@ -329,6 +329,7 @@ describe("slide-in page paths", () => {
       "cervical-neck-support": "/mpillow-premium",
       "size-matters": "/guides/pillow-size",
       ambassadors: "/ambassadors",
+      "home-fitting": "/home-fitting",
     });
   });
 });

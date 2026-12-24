@@ -23,12 +23,13 @@ import { GoogleAnalytics } from "@/components/seo/google-analytics";
 import { Haptics } from "@/components/haptics";
 import { RegisterSW } from "@/components/register-sw";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { loadHomeVisitOffer } from "@/lib/appointments/home-visit-offer";
 import { getPublishedSlideInRows } from "@/lib/slide-in-pages/store";
 import { localeLangTag, type Locale } from "@/lib/i18n/locales";
 
 export async function SiteDocument({ locale, children }: { locale: Locale; children: React.ReactNode }) {
   const isProd = process.env.NODE_ENV === "production";
-  const slideInRows = await getPublishedSlideInRows();
+  const [slideInRows, homeVisits] = await Promise.all([getPublishedSlideInRows(), loadHomeVisitOffer()]);
 
   return (
     <html lang={localeLangTag(locale)} className={figtree.variable} suppressHydrationWarning>
@@ -60,8 +61,8 @@ export async function SiteDocument({ locale, children }: { locale: Locale; child
                   <FollowedLinks>
                     <HomeHeader />
                     <RouteScope>{children}</RouteScope>
-                    <MarketingFooter googlePlaceId={process.env.GOOGLE_PLACE_ID} />
-                    <BookAppointmentOverlay />
+                    <MarketingFooter googlePlaceId={process.env.GOOGLE_PLACE_ID} homeVisitsOn={homeVisits.enabled} />
+                    <BookAppointmentOverlay homeVisits={homeVisits.enabled} />
                     <AppDock />
                     <CartShell />
                     <SupportChatRoot />

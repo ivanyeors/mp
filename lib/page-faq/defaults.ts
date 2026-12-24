@@ -215,6 +215,116 @@ export const PAGE_FAQ_DEFAULTS: PageFaqDefaultSet[] = [
     ],
   },
   {
+    surfaceKey: "home-fitting",
+    titles: { "en-US": "Home fitting FAQs", "zh-CN": "上门定制常见问题" },
+    items: [
+      {
+        slug: "how-long",
+        content: {
+          "en-US": {
+            question: "How long does a home visit take?",
+            answer: "About {visitLength}.",
+          },
+          "zh-CN": {
+            question: "上门定制需要多长时间？",
+            answer: "一次上门定制，{visitLength}。",
+          },
+        },
+      },
+      {
+        slug: "cost",
+        content: {
+          "en-US": {
+            question: "How much does it cost?",
+            answer: "The measurement service costs {measurementPremium} for Premium, the same as in our studio, and is paid in person at the visit. {homeVisitFeeLine}",
+          },
+          "zh-CN": {
+            question: "怎么收费？",
+            answer: "Premium 的量身服务费为 {measurementPremium}，与门店相同，在上门当天当面支付。{homeVisitFeeLine}",
+          },
+        },
+      },
+      {
+        slug: "area",
+        content: {
+          "en-US": {
+            question: "Which areas do you cover?",
+            answer: "Homes across Singapore. We check your postal code when you book.",
+          },
+          "zh-CN": {
+            question: "服务范围包括哪些地区？",
+            answer: "新加坡全岛。预约时我们会根据邮政编码确认。",
+          },
+        },
+      },
+      {
+        slug: "same-day-pillow",
+        content: {
+          "en-US": {
+            question: "Do I get my pillow on the day?",
+            answer: "Yes. We build and adjust your Mpillow during the visit and it stays with you once you've paid.",
+          },
+          "zh-CN": {
+            question: "当天就能拿到枕头吗？",
+            answer: "可以。我们会在上门时组装并调好 Mpillow，付款后枕头就留给你。",
+          },
+        },
+      },
+      {
+        slug: "more-than-one",
+        content: {
+          "en-US": {
+            question: "Can you fit more than one person?",
+            answer: "Yes, up to four people in one visit. For a bigger group, message us and we'll arrange it.",
+          },
+          "zh-CN": {
+            question: "可以同时为几个人定制吗？",
+            answer: "可以，一次最多四人。人数更多时，请发消息给我们，我们会另行安排。",
+          },
+        },
+      },
+      {
+        slug: "change-or-cancel",
+        content: {
+          "en-US": {
+            question: "Can I change or cancel my visit?",
+            answer: "You can change the date or time from [Account → Bookings](/account/bookings) until the day before. On the day, please message us. There are no refunds on a home visit fee you've paid.",
+          },
+          "zh-CN": {
+            question: "可以更改或取消预约吗？",
+            answer: "预约日的前一天之前，你可以在[账户 → 预约](/account/bookings)中更改日期或时间。当天如需更改，请发消息给我们。已支付的上门费不支持退款。",
+          },
+        },
+      },
+      {
+        slug: "adjust-later",
+        content: {
+          "en-US": {
+            question: "What if my pillow needs adjusting later?",
+            answer: "You can change the layers yourself at home, or book a re-adjustment at our studio.",
+          },
+          "zh-CN": {
+            question: "之后想再调整枕头怎么办？",
+            answer: "你可以在家自行增减填充层，也可以预约到门店复调。",
+          },
+        },
+      },
+      {
+        slug: "who-comes",
+        content: {
+          "en-US": {
+            question: "Who comes to my home?",
+            answer: "A member of the Mpillow fitting team, the same people who fit customers in our studio.",
+          },
+          "zh-CN": {
+            question: "谁会上门？",
+            answer: "Mpillow 试配团队的成员，也就是在门店为顾客定制的同一批人。",
+          },
+        },
+      },
+    ],
+  },
+  {
     productSlug: "mpillow-basic",
     titles: { "en-US": "Mpillow FAQs", "zh-CN": "Mpillow 常见问题" },
     items: [

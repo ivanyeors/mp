@@ -79,6 +79,7 @@ async function pickTime(label: string, clock: string) {
   await tap("Hour", String(hour % 12 || 12));
   await tap("Minute", String(minute).padStart(2, "0"));
   await click(button("Done")!);
+  await settle();
 }
 
 async function logNight(bedtime: string, wokeAt: string, feel: string) {

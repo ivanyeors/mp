@@ -14,7 +14,7 @@ import { useWarmUp } from "@/hooks/use-warm-up";
 const loadDialog = persistently(() => import("./book-appointment-dialog"));
 const BookAppointmentDialog = dynamic(() => loadDialog().then((m) => m.BookAppointmentDialog), { ssr: false });
 
-export function BookAppointmentOverlay() {
+export function BookAppointmentOverlay({ homeVisits = false }: { homeVisits?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = React.useState(false);
   const [opened, setOpened] = React.useState(false);
@@ -32,5 +32,5 @@ export function BookAppointmentOverlay() {
 
   if (!opened || isPageBuilderPreviewRoute(stripLocale(pathname ?? "/"))) return null;
 
-  return <BookAppointmentDialog open={open} onOpenChange={setOpen} />;
+  return <BookAppointmentDialog open={open} onOpenChange={setOpen} homeVisits={homeVisits} />;
 }

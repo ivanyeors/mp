@@ -5,19 +5,25 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import {
   APPOINTMENT_SETTING_KEYS,
+  HOME_VISIT_BOUNDS,
   MAX_SLOT_CAPACITY,
   appointmentSettingsToStored,
   availabilityFromLegacy,
   normalizeAvailability,
+  normalizeSectors,
   parseAppointmentSettings,
   validateAvailability,
   withDerivedHours,
   type WeeklyAvailability,
 } from "@/lib/appointments/settings";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
+import { isSgPostalSector } from "@/lib/appointments/home-visit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const homeVisitNumber = (field: keyof typeof HOME_VISIT_BOUNDS) =>
+  z.number().int().min(HOME_VISIT_BOUNDS[field].min).max(HOME_VISIT_BOUNDS[field].max).optional();
 
 const PutSchema = z.object({
   whatsappEnabled: z.boolean().optional(),
@@ -48,6 +54,18 @@ const PutSchema = z.object({
     .max(200)
     .optional(),
   showCancelled: z.boolean().optional(),
+  homeVisitsEnabled: z.boolean().optional(),
+  homeVisitMinutes: homeVisitNumber("homeVisitMinutes"),
+  homeVisitExtraPersonMinutes: homeVisitNumber("homeVisitExtraPersonMinutes"),
+  homeVisitTravelMinutes: homeVisitNumber("homeVisitTravelMinutes"),
+  homeVisitLeadDays: homeVisitNumber("homeVisitLeadDays"),
+  homeVisitSeats: homeVisitNumber("homeVisitSeats"),
+  homeVisitsPerDay: homeVisitNumber("homeVisitsPerDay"),
+  homeVisitExcludedSectors: z
+    .array(z.string().refine(isSgPostalSector, "not a Singapore postal sector"))
+    .max(100)
+    .transform(normalizeSectors)
+    .optional(),
   availability: z
     .array(
       z.array(z.object({ start: z.string().max(5), end: z.string().max(5) })).max(8),
@@ -81,10 +99,11 @@ export async function PUT(req: Request) {
   }
 
   const admin = supabaseAdmin();
-  const { data } = await admin
+  const { data, error: readError } = await admin
     .from("site_settings")
     .select("key, value")
     .in("key", [...APPOINTMENT_SETTING_KEYS]);
+  if (readError) return NextResponse.json({ error: readError.message }, { status: 500 });
   const stored: Record<string, string> = {};
   for (const row of data ?? []) stored[row.key] = row.value;
 
@@ -109,9 +128,27 @@ export async function PUT(req: Request) {
         slotOfferCount: input.slotOfferCount,
         blockedRanges: input.blockedRanges,
         showCancelled: input.showCancelled,
+        homeVisitsEnabled: input.homeVisitsEnabled,
+        homeVisitMinutes: input.homeVisitMinutes,
+        homeVisitExtraPersonMinutes: input.homeVisitExtraPersonMinutes,
+        homeVisitTravelMinutes: input.homeVisitTravelMinutes,
+        homeVisitLeadDays: input.homeVisitLeadDays,
+        homeVisitSeats: input.homeVisitSeats,
+        homeVisitsPerDay: input.homeVisitsPerDay,
+        homeVisitExcludedSectors: input.homeVisitExcludedSectors,
       }).filter(([, v]) => v !== undefined),
     ),
   };
+
+  const changesSeats = input.homeVisitSeats !== undefined || input.slotCapacity !== undefined;
+  if (changesSeats && merged.homeVisitSeats > merged.slotCapacity) {
+    return NextResponse.json(
+      {
+        error: `Team members on a home visit (${merged.homeVisitSeats}) can't be more than People per time slot (${merged.slotCapacity}). No home visit could be booked.`,
+      },
+      { status: 400 },
+    );
+  }
 
   let availability: WeeklyAvailability;
   if (input.availability) {

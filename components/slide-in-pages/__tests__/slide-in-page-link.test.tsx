@@ -98,6 +98,12 @@ const TRIGGERS: Trigger[] = [
     destination: { "en-US": "ambassadors", "zh-CN": "品牌大使" },
   },
   {
+    page: "home-fitting",
+    node: <LearnMoreSlideIn page="home-fitting" faq={null} />,
+    visible: (m) => m.slides.homeFitting.trigger,
+    destination: { "en-US": "home fitting", "zh-CN": "上门定制" },
+  },
+  {
     page: "cervical-neck-support",
     node: (
       <>

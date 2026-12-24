@@ -108,6 +108,7 @@ const SLOT_LABELS: Record<string, string> = {
   landing_cervical_neck: "Cervical Neck",
   landing_basic_pillow: "Basic Pillow",
   landing_premium_pillow: "Premium Pillow",
+  landing_home_fitting: "Home Fitting",
   landing_mbolster: "Mbolster",
   landing_founder: "Founder",
 };

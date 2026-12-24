@@ -1,4 +1,4 @@
-# 0077: Public pages are saved, and dropped when a table they read is written
+# 0079: Public pages are saved, and dropped when a table they read is written
 
 Status: accepted, 2026-12-23
 

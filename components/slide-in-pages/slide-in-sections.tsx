@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { ProductSlideSectionRenderer } from "@/components/product-sections/product-slide-section-renderer";
 import { useProvidedSlideInRows, type ProvidedRow } from "@/components/slide-in-pages/slide-in-content";
+import { useHomeFittingCopyFill } from "@/hooks/use-home-fitting-copy";
 import { useI18n } from "@/lib/i18n/use-i18n";
 import type { ProductSlideSectionConfig } from "@/lib/product-slide-sections/section-config";
 import {
@@ -66,6 +67,7 @@ export function SlideInPageSections({ page, resolveHref, previewViews }: SlideIn
   }, [page, views, locale, preview]);
 
   const def = SLIDE_IN_PAGES[page];
+  const fillHomeFittingCopy = useHomeFittingCopyFill();
 
   return (
     <ProductSlideSectionRenderer
@@ -75,6 +77,7 @@ export function SlideInPageSections({ page, resolveHref, previewViews }: SlideIn
       commonMessages={def.usesCommonMessages ? (m.common as unknown as Record<string, unknown>) : undefined}
       resolveHref={resolveHref}
       copyOverrides={copyOverrides}
+      fillCopy={page === "home-fitting" ? fillHomeFittingCopy : undefined}
       wrapSection={
         preview
           ? (section, node) => (

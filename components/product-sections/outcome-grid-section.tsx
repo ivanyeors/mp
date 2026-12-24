@@ -11,7 +11,8 @@ type OutcomeGridSectionProps = {
 
 export function OutcomeGridSection({ content, borderTop }: OutcomeGridSectionProps) {
   return (
-    <ProductSlideSection borderTop={borderTop}>
+    <ProductSlideSection borderTop={borderTop} className="space-y-3">
+      {content.title ? <h3 className="text-lg font-semibold tracking-tight">{content.title}</h3> : null}
       <div className="grid gap-3 sm:grid-cols-2">
         {content.outcomes.map((outcome) => (
           <div key={outcome.title} className="rounded-xl border bg-card/40 p-4">

@@ -1,9 +1,9 @@
-import { FIXED_FAQ_SURFACES, type FaqSurfaceKey, type FixedFaqSurface } from "./types";
+import { FIXED_FAQ_SURFACES, HOME_FITTING_FAQ_SURFACE, type FaqSurfaceKey, type FixedFaqSurface } from "./types";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const FIXED_SET = new Set<string>(FIXED_FAQ_SURFACES);
+const FIXED_SET = new Set<string>([...FIXED_FAQ_SURFACES, HOME_FITTING_FAQ_SURFACE]);
 
 export function productSurfaceKey(productId: string): FaqSurfaceKey {
   return `product:${productId}`;

@@ -320,7 +320,8 @@ stock exactly as a shop Order does, because it is settled the same way:
 
 1. **`POST /api/staff-orders`** prices the draft with `quoteStaffOrder`
    (`lib/staff-orders/quote.ts`): Variants at `product_variants.price`,
-   Services at `service_prices.msrp`, the delivery method, a discount code,
+   Services at `service_prices.msrp` (a Home visit fee of $0 is neither offered
+   nor accepted), the delivery method, a discount code,
    tax. It checks stock per Variant against `variant_stock.stock_available`,
    as checkout does, and writes nothing to the ledger. `createStaffOrder`
    inserts the Order `pending`, its `order_items` (Service lines are

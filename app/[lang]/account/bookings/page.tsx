@@ -31,17 +31,17 @@ export default async function AccountBookingsPage({ params }: { params: Promise<
   const feeDueText = getMessages(locale).slides.bookAppointment.readjust.confirmedFeeDue;
   const customer = await linkCustomerToAuthUser(user);
   const [settings, places] = await Promise.all([getAppointmentSettings(), readBookingLocations().catch(() => [])]);
-  const { bookings, calendarUnavailable } = await listMyBookings(
+  const { bookings, calendarUnavailable, homeAddresses } = await listMyBookings(
     { customerId: customer.id, email: customer.email || user.email || "" },
     { settings, locationNames: new Map(places.map((p) => [p.id, p.name])) },
-  ).catch(() => ({ bookings: [], calendarUnavailable: true }));
+  ).catch(() => ({ bookings: [], calendarUnavailable: true, homeAddresses: {} as Record<string, string> }));
 
   return (
     <div className="w-full max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Bookings</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Your upcoming visits. You can change the date, time or location until the day before the visit.
+          Your upcoming visits. You can change the date and time, or a studio visit&apos;s location, until the day before the visit.
         </p>
       </div>
 
@@ -69,6 +69,8 @@ export default async function AccountBookingsPage({ params }: { params: Promise<
             endsAt: b.endsAt,
             locationId: b.locationId,
             locationName: b.locationName,
+            visit: b.visit,
+            homeAddress: homeAddresses[b.eventId] ?? null,
             partySize: b.partySize,
             changeable: b.changeable,
             feeLine: b.feeDueAtVisit == null ? null : feeDueText.replace("{fee}", formatSgd(b.feeDueAtVisit)),

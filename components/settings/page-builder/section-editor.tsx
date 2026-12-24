@@ -604,6 +604,19 @@ export function SectionEditor({
           </>
         );
 
+      case "home_fitting":
+        return (
+          <>
+            <ImageField label="Image" value={(content.image as string) ?? ""} onChange={setImage} canUpload={canUpload} />
+            <Field label="Alt text"><Input value={get("alt")} onChange={(e) => set("alt", e.target.value)} placeholder="Default copy" /></Field>
+            <Field label="Title"><Input value={get("title")} onChange={(e) => set("title", e.target.value)} placeholder="Default copy" /></Field>
+            <Field label="Description"><Textarea value={get("description")} onChange={(e) => set("description", e.target.value)} placeholder="Default copy" rows={3} /></Field>
+            <p className="text-xs text-muted-foreground">
+              Shown on the home page only while home visits are on in Settings → Appointments. The fee comes from Costings and the visit length from Settings.
+            </p>
+          </>
+        );
+
       case "explore":
         return (
           <>

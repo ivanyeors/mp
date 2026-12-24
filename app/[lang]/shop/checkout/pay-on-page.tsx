@@ -3,11 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTheme } from "next-themes";
 import { Loader2, Lock } from "lucide-react";
-import type {
-  Appearance,
-  StripeCheckoutElementsSdkOptions,
-  StripeExpressCheckoutElementConfirmEvent,
-} from "@stripe/stripe-js";
+import type { StripeCheckoutElementsSdkOptions, StripeExpressCheckoutElementConfirmEvent } from "@stripe/stripe-js";
 import {
   CheckoutElementsProvider,
   ExpressCheckoutElement,
@@ -19,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { MobileStickyActionBar } from "@/components/ui/mobile-sticky-action-bar";
 import { stripeJs } from "@/lib/stripe/browser";
+import { ELEMENTS_FONTS, elementsAppearance } from "@/lib/stripe/elements-look";
 import { formatCurrency } from "@/lib/i18n/currencies";
 import type { WalletDisplay } from "@/lib/stripe/wallet";
 
@@ -30,24 +27,6 @@ export interface PayOnPageProps {
   notice?: string | null;
   walletDisplay: WalletDisplay;
   onEdit: (opts?: { payOnStripe?: boolean }) => void;
-}
-
-const FONTS: StripeCheckoutElementsSdkOptions["elementsOptions"] = {
-  fonts: [{ cssSrc: "https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap" }],
-};
-
-function appearance(dark: boolean): Appearance {
-  return {
-    theme: dark ? "night" : "stripe",
-    variables: {
-      fontFamily: "Figtree, ui-sans-serif, system-ui, sans-serif",
-      borderRadius: "10px",
-      colorPrimary: dark ? "#e5e5e5" : "#171717",
-      colorBackground: dark ? "#0a0a0a" : "#ffffff",
-      colorText: dark ? "#fafafa" : "#0a0a0a",
-      colorDanger: dark ? "#ff6467" : "#e7000b",
-    },
-  };
 }
 
 function expressOptions(
@@ -74,7 +53,7 @@ export default function PayOnPage(props: PayOnPageProps) {
   const options = useMemo<StripeCheckoutElementsSdkOptions>(
     () => ({
       clientSecret: props.clientSecret,
-      elementsOptions: { appearance: appearance(dark), ...FONTS },
+      elementsOptions: { appearance: elementsAppearance(dark), ...ELEMENTS_FONTS },
     }),
     [props.clientSecret, dark],
   );

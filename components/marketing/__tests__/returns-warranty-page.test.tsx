@@ -8,6 +8,7 @@ vi.mock("@/lib/pricing/service-copy", async (importOriginal) => ({
     measurementPremium: "$55",
     measurementBasic: "$35",
     readjustmentFee: "$42",
+    homeVisitFee: "$25",
     freeWindowDays: "45",
   }),
 }));

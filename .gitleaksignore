@@ -28,3 +28,9 @@ dbf113b38af7f761c3fe9f3fdebd279a17ba1796:app/api/stripe/webhook/__tests__/signat
 # test, flagged as a generic API key. Replaced with a low-entropy uuid in the
 # next commit; the original stays listed for the same reason as above.
 73a8bcba19fb5016d54aa0470da1155e38ccfc0e:lib/results/__tests__/awaiting-card.test.ts:generic-api-key:52
+
+# PR #724: a made-up Checkout client secret in the home visit payment test,
+# flagged as a generic API key. Replaced with a low-entropy value in the next
+# commit; the originals stay listed for the same reason as above.
+db3b39687728f733ba75a20b87b47162066feadb:app/api/appointments/book/__tests__/home-visit-pay.test.ts:generic-api-key:136
+db3b39687728f733ba75a20b87b47162066feadb:app/api/appointments/book/__tests__/home-visit-pay.test.ts:generic-api-key:141

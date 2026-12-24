@@ -102,7 +102,7 @@ describe("orders page, an order being made", () => {
         mount();
         await until(notice);
         expect(dialogTitle()).toBeNull();
-        expect(notice()!.textContent).toContain("Unsaved order for Mei Tan");
+        expect(notice()!.textContent).toContain("Draft order for Mei Tan");
         await click(noticeButton("Resume"));
         expect(await until(dialogTitle)).toBe("New order for Mei Tan");
     });

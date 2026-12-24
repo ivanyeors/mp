@@ -1,12 +1,28 @@
 import { createEvent, listOccupancy } from "@/lib/appointments/calendar";
 import { syncGuestContact, type ContactSyncResult } from "@/lib/appointments/contacts";
 import { formatDateSgt, formatTimeSgt } from "@/lib/appointments/format";
+import {
+  HOME_VISIT_AWAITING_PREFIX,
+  HOME_VISIT_VENUE,
+  formatHomeAddress,
+  homeVisitNotes,
+  reminderTypeLabel,
+  type HomeAddress,
+} from "@/lib/appointments/home-visit";
 import { isPhoneAllowed } from "@/lib/appointments/phone";
 import { upsertPendingReminder } from "@/lib/appointments/reminders-db";
 import { sendDayBeforeReminder, sendMorningOfReminder } from "@/lib/appointments/remind";
 import type { AppointmentSettings } from "@/lib/appointments/settings";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
-import { partyFits, partySpanMs, type Occupancy } from "@/lib/appointments/slots";
+import {
+  homeVisitFits,
+  homeVisitWithTravel,
+  partyFits,
+  partySpanMs,
+  sgtDayBounds,
+  type BookedHomeVisit,
+  type Occupancy,
+} from "@/lib/appointments/slots";
 import { missedReminder } from "@/lib/appointments/state";
 import { resolveAppointmentType } from "@/lib/appointments/type";
 import { sendTemplateMessage } from "@/lib/appointments/whatsapp";
@@ -45,7 +61,7 @@ export async function loadOccupancy(
     listOccupancy(fromIso, toIso, settings, { excludeEventId: opts.excludeEventId }),
     liveSlotHolds(fromIso, toIso, opts.excludeBookingId),
   ]);
-  return { blocks: calendar.blocks, seats: [...calendar.seats, ...holds.map((h) => ({ ...h, party: 1 }))] };
+  return { ...calendar, seats: [...calendar.seats, ...holds.map((h) => ({ ...h, party: 1 }))] };
 }
 
 export async function hasRoomFor(
@@ -58,6 +74,25 @@ export async function hasRoomFor(
   const endIso = new Date(startMs + partySpanMs(party, settings)).toISOString();
   const occ = await loadOccupancy(new Date(startMs).toISOString(), endIso, settings, opts);
   return partyFits(occ, settings, startMs, party);
+}
+
+export async function hasRoomForHomeVisit(
+  startIso: string,
+  party: number,
+  settings: AppointmentSettings,
+  { moving, ...opts }: OccupancyOptions & { moving?: BookedHomeVisit } = {},
+): Promise<boolean> {
+  const startMs = Date.parse(startIso);
+  const trip = homeVisitWithTravel(startMs, party, settings, moving);
+  const slotMs = Math.max(1, settings.durationMinutes) * 60_000;
+  const day = sgtDayBounds(startMs);
+  const occ = await loadOccupancy(
+    new Date(Math.min(trip.startMs - slotMs, day.startMs)).toISOString(),
+    new Date(Math.max(trip.endMs + slotMs, day.endMs)).toISOString(),
+    settings,
+    opts,
+  );
+  return homeVisitFits(occ, settings, startMs, party, moving);
 }
 
 export async function isSlotFree(
@@ -74,10 +109,13 @@ export async function isSlotFree(
   return true;
 }
 
-export type BookSlotInput = {
+type StudioPlace = { location: { id: string; address: string }; homeAddress?: undefined };
+
+type HomePlace = { homeAddress: HomeAddress; location?: undefined };
+
+export type BookSlotInput = (StudioPlace | HomePlace) & {
   startIso: string;
   endIso: string;
-  location: { id: string; address: string };
   guestName: string;
   phone: string;
   email: string;
@@ -91,28 +129,111 @@ export type BookSlotInput = {
 
 export type BookSlotResult = { eventId: string; contact: ContactSyncResult | "failed" };
 
+const typeLabelOf = (type: ApptType, settings: AppointmentSettings) =>
+  type === "readjustment" ? settings.readjustmentSummaryMatch : settings.customisationSummaryMatch;
+
+const changeLine = () => `Change your booking: ${getSiteOrigin()}/account/bookings`;
+
+export function homeVisitSummary(guestName: string, settings: AppointmentSettings): string {
+  return `${guestName} - ${typeLabelOf("customisation", settings)} (Home visit)`;
+}
+
 export async function bookCalendarSlot(input: BookSlotInput): Promise<BookSlotResult> {
-  const typeLabel =
-    input.appointmentType === "readjustment"
-      ? input.settings.readjustmentSummaryMatch
-      : input.settings.customisationSummaryMatch;
-  const summary = `${input.guestName} - ${typeLabel}`;
+  const typeLabel = typeLabelOf(input.appointmentType, input.settings);
+  const place = input.homeAddress
+    ? {
+        address: formatHomeAddress(input.homeAddress),
+        venue: HOME_VISIT_VENUE,
+        notes: homeVisitNotes(input.homeAddress),
+      }
+    : { address: input.location.address, venue: input.location.address, notes: [] };
+  const summary = input.homeAddress
+    ? homeVisitSummary(input.guestName, input.settings)
+    : `${input.guestName} - ${typeLabel}`;
 
   const eventId = await createEvent({
     startIso: input.startIso,
     endIso: input.endIso,
     summary,
-    locationAddress: input.location.address,
-    locationId: input.location.id,
+    locationAddress: place.address,
+    locationId: input.location?.id,
+    visit: input.homeAddress ? "home" : "studio",
     guestName: input.guestName,
     phone: input.phone,
     email: input.email,
-    notes: [...(input.notes ?? []), "", `Change your booking: ${getSiteOrigin()}/account/bookings`],
+    notes: [...place.notes, ...(input.notes ?? []), "", changeLine()],
     readjustmentBookingId: input.readjustmentBookingId,
     partySize: input.partySize,
   });
   await input.onEventCreated?.(eventId);
 
+  const contact = await announceBooking({
+    eventId,
+    startIso: input.startIso,
+    guestName: input.guestName,
+    phone: input.phone,
+    email: input.email,
+    appointmentType: input.appointmentType,
+    settings: input.settings,
+    summary,
+    visit: input.homeAddress ? "home" : "studio",
+    venue: place.venue,
+  });
+  return { eventId, contact };
+}
+
+export type HomeVisitHoldInput = {
+  startIso: string;
+  endIso: string;
+  homeAddress: HomeAddress;
+  guestName: string;
+  phone: string;
+  email: string;
+  settings: AppointmentSettings;
+  notes?: string[];
+  partySize: number;
+  fee: number;
+  order: { id: string; number: string };
+  payBy: string;
+};
+
+export async function holdHomeVisitSlot(input: HomeVisitHoldInput): Promise<string> {
+  return createEvent({
+    startIso: input.startIso,
+    endIso: input.endIso,
+    summary: `${HOME_VISIT_AWAITING_PREFIX}${homeVisitSummary(input.guestName, input.settings)}`,
+    locationAddress: formatHomeAddress(input.homeAddress),
+    visit: "home",
+    guestName: input.guestName,
+    phone: input.phone,
+    email: input.email,
+    notes: [
+      ...homeVisitNotes(input.homeAddress, { fee: input.fee, state: "awaiting", orderNumber: input.order.number }),
+      ...(input.notes ?? []),
+      "",
+      changeLine(),
+    ],
+    partySize: input.partySize,
+    hold: { payBy: input.payBy, orderId: input.order.id },
+  });
+}
+
+export type BookedVisit = {
+  eventId: string;
+  startIso: string;
+  guestName: string;
+  phone: string;
+  email: string;
+  appointmentType: ApptType;
+  settings: AppointmentSettings;
+  summary: string;
+  visit: "home" | "studio";
+  venue: string;
+};
+
+export async function announceBooking(input: BookedVisit): Promise<ContactSyncResult | "failed"> {
+  const { eventId, summary } = input;
+  const typeLabel = typeLabelOf(input.appointmentType, input.settings);
   const startsAt = new Date(Date.parse(input.startIso)).toISOString();
   await upsertPendingReminder({
     calendarEventId: eventId,
@@ -135,11 +256,11 @@ export async function bookCalendarSlot(input: BookSlotInput): Promise<BookSlotRe
     try {
       if (missed === "day_before") {
         const { label } = resolveAppointmentType(summary, input.settings);
-        await sendDayBeforeReminder({ ...target, typeLabel: label });
+        await sendDayBeforeReminder({ ...target, typeLabel: reminderTypeLabel(label, input.visit) });
       } else {
         await sendMorningOfReminder({
           ...target,
-          venue: input.location.address,
+          venue: input.venue,
           from: "pending",
         });
       }
@@ -162,15 +283,13 @@ export async function bookCalendarSlot(input: BookSlotInput): Promise<BookSlotRe
     }
   }
 
-  let contact: ContactSyncResult | "failed" = "failed";
   try {
-    contact = await syncGuestContact({ name: input.guestName, phone: input.phone, email: input.email });
+    return await syncGuestContact({ name: input.guestName, phone: input.phone, email: input.email });
   } catch (ce) {
     console.error(
       `[appointments/book] contact sync failed for ${eventId}:`,
       ce instanceof Error ? ce.message : ce,
     );
+    return "failed";
   }
-
-  return { eventId, contact };
 }

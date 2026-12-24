@@ -49,7 +49,7 @@ describe("a saved page asked with a query string", () => {
     ["app/[lang]/blog/(index)/filtered/page.tsx", /\bquery\.(\w+)/g, "/blog", "/blog/filtered", ["label", "q"]],
     ["components/marketing/faq-page.tsx", /\bsp\.(\w+)/g, "/faq", "/faq/question", ["q"]],
     ["app/[lang]/shop/[slug]/variant/page.tsx", /\{ (\w+) \} = await searchParams/g, "/shop/slope-mattress", "/shop/slope-mattress/variant", ["variant"]],
-    ["app/[lang]/appointments/booking/page.tsx", /\{ (type)(?:, item)? \} = await searchParams/g, "/appointments", "/appointments/booking", ["type"]],
+    ["app/[lang]/appointments/booking/page.tsx", /\{ (type)(?:, (?:item|visit))* \} = await searchParams/g, "/appointments", "/appointments/booking", ["type"]],
   ];
 
   it.each(READERS)("sends every parameter %s reads to the per-request page", (file, read, address, route, params) => {
@@ -61,12 +61,13 @@ describe("a saved page asked with a query string", () => {
   it("knows every per-request page that reads the address", () => {
     const pages = fs
       .readdirSync(path.join(process.cwd(), "app/[lang]"), { recursive: true, encoding: "utf8" })
-      .filter((file) => /^(shop|blog|faq|appointments)\/.*\.tsx$/.test(file) && !/^shop\/(cart|checkout)\//.test(file))
+      .filter((file) => /^(shop|blog|faq|appointments)\/.*\.tsx$/.test(file) && !/^shop\/(cart|checkout)\/|__tests__/.test(file))
       .map((file) => `app/[lang]/${file}`)
       .filter((file) => /\bsearchParams\b/.test(fs.readFileSync(path.join(process.cwd(), file), "utf8")));
     expect(pages.sort()).toEqual([
       "app/[lang]/appointments/booking/page.tsx",
       "app/[lang]/appointments/confirmed/page.tsx",
+      "app/[lang]/appointments/home-visit/confirmed/page.tsx",
       "app/[lang]/blog/(index)/filtered/page.tsx",
       "app/[lang]/faq/question/page.tsx",
       "app/[lang]/shop/(index)/@count/filtered/page.tsx",

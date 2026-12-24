@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkoutState } from "@/lib/stripe/close-checkout";
+import { checkoutPaymentFailed, checkoutState } from "@/lib/stripe/close-checkout";
 
 const intent = (status: string) => ({ id: "pi_1", status }) as never;
 
@@ -18,5 +18,21 @@ describe("what a Checkout means for its Order, from its own payment", () => {
     ["complete", "unpaid", intent("canceled"), "closed"],
   ] as const)("%s, %s, intent %o is %s", (status, payment_status, payment_intent, expected) => {
     expect(checkoutState({ status, payment_status, payment_intent })).toBe(expected);
+  });
+});
+
+describe("a payment that came back failed while its Checkout is still open", () => {
+  it.each([
+    ["open", intent("requires_payment_method"), true],
+    ["open", intent("canceled"), true],
+    ["open", intent("processing"), false],
+    ["open", intent("requires_action"), false],
+    ["open", intent("succeeded"), false],
+    ["open", null, false],
+    ["open", "pi_1", false],
+    ["complete", intent("requires_payment_method"), false],
+    ["expired", intent("canceled"), false],
+  ] as const)("%s with %o: %s", (status, payment_intent, failed) => {
+    expect(checkoutPaymentFailed({ status, payment_intent } as never)).toBe(failed);
   });
 });

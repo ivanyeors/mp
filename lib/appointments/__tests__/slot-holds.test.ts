@@ -26,7 +26,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 vi.mock("@/lib/appointments/calendar", () => ({
-  listOccupancy: async () => ({ blocks: [], seats: h.seats }),
+  listOccupancy: async () => ({ blocks: [], seats: h.seats, homeVisits: [] }),
   createEvent: vi.fn(),
 }));
 vi.mock("@/lib/appointments/settings-store", () => ({

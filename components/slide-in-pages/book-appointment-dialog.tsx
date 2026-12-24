@@ -12,10 +12,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { OverlayDismissButton } from "@/components/ui/overlay-dismiss";
-import { localeSegment } from "@/lib/i18n/locales";
 import { useI18n } from "@/lib/i18n/use-i18n";
 
-export function BookAppointmentDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+type Props = { open: boolean; onOpenChange: (open: boolean) => void; homeVisits: boolean };
+
+export function BookAppointmentDialog({ open, onOpenChange, homeVisits }: Props) {
   const { m, locale: lang } = useI18n();
   const router = useRouter();
   const t = m.slides.bookAppointment;
@@ -29,9 +30,10 @@ export function BookAppointmentDialog({ open, onOpenChange }: { open: boolean; o
         </DialogHeader>
         <BookingPills
           lang={lang}
-          onSelect={(type) => {
+          homeVisits={homeVisits}
+          onSelect={(href) => {
             onOpenChange(false);
-            router.push(`/${localeSegment(lang)}/appointments?type=${type}`);
+            router.push(href);
           }}
         />
         <DialogClose asChild>

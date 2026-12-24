@@ -1,7 +1,7 @@
 import { getSiteOrigin } from "@/lib/site-url";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { localeUrl } from "@/lib/seo/locale-url";
-import { LEARN_PAGE_KEYS, LEARN_PAGE_META, learnPagePath } from "@/lib/seo/learn-pages";
+import { LEARN_PAGE_META, learnPagePath, publicLearnPageKeys } from "@/lib/seo/learn-pages";
 
 export type LlmsIndexProduct = { slug: string; title: string };
 
@@ -22,7 +22,7 @@ const GUIDE_PATHS = [
   { path: "/guides/custom-pillow", label: "Customised pillow guide (Singapore)" },
 ];
 
-export function buildLlmsIndex(products: LlmsIndexProduct[]): string {
+export function buildLlmsIndex(products: LlmsIndexProduct[], { homeVisitsOn = false } = {}): string {
   const lang = DEFAULT_LOCALE;
   const origin = getSiteOrigin();
 
@@ -62,7 +62,7 @@ export function buildLlmsIndex(products: LlmsIndexProduct[]): string {
   out += `\n`;
 
   out += `## Product and fitting pages\n\n`;
-  for (const key of LEARN_PAGE_KEYS) {
+  for (const key of publicLearnPageKeys({ homeVisitsOn })) {
     out += `- ${LEARN_PAGE_META[key][lang].title}: ${localeUrl(lang, learnPagePath(key))}\n`;
   }
   out += `\n`;

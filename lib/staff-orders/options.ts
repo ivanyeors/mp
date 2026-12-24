@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveShippingContent } from "@/lib/ecommerce/shipping";
 import { getLocations } from "@/lib/locations";
 import { itemsNotSoldAlone } from "@/lib/ecommerce/sold-on-its-own";
-import { SERVICE_KEYS, SERVICE_LABELS, loadServicePrices, type ServiceKey } from "@/lib/pricing/service-prices";
+import { SERVICE_KEYS, SERVICE_LABELS, isServiceOffered, loadServicePrices, type ServiceKey } from "@/lib/pricing/service-prices";
 import { isSelfCollect } from "@/lib/shipping/self-collect";
 import { BUILT_TO_ORDER } from "@/lib/staff-orders/builds";
 import { productTitle } from "@/lib/staff-orders/quote";
@@ -87,6 +87,7 @@ export async function loadStaffOrderOptions(admin: SupabaseClient, customerId: s
     ),
   ]);
   if (variantsRes.error) throw new Error(variantsRes.error.message);
+  if (addressesRes.error) throw new Error(addressesRes.error.message);
 
   const rows = (variantsRes.data ?? []) as unknown as VariantRow[];
   const notSoldAlone = await itemsNotSoldAlone(admin, rows.map((v) => v.item_id));
@@ -149,7 +150,9 @@ export async function loadStaffOrderOptions(admin: SupabaseClient, customerId: s
   return {
     products,
     services: services.prices
-      ? SERVICE_KEYS.map((key) => ({ key, label: SERVICE_LABELS[key], price: services.prices![key].msrp }))
+      ? SERVICE_KEYS.map((key) => ({ key, label: SERVICE_LABELS[key], price: services.prices![key].msrp })).filter((s) =>
+          isServiceOffered(s.key, s.price),
+        )
       : [],
     servicesError: services.error,
     methods,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 import { buildLlmsIndex } from "@/lib/seo/llms-index";
-import { LEARN_PAGE_KEYS, LEARN_PAGE_META, learnPageMetadata, learnPagePath } from "@/lib/seo/learn-pages";
+import { LEARN_PAGE_KEYS, LEARN_PAGE_META, learnPageMetadata, learnPagePath, publicLearnPageKeys } from "@/lib/seo/learn-pages";
 import { MAX_META_DESCRIPTION_CHARS, MIN_META_DESCRIPTION_CHARS } from "@/lib/seo/meta-description";
 import { isSitePage, isSiteSection } from "@/lib/routing/site-pages";
 import { findClaims, namesMedicalCondition } from "@/lib/claims";
@@ -17,9 +17,9 @@ function shownTitle(title: unknown): string {
 const cases = LEARN_PAGE_KEYS.flatMap((key) => SUPPORTED_LOCALES.map((locale) => [key, locale] as const));
 
 describe("pages for the Learn more popups", () => {
-  it("are the five popups that have no shop page", () => {
+  it("are the six popups that have no shop page", () => {
     expect([...LEARN_PAGE_KEYS].map(learnPagePath).sort()).toEqual(
-      ["/ambassadors", "/bolster", "/guides/pillow-size", "/mpillow-basic", "/mpillow-premium"],
+      ["/ambassadors", "/bolster", "/guides/pillow-size", "/home-fitting", "/mpillow-basic", "/mpillow-premium"],
     );
   });
 
@@ -58,7 +58,12 @@ describe("pages for the Learn more popups", () => {
   });
 
   it("are listed for AI crawlers", () => {
-    const llms = buildLlmsIndex([]);
+    const llms = buildLlmsIndex([], { homeVisitsOn: true });
     for (const key of LEARN_PAGE_KEYS) expect(llms).toContain(`/en-sg${learnPagePath(key)}`);
+  });
+
+  it("leave home fitting out while home visits are off", () => {
+    expect(buildLlmsIndex([])).not.toContain("home-fitting");
+    expect(publicLearnPageKeys({ homeVisitsOn: false })).toEqual(LEARN_PAGE_KEYS.filter((k) => k !== "home-fitting"));
   });
 });

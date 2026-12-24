@@ -29,6 +29,7 @@ const event = (extra: Record<string, unknown> = {}) => ({
   locationId: "loc-1",
   readjustmentBookingId: null as string | null,
   partySize: 1,
+  visit: "studio" as const,
   privateProps: {},
   ...extra,
 });
@@ -193,5 +194,20 @@ describe("mergeMyBookings party size", () => {
       now: NOW,
     });
     expect(out.map((b) => [b.partySize, b.endsAt])).toEqual([[3, "2026-11-28T04:00:00.000Z"]]);
+  });
+});
+
+describe("listMyBookings: a home visit's address", () => {
+  it("comes beside the bookings, never inside one, and only for home visits", async () => {
+    const visit = event({ id: "ev-h", visit: "home", locationId: null, location: "8 Example Lane" });
+    h.events = [visit, event()];
+    const query: Record<string, unknown> = {};
+    for (const k of ["select", "eq", "not"]) query[k] = () => query;
+    query.gt = async () => ({ data: [], error: null });
+    const admin = { from: () => query } as never;
+    const out = await listMyBookings({ customerId: "c", email: "ada@example.com" }, { settings, locationNames: names, now: NOW, admin });
+    expect(out.homeAddresses).toEqual({ "ev-h": "8 Example Lane" });
+    expect(out.bookings.find((b) => b.eventId === "ev-h")).toMatchObject({ visit: "home", locationName: "Home visit" });
+    expect(JSON.stringify(out.bookings)).not.toContain("Example Lane");
   });
 });

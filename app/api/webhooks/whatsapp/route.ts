@@ -6,15 +6,18 @@ import {
   parseAppointmentSettings,
   type AppointmentSettings,
 } from "@/lib/appointments/settings";
-import { hasRoomFor, loadOccupancy } from "@/lib/appointments/book-slot";
+import { hasRoomFor, hasRoomForHomeVisit, loadOccupancy } from "@/lib/appointments/book-slot";
 import { getEventTiming, getGuestBooking, patchEventTimes } from "@/lib/appointments/calendar";
 import { cancelAppointment } from "@/lib/appointments/cancel";
 import {
   addSgtDays,
+  bookedHomeVisit,
+  isOfferableHomeVisitSlot,
   offerSlots,
   partySpanMs,
   sgtLocalToUtcMs,
   sgtParts,
+  type BookedHomeVisit,
   type SlotOffer,
 } from "@/lib/appointments/slots";
 import { transitionReminder } from "@/lib/appointments/state";
@@ -217,14 +220,14 @@ async function offerNewTimes(row: ReminderRow, settings: AppointmentSettings): P
   const now = new Date();
   const p = sgtParts(now.getTime());
   const endDay = addSgtDays(p.y, p.m, p.d, settings.slotLookaheadDays + 1);
-  const timeMin = now.toISOString();
+  const timeMin = new Date(sgtLocalToUtcMs(p.y, p.m, p.d, 0, 0)).toISOString();
   const timeMax = new Date(
     sgtLocalToUtcMs(endDay.y, endDay.m, endDay.d, 0, 0),
   ).toISOString();
 
-  const party = await partyOfEvent(row.calendar_event_id);
+  const { party, moving } = await visitOfEvent(row.calendar_event_id);
   const occupancy = await loadOccupancy(timeMin, timeMax, settings, { excludeEventId: row.calendar_event_id });
-  const slots = offerSlots(occupancy, settings, now, party);
+  const slots = offerSlots(occupancy, settings, now, party, moving ? "home" : "studio", moving);
 
   if (slots.length === 0) {
     await sendText(row.phone, guestText.noSlots(row.starts_at));
@@ -258,10 +261,15 @@ async function pickSlot(
     return `slot: ${t.error ?? "already rescheduled"}`;
   }
 
-  const party = await partyOfEvent(row.calendar_event_id);
-  const picked = parseSlotId(slotId, partySpanMs(party, settings));
+  const { party, moving } = await visitOfEvent(row.calendar_event_id);
+  const picked = parseSlotId(slotId, moving ? moving.spanMinutes * 60_000 : partySpanMs(party, settings));
+  const own = { excludeEventId: row.calendar_event_id };
   const room =
-    picked && (await hasRoomFor(picked.startIso, party, settings, { excludeEventId: row.calendar_event_id }));
+    picked &&
+    (moving
+      ? isOfferableHomeVisitSlot(picked.startIso, picked.endIso, settings, new Date(), party, moving) &&
+        (await hasRoomForHomeVisit(picked.startIso, party, settings, { ...own, moving }))
+      : await hasRoomFor(picked.startIso, party, settings, own));
   if (!picked || !room) {
     await sendText(row.phone, guestText.slotTaken());
     return "slot: taken";
@@ -322,8 +330,10 @@ async function cancelByGuest(
   }
 }
 
-async function partyOfEvent(eventId: string): Promise<number> {
-  return (await getGuestBooking(eventId))?.partySize ?? 1;
+async function visitOfEvent(eventId: string): Promise<{ party: number; moving?: BookedHomeVisit }> {
+  const event = await getGuestBooking(eventId);
+  if (!event) return { party: 1 };
+  return { party: event.partySize, moving: event.visit === "home" ? bookedHomeVisit(event) : undefined };
 }
 
 function parseSlotId(slotId: string, spanMs: number): SlotOffer | null {

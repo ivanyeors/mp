@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 
+import type { VisitKind } from "@/lib/appointments/home-visit";
+
 export type OpenDays = Set<string>;
 
 function pad(n: number): string {
@@ -16,9 +18,9 @@ function dayKey(d: Date): string {
   return `${monthKey(d)}-${pad(d.getDate())}`;
 }
 
-async function fetchOpenDays(month: string, party: number): Promise<OpenDays | null> {
+async function fetchOpenDays(month: string, party: number, visit: VisitKind): Promise<OpenDays | null> {
   try {
-    const res = await fetch(`/api/appointments/slots?month=${month}&party=${party}`);
+    const res = await fetch(`/api/appointments/slots?month=${month}&party=${party}${visit === "home" ? "&visit=home" : ""}`);
     const body = await res.json().catch(() => null);
     if (!res.ok || !body?.ok || !Array.isArray(body.days)) return null;
     return new Set(body.days.map((d: { date: string }) => d.date));
@@ -27,15 +29,15 @@ async function fetchOpenDays(month: string, party: number): Promise<OpenDays | n
   }
 }
 
-export function useOpenBookingDays(party = 1) {
+export function useOpenBookingDays(party = 1, visit: VisitKind = "studio") {
   const asked = useRef(new Map<string, Promise<OpenDays | null>>());
   const [open, setOpen] = useState<Record<string, OpenDays>>({});
 
-  function load(month: Date, forParty = party): Promise<OpenDays | null> {
-    const key = `${forParty}:${monthKey(month)}`;
+  function load(month: Date, forParty = party, forVisit = visit): Promise<OpenDays | null> {
+    const key = `${forVisit}:${forParty}:${monthKey(month)}`;
     const known = asked.current.get(key);
     if (known) return known;
-    const pending = fetchOpenDays(monthKey(month), forParty).then((days) => {
+    const pending = fetchOpenDays(monthKey(month), forParty, forVisit).then((days) => {
       if (asked.current.get(key) !== pending) return days;
       if (days) setOpen((prev) => ({ ...prev, [key]: days }));
       else asked.current.delete(key);
@@ -51,7 +53,7 @@ export function useOpenBookingDays(party = 1) {
   }
 
   function noOpenTime(day: Date): boolean {
-    const days = open[`${party}:${monthKey(day)}`];
+    const days = open[`${visit}:${party}:${monthKey(day)}`];
     return days ? !days.has(dayKey(day)) : false;
   }
 

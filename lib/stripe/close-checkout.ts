@@ -15,6 +15,18 @@ export function checkoutState(session: Pick<Stripe.Checkout.Session, "status" | 
   return failed ? "closed" : "taking_money";
 }
 
+export function checkoutPaymentFailed(
+  session: Pick<Stripe.Checkout.Session, "status" | "payment_intent">,
+): boolean {
+  const intent = session.payment_intent;
+  return (
+    session.status === "open" &&
+    typeof intent === "object" &&
+    intent !== null &&
+    PAYMENT_CAN_NO_LONGER_SUCCEED.has(intent.status)
+  );
+}
+
 function isMissingSession(err: unknown): boolean {
   return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "resource_missing";
 }

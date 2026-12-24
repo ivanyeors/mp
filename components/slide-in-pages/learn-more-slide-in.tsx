@@ -6,18 +6,21 @@ import type { ControlledSheetProps } from "@/components/slide-in-pages/controlle
 import {
   loadAmbassadorsSheet,
   loadBasicSheet,
+  loadHomeFittingSheet,
   loadMbolsterSheet,
   loadPremiumSheet,
   loadSizeMattersSheet,
 } from "@/components/slide-in-pages/sheet-parts";
 import { SlideInPageLink } from "@/components/slide-in-pages/slide-in-page-link";
 import { useWarmUp } from "@/hooks/use-warm-up";
+import type { HomeFittingFaq } from "@/lib/home-fitting/faq";
 import { useI18n } from "@/lib/i18n/use-i18n";
 import type { Messages } from "@/lib/i18n/messages/types";
 import { openWhenLoaded } from "@/lib/open-when-loaded";
 import type { PersistentLoad } from "@/lib/persistent-load";
 
-type LearnMorePage = "size-matters" | "ambassadors" | "basic-mpillow" | "premium-mpillow" | "mbolster";
+type LearnMorePage = "size-matters" | "ambassadors" | "basic-mpillow" | "premium-mpillow" | "mbolster" | "home-fitting";
+type PopupProps = ControlledSheetProps & { faq?: HomeFittingFaq | null };
 
 const LOAD = {
   "size-matters": loadSizeMattersSheet,
@@ -25,7 +28,8 @@ const LOAD = {
   "basic-mpillow": loadBasicSheet,
   "premium-mpillow": loadPremiumSheet,
   mbolster: loadMbolsterSheet,
-} satisfies Record<LearnMorePage, PersistentLoad<React.ComponentType<ControlledSheetProps>>>;
+  "home-fitting": loadHomeFittingSheet,
+} satisfies Record<LearnMorePage, PersistentLoad<React.ComponentType<PopupProps>>>;
 
 const LABEL: Record<LearnMorePage, (m: Messages) => string> = {
   "size-matters": (m) => m.slides.sizeMatters.trigger,
@@ -33,16 +37,19 @@ const LABEL: Record<LearnMorePage, (m: Messages) => string> = {
   "basic-mpillow": (m) => m.slides.basicMpillow.trigger,
   "premium-mpillow": (m) => m.slides.premiumMpillow.trigger,
   mbolster: (m) => m.slides.mbolster.trigger,
+  "home-fitting": (m) => m.slides.homeFitting.trigger,
 };
 
-export function LearnMoreSlideIn({ page, className }: { page: LearnMorePage; className?: string }) {
+type Props = { page: LearnMorePage; className?: string; faq?: HomeFittingFaq | null };
+
+export function LearnMoreSlideIn({ page, className, faq }: Props) {
   const { m } = useI18n();
   const linkRef = React.useRef<HTMLAnchorElement>(null);
   const contentId = React.useId();
   const [open, setOpen] = React.useState(false);
   const [opened, setOpened] = React.useState(false);
   const load = LOAD[page];
-  const Popup = opened ? load.value : undefined;
+  const Popup: React.ComponentType<PopupProps> | undefined = opened ? load.value : undefined;
   useWarmUp(load);
 
   const show = () =>
@@ -70,6 +77,7 @@ export function LearnMoreSlideIn({ page, className }: { page: LearnMorePage; cla
         <Popup
           open={open}
           onOpenChange={setOpen}
+          faq={faq}
           contentProps={{
             id: contentId,
             onCloseAutoFocus: (event) => {

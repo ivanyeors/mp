@@ -9,6 +9,7 @@ import { TextImageSection } from "./text-image-section";
 import { MarqueeSection } from "./marquee-section";
 import { StoriesSectionWrapper } from "./stories-section-wrapper";
 import { PickMpillowSection } from "./pick-mpillow-section";
+import { HomeFittingSection } from "./home-fitting-section";
 import { NeckPainsSection } from "./neck-pains-section";
 import { WhyChooseSection } from "./why-choose-section";
 import { ProductCardSection } from "./product-card-section";
@@ -19,6 +20,7 @@ import { CustomTextImageSection } from "./custom-text-image-section";
 import { CustomFullWidthImageSection } from "./custom-full-width-image-section";
 import { ShopCtaSection } from "./shop-cta-section";
 
+import type { HomeFittingSectionData } from "@/lib/home-fitting/load";
 import type { LandingRatings } from "@/lib/seo/review-aggregate";
 import { resolveContentLocale } from "@/lib/page-builder/locale";
 import { withSectionElements } from "@/lib/page-builder/elements";
@@ -43,6 +45,7 @@ export interface LandingSectionProps {
     bolsterFromPrice: string;
   };
   landingRatings?: LandingRatings;
+  homeFitting?: HomeFittingSectionData;
   preview?: boolean;
 }
 
@@ -53,6 +56,7 @@ export function LandingSection({
   images,
   prices,
   landingRatings,
+  homeFitting,
   preview = false,
 }: LandingSectionProps) {
   const stored = { ...saved, content: withSectionElements(saved.section_type, saved.content) };
@@ -88,6 +92,18 @@ export function LandingSection({
           }}
         />
       );
+
+    case "home_fitting":
+      return homeFitting ? (
+        <HomeFittingSection
+          section={section}
+          messages={messages}
+          locale={locale}
+          images={images}
+          homeFitting={homeFitting}
+          preview={preview}
+        />
+      ) : null;
 
     case "neck_pains":
       return <NeckPainsSection section={section} messages={messages} images={images} />;

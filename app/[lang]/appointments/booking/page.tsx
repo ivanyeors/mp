@@ -4,12 +4,14 @@ import Link from "next/link";
 import { BookingFlow, type ReadjustmentBooking } from "@/components/slide-in-pages/booking-flow";
 import { Button } from "@/components/ui/button";
 import { parseApptType } from "@/lib/appointments/appt-type";
+import { loadHomeVisitBooking, loadHomeVisitOffer } from "@/lib/appointments/home-visit-offer";
 import { getAppointmentSettings } from "@/lib/appointments/settings-store";
 import { linkCustomerToAuthUser } from "@/lib/auth/customer-identity";
 import { getAuthUser } from "@/lib/auth/user";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/messages";
 import { withLocale } from "@/lib/i18n/routing";
+import { copyMoney } from "@/lib/pricing/service-copy";
 import { loadServiceFees } from "@/lib/pricing/service-prices";
 import { loadReadjustmentContext } from "@/lib/readjustment/purchases";
 import { readBookingLocations } from "@/lib/locations";
@@ -30,11 +32,18 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ lang: string }>;
-  searchParams: Promise<{ type?: string }>;
+  searchParams: Promise<{ type?: string; visit?: string }>;
 }): Promise<Metadata> {
-  const [{ lang }, { type }] = await Promise.all([params, searchParams]);
+  const [{ lang }, { type, visit }] = await Promise.all([params, searchParams]);
   const locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
   const appt = parseApptType(type);
+  if (appt === "customisation" && visit === "home" && (await loadHomeVisitOffer()).enabled) {
+    return buildPageMetadata({
+      ...PAGE_META.appointmentsHomeVisit[locale],
+      path: "/appointments?type=customisation&visit=home",
+      lang: locale,
+    });
+  }
   return buildPageMetadata({
     ...(appt ? APPOINTMENT_META[appt] : PAGE_META.appointments)[locale],
     path: appt ? `/appointments?type=${appt}` : "/appointments",
@@ -50,10 +59,10 @@ export default async function AppointmentsPage({
   searchParams,
 }: {
   params: Promise<{ lang: string }>;
-  searchParams: Promise<{ type?: string; item?: string }>;
+  searchParams: Promise<{ type?: string; item?: string; visit?: string }>;
 }) {
   const { lang } = await params;
-  const { type, item } = await searchParams;
+  const { type, item, visit } = await searchParams;
   const appt = parseApptType(type);
 
   const locale = isSupportedLocale(lang) ? lang : DEFAULT_LOCALE;
@@ -96,17 +105,16 @@ export default async function AppointmentsPage({
 
   const locations = appt && !signInHref ? await readBookingLocations().catch(() => []) : [];
   const slotSettings = appt === "customisation" ? await getAppointmentSettings().catch(() => null) : null;
+  const homeVisits = appt === "customisation" ? await loadHomeVisitBooking() : null;
+  const initialVisit = homeVisits && visit === "home" ? "home" : "studio";
+  const signedIn = homeVisits ? !!(await getAuthUser().catch(() => null)) : false;
+  const measurementFees = prices
+    ? { premium: prices.measurement_premium.msrp, basic: prices.measurement_basic.msrp }
+    : null;
 
   return (
     <main className="mx-auto flex min-h-[100dvh] w-full max-w-xl flex-col px-4 py-10">
       <h1 className="mb-6 text-2xl font-semibold tracking-tight md:text-3xl">{t.title}</h1>
-      {prices ? (
-        <p className="mb-5 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
-          {t.flow.measurementFeeNote
-            .replace("{premium}", sgd(prices.measurement_premium.msrp))
-            .replace("{basic}", sgd(prices.measurement_basic.msrp))}
-        </p>
-      ) : null}
       {signInHref ? (
         <div className="flex flex-col gap-4 rounded-lg border p-5">
           <h2 className="text-lg font-medium">{t.readjust.signInTitle}</h2>
@@ -117,14 +125,32 @@ export default async function AppointmentsPage({
         </div>
       ) : appt ? (
         <BookingFlow
+          key={initialVisit}
           type={appt}
           readjustment={readjustment ?? undefined}
           locations={locations}
           slotCapacity={slotSettings?.slotCapacity}
           slotMinutes={slotSettings?.durationMinutes}
+          studioNote={
+            measurementFees
+              ? t.flow.measurementFeeNote
+                  .replace("{premium}", sgd(measurementFees.premium))
+                  .replace("{basic}", sgd(measurementFees.basic))
+              : null
+          }
+          homeVisits={homeVisits}
+          initialVisit={initialVisit}
+          homeNote={
+            measurementFees
+              ? t.flow.homeVisit.measurementNote
+                  .replace("{premium}", copyMoney(measurementFees.premium))
+                  .replace("{basic}", copyMoney(measurementFees.basic))
+              : null
+          }
+          bookingsHref={signedIn ? withLocale("/account/bookings", locale) : null}
         />
       ) : (
-        <ChooseVisit lang={lang} t={t} />
+        <ChooseVisit lang={lang} t={t} homeVisits={(await loadHomeVisitOffer()).enabled} />
       )}
     </main>
   );
