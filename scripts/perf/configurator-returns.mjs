@@ -208,6 +208,17 @@ async function lateScripts(path) {
   return new Set([...asked].filter((url) => !first.has(url)));
 }
 
+/** The scripts a page asks for by itself, at once and once it is idle. */
+async function ownScripts(path) {
+  const page = await visitor();
+  const asked = new Set();
+  page.on("request", (r) => asked.add(r.url()));
+  await page.goto(origin + path, { waitUntil: "networkidle" });
+  await page.waitForTimeout(8000);
+  await page.context().close();
+  return asked;
+}
+
 async function cutOff(page, late) {
   const network = { down: true, refused: 0 };
   await page.route("**/_next/static/chunks/**", (route) => {
@@ -469,7 +480,10 @@ await check("paired build on a line that is down: says so on the page asked for,
 
 for (const line of ["down", "hanging"]) await check(`/en-sg/mbolster-config left half-way on a ${line} line says nothing on the home page`, async () => {
   const path = "/en-sg/mbolster-config";
-  const late = await lateScripts(path);
+  // The home page keeps trying for what it shares with the review step, and that is its own business.
+  const homes = await ownScripts("/en-sg");
+  const late = new Set([...(await lateScripts(path))].filter((url) => !homes.has(url)));
+  must(late.size > 0, "the review step has no script of its own");
   const page = await visitor([], true);
   await open(page, path);
   await walk(page);
@@ -490,7 +504,8 @@ for (const line of ["down", "hanging"]) await check(`/en-sg/mbolster-config left
   await page.locator('input[placeholder^="e.g."]').first().fill("67");
   await page.getByRole("button", { name: "Close" }).filter({ visible: true }).last().click();
   await page.getByRole("dialog").getByRole("button", { name: "Exit" }).click();
-  await page.waitForURL((url) => !url.pathname.includes("mbolster-config"), { timeout: 15000 });
+  // A script that hangs keeps the page's load event from coming, on the home page too.
+  await page.waitForURL((url) => !url.pathname.includes("mbolster-config"), { timeout: 15000, waitUntil: "commit" });
   // A try that was under way when the visitor left still asks for each file twice.
   let askedBefore = null;
   const leftAt = Date.now();
