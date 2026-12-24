@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Select,
@@ -19,13 +20,24 @@ const SORT_OPTIONS = [
 
 export type SortOption = (typeof SORT_OPTIONS)[number]["value"];
 
-interface ShopFiltersProps {
-  sort: string;
+type Search = Pick<URLSearchParams, "get" | "toString">;
+const NO_SEARCH = new URLSearchParams();
+
+export function ShopFilters() {
+  return (
+    <Suspense fallback={<FiltersFor searchParams={NO_SEARCH} />}>
+      <FiltersFromAddress />
+    </Suspense>
+  );
 }
 
-export function ShopFilters({ sort }: ShopFiltersProps) {
+function FiltersFromAddress() {
+  return <FiltersFor searchParams={useSearchParams()} />;
+}
+
+function FiltersFor({ searchParams }: { searchParams: Search }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const sort = searchParams.get("sort") ?? "newest";
 
   function updateParam(key: string, value: string | null) {
     const params = new URLSearchParams(searchParams.toString());

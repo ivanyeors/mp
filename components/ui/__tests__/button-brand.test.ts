@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { buttonVariants } from "@/components/ui/button";
 
-const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+const css = ["app/tailwind.css", "app/globals.css"].map((file) => readFileSync(join(process.cwd(), file), "utf8")).join("\n");
 const darkBlock = css.slice(css.indexOf("\n.dark {"), css.indexOf("}", css.indexOf("\n.dark {")));
 
 describe("brand buttons", () => {

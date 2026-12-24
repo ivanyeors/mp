@@ -19,6 +19,8 @@ import { GUEST_COOKIE } from "@/lib/star-catch/server";
 import { getCurrentCustomerId } from "@/lib/shop/customer-addresses";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
   return englishOnlyPageMetadata("explore", (await params).lang);
 }

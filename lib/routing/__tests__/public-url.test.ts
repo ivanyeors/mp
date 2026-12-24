@@ -26,6 +26,38 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("a saved page asked with a query string", () => {
+  it.each([
+    ["/en-sg/shop?category=c1", "/en-US/shop/filtered?category=c1"],
+    ["/zh-sg/shop?sort=price_asc&utm_source=x", "/zh-CN/shop/filtered?sort=price_asc&utm_source=x"],
+    ["/en-sg/shop/slope-mattress?variant=v1&gclid=1", "/en-US/shop/slope-mattress/variant?variant=v1&gclid=1"],
+    ["/en-sg/blog?label=Bolster", "/en-US/blog/filtered?label=Bolster"],
+    ["/en-sg/appointments?type=readjustment&item=i1", "/en-US/appointments/booking?type=readjustment&item=i1"],
+    ["/en-sg/faq?q=how-long-delivery", "/en-US/faq/question?q=how-long-delivery"],
+  ])("%s is answered by the page made for the request", async (path, route) => {
+    const res = await hit(`${WWW}${path}`);
+    expect(res.headers.get("location")).toBeNull();
+    expect(servedAs(res)).toBe(route);
+  });
+
+  it.each([
+    ["/en-sg/shop?utm_source=x&gclid=1", "/en-US/shop?utm_source=x&gclid=1"],
+    ["/en-sg/shop/slope-mattress?gclid=1", "/en-US/shop/slope-mattress?gclid=1"],
+    ["/en-sg/blog?utm_campaign=q", "/en-US/blog?utm_campaign=q"],
+    ["/en-sg/faq?fbclid=1", "/en-US/faq?fbclid=1"],
+  ])("%s stays on the saved page", async (path, route) => {
+    expect(servedAs(await hit(`${WWW}${path}`))).toBe(route);
+  });
+
+  it.each(["/en-sg/shop/filtered", "/zh-sg/blog/filtered", "/en-sg/faq/question", "/en-sg/appointments/booking", "/en-sg/shop/slope-mattress/variant", "/en-sg/shop/filtered?category=c1"])(
+    "%s has no address of its own: not found",
+    async (path) => {
+      const served = servedAs(await hit(`${WWW}${path}`));
+      expect(served?.split("?")[0]).toMatch(/\/404$/);
+    },
+  );
+});
+
 describe("the public address of a page", () => {
   it.each([
     ["/en-sg", "/en-US"],
@@ -96,7 +128,7 @@ describe("an address with no language", () => {
     for (const path of ["/this-page-does-not-exist-123", "/random-xyz", "/xx-YY/shop", "/products/not-a-product", "/pages/not-a-page", "/apps/reviews"]) {
       const res = await hit(`${WWW}${path}`);
       expect([path, res.headers.get("location")]).toEqual([path, null]);
-      expect(servedAs(res)).toBe(`/en-US${path}`);
+      expect(servedAs(res)).toBe("/en-US/404");
     }
   });
 });

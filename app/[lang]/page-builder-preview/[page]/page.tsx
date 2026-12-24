@@ -9,6 +9,7 @@ import { slideInSectionViews } from "@/lib/slide-in-pages/sections";
 import { listSlideInRows } from "@/lib/slide-in-pages/store";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },

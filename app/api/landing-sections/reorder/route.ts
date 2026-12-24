@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { DRAFT_ONLY } from "@/lib/supabase/tagged-fetch";
 import { z } from "zod/v4";
 import { requireAdminContext } from "@/lib/auth/admin";
 import { recordAdminAction } from "@/lib/auth/audit";
@@ -54,7 +55,7 @@ export async function PUT(req: Request) {
     const { error } = await admin.from("landing_sections").upsert(
       order.map((id, index) => ({ ...byId.get(id)!, draft_position: index, updated_at: now })),
       { onConflict: "id" },
-    );
+    ).setHeader(DRAFT_ONLY, "1");
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });

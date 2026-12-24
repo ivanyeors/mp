@@ -83,7 +83,7 @@ const componentFiles = readdirSync(join(ROOT, "components"), { recursive: true }
 assert.ok(!componentFiles.some((f) => /tldr/i.test(f)), "no new TL;DR component file");
 
 assert.match(read("components/sections/landing/hero-section.tsx"), /m\.home\.hero\.seoAnswer/);
-assert.match(read("app/[lang]/shop/[slug]/page.tsx"), /resolveAnswerLede/);
+assert.match(read("app/[lang]/shop/[slug]/product-detail.tsx"), /resolveAnswerLede/);
 assert.match(read("app/[lang]/shop/[slug]/product-detail-client.tsx"), /answerLede/);
 assert.match(read("app/[lang]/mp-config/page.tsx"), /answerLede=\{intro\.lede\}/);
 assert.match(read("app/[lang]/mbolster-config/page.tsx"), /answerLede=\{intro\.lede\}/);
