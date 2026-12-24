@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod/v4";
 import { bookCalendarSlot, hasRoomFor, hasRoomForHomeVisit } from "@/lib/appointments/book-slot";
 import { homeAddressSchema } from "@/lib/appointments/home-address";
+import { openHomeVisitCheckout } from "@/lib/appointments/home-visit-payment";
+import { resolvePaymentUi } from "@/lib/stripe/payment-ui";
 import { homeVisitAreaCheck, homeVisitSpanMinutes, parseSgPostalCode } from "@/lib/appointments/home-visit";
 import { LANGUAGE_PREFERENCES, languagePreferenceNotes } from "@/lib/appointments/language";
 import { normalizePhone } from "@/lib/appointments/phone";
@@ -16,10 +18,12 @@ import {
   parseAppointmentSettings,
   type AppointmentSettings,
 } from "@/lib/appointments/settings";
+import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
 import { getLocation } from "@/lib/locations";
 import { recordBoxConsentByEmail } from "@/lib/marketing-consent/consent";
 import { clientIp, tooManyRequests } from "@/lib/rate-limit";
-import { loadHomeVisitFee } from "@/lib/pricing/service-prices";
+import { readHomeVisitPrice } from "@/lib/pricing/service-prices";
+import { getPublicOrigin } from "@/lib/site-url";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -34,6 +38,8 @@ const guestFields = {
   appointment_type: z.enum(["customisation", "readjustment"]).default("customisation"),
   language_preference: z.enum(LANGUAGE_PREFERENCES).default("none"),
   marketing_email: z.boolean().optional(),
+  payment_ui: z.enum(["elements", "hosted"]).optional(),
+  locale: z.string().max(10).optional(),
 };
 
 const StudioSchema = z.object({
@@ -86,6 +92,7 @@ function homeVisitRefusal(postalCode: string, settings: AppointmentSettings): Re
   return null;
 }
 
+const HOME_VISIT_TRIES_PER_DAY = 6;
 
 export async function POST(req: Request) {
   let parsed: BookBody;
@@ -119,11 +126,12 @@ export async function POST(req: Request) {
     );
   }
 
+  const perDay = parsed.visit === "home" ? HOME_VISIT_TRIES_PER_DAY : 3;
   const limited = await tooManyRequests(
     [
       { bucket: "booking-ip", key: clientIp(req), windowMs: 60 * 60_000, max: 10 },
-      { bucket: "booking-email", key: parsed.email.trim().toLowerCase(), windowMs: 24 * 60 * 60_000, max: 3 },
-      { bucket: "booking-phone", key: phone, windowMs: 24 * 60 * 60_000, max: 3 },
+      { bucket: "booking-email", key: parsed.email.trim().toLowerCase(), windowMs: 24 * 60 * 60_000, max: perDay },
+      { bucket: "booking-phone", key: phone, windowMs: 24 * 60 * 60_000, max: perDay },
     ],
     "Too many bookings. Please contact us if you need another appointment.",
   );
@@ -131,10 +139,15 @@ export async function POST(req: Request) {
 
   const admin = supabaseAdmin();
   const place =
-    parsed.visit === "home"
-      ? { homeAddress: parsed.home_address, homeVisitFee: await loadHomeVisitFee(admin) }
-      : await studioPlace(parsed.location_id);
+    parsed.visit === "home" ? { homeAddress: parsed.home_address } : await studioPlace(parsed.location_id);
   if (place instanceof Response) return place;
+  const homeVisitPrice = parsed.visit === "home" ? await readHomeVisitPrice(admin) : null;
+  if (parsed.visit === "home" && !homeVisitPrice) {
+    return NextResponse.json(
+      { error: "We couldn't check the home visit fee. Please try again in a moment.", code: "fee_unread" },
+      { status: 503 },
+    );
+  }
 
   const { data, error } = await admin
     .from("site_settings")
@@ -166,6 +179,46 @@ export async function POST(req: Request) {
     const roomFor = parsed.visit === "home" ? hasRoomForHomeVisit : hasRoomFor;
     if (!(await roomFor(startIso, party, settings))) {
       return NextResponse.json({ error: "Slot no longer available" }, { status: 409 });
+    }
+
+    if (parsed.visit === "home" && homeVisitPrice && homeVisitPrice.msrp > 0) {
+      const checkout = await openHomeVisitCheckout(admin, {
+        origin: getPublicOrigin(req),
+        locale: parsed.locale && isSupportedLocale(parsed.locale) ? parsed.locale : DEFAULT_LOCALE,
+        startIso,
+        endIso,
+        partySize: party,
+        guestName: parsed.guest_name,
+        phone,
+        email: parsed.email,
+        homeAddress: parsed.home_address,
+        price: homeVisitPrice,
+        settings,
+        notes: languagePreferenceNotes(parsed.language_preference),
+        paymentUi: resolvePaymentUi(parsed.payment_ui),
+        marketingEmail: parsed.marketing_email === true,
+      });
+      if (!checkout.ok) {
+        return NextResponse.json(
+          { error: checkout.error, ...(checkout.code ? { code: checkout.code } : {}) },
+          { status: checkout.status },
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        ...(checkout.clientSecret
+          ? {
+              pay: {
+                clientSecret: checkout.clientSecret,
+                orderId: checkout.orderId,
+                paySeconds: Math.max(0, Math.round((Date.parse(checkout.payBy) - Date.now()) / 1000)),
+              },
+            }
+          : { checkoutUrl: checkout.url }),
+        startIso,
+        endIso,
+        partySize: party,
+      });
     }
 
     const { eventId, contact } = await bookCalendarSlot({

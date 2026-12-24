@@ -48,7 +48,7 @@ describe("/appointments?visit=home", () => {
 
   it("quotes the fee Staff set", async () => {
     h.fee.mockResolvedValue(40);
-    expect(await html(HOME_LINK)).toContain("Home visit fee $40, paid in person at your visit.");
+    expect(await html(HOME_LINK)).toContain("Home visit fee $40, paid now to confirm your booking.");
   });
 
   it.each([STUDIO_LINK, { type: "customisation", visit: "office" }])("opens the studio form for %j", async (search) => {
@@ -91,7 +91,7 @@ describe("loadHomeVisitBooking", () => {
       homeVisitMinutes: 180,
       homeVisitExtraPersonMinutes: 0,
       homeVisitExcludedSectors: ["62"],
-      leadDays: 2,
+      leadDays: 30,
       feeLabel: null,
     });
     h.fee.mockResolvedValue(39.5);

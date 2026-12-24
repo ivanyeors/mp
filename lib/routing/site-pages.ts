@@ -13,6 +13,7 @@ export const SITE_PAGES = [
   "/ambassadors",
   "/appointments",
   "/appointments/confirmed",
+  "/appointments/home-visit/confirmed",
   "/articles",
   "/blog",
   "/blog/[slug]",

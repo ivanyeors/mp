@@ -69,7 +69,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(sgtLocalToUtcMs(2027, 1, 1, 9, 0)));
   resetRateLimits();
-  h.stored = { appointments_home_visits_enabled: "true" };
+  h.stored = { appointments_home_visits_enabled: "true", appointments_home_visit_lead_days: "2" };
   h.fee = null;
   h.items = [];
   h.inserted = [];
@@ -121,16 +121,6 @@ describe("POST /api/appointments/book — visit: home", () => {
       ]),
     );
     expect(event!.description).not.toContain("Home visit fee");
-  });
-
-  it("quotes the Home visit fee from Costings on the event, and says it is paid in person", async () => {
-    h.fee = 40;
-    const res = await post();
-    expect(res.status).toBe(200);
-    expect(String(h.inserted[0]!.description).split("\n")).toContain(
-      "Home visit fee: $40, paid in person at the visit",
-    );
-    expect(JSON.stringify(await res.json())).not.toContain("40");
   });
 
   it("says nothing about a fee when the fee is $0", async () => {

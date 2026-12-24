@@ -1,6 +1,8 @@
 import { markReadjustmentCancelledByEvent } from "@/lib/readjustment/lifecycle";
+import { supabaseAdmin } from "@/lib/supabase/server";
 import { sendTelegram } from "@/lib/telegram/notify";
 import { deleteEvent, getEventTiming, type EventState, type EventTiming } from "./calendar";
+import { notePaidHomeVisitCancelled } from "./home-visit-payment";
 import { isPhoneAllowed } from "./phone";
 import {
   getReminderByEventId,
@@ -73,6 +75,17 @@ export async function cancelAppointment(
     row.status,
   );
   if (!claimed) return { kind: "not_live" };
+
+  try {
+    await notePaidHomeVisitCancelled(
+      supabaseAdmin(),
+      row.calendar_event_id,
+      opts.cause === "removed" ? "staff" : "customer",
+      startsAt,
+    );
+  } catch (e) {
+    console.error("[appointments/cancel] home visit fee note", e instanceof Error ? e.message : e);
+  }
 
   if (!settings.whatsappEnabled || !isPhoneAllowed(row.phone)) {
     return { kind: "cancelled", messaged: false };

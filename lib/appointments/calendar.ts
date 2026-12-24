@@ -1,5 +1,14 @@
 import { getGoogleAccessToken } from "./google-auth";
-import { HOME_VISIT_PLACE_LABEL, HOME_VISIT_VENUE, isHomeVisit, visitKindOf, type VisitKind } from "./home-visit";
+import {
+  HOME_VISIT_PAY_PROP,
+  HOME_VISIT_PLACE_LABEL,
+  HOME_VISIT_VENUE,
+  homeVisitPayState,
+  isHomeVisit,
+  isUnpaidHomeVisit,
+  visitKindOf,
+  type VisitKind,
+} from "./home-visit";
 import { normalizePhone } from "./phone";
 import { matchAppointmentType, resolveAppointmentType } from "./type";
 import type { AppointmentSettings, AppointmentType } from "./settings";
@@ -135,7 +144,7 @@ function isGCalBusyKind(ev: GCalEvent, matched: boolean): boolean {
 export function mapGCalItemToRangeEvent(
   ev: GCalEvent,
   settings: AppointmentSettings,
-  opts: { includeCancelled?: boolean; locations?: readonly LocationRef[] } = {},
+  opts: { includeCancelled?: boolean; locations?: readonly LocationRef[]; nowMs?: number } = {},
 ): CalendarRangeEvent | null {
   if (!ev.id) return null;
   const cancelled = ev.status === "cancelled";
@@ -143,6 +152,7 @@ export function mapGCalItemToRangeEvent(
 
   const eventType = (ev.eventType ?? "default").toLowerCase();
   if (eventType === "workinglocation" || eventType === "birthday") return null;
+  if (homeVisitPayState(ev.extendedProperties?.private, opts.nowMs ?? Date.now()) === "lapsed") return null;
 
   const matched = matchAppointmentType(ev.summary, settings);
   if (cancelled && !matched) return null;
@@ -321,6 +331,7 @@ export function mapGCalItemToGuestEvent(
   if (ev.status === "cancelled") return null;
   if (ev.start?.date && !ev.start.dateTime) return null;
   if (!ev.start?.dateTime || !ev.end?.dateTime) return null;
+  if (isUnpaidHomeVisit(homeVisitPayState(ev.extendedProperties?.private, Date.now()))) return null;
 
   const phone = extractPhoneFromEvent(ev);
   const guestName = extractGuestName(ev);
@@ -422,12 +433,14 @@ function eventSpanMs(ev: GCalEvent): BusyInterval | null {
 export function occupancyFromEvents(
   items: readonly GCalEvent[],
   settings: AppointmentSettings,
-  opts: { excludeEventId?: string } = {},
+  opts: { excludeEventId?: string; nowMs?: number } = {},
 ): Occupancy {
   const occ: Occupancy = { blocks: [], seats: [], homeVisits: [] };
+  const nowMs = opts.nowMs ?? Date.now();
   for (const ev of items) {
     if (ev.id && ev.id === opts.excludeEventId) continue;
     if (ev.status === "cancelled" || ev.transparency === "transparent") continue;
+    if (homeVisitPayState(ev.extendedProperties?.private, nowMs) === "lapsed") continue;
     const eventType = (ev.eventType ?? "default").toLowerCase();
     if (eventType === "workinglocation" || eventType === "birthday") continue;
     if ((ev.attendees ?? []).some((a) => a.self && a.responseStatus === "declined")) continue;
@@ -557,6 +570,69 @@ export async function deleteEvent(eventId: string): Promise<void> {
   }
 }
 
+export async function getEvent(eventId: string): Promise<GCalEvent | null> {
+  const id = encodeURIComponent(calendarId());
+  const res = await calFetch(`/calendars/${id}/events/${encodeURIComponent(eventId)}`);
+  if (res.status === 404 || res.status === 410) return null;
+  if (!res.ok) throw new Error(formatGoogleCalendarError(res.status, await res.text()));
+  const ev = (await res.json()) as GCalEvent;
+  return ev.status === "cancelled" ? null : ev;
+}
+
+export type HeldEventPatch = {
+  summary: string;
+  description: string;
+  privateProps: Record<string, string>;
+  attendee?: { email: string; displayName: string };
+};
+
+export function buildHeldEventPatch(patch: HeldEventPatch) {
+  return {
+    summary: patch.summary,
+    description: patch.description,
+    ...(patch.attendee ? { attendees: [patch.attendee] } : {}),
+    extendedProperties: { private: { ...patch.privateProps, [HOME_VISIT_PAY_PROP]: "paid" } },
+  };
+}
+
+export async function patchHeldEvent(eventId: string, patch: HeldEventPatch): Promise<void> {
+  const id = encodeURIComponent(calendarId());
+  const eid = encodeURIComponent(eventId);
+  const res = await calFetch(`/calendars/${id}/events/${eid}?sendUpdates=all`, {
+    method: "PATCH",
+    body: JSON.stringify(buildHeldEventPatch(patch)),
+  });
+  if (!res.ok) {
+    throw new Error(`events.patch failed (${res.status}): ${await res.text()}`);
+  }
+}
+
+export async function listLapsedHoldIds(timeMinIso: string, timeMaxIso: string, nowMs: number): Promise<string[]> {
+  const id = encodeURIComponent(calendarId());
+  const out: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const qs = new URLSearchParams({
+      timeMin: toGCalRfc3339(timeMinIso),
+      timeMax: toGCalRfc3339(timeMaxIso),
+      singleEvents: "true",
+      maxResults: "2500",
+      privateExtendedProperty: `${HOME_VISIT_PAY_PROP}=awaiting`,
+    });
+    if (pageToken) qs.set("pageToken", pageToken);
+    const res = await calFetch(`/calendars/${id}/events?${qs}`);
+    if (!res.ok) throw new Error(formatGoogleCalendarError(res.status, await res.text()));
+    const json = (await res.json()) as { items?: GCalEvent[]; nextPageToken?: string };
+    for (const ev of json.items ?? []) {
+      if (ev.id && ev.status !== "cancelled" && homeVisitPayState(ev.extendedProperties?.private, nowMs) === "lapsed") {
+        out.push(ev.id);
+      }
+    }
+    pageToken = json.nextPageToken;
+  } while (pageToken);
+  return out;
+}
+
 export async function getEventState(eventId: string): Promise<EventState> {
   const id = encodeURIComponent(calendarId());
   const eid = encodeURIComponent(eventId);
@@ -600,6 +676,7 @@ export type GuestBooking = {
 export function toGuestBooking(ev: GCalEvent): GuestBooking | null {
   if (!ev.id || !ev.start?.dateTime || !ev.end?.dateTime) return null;
   const priv = ev.extendedProperties?.private ?? {};
+  if (isUnpaidHomeVisit(homeVisitPayState(priv, Date.now()))) return null;
   return {
     id: ev.id,
     summary: ev.summary ?? "",

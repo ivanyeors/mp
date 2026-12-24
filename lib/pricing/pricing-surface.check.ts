@@ -57,6 +57,8 @@ const SERVICE_TABLE_READERS: Record<string, string> = {
   "app/[lang]/settings/costings/save/route.ts": "writes Costings → Service fees",
   "app/[lang]/settings/costings/save/__tests__/service-fees.test.ts": "tests the writer",
   "app/api/results/hold/__tests__/measured-by.test.ts": "fixture rows for the hold route's fee",
+  "app/api/appointments/book/__tests__/home-visit-pay.test.ts":
+    "fixture row for the Home visit fee, and fails the read to prove a paid visit is never booked for free",
   "app/[lang]/settings/audit-log/__tests__/audit-log-cost.test.tsx": "fixture audit row for the Service fees save",
 };
 const serviceReaders = grepFiles(`["']service_prices["']`);

@@ -5,7 +5,34 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HomeVisitBooking } from "@/lib/appointments/home-visit";
 
-const h = vi.hoisted(() => ({ ga: vi.fn(), push: vi.fn() }));
+const h = vi.hoisted(() => ({ ga: vi.fn(), push: vi.fn(), leave: vi.fn(), stripe: vi.fn(async (): Promise<object | null> => null) }));
+vi.mock("@/lib/appointments/leave-for-payment", () => ({ leaveForPayment: h.leave }));
+vi.mock("@/lib/stripe/browser", () => ({ stripeJs: h.stripe }));
+vi.mock("next/dynamic", () => ({
+  default: (loader: () => unknown) => {
+    if (!/home-visit-pay-step/.test(String(loader))) return () => null;
+    return function PayStepStub(props: {
+      orderId: string;
+      clientSecret: string;
+      deadlineMs: number;
+      when: string;
+      address: string;
+      feeLabel: string;
+      onExit: (why: "back" | "expired" | "failed") => void;
+    }) {
+      return (
+        <div data-testid="pay-step" data-order={props.orderId} data-secret={props.clientSecret} data-deadline={props.deadlineMs}>
+          {props.when} | {props.address} | {props.feeLabel}
+          {(["back", "expired", "failed"] as const).map((why) => (
+            <button key={why} type="button" data-exit={why} onClick={() => props.onExit(why)}>
+              {why}
+            </button>
+          ))}
+        </div>
+      );
+    };
+  },
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en-sg/appointments",
   useRouter: () => ({ push: h.push, replace: vi.fn(), refresh: vi.fn() }),
@@ -63,6 +90,9 @@ beforeEach(() => {
   fetchMock.mockClear();
   h.ga.mockClear();
   h.push.mockClear();
+  h.leave.mockClear();
+  h.stripe.mockReset();
+  h.stripe.mockResolvedValue(null);
   localStorage.clear();
   sessionStorage.clear();
   vi.stubGlobal("fetch", fetchMock);
@@ -264,10 +294,19 @@ describe("the summary", () => {
     expect(summary).toContain("An adult aged 18 or over needs to be home.");
   });
 
-  it("quotes a fee above zero as paid in person", async () => {
+  it("quotes a fee above zero as paid now, and the button goes to payment", async () => {
     await show({ homeVisits: { ...HOME, feeLabel: "$40" } });
-    expect(host.textContent).toContain("Home visit fee $40, paid in person at your visit.");
+    expect(host.textContent).toContain("Home visit fee $40, paid now to confirm your booking.");
+    expect(host.textContent).toContain("We hold your time for 15 minutes while you pay.");
+    expect(host.textContent).toContain("There are no refunds on the home visit fee if you cancel.");
     expect(host.textContent).not.toContain("No call-out fee.");
+    expect(submitButton().textContent).toBe("Continue to payment");
+  });
+
+  it("keeps the plain booking button and says nothing about paying when there is no fee", async () => {
+    await show();
+    expect(submitButton().textContent).toBe("Book home visit");
+    expect(host.textContent).not.toContain("while you pay");
   });
 });
 
@@ -323,6 +362,82 @@ describe("booking", () => {
     ].join("\n");
     for (const secret of ["560123", "Example Street", "05-67", "Two cats"]) expect(seen).not.toContain(secret);
     logs.forEach((log) => log.mockRestore());
+  });
+
+  it("goes to the payment page for a visit with a fee, and counts no booking until it is paid", async () => {
+    await show({ homeVisits: { ...HOME, feeLabel: "$40" } });
+    fillAddress();
+    fillContact();
+    await pickSlot();
+    bookReply = { status: 200, body: { ok: true, checkoutUrl: "https://pay.test/c/1" } };
+    await book();
+
+    expect(posted()).toMatchObject({ visit: "home", locale: "en-US", payment_ui: "hosted" });
+    expect(h.leave).toHaveBeenCalledWith("https://pay.test/c/1");
+    expect(h.ga).not.toHaveBeenCalled();
+    expect(host.textContent).not.toContain("We'll come to you");
+    expect(submitButton().disabled).toBe(true);
+  });
+
+  const payStep = () => document.querySelector<HTMLElement>('[data-testid="pay-step"]');
+  const exitPayStep = (why: string) => click(document.querySelector<HTMLButtonElement>(`[data-exit="${why}"]`)!);
+  async function reachPayStep() {
+    h.stripe.mockResolvedValue({});
+    await show({ homeVisits: { ...HOME, feeLabel: "$240" } });
+    fillAddress();
+    fillContact();
+    await pickSlot();
+    bookReply = { status: 200, body: { ok: true, pay: { clientSecret: "cs_secret_1", orderId: "order-1", paySeconds: 900 } } };
+    await book();
+  }
+
+  it("pays on our own page, with 15 minutes on the clock, when the payment form can load", async () => {
+    await reachPayStep();
+    expect(posted()).toMatchObject({ visit: "home", payment_ui: "elements" });
+    const step = payStep()!;
+    expect(step.dataset).toMatchObject({ order: "order-1", secret: "cs_secret_1" });
+    expect(Number(step.dataset.deadline) - Date.now()).toBe(900_000);
+    expect(step.textContent).toContain(`${RANGE} | ${STREET}`);
+    expect(step.textContent).toContain("$240");
+    expect(h.leave).not.toHaveBeenCalled();
+    expect(h.ga).not.toHaveBeenCalled();
+    expect(field("booking-postal")).toBeNull();
+  });
+
+  it("comes back to the form with everything still filled in when the customer changes details", async () => {
+    await reachPayStep();
+    await exitPayStep("back");
+    expect(payStep()).toBeNull();
+    expect(field("booking-postal").value).toBe("560123");
+    expect(submitButton().disabled).toBe(false);
+  });
+
+  it("asks for a new time when the 15 minutes ran out", async () => {
+    await reachPayStep();
+    const before = urls().length;
+    await exitPayStep("expired");
+    await settle(20);
+    expect(host.textContent).toContain("We've released the time you were holding. Pick a time to book again.");
+    expect(submitButton().disabled).toBe(true);
+    expect(urls().length).toBeGreaterThan(before);
+  });
+
+  it("uses Stripe's own page on the next try when the payment form could not load", async () => {
+    await reachPayStep();
+    await exitPayStep("failed");
+    fetchMock.mockClear();
+    bookReply = { status: 200, body: { ok: true, checkoutUrl: "https://pay.test/c/2" } };
+    await book();
+    expect(posted()).toMatchObject({ payment_ui: "hosted" });
+    expect(h.leave).toHaveBeenCalledWith("https://pay.test/c/2");
+  });
+
+  it("says so when the fee could not be checked", async () => {
+    await ready();
+    bookReply = { status: 503, body: { error: "x", code: "fee_unread" } };
+    await book();
+    expect(host.textContent).toContain("We couldn't check the home visit fee just now.");
+    expect(submitButton().disabled).toBe(false);
   });
 
   it("offers no link to Bookings to someone signed out", async () => {

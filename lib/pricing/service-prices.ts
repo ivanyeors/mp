@@ -75,16 +75,29 @@ export async function loadServiceFees(admin: SupabaseClient): Promise<ServiceFee
   return fees;
 }
 
-export async function readHomeVisitFee(admin: SupabaseClient): Promise<number | null> {
+export async function readHomeVisitPrice(admin: SupabaseClient): Promise<ServicePrice | null> {
   try {
-    const { data, error } = await admin.from("service_prices").select("msrp").eq("key", "home_visit").maybeSingle();
+    const { data, error } = await admin
+      .from("service_prices")
+      .select("msrp, cost_price, currency")
+      .eq("key", "home_visit")
+      .maybeSingle();
     if (error) throw new Error(error.message);
     const fee = Number(data?.msrp ?? 0);
-    return Number.isFinite(fee) && fee > 0 ? fee : 0;
+    const cost = data?.cost_price == null ? null : Number(data.cost_price);
+    return {
+      msrp: Number.isFinite(fee) && fee > 0 ? fee : 0,
+      costPrice: cost != null && Number.isFinite(cost) ? cost : null,
+      currency: (data?.currency as string | null | undefined) ?? "SGD",
+    };
   } catch (e) {
     console.error("[service-prices] the home visit fee could not be read:", e);
     return null;
   }
+}
+
+export async function readHomeVisitFee(admin: SupabaseClient): Promise<number | null> {
+  return (await readHomeVisitPrice(admin))?.msrp ?? null;
 }
 
 export async function loadHomeVisitFee(admin: SupabaseClient): Promise<number> {

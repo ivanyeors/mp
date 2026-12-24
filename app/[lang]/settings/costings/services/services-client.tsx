@@ -37,7 +37,7 @@ const CHARGED_WHEN: Record<ServiceKey, string> = {
   readjustment:
     "a re-adjustment isn't complimentary. It is the amount quoted to the customer when they book, and Staff collect it in person at the visit with a Staff order. It is never charged online.",
   home_visit:
-    "the pillow team customises a pillow at the customer's home. It is the amount quoted to the customer when they book, and Staff collect it in person at the visit with a Staff order. It is never charged online. $0 means there is no home visit fee.",
+    "the pillow team customises a pillow at the customer's home. The customer pays it online when they book, and the booking is confirmed once it is paid. The payment shows on the Orders page. $0 means there is no home visit fee, and customers book without paying.",
 };
 
 type Draft = {

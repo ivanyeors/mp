@@ -42,6 +42,30 @@ const events = [
   }),
 ];
 
+// PREVIEW_PAID_HOME_VISIT=1 adds the visit of fixtures/home-visit-paid.mjs: a home
+// visit 6 days out at 2 pm whose fee was paid online.
+if (process.env.PREVIEW_PAID_HOME_VISIT) {
+  events.push({
+    id: "ev-preview-paid-home-visit",
+    status: "confirmed",
+    summary: "Jamie Lim - Mpillow Customisation (Home visit)",
+    description:
+      "Name: Jamie Lim\nPhone: +6591230042\nEmail: jamie.lim@example.com\n\nHome visit\nHome visit fee: $240, paid online. Order #MP-20261224-0007",
+    location: "Blk 123 Example Street 4, #05-67, Singapore 560123",
+    start: { dateTime: daysOut(6, 14) },
+    end: { dateTime: daysOut(6, 17) },
+    attendees: [{ email: "jamie.lim@example.com", displayName: "Jamie Lim", responseStatus: "needsAction" }],
+    extendedProperties: {
+      private: {
+        mpVisit: "home",
+        mpPartySize: "1",
+        mpPay: "paid",
+        mpOrder: "00000000-0000-4000-8000-0000007a0001",
+      },
+    },
+  });
+}
+
 function calendar(url, method, body) {
   const id = decodeURIComponent(url.pathname.split("/events")[1]?.slice(1) ?? "");
   if (id) {

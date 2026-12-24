@@ -72,7 +72,7 @@ export default function slideInPages({ now, scenario }) {
         { key: "measurement_premium", msrp: 50, updated_at: at(30) },
         { key: "measurement_basic", msrp: 30, updated_at: at(30) },
         { key: "readjustment", msrp: 30, updated_at: at(30) },
-        { key: "home_visit", msrp: scenario === "home-visits-fee" ? 80 : 0, updated_at: at(30) },
+        { key: "home_visit", msrp: scenario === "home-visits-fee" ? 240 : 0, updated_at: at(30) },
       ],
       slide_in_page_publishes: [
         {

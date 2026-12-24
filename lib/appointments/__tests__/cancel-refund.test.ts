@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   telegram: vi.fn(async () => "sent"),
   allowed: false,
   sendCancel: vi.fn(async () => "wamid.out"),
+  noteFee: vi.fn(async () => false),
 }));
 
 vi.mock("@/lib/readjustment/lifecycle", () => ({ markReadjustmentCancelledByEvent: h.mark }));
@@ -21,6 +22,8 @@ vi.mock("@/lib/appointments/reminders-db", () => ({
 }));
 vi.mock("@/lib/appointments/remind", () => ({ sendOrRecord: async (_id: string, send: () => unknown) => send() }));
 vi.mock("@/lib/telegram/notify", () => ({ sendTelegram: h.telegram }));
+vi.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => "admin" }));
+vi.mock("@/lib/appointments/home-visit-payment", () => ({ notePaidHomeVisitCancelled: h.noteFee }));
 vi.mock("@/lib/appointments/whatsapp", () => ({ sendCancelMessage: h.sendCancel, withinServiceWindow: () => true }));
 
 const { cancelAppointment } = await import("@/lib/appointments/cancel");
@@ -54,6 +57,8 @@ beforeEach(() => {
   h.telegram.mockClear();
   h.allowed = false;
   h.sendCancel.mockClear();
+  h.noteFee.mockReset();
+  h.noteFee.mockResolvedValue(false);
 });
 
 describe("cancelAppointment and the re-adjustment refund", () => {
@@ -147,5 +152,21 @@ describe("cancelling a home visit", () => {
   it("already deleted by Staff: cancels the reminder without deleting again", async () => {
     expect((await cancelAppointment(visit(), on, { cause: "removed", within24h: true, now: NOW })).kind).toBe("cancelled");
     expect(h.deleteEvent).not.toHaveBeenCalled();
+  });
+
+  it("tells the order when a visit is cancelled, and says who cancelled it", async () => {
+    await cancelAppointment(visit(), on, { cause: "guest", within24h: true, now: NOW });
+    expect(h.noteFee).toHaveBeenLastCalledWith("admin", "ev-1", "customer", BOOKED);
+    await cancelAppointment(visit(), on, { cause: "removed", within24h: true, now: NOW });
+    expect(h.noteFee).toHaveBeenLastCalledWith("admin", "ev-1", "staff", BOOKED);
+  });
+
+  it("still cancels the visit when the order can't be told", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.noteFee.mockRejectedValue(new Error("down"));
+    h.telegram.mockClear();
+    expect((await cancelAppointment(visit(), on, { cause: "guest", within24h: true, now: NOW })).kind).toBe("cancelled");
+    expect(h.telegram).not.toHaveBeenCalled();
+    quiet.mockRestore();
   });
 });

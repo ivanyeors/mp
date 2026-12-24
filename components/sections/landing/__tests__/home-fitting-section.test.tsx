@@ -86,7 +86,7 @@ describe("home fitting on the home page", () => {
 
   it("states the amount when a fee is charged", () => {
     const out = html({ homeFitting: data(true, { fee: 80 }) });
-    expect(out).toContain("Home visit fee $80, paid in person at your visit.");
+    expect(out).toContain("Home visit fee $80, paid when you book.");
     expect(out).not.toContain("No call-out fee");
   });
 

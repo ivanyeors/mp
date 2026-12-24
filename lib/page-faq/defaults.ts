@@ -236,11 +236,11 @@ export const PAGE_FAQ_DEFAULTS: PageFaqDefaultSet[] = [
         content: {
           "en-US": {
             question: "How much does it cost?",
-            answer: "The measurement service costs {measurementPremium} for Premium, the same as in our studio. {homeVisitFeeLine} Fees are paid in person at the visit. Nothing is charged when you book.",
+            answer: "The measurement service costs {measurementPremium} for Premium, the same as in our studio, and is paid in person at the visit. {homeVisitFeeLine}",
           },
           "zh-CN": {
             question: "怎么收费？",
-            answer: "Premium 的量身服务费为 {measurementPremium}，与门店相同。{homeVisitFeeLine}费用在上门当天当面支付，预约时不收取任何费用。",
+            answer: "Premium 的量身服务费为 {measurementPremium}，与门店相同，在上门当天当面支付。{homeVisitFeeLine}",
           },
         },
       },
@@ -288,11 +288,11 @@ export const PAGE_FAQ_DEFAULTS: PageFaqDefaultSet[] = [
         content: {
           "en-US": {
             question: "Can I change or cancel my visit?",
-            answer: "You can change the date or time from [Account → Bookings](/account/bookings) until the day before. On the day, please message us.",
+            answer: "You can change the date or time from [Account → Bookings](/account/bookings) until the day before. On the day, please message us. There are no refunds on a home visit fee you've paid.",
           },
           "zh-CN": {
             question: "可以更改或取消预约吗？",
-            answer: "预约日的前一天之前，你可以在[账户 → 预约](/account/bookings)中更改日期或时间。当天如需更改，请发消息给我们。",
+            answer: "预约日的前一天之前，你可以在[账户 → 预约](/account/bookings)中更改日期或时间。当天如需更改，请发消息给我们。已支付的上门费不支持退款。",
           },
         },
       },

@@ -75,12 +75,45 @@ export function formatHomeAddress(address: HomeAddress): string {
   return [address.street, address.unit ?? "", `Singapore ${address.postalCode}`].map(oneLine).filter(Boolean).join(", ");
 }
 
-export function homeVisitNotes(address: HomeAddress, fee?: number): string[] {
+export const HOME_VISIT_PAY_PROP = "mpPay";
+
+export const HOME_VISIT_PAY_BY_PROP = "mpPayBy";
+
+export const HOME_VISIT_ORDER_PROP = "mpOrder";
+
+export type HomeVisitPayState = "none" | "awaiting" | "lapsed" | "paid";
+
+export function homeVisitPayState(
+  privateProps: Record<string, string> | null | undefined,
+  nowMs: number,
+): HomeVisitPayState {
+  const pay = privateProps?.[HOME_VISIT_PAY_PROP];
+  if (pay === "paid") return "paid";
+  if (pay !== "awaiting") return "none";
+  const payBy = Date.parse(privateProps?.[HOME_VISIT_PAY_BY_PROP] ?? "");
+  return Number.isFinite(payBy) && payBy > nowMs ? "awaiting" : "lapsed";
+}
+
+export function isUnpaidHomeVisit(state: HomeVisitPayState): boolean {
+  return state === "awaiting" || state === "lapsed";
+}
+
+export const HOME_VISIT_AWAITING_PREFIX = "Awaiting payment: ";
+
+export type HomeVisitFeeNote = { fee: number; state: "awaiting" | "paid"; orderNumber: string };
+
+const feeText = (fee: number) => `$${Number.isInteger(fee) ? fee : fee.toFixed(2)}`;
+
+export function homeVisitFeeLine(note: HomeVisitFeeNote): string {
+  return note.state === "paid"
+    ? `Home visit fee: ${feeText(note.fee)}, paid online. Order #${note.orderNumber}`
+    : `Home visit fee: ${feeText(note.fee)}, not paid yet. Order #${note.orderNumber}. This is a hold, not a booking. It clears itself if the fee isn't paid.`;
+}
+
+export function homeVisitNotes(address: HomeAddress, fee?: HomeVisitFeeNote): string[] {
   const lines = [HOME_VISIT_PLACE_LABEL];
   if (address.unit) lines.push(`Unit: ${oneLine(address.unit)}`);
   if (address.accessNotes) lines.push(`Access notes: ${oneLine(address.accessNotes)}`);
-  if (fee && fee > 0) {
-    lines.push(`Home visit fee: $${Number.isInteger(fee) ? fee : fee.toFixed(2)}, paid in person at the visit`);
-  }
+  if (fee && fee.fee > 0) lines.push(homeVisitFeeLine(fee));
   return lines;
 }

@@ -90,6 +90,12 @@ export function fakeSupabaseAdmin(db: FakeDb, opts: { maxRows?: number } = {}) {
       let range: [number, number] | null = null;
       const embedded = (row: Row, e: Embed): Row | null => (db[e.table] ?? []).find((o) => o.id === row[e.fk]) ?? null;
       const value = (row: Row, col: string): unknown => {
+        const arrow = col.indexOf("->>");
+        if (arrow >= 0) {
+          const json = row[col.slice(0, arrow)];
+          const found = json && typeof json === "object" ? (json as Row)[col.slice(arrow + 3)] : undefined;
+          return found == null ? undefined : String(found);
+        }
         const dot = col.indexOf(".");
         if (dot < 0) return row[col];
         const e = embeds.find((x) => x.alias === col.slice(0, dot));

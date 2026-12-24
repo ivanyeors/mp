@@ -153,7 +153,10 @@ describe("GET /api/appointments/slots — party", () => {
 });
 
 describe("GET /api/appointments/slots — visit=home", () => {
-  const ON = [{ key: "appointments_home_visits_enabled", value: "true" }];
+  const ON = [
+    { key: "appointments_home_visits_enabled", value: "true" },
+    { key: "appointments_home_visit_lead_days", value: "2" },
+  ];
   const minutes = (s: { startIso: string; endIso: string }) => (Date.parse(s.endIso) - Date.parse(s.startIso)) / 60_000;
 
   const ownVisit = {
@@ -196,6 +199,7 @@ describe("GET /api/appointments/slots — visit=home", () => {
   });
 
   it("still lists times to move the customer's own home visit while the service is off", async () => {
+    h.stored = [{ key: "appointments_home_visit_lead_days", value: "2" }];
     h.user = { email: "ada@example.com" };
     h.owned = ownVisit;
     h.freeBusy.mockResolvedValue([]);

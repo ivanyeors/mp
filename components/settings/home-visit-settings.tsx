@@ -40,7 +40,7 @@ const FIELDS: { field: NumberField; label: string; hint: string }[] = [
   {
     field: "homeVisitLeadDays",
     label: "Earliest booking (days ahead)",
-    hint: "How much notice you need. With 2, a customer booking on Monday can pick Wednesday or later. 0 allows the same day.",
+    hint: "How much notice you need. With 30, a customer booking on 1 November can pick 1 December or later. 0 allows the same day.",
   },
   {
     field: "homeVisitSeats",
@@ -257,7 +257,7 @@ export function HomeVisitSettings({
           <span className="font-medium text-foreground tabular-nums">
             {fee === null ? "not loaded" : fee > 0 ? `$${fee.toFixed(2)}` : "None"}
           </span>
-          . Any fee is paid in person at the visit, not online.{" "}
+          . A fee is paid online when the customer books, and shows on the Orders page.{" "}
           <Link href={feesHref} className="underline underline-offset-4">
             Edit in Costings → Service fees
           </Link>

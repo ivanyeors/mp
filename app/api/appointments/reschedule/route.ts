@@ -26,7 +26,7 @@ const REFUSED: Record<RescheduleRefusal, { status: number; error: string }> = {
   location_required: { status: 400, error: "Invalid request" },
   home_visit_place: {
     status: 409,
-    error: "A home visit stays at your home. To switch to a studio visit, cancel this one and book again, or message us.",
+    error: "A home visit stays at your home. To switch to a studio visit, please message us.",
   },
   taken: { status: 409, error: "That time was just taken. Please pick another." },
 };

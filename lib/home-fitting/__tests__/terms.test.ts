@@ -19,19 +19,20 @@ function shown(messages: typeof enUS, terms: Partial<HomeFittingTerms>): string 
 describe("home fitting copy", () => {
   it("says there is no call-out fee, and never $0, when the fee is 0", () => {
     const en = shown(enUS, { fee: 0 });
-    expect(en.match(/There's no call-out fee\./g)).toHaveLength(2);
+    expect(en.match(/There's no call-out fee, and nothing is charged when you book\./g)).toHaveLength(2);
     expect(en).not.toMatch(/\$0\b|home visit fee is/);
     const zh = shown(zhCN, { fee: 0 });
-    expect(zh.match(/不收上门费。/g)).toHaveLength(2);
+    expect(zh.match(/不收上门费，预约时不收取任何费用。/g)).toHaveLength(2);
     expect(zh).not.toMatch(/\$0\b/);
   });
 
   it("states the amount, and not that there is none, when a fee is charged", () => {
     const en = shown(enUS, { fee: 80 });
-    expect(en.match(/The home visit fee is \$80\./g)).toHaveLength(2);
+    expect(en.match(/The home visit fee is \$80\. You pay it online when you book, and that confirms your visit\./g)).toHaveLength(2);
     expect(en).not.toContain("no call-out fee");
+    expect(en).not.toContain("Nothing is charged");
     const zh = shown(zhCN, { fee: 80 });
-    expect(zh.match(/上门费为 \$80。/g)).toHaveLength(2);
+    expect(zh.match(/上门费为 \$80，预约时在线支付，付款后预约即确认。/g)).toHaveLength(2);
     expect(zh).not.toContain("不收上门费");
   });
 

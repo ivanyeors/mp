@@ -86,6 +86,7 @@ beforeEach(() => {
   m.settings = {
     appointments_whatsapp_enabled: "true",
     appointments_home_visits_enabled: "true",
+    appointments_home_visit_lead_days: "2",
     appointments_slot_offer_count: "10",
   };
   m.event = event("ev-home", at(8, 10), at(8, 12), { mpVisit: "home", mpPartySize: "2" }, {
