@@ -4,10 +4,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { isSavedAddress, SAVED_ROUTES } from "@/lib/routing/saved-routes";
 import { isPerRequestRoute } from "@/lib/routing/search-param-pages";
 
 const script = path.join(import.meta.dirname, "static-routes.mjs");
-const listed = [...readFileSync(script, "utf8").split("const PRERENDERED = [")[1]!.split("];")[0]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+const listed = SAVED_ROUTES;
 
 function guard(saved: string[], tags = "db:products", files: Record<string, string> = {}) {
   const build = mkdtempSync(path.join(tmpdir(), "static-routes-"));
@@ -75,20 +76,30 @@ describe("the build guard", () => {
 describe("the pages on disk", () => {
   const app = path.resolve(import.meta.dirname, "../../app");
   const perRequest = (file: string) => existsSync(file) && /^export const dynamic = "force-dynamic";?$/m.test(readFileSync(file, "utf8"));
-  const pages = readdirSync(path.join(app, "[lang]"), { recursive: true, encoding: "utf8" })
-    .filter((file) => path.basename(file) === "page.tsx" && !file.includes("@"))
-    .map((file) => path.dirname(file).split(path.sep).filter((part) => part !== "."))
-    .map((parts) => ({ parts, route: ["/[lang]", ...parts.filter((part) => !/^\(.*\)$/.test(part))].join("/") }));
+  const pages = readdirSync(app, { recursive: true, encoding: "utf8" })
+    .filter((file) => /^page\.(tsx|ts|jsx|js)$/.test(path.basename(file)) && !file.includes("@"))
+    .map((file) => ({ file, parts: path.dirname(file).split(path.sep).filter((part) => part !== ".") }))
+    .map(({ file, parts }) => ({ file, parts, route: `/${parts.filter((part) => !/^\(.*\)$/.test(part)).join("/")}` }));
 
-  const saysPerRequest = (parts: string[]) =>
-    perRequest(path.join(app, "[lang]", ...parts, "page.tsx")) ||
-    [...parts.keys(), parts.length].some((depth) => perRequest(path.join(app, "[lang]", ...parts.slice(0, depth), "layout.tsx")));
+  const saysPerRequest = (file: string, parts: string[]) =>
+    perRequest(path.join(app, file)) ||
+    [...parts.keys(), parts.length].some((depth) => ["tsx", "ts", "jsx", "js"].some((ext) => perRequest(path.join(app, ...parts.slice(0, depth), `layout.${ext}`))));
 
-  it.each(pages)("$route is on the saved list, or says it is made per request", ({ parts, route }) => {
-    const sides = { saved: listed.includes(route), perRequest: saysPerRequest(parts) || isPerRequestRoute(route.slice("/[lang]".length)) };
-    expect(sides, 'a page that depends on who asks says `export const dynamic = "force-dynamic"`; one that does not goes in PRERENDERED in static-routes.mjs').toEqual(
+  it.each(pages)("$route is on the saved list, or says it is made per request", ({ file, parts, route }) => {
+    const sides = { saved: listed.includes(route), perRequest: saysPerRequest(file, parts) || isPerRequestRoute(route.replace("/[lang]", "")) };
+    expect(sides, 'a page that depends on who asks says `export const dynamic = "force-dynamic"`; one that does not goes in lib/routing/saved-routes.json').toEqual(
       sides.saved ? { saved: true, perRequest: false } : { saved: false, perRequest: true },
     );
+  });
+
+  it("covers the pages outside the languages too", () => {
+    expect(pages.map(({ route }) => route)).toEqual(expect.arrayContaining(["/auth/confirm", "/dev/email-preview", "/[lang]/shop"]));
+  });
+
+  it.each(pages.filter(({ route }) => route.startsWith("/[lang]") && !route.endsWith("/[...rest]")))("a browser tells from an address whether $route is saved", ({ route }) => {
+    const pathname = route.replace("[lang]", "en-sg").replace(/\[\w+\]/g, "some-value");
+    if (isPerRequestRoute(route.replace("/[lang]", ""))) return;
+    expect(isSavedAddress({ pathname, search: "" })).toBe(listed.includes(route));
   });
 
   it("has a page for every address on the saved list", () => {

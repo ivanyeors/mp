@@ -29,11 +29,7 @@ const TSX = path.join(ROOT, "node_modules/.bin/tsx");
 // inserts and deletes `landing_sections` rows: point --live at the database
 // you mean. explore-resize drives Chromium against the preview app
 // (`.claude/skills/preview/preview start`), or EXPLORE_URL, and so does
-// section-tree-fit, which also resets the preview's sample data. saved-pages
-// runs freshness.mjs, static-pages-browser.mjs, staff-edit-browser.mjs and
-// tab-copy-browser.mjs against a production build on the preview's database
-// (SAVED_PAGES_URL, SAVED_PAGES_DB_URL). It makes that database fail and writes
-// to it, so run it by its name, not beside the others.
+// section-tree-fit, which also resets the preview's sample data.
 const LIVE = new Set([
   "app/[lang]/mp-config/configurator-page-faq.check.ts",
   "app/[lang]/shop/[slug]/pdp-page-faq.check.ts",
@@ -70,8 +66,13 @@ const LIVE = new Set([
   "scripts/perf/saved-pages.check.ts",
 ]);
 
-// One check that runs four browser and database scripts, one after the other.
-const LONGER_MS = new Map([["scripts/perf/saved-pages.check.ts", 15 * 60_000]]);
+// saved-pages runs freshness.mjs, static-pages-browser.mjs, staff-edit-browser.mjs
+// and tab-copy-browser.mjs against a production build on the preview's database.
+// It writes to that database and makes it fail, so it runs after the others, by
+// itself, and only where both addresses are given.
+const SAVED_PAGES = "scripts/perf/saved-pages.check.ts";
+const SAVED_PAGES_LIMIT_MS = 20 * 60_000;
+const hasSavedPages = Boolean(process.env.SAVED_PAGES_URL && process.env.SAVED_PAGES_DB_URL);
 
 // These need a Postgres with every migration applied, named by
 // CRM_CHECK_DATABASE_URL. The sql job in CI (and
@@ -108,7 +109,8 @@ function checksFor(file) {
 const wanted = [...new Set(named.length ? named.flatMap(checksFor) : allChecks())];
 const skipped = live ? [] : wanted.filter((f) => LIVE.has(f));
 const noDb = hasDb ? [] : wanted.filter((f) => NEEDS_DB.has(f));
-const run = wanted.filter((f) => (live || !LIVE.has(f)) && (hasDb || !NEEDS_DB.has(f)));
+const noSavedPages = live && !hasSavedPages && wanted.includes(SAVED_PAGES);
+const run = wanted.filter((f) => (live || !LIVE.has(f)) && (hasDb || !NEEDS_DB.has(f)) && !(noSavedPages && f === SAVED_PAGES));
 
 if (!existsSync(TSX)) {
   console.error("checks: node_modules/.bin/tsx is missing. Run `pnpm install` first.");
@@ -116,6 +118,7 @@ if (!existsSync(TSX)) {
 }
 function reportSkipped() {
   for (const f of noDb) console.log(`SKIPPED ${f}: needs CRM_CHECK_DATABASE_URL (./scripts/check-dropped-filter-sql.sh runs it)`);
+  if (noSavedPages) console.log(`SKIPPED ${SAVED_PAGES}: needs SAVED_PAGES_URL (a production build) and SAVED_PAGES_DB_URL (the preview database it reads)`);
 }
 
 if (run.length === 0) {
@@ -131,7 +134,7 @@ function runOne(file) {
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
-    const limit = LONGER_MS.get(file) ?? 120_000;
+    const limit = file === SAVED_PAGES ? SAVED_PAGES_LIMIT_MS : 120_000;
     const timer = setTimeout(() => child.kill("SIGKILL"), limit);
     child.on("close", (code, signal) => {
       clearTimeout(timer);
@@ -140,13 +143,15 @@ function runOne(file) {
   });
 }
 
-const queue = [...run];
+const queue = run.filter((f) => f !== SAVED_PAGES);
 const results = [];
 await Promise.all(
-  Array.from({ length: Math.min(availableParallelism(), 6, run.length) }, async () => {
+  Array.from({ length: Math.min(availableParallelism(), 6, queue.length) }, async () => {
     while (queue.length) results.push(await runOne(queue.shift()));
   }),
 );
+
+if (run.includes(SAVED_PAGES)) results.push(await runOne(SAVED_PAGES));
 
 const failed = results.filter((r) => !r.ok).sort((a, b) => a.file.localeCompare(b.file));
 for (const r of failed) {
@@ -157,6 +162,7 @@ reportSkipped();
 console.log(
   `\nchecks: ${results.length - failed.length} passed, ${failed.length} failed` +
     (skipped.length ? `, ${skipped.length} skipped (need --live)` : "") +
-    (noDb.length ? `, ${noDb.length} skipped (need a database)` : ""),
+    (noDb.length ? `, ${noDb.length} skipped (need a database)` : "") +
+    (noSavedPages ? ", 1 skipped (needs a production build)" : ""),
 );
 process.exit(failed.length ? 1 : 0);

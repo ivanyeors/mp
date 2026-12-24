@@ -16,6 +16,7 @@
 //                                      500, 429, 503 and timeout as a real one words
 //                                      them, hang (no answer, then the line drops), or
 //                                      slow (the right answer, after a second)
+//   GET  /__preview/asked?for=text       whether a recent table read had this text in its address
 //   GET  /__preview/notes?since=n       warnings since the n-th (missing rows, RPCs)
 
 import { createServer } from "node:http";
@@ -381,6 +382,7 @@ const FAILURES = {
   slow: null,
 };
 let failing = "off";
+const asked = [];
 
 function fail(req, res) {
   const answer = FAILURES[failing];
@@ -406,6 +408,7 @@ const server = createServer(async (req, res) => {
       const u = findUser(url.searchParams.get("email"));
       return u ? send(res, 200, sessionFor(u)) : send(res, 404, { message: `no fixture user ${url.searchParams.get("email")}` });
     }
+    if (p === "/__preview/asked") return send(res, 200, { asked: asked.some((address) => address.includes(url.searchParams.get("for") || "\0")) });
     if (p === "/__preview/notes") return send(res, 200, notes.slice(Number(url.searchParams.get("since") ?? 0)));
     if (p === "/__preview/fail") {
       const mode = url.searchParams.get("mode") ?? "off";
@@ -413,6 +416,7 @@ const server = createServer(async (req, res) => {
       failing = mode;
       return send(res, 200, { failing });
     }
+    if (p.startsWith("/rest/v1/") && asked.push(req.url) > 200) asked.shift();
     if (failing !== "off" && p.startsWith("/rest/v1/")) {
       const slow = failing === "slow";
       if (slow || failing === "hang") await new Promise((r) => setTimeout(r, 1000));

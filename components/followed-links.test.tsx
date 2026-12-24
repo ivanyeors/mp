@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from "react";
+import { act, StrictMode, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const at = vi.hoisted(() => ({ pathname: "/en-sg/shop", refresh: vi.fn() }));
+const at = vi.hoisted(() => ({ pathname: "/en-sg/shop", refresh: vi.fn(), loadAgain: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => at.pathname, useRouter: () => at }));
 
-import { AskAgainOnArrival } from "@/components/ask-again-on-arrival";
 import { FollowedLinks } from "@/components/followed-links";
 import { SkeletonOnClick } from "@/components/skeletons/skeleton-on-click";
-import { takeArrivalByLink } from "@/lib/routing/followed-link";
+import { failedPageMarker, type FailedPage } from "@/lib/routing/failed-page";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -19,10 +18,12 @@ const skeleton = () => document.querySelector("[data-page-skeleton]");
 const render = () =>
   act(() =>
     root.render(
-      <FollowedLinks>
-        <SkeletonOnClick />
-        {page}
-      </FollowedLinks>,
+      <StrictMode>
+        <FollowedLinks loadAgain={at.loadAgain}>
+          <SkeletonOnClick />
+          {page}
+        </FollowedLinks>
+      </StrictMode>,
     ),
   );
 
@@ -42,7 +43,7 @@ const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 beforeEach(() => {
   vi.useFakeTimers();
   at.refresh.mockClear();
-  takeArrivalByLink();
+  at.loadAgain.mockClear();
   root = createRoot(document.body.appendChild(document.createElement("div")));
   open("/en-sg/shop", null);
 });
@@ -134,51 +135,157 @@ describe("a page that shows a failure", () => {
     vi.stubGlobal("fetch", answer);
   });
   afterEach(() => vi.unstubAllGlobals());
-  const waitForAnswer = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-  const failed = () => open("/en-sg/shop/travel-pouch", <AskAgainOnArrival />);
 
-  it("asks the server again, once, when a link led to it, after the second the server keeps a failure", async () => {
-    click(POUCH);
-    failed();
-    await waitForAnswer(1000);
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const show = (address: string, kind: FailedPage | null) => open(address, kind ? <p key={address} {...failedPageMarker(kind)} /> : <p key={address} />);
+  const link = (address: string) => `<a href="${address}">Go</a>`;
+  const back = async (address: string, kind: FailedPage | null) => {
+    window.history.replaceState(null, "", address);
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    show(address, kind);
+    await pass(100);
+  };
+  const openedByAddress = (address: string, kind: FailedPage) => {
+    act(() => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    show(address, kind);
+  };
+  function clickOnShownPage(address: string) {
+    const inPage = document.createElement("a");
+    inPage.href = address;
+    inPage.addEventListener("click", (event) => event.preventDefault());
+    document.querySelector("p")!.append(inPage);
+    act(() => inPage.click());
+  }
+
+  it("is asked for once more when a link led to it, after the second the server keeps a failure", async () => {
+    click(link("/en-sg/shop"), "a");
+    open("/en-sg/faq", null);
+    click(link("/en-sg/shop"), "a");
+    show("/en-sg/shop", "error");
+    await pass(1000);
     expect(answer).not.toHaveBeenCalled();
-    await waitForAnswer(1000);
+    await pass(1000);
+    expect(answer).toHaveBeenCalledTimes(1);
     expect(at.refresh).toHaveBeenCalledTimes(1);
-    render();
-    await waitForAnswer(60_000);
+    await pass(120_000);
+    expect(answer).toHaveBeenCalledTimes(1);
     expect(at.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("loads the document when a page that was not found is there now: Next keeps its not-found page through a refresh", async () => {
-    const reload = vi.fn();
+  it("is loaded again when it was not found and is there now: Next keeps its not-found page through a refresh", async () => {
     click(POUCH);
-    open("/en-sg/shop/travel-pouch", <AskAgainOnArrival notFoundPage reload={reload} />);
-    await waitForAnswer(2000);
-    expect(reload).toHaveBeenCalledTimes(1);
+    show("/en-sg/shop/travel-pouch", "not-found");
+    await pass(2000);
+    expect(at.loadAgain).toHaveBeenCalledTimes(1);
     expect(at.refresh).not.toHaveBeenCalled();
   });
 
-  it("leaves a page that really is not found alone: Next would load the whole document again", async () => {
+  it("is left alone when the server still has no such page", async () => {
     answer.mockResolvedValue({ ok: false });
     click(POUCH);
-    failed();
-    await waitForAnswer(60_000);
+    show("/en-sg/shop/travel-pouch", "not-found");
+    await pass(120_000);
     expect(answer).toHaveBeenCalledTimes(1);
+    expect(at.loadAgain).not.toHaveBeenCalled();
     expect(at.refresh).not.toHaveBeenCalled();
   });
 
-  it("does not when it was opened by its address, so it cannot ask for ever", () => {
-    failed();
-    wait(60_000);
+  it.each([
+    ["/en-sg/settings/campaigns/gone", "/en-sg/settings/campaigns"],
+    ["/en-sg/account/orders/gone", "/en-sg/shop/cart"],
+    ["/en-sg/shop/gone?variant=v1", "/en-sg/shop/cart"],
+    ["/en-sg/nope", "/en-sg/shop/cart"],
+  ])(
+    "is taken at its word at %s, which no saved copy answers",
+    async (address, next) => {
+      click(link(address));
+      show(address, "not-found");
+      await pass(120_000);
+      clickOnShownPage(next);
+      show(next, null);
+      await pass(120_000);
+      expect(answer).not.toHaveBeenCalled();
+      expect(at.loadAgain).not.toHaveBeenCalled();
+      expect(at.refresh).not.toHaveBeenCalled();
+    },
+  );
+
+  it("empties the tab's copies when it is left by a link, once the next page is open", async () => {
+    show("/en-sg/shop/travel-pouch", "not-found");
+    clickOnShownPage("/en-sg/shop");
+    await pass(500);
+    expect(at.refresh).not.toHaveBeenCalled();
+    show("/en-sg/shop", null);
+    await pass(100);
+    expect(at.refresh).toHaveBeenCalledTimes(1);
+    await pass(120_000);
+    expect(at.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("empties nothing when a page that is really gone is left: the server is asked, and still has no such page", async () => {
+    answer.mockResolvedValue({ ok: false });
+    openedByAddress("/en-sg/shop/travel-pouch", "not-found");
+    await back("/en-sg/shop", null);
+    await pass(120_000);
+    expect(answer.mock.calls).toEqual([["/en-sg/shop/travel-pouch", { method: "HEAD" }]]);
     expect(at.refresh).not.toHaveBeenCalled();
   });
 
-  it("empties the tab's copies when it is left, before it asked or without asking", () => {
-    failed();
-    open("/en-sg/shop", null);
+  it("empties them at a later move when the server was still failing at the first", async () => {
+    answer.mockResolvedValueOnce({ ok: false });
+    openedByAddress("/en-sg/shop/travel-pouch", "not-found");
+    await back("/en-sg/shop", null);
+    expect(at.refresh).not.toHaveBeenCalled();
+    clickOnShownPage("/en-sg/faq");
+    show("/en-sg/faq", null);
+    await pass(100);
     expect(at.refresh).toHaveBeenCalledTimes(1);
-    wait(60_000);
+  });
+
+  it("empties them without asking when it was the shop's error, which answers 200", async () => {
+    openedByAddress("/en-sg/shop", "error");
+    await back("/en-sg/faq", null);
+    expect(answer).not.toHaveBeenCalled();
     expect(at.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("hears Back before Next does on every page: Chrome calls the listeners in the order they were added, and Next's takes the page away", async () => {
+    const nextTakesPageAway = () => show("/en-sg/shop", null);
+    window.addEventListener("popstate", nextTakesPageAway);
+    click(POUCH);
+    show("/en-sg/shop/travel-pouch", "not-found");
+    await pass(100);
+    window.history.replaceState(null, "", "/en-sg/shop");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    window.removeEventListener("popstate", nextTakesPageAway);
+    await pass(100);
+    expect(at.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("empties them when it is left by Back", async () => {
+    openedByAddress("/en-sg/shop/travel-pouch", "not-found");
+    await back("/en-sg/shop", null);
+    expect(at.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["Back, though a link was followed before", async () => {
+      click(link("/en-sg/shop/cart"));
+      show("/en-sg/shop/cart", null);
+      await pass(5000);
+      await back("/en-sg/shop/travel-pouch", "not-found");
+    }],
+    ["its address", async () => show("/en-sg/shop/travel-pouch", "not-found")],
+    ["a link to a place on the same page", async () => {
+      show("/en-sg/shop/travel-pouch", "not-found");
+      clickOnShownPage("/en-sg/shop/travel-pouch#reviews");
+    }],
+  ])("is not asked for again when what led to it was %s", async (_name, arrive) => {
+    await arrive();
+    await pass(120_000);
+    expect(answer).not.toHaveBeenCalled();
+    expect(at.refresh).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * Holds a build to the list of pages meant to be saved for every visitor.
+ * Holds a build to lib/routing/saved-routes.json, the pages meant to be saved for every visitor.
  * `pnpm build` runs it after `next build`, so it guards the Vercel build too:
  *
  *   node scripts/perf/static-routes.mjs [build folder, .next by default]
@@ -18,37 +18,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-const PRERENDERED = [
-  "/[lang]",
-  "/[lang]/[...rest]",
-  "/[lang]/ambassadors",
-  "/[lang]/appointments",
-  "/[lang]/articles",
-  "/[lang]/blog",
-  "/[lang]/blog/[slug]",
-  "/[lang]/bolster",
-  "/[lang]/faq",
-  "/[lang]/guides/[topic]",
-  "/[lang]/guides/pillow-size",
-  "/[lang]/mp-care",
-  "/[lang]/mpillow-basic",
-  "/[lang]/mpillow-premium",
-  "/[lang]/our-partners",
-  "/[lang]/points",
-  "/[lang]/privacy-policy",
-  "/[lang]/shipping-refund-policies",
-  "/[lang]/shop",
-  "/[lang]/shop/[slug]",
-  "/[lang]/shop/cart",
-  "/[lang]/sunburst-demo",
-  "/[lang]/support",
-  "/[lang]/terms-of-service",
-];
-
 /** Saved, but not pages of the site. */
 const FILES = ["/_global-error", "/_not-found", "/apple-splash/[file]", "/favicon.ico", "/manifest.webmanifest", "/robots.txt", "/sitemap.xml"];
 
 const root = path.resolve(import.meta.dirname, "../..");
+const PRERENDERED = JSON.parse(readFileSync(path.join(root, "lib/routing/saved-routes.json"), "utf8"));
 const build = path.resolve(process.argv[2] ?? path.join(root, ".next"));
 const manifest = JSON.parse(readFileSync(path.join(build, "prerender-manifest.json"), "utf8"));
 const saved = [...new Set([...Object.entries(manifest.routes).map(([address, r]) => r.srcRoute ?? address), ...Object.keys(manifest.dynamicRoutes)])].sort();
@@ -61,7 +35,7 @@ const pages = saved.filter((r) => !FILES.includes(r) && !isPicture(r));
 const slower = PRERENDERED.filter((r) => !saved.includes(r)).map((r) => `${r} is rendered on every visit`);
 const problems = pages
   .filter((r) => !PRERENDERED.includes(r))
-  .map((r) => `${r} is saved, so every visitor would be shown the same copy: give it \`dynamic = "force-dynamic"\`, or add it to this list if nothing on it depends on who asks`);
+  .map((r) => `${r} is saved, so every visitor would be shown the same copy: give it \`dynamic = "force-dynamic"\`, or add it to lib/routing/saved-routes.json if nothing on it depends on who asks`);
 
 const source = readFileSync(path.join(root, "lib/cache/public-tables.ts"), "utf8");
 const listed = new Set([...source.slice(source.indexOf("PUBLIC_TABLES"), source.indexOf("]);")).matchAll(/"(\w+)"/g)].map((m) => m[1]));

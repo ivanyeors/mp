@@ -6,7 +6,8 @@
  *
  *   node scripts/perf/tab-copy-browser.mjs <app origin> <preview database origin>
  *
- * Run against a production build on the preview's stand-in database.
+ * Run against a production build on the preview's stand-in database, or against
+ * `next dev`, where React mounts everything twice and no page is saved.
  */
 import { createRequire } from "node:module";
 import { signedInCookies } from "./preview-session.mjs";
@@ -48,11 +49,13 @@ async function blip(name, { start, toFailure, failure, leave, back, real, recove
   const page = await context.newPage();
   try {
     await dropShop();
-    const saved = (await fetch(app + start)).headers.has("x-nextjs-cache");
+    const { headers } = await fetch(app + start);
+    // `next dev` names a cache it does not use.
+    const saved = headers.has("x-nextjs-cache") && !/no-store|no-cache/.test(headers.get("cache-control") ?? "");
     if (saved) await database("500");
-    await page.goto(app + start, { waitUntil: "networkidle" });
+    await page.goto(app + start, { waitUntil: "load", timeout: 90_000 });
     if (!saved) await database("500");
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
     await toFailure(page);
     await failure(page).waitFor({ timeout: 15_000 });
     // "later" outlasts the one time the page asks again by itself.
@@ -62,10 +65,12 @@ async function blip(name, { start, toFailure, failure, leave, back, real, recove
     await leave(page);
     await page.waitForTimeout(1500);
     await back(page);
-    await page.waitForTimeout(2500);
+    let flashed = false;
+    for (const until = Date.now() + 2500; Date.now() < until; await page.waitForTimeout(50)) flashed ||= await failure(page).isVisible();
     const shown = (await real(page).isVisible()) && !(await failure(page).isVisible());
-    if (!shown) failed++;
-    console.log(`${shown ? "ok  " : "FAIL"} ${name}: ${shown ? "the real page is shown" : "STILL the fallback"}`);
+    const ok = shown && !(back === openProduct || back === openShop ? flashed : false);
+    if (!ok) failed++;
+    console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${!shown ? "STILL the fallback" : ok ? "the real page is shown" : "the fallback was seen first"}`);
   } catch (e) {
     failed++;
     console.log(`FAIL ${name}: ${e.message.split("\n")[0]}`);
@@ -82,25 +87,81 @@ const product404 = { start: "/en-sg/shop", toFailure: openProduct, failure: noPr
 await blip("a product's 404, left by its own link and opened again", { ...product404, leave: openShop });
 await blip("a product's 404, left by Back and opened again", { ...product404, leave: goBack });
 
-{
-  const page = await browser.newPage();
-  await page.goto(`${app}/en-sg/shop`, { waitUntil: "networkidle" });
-  let loads = 0;
-  page.on("request", (request) => request.resourceType() === "document" && (loads += 1));
-  await page.evaluate(() => window.next.router.prefetch("/en-sg/shop/gone-item"));
+/** Follow a link the page is given for this, as if it had one there, the way next/link follows its own. */
+const followInvented = (href) => async (page) => {
+  await page.evaluate((to) => window.next.router.prefetch(to), href);
   await page.waitForTimeout(1000);
-  await page.evaluate(() => {
-    const link = document.querySelector('a[href="/en-sg/shop/accessory"]');
-    link.addEventListener("click", (event) => { event.preventDefault(); window.next.router.push("/en-sg/shop/gone-item"); }, { once: true, capture: true });
+  await page.evaluate((to) => {
+    const link = document.createElement("a");
+    link.href = to;
+    link.textContent = to;
+    link.addEventListener("click", (event) => { event.preventDefault(); window.next.router.push(to); });
+    (document.querySelector("main") ?? document.querySelector(".app-dock")).append(link);
     link.click();
-  });
-  await noProduct(page).waitFor({ timeout: 15_000 });
-  await page.waitForTimeout(4000);
-  const quiet = loads === 0 && (await noProduct(page).isVisible());
-  if (!quiet) failed++;
-  console.log(`${quiet ? "ok  " : "FAIL"} a product that is really gone says so, and the page is not loaded again (${loads} loads)`);
-  await page.close();
+    link.remove();
+  }, href);
+};
+
+/**
+ * A 404 that is true: nothing is loaded or fetched again. Where a saved copy could
+ * be wrong the server may be asked (a HEAD): once when a link led there (`asks`),
+ * and once when it is left (`asksOnLeaving`).
+ */
+async function really404(name, { start, missing, says, asks, asksOnLeaving = asks, before = async () => {}, follow = followInvented(missing), signedIn = false }) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  if (signedIn) await context.addCookies((await signedInCookies(db, "owner@preview.local")).map((c) => ({ ...c, url: app })));
+  const page = await context.newPage();
+  try {
+    await page.goto(app + start, { waitUntil: "load", timeout: 90_000 });
+    await page.waitForTimeout(3000);
+    await before(page);
+    const seen = { loads: 0, asked: 0, fetched: 0 };
+    page.on("request", (request) => {
+      const headers = request.headers();
+      if (request.resourceType() === "document") seen.loads += 1;
+      if (request.method() === "HEAD") seen.asked += 1;
+      if (headers.rsc && !headers["next-router-prefetch"]) seen.fetched += 1;
+    });
+    await follow(page);
+    await page.getByText(says).first().waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(4000);
+    const there = { ...seen };
+    const still = await page.getByText(says).first().isVisible();
+    await page.goBack();
+    await page.getByText(says).first().waitFor({ state: "detached", timeout: 10_000 });
+    await page.waitForTimeout(2000);
+    const emptied = seen.fetched - there.fetched;
+    const ok = still && seen.loads === 0 && there.fetched <= 1 && there.asked === (asks ? 1 : 0) && seen.asked - there.asked === (asksOnLeaving ? 1 : 0) && emptied === 0;
+    if (!ok) failed++;
+    console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${seen.loads} loads, asked ${there.asked} times there and ${seen.asked - there.asked} on leaving, ${emptied} fetched again`);
+  } catch (e) {
+    failed++;
+    console.log(`FAIL ${name}: ${e.message.split("\n")[0]}`);
+  } finally {
+    await context.close();
+  }
 }
+
+await really404("a product that is really gone (a saved page)", { start: "/en-sg/shop", missing: "/en-sg/shop/gone-item", says: "Product Not Found", asks: true });
+await really404("a campaign that is not there (Admin Panel)", { start: "/en-sg/settings/campaigns", missing: "/en-sg/settings/campaigns/00000000-0000-4000-8000-00000000dead", says: "Page Not Found", asks: false, signedIn: true });
+await really404("an order that is not there (a customer's own page)", { start: "/en-sg/account/orders", missing: "/en-sg/account/orders/NOPE-1", says: "Page Not Found", asks: false, signedIn: true });
+await really404("a variant of a product that is not there (made per request)", { start: "/en-sg/shop", missing: "/en-sg/shop/gone-item?variant=x", says: "Product Not Found", asks: false });
+await really404("an address the site does not have", { start: "/en-sg/shop", missing: "/en-sg/nope", says: "Page Not Found", asks: false });
+await really404("a product that is really gone, reached again by Back", {
+  start: "/en-sg/shop",
+  says: "Product Not Found",
+  asks: false,
+  asksOnLeaving: true,
+  before: async (page) => {
+    await followInvented("/en-sg/shop/gone-item")(page);
+    await noProduct(page).waitFor();
+    await page.waitForTimeout(3000);
+    await followInvented("/en-sg/shop/cart")(page);
+    await page.waitForFunction(() => location.pathname === "/en-sg/shop/cart");
+    await page.waitForTimeout(2000);
+  },
+  follow: goBack,
+});
 await blip("a product's 404 whose database is back as it opens, with nothing pressed", { ...product404, recovers: "at once", leave: async () => {}, back: async () => {} });
 
 const shopDown = { start: "/en-sg/nope", toFailure: openShop, failure: shopError, real: productCard, back: openShop };

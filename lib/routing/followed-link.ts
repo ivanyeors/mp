@@ -9,15 +9,3 @@ export function linkFollowedInTab(click: Click): HTMLAnchorElement | null {
   if (link.hasAttribute("download") || (link.target !== "" && link.target !== "_self")) return null;
   return link;
 }
-
-let arrivingByLink = false;
-
-export function noteLinkFollowed(): void {
-  arrivingByLink = true;
-}
-
-export function takeArrivalByLink(): boolean {
-  const arrived = arrivingByLink;
-  arrivingByLink = false;
-  return arrived;
-}

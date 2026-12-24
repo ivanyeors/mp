@@ -29,7 +29,7 @@ seconds after it was made.
   build does the same, and passes. This also replaces the last good page when
   the 60-second refresh is what failed, as a page rendered per visit did.
 - `pnpm build` ends with `scripts/perf/static-routes.mjs`. It fails the build
-  when a route not on its list is saved, because that route may show one
+  when a route not in `lib/routing/saved-routes.json` is saved, because that route may show one
   person's data. A listed route that went per request is a warning.
   `static-routes.test.ts` holds every page on disk to the same list without a
   build.
@@ -41,15 +41,21 @@ seconds after it was made.
 - A browser tab keeps its own copy of a saved page it fetched, for 30 seconds:
   the least Next accepts (`staleTimes.static`). `components/followed-links.tsx`
   empties those copies when Staff follow a link out of the Admin Panel, so they
-  see their edit. A page that shows a failure (a 404, the shop's error, an empty
-  blog) holds `AskAgainOnArrival`: it asks the server once more after the second the
-  server keeps a failure, and empties the copies when the page is left.
+  see their edit. The failure pages (a 404, the shop's error, an empty blog)
+  carry a marker. When a link followed in this tab leads to one at a saved
+  address (`lib/routing/saved-routes.ts`), `lib/routing/failed-page.ts` asks the
+  server once more, after the second the server keeps a failure. When one at a
+  saved address is left, by a link or by Back, it empties the copies once the
+  next page is open: at once for an error, and for a 404 only if the server now
+  has that page. A 404 on a page made per request is always true and
+  gets neither. Back and Forward show what the tab last showed, however old,
+  as they did before pages were saved.
 
 ## To make another page saved
 
 1. Remove what reads the request, or move it into the browser.
 2. If a query string changes it, add the parameter and a per-request route.
-3. Add the route to `scripts/perf/static-routes.mjs`, build, and run it. It
+3. Add the route to `lib/routing/saved-routes.json`, and build. The guard
    names any table missing from `public-tables.ts`.
 4. Views and database functions go in the maps there; `public-tables.check.ts`
    holds them to the migrations.
@@ -67,7 +73,8 @@ seconds after it was made.
 - The one-second limit is set on a store inside Next, which has no public way to
   do it. `lib/supabase/next-version.check.ts` fails on a Next version that
   `freshness.mjs` has not passed on.
-- `pnpm checks --live scripts/perf/saved-pages.check.ts` proves this against a
+- `pnpm checks --live scripts/perf/saved-pages.check.ts`, given `SAVED_PAGES_URL`
+  and `SAVED_PAGES_DB_URL`, proves this against a
   production build on the preview's database. It runs the four scripts:
   `freshness.mjs`, `static-pages-browser.mjs`, `staff-edit-browser.mjs` and
   `tab-copy-browser.mjs`.

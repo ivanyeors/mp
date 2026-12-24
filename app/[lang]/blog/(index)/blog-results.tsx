@@ -1,9 +1,9 @@
-import { AskAgainOnArrival } from "@/components/ask-again-on-arrival";
 import { getBlogPostsFromDb, type BlogPost } from "@/lib/blogs";
 import Link from "next/link";
 import Image from "next/image";
 import type { Locale } from "@/lib/i18n/locales";
 import { withLocale } from "@/lib/i18n/routing";
+import { failedPageMarker } from "@/lib/routing/failed-page";
 import { resolveMetaDescription } from "@/lib/seo";
 import { BLOG_CATEGORIES, blogCategory, matchesBlogLabel } from "@/lib/blog-categories";
 
@@ -158,9 +158,8 @@ export async function BlogResults({ locale, q = "", activeLabel = "" }: { locale
 
     if (allPosts.length === 0) {
         return (
-            <p className="text-center text-muted-foreground text-lg py-20">
+            <p {...failedPageMarker("error")} className="text-center text-muted-foreground text-lg py-20">
                 No blog posts yet. Check back soon!
-                <AskAgainOnArrival />
             </p>
         );
     }
