@@ -38,24 +38,95 @@ const topOf = (page: Page, id: string) =>
   page.evaluate((slug) => Math.round(document.getElementById(slug)!.getBoundingClientRect().top), id);
 const sheet = (page: Page) => page.locator('[role="dialog"][data-state="open"]');
 
+const notice = (page: Page) => page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Reload page" }) });
+
 const AMBASSADORS = 'main #ambassadors [data-slot="sheet-trigger"]';
 
-async function ambassadorsChunk(): Promise<string> {
-  const page = await browser.newPage(DESKTOP);
-  const scripts: Promise<string | null>[] = [];
-  await open(page);
-  page.on("response", (r) => {
-    if (r.url().includes("/_next/static/chunks/")) {
-      scripts.push(r.text().then((t) => (t.includes('"AmbassadorsSheet"') ? r.url() : null), () => null));
+const POPUPS = {
+  "size-matters": "SizeMattersSheet",
+  ambassadors: "AmbassadorsSheet",
+  "mpillow-basic": "BasicMpillowLearnMoreSheet",
+  "mpillow-premium": "PremiumLearnMoreSheet",
+  mbolster: "MbolsterLearnMoreSheet",
+};
+const POPUP_PATH: Record<string, string> = { "size-matters": "/guides/pillow-size", mbolster: "/bolster" };
+const TEXT_IN_WARMED_UP_PARTS = [...Object.values(POPUPS), "BubbleMenu", "BookAppointmentDialog", "ModeToggleMenu"].map((name) => `"${name}"`).concat("/api/support");
+const HEAVY = { gsap: "GreenSock", "react-markdown": "mdast" };
+const WARM_UP_AFTER_LOAD_MS = 2000;
+
+const chunkUrl = (name: string) => new URL(`/_next/static/chunks/${name}`, URL_HOME).href;
+const isChunkUrl = (url: URL) => /\/_next\/static\/chunks\/.+\.js$/.test(url.pathname);
+
+const sources = new Map<string, Promise<string>>();
+const sourceOf = (name: string) => {
+  if (!sources.has(name)) sources.set(name, fetch(chunkUrl(name)).then((r) => r.text()));
+  return sources.get(name)!;
+};
+
+type Parts = { inHtml: Set<string>; popup: string; mayWarmUp: Set<string> };
+
+async function readParts(): Promise<Parts> {
+  const html = await (await fetch(URL_HOME)).text();
+  const inHtml = new Set([...html.matchAll(/static\/chunks\/([^"'\\?]+\.js)/g)].map((m) => m[1]!));
+  const mayWarmUp = new Set<string>();
+  const found = new Map<string, string>();
+  for (const name of inHtml) {
+    for (const [group] of (await sourceOf(name)).matchAll(/\["static\/chunks\/[^\]]+\]/g)) {
+      const chunks = [...group.matchAll(/static\/chunks\/([^"]+\.js)/g)].map((m) => m[1]!).filter((c) => !inHtml.has(c));
+      for (const chunk of chunks) {
+        const source = await sourceOf(chunk);
+        const part = TEXT_IN_WARMED_UP_PARTS.find((name) => source.includes(name));
+        if (!part) continue;
+        found.set(part, chunk);
+        for (const each of chunks) mayWarmUp.add(each);
+      }
     }
+  }
+  assert.deepEqual(TEXT_IN_WARMED_UP_PARTS.filter((part) => !found.has(part)), [], "each part has a chunk of its own, outside the HTML");
+  return { inHtml, popup: chunkUrl(found.get(`"${POPUPS.ambassadors}"`)!), mayWarmUp };
+}
+
+const scriptsAskedFor = (page: Page) =>
+  page.evaluate(() => {
+    const { loadEventStart } = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
+    return performance
+      .getEntriesByType("resource")
+      .filter((r) => /\/_next\/static\/chunks\/[^?]+\.js/.test(r.name))
+      .map((r) => ({ name: r.name.split("/").at(-1)!, sinceLoad: Math.round(r.startTime - loadEventStart) }));
   });
-  await page.locator(AMBASSADORS).scrollIntoViewIfNeeded();
-  await page.locator(AMBASSADORS).click();
-  await sheet(page).waitFor();
-  const found = (await Promise.all(scripts)).filter((url) => url !== null);
-  await page.close();
-  assert.equal(found.length, 1, "the ambassadors popup has its own chunk, not fetched before the visitor is near");
-  return found[0]!;
+
+function scriptsNamedByLinkPrefetches(page: Page) {
+  const payloads: Promise<string>[] = [];
+  page.on("response", (r) => {
+    if (r.request().headers()["next-router-prefetch"]) payloads.push(r.text().catch(() => ""));
+  });
+  return async () => {
+    const text = (await Promise.all(payloads)).join();
+    return new Set([...text.matchAll(/static\/chunks\/([^"'\\?]+\.js)/g)].map((m) => m[1]!));
+  };
+}
+
+const dropPlaywrightsOwnPointerMove = (page: Page) =>
+  page.addInitScript(() => window.addEventListener("pointermove", (e) => e.stopImmediatePropagation(), true));
+
+async function heavyAmong(names: Iterable<string>) {
+  const heavy: string[] = [];
+  for (const name of names) {
+    const source = await sourceOf(name);
+    for (const part of [...Object.values(POPUPS).map((p) => `"${p}"`), ...Object.values(HEAVY)]) {
+      if (source.includes(part)) heavy.push(`${part} in ${name}`);
+    }
+  }
+  return heavy;
+}
+
+async function warmedUp(page: Page) {
+  for (let t = 0; t < 60; t++) {
+    const heavy = (await heavyAmong((await scriptsAskedFor(page)).map((s) => s.name))).join();
+    if ([...Object.values(POPUPS), ...Object.values(HEAVY)].every((part) => heavy.includes(part))) return;
+    await page.waitForTimeout(250);
+  }
+  assert.fail("the warm-up did not bring every popup, gsap and react-markdown");
 }
 
 async function settled(page: Page, id: string) {
@@ -71,7 +142,8 @@ async function settled(page: Page, id: string) {
 
 async function main() {
   browser = await chromium.launch({ args: ["--disable-dev-shm-usage"] });
-  const popup = await ambassadorsChunk();
+  const parts = await readParts();
+  const { popup } = parts;
 
   for (const [name, options] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
     await step(`${name}: nothing from another site is fetched until the visitor scrolls`, options, async (page) => {
@@ -104,10 +176,66 @@ async function main() {
       }
     });
 
-    await step(`${name}: a Learn more whose popup cannot load stays put, and opens on the next tap`, options, async (page) => {
-      await open(page);
-      await page.evaluate(() => Object.assign(window, { __samePage: true }));
-      const url = page.url();
+    await step(`${name}: an untouched page asks for nothing beyond its HTML and its links' prefetches until ${WARM_UP_AFTER_LOAD_MS} ms after load, then only for the parts it warms up`, options, async (page) => {
+      assert.deepEqual(await heavyAmong(parts.inHtml), [], "the HTML asks for no popup, gsap or react-markdown");
+      await dropPlaywrightsOwnPointerMove(page);
+      const prefetches = scriptsNamedByLinkPrefetches(page);
+      await page.goto(URL_HOME, { waitUntil: "load" });
+      await warmedUp(page);
+      await page.waitForTimeout(3000);
+      const prefetched = await prefetches();
+      const late = (await scriptsAskedFor(page)).filter((s) => !parts.inHtml.has(s.name));
+      const early = late.filter((s) => s.sinceLoad < WARM_UP_AFTER_LOAD_MS - 5).map((s) => s.name);
+      assert.deepEqual(await heavyAmong(early), [], "no popup, gsap or react-markdown before the warm-up, whoever asks");
+      const lazy = late.filter((s) => !prefetched.has(s.name));
+      const first = Math.min(...lazy.map((s) => s.sinceLoad));
+      assert.ok(first >= WARM_UP_AFTER_LOAD_MS - 5, `the first was asked for ${first} ms after load`);
+      assert.deepEqual(lazy.filter((s) => !parts.mayWarmUp.has(s.name)), [], "nothing outside the listed parts");
+      console.log(`     ${name} warm-up: ${lazy.length} scripts, the first ${first} ms after load`);
+    });
+
+    await step(`${name}: with data saver on, the warm-up waits for the first touch`, options, async (page) => {
+      await page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { saveData: true } }));
+      await dropPlaywrightsOwnPointerMove(page);
+      const prefetches = scriptsNamedByLinkPrefetches(page);
+      await page.goto(URL_HOME, { waitUntil: "load" });
+      await page.waitForTimeout(6000);
+      const prefetched = await prefetches();
+      const late = (await scriptsAskedFor(page)).map((s) => s.name).filter((name) => !parts.inHtml.has(name));
+      assert.deepEqual(await heavyAmong(late), [], "no popup, gsap or react-markdown");
+      assert.deepEqual(late.filter((name) => !prefetched.has(name)), [], "only what link prefetches name");
+      await page.evaluate(() => window.scrollBy(0, 10));
+      await warmedUp(page);
+    });
+
+    await step(`${name}: each popup opens on its first press with the code held back for 2 s`, options, async (page) => {
+      for (const [slug, part] of Object.entries(POPUPS)) {
+        const held: Route[] = [];
+        let holding = true;
+        const hold = (route: Route) => {
+          const chunk = route.request().url().split("/").at(-1)!;
+          if (!holding || parts.inHtml.has(chunk)) return route.continue();
+          held.push(route);
+        };
+        await page.route(isChunkUrl, hold);
+        await page.goto(URL_HOME, { waitUntil: "load" });
+        const link = page.locator(`main [data-slot="sheet-trigger"][href$="${POPUP_PATH[slug] ?? `/${slug}`}"]`);
+        await link.scrollIntoViewIfNeeded();
+        await page.waitForFunction((el) => Object.keys(el!).some((k) => k.startsWith("__reactProps")), await link.elementHandle());
+        await link.click();
+        await page.waitForTimeout(2000);
+        assert.ok(held.length > 0, `${part} is still on its way`);
+        assert.equal(await sheet(page).count(), 0, `${part} cannot be open yet`);
+        holding = false;
+        await Promise.all(held.map((route) => route.continue()));
+        await sheet(page).waitFor({ timeout: 10_000 });
+        assert.equal(await link.getAttribute("aria-expanded"), "true", `${part} is the one that opened`);
+        assert.equal(await notice(page).count(), 0, "no failure notice");
+        await page.unroute(isChunkUrl, hold);
+      }
+    });
+
+    await step(`${name}: a Learn more whose popup cannot load says so, stays put, and opens on the next press`, options, async (page) => {
       let refusing = true;
       let refused = 0;
       await page.route(popup, (route) => {
@@ -115,27 +243,31 @@ async function main() {
         refused += 1;
         return route.abort();
       });
+      await open(page);
+      await page.evaluate(() => Object.assign(window, { __samePage: true }));
+      const url = page.url();
       await page.locator(AMBASSADORS).scrollIntoViewIfNeeded();
-      await page.waitForTimeout(1500);
-      const byPreload = refused;
+      assert.equal(await notice(page).count(), 0, "a warm-up that fails says nothing");
+      const byWarmUp = refused;
       await page.locator(AMBASSADORS).click();
-      await page.waitForTimeout(2500);
-      assert.ok(byPreload > 0 && refused > byPreload, `the preload and the tap were both refused (${byPreload}, ${refused})`);
+      await notice(page).waitFor({ timeout: 10_000 });
+      assert.ok(byWarmUp > 0 && refused > byWarmUp, `the warm-up and the press were both refused (${byWarmUp}, ${refused})`);
+      assert.equal(await notice(page).count(), 1);
       assert.equal(await sheet(page).count(), 0);
-      assert.equal(await page.evaluate(() => "__samePage" in window), true, "the page was left or reloaded");
       refusing = false;
-      await page.waitForTimeout(1500);
-      assert.equal(await sheet(page).count(), 0, "nothing opens by itself once the network is back");
+      await notice(page).waitFor({ state: "detached", timeout: 30_000 });
+      assert.equal(await sheet(page).count(), 0, "nothing opens by itself once the code is there");
       await page.locator(AMBASSADORS).click();
       await sheet(page).waitFor({ timeout: 10_000 });
+      assert.equal(await page.evaluate(() => "__samePage" in window), true, "the page was left or reloaded");
       assert.equal(page.url(), url);
     });
 
     await step(`${name}: a popup that fails after the visitor went on to customise does not reload that page`, options, async (page) => {
-      await open(page);
       const held: Route[] = [];
       let holding = true;
       await page.route(popup, (route) => (holding ? void held.push(route) : route.abort()));
+      await open(page);
       await page.locator(AMBASSADORS).scrollIntoViewIfNeeded();
       await page.locator(AMBASSADORS).click();
       await page.waitForTimeout(500);
@@ -152,9 +284,9 @@ async function main() {
     });
 
     await step(`${name}: a popup that arrives after the visitor opened something else stays shut`, options, async (page) => {
-      await open(page);
       const held: Route[] = [];
       await page.route(popup, (route) => void held.push(route));
+      await open(page);
       await page.locator(AMBASSADORS).scrollIntoViewIfNeeded();
       await page.locator(AMBASSADORS).click();
       await page.waitForTimeout(500);

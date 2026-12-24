@@ -20,6 +20,7 @@ import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getLocaleFromPathname, stripLocale, withLocale } from "@/lib/i18n/routing";
 import { DockFrame } from "@/components/ui/app-dock-frame";
 import { watchSession } from "@/lib/supabase/session-watch";
+import { loadBasicSheet, loadMbolsterSheet, loadPremiumSheet } from "@/components/slide-in-pages/sheet-parts";
 import { hostCervicalNeckSupportSheet } from "@/lib/slide-in-pages/cervical-sheet";
 import { openWhenLoaded } from "@/lib/open-when-loaded";
 import { persistently } from "@/lib/persistent-load";
@@ -28,15 +29,6 @@ import { warmUp } from "@/lib/warm-up";
 // The dock is on every page, so whatever is behind a tap loads apart from it:
 // the menu once the page has gone quiet, the learn-more sheets once the menu
 // that opens them is open. The Admin Panel has its own dock, in its layout.
-const loadBasicSheet = persistently(() =>
-  import("@/components/slide-in-pages/basic-mpillow-learn-more-slide-in").then((m) => m.BasicMpillowLearnMoreSheet),
-);
-const loadPremiumSheet = persistently(() =>
-  import("@/components/slide-in-pages/premium-learn-more-dialog").then((m) => m.PremiumLearnMoreSheet),
-);
-const loadMbolsterSheet = persistently(() =>
-  import("@/components/slide-in-pages/mbolster-learn-more-slide-in").then((m) => m.MbolsterLearnMoreSheet),
-);
 const loadCervicalSheet = persistently(() =>
   import("@/components/slide-in-pages/cervical-neck-support").then((m) => m.CervicalNeckSupportSheet),
 );

@@ -187,7 +187,7 @@ describe("a popup whose code loads apart from its link", () => {
       dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     await until(() => (sheetOpen() ? null : true));
-    expect(document.activeElement).toBe(a);
+    await until(() => document.activeElement === a || null);
     expect(a.getAttribute("aria-expanded")).toBe("false");
   });
 });
