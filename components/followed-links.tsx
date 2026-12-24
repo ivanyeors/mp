@@ -4,7 +4,7 @@ import { createContext, useCallback, useRef, useState, useSyncExternalStore, typ
 import { usePathname, useRouter } from "next/navigation";
 
 import { stripLocale } from "@/lib/i18n/routing";
-import { followedLink, pageIsOpen, wentBack } from "@/lib/routing/failed-page";
+import { followedLink, notFoundIsShown, pageIsOpen, wentBack } from "@/lib/routing/failed-page";
 import { linkFollowedInTab } from "@/lib/routing/followed-link";
 
 const WAITING_AFTER_MS = 100;
@@ -39,10 +39,12 @@ export function FollowedLinks({ children, loadAgain = loadDocument }: { children
   if (waiting.place !== place) setWaiting({ place, to: null });
   const timer = useRef(0);
 
+  const leavesAdminPanel = (link: HTMLAnchorElement) => inAdminPanel(pathname) && !inAdminPanel(link.pathname);
+
   const beforeFollowing = (event: MouseEvent) => {
     const link = linkFollowedInTab(event.nativeEvent);
     if (!link) return;
-    if (inAdminPanel(pathname) && !inAdminPanel(link.pathname)) router.refresh();
+    if (leavesAdminPanel(link) && !notFoundIsShown()) router.refresh();
   };
 
   const afterFollowing = (event: MouseEvent) => {
@@ -50,7 +52,7 @@ export function FollowedLinks({ children, loadAgain = loadDocument }: { children
     if (waiting.to) setWaiting({ place, to: null });
     const link = linkFollowedInTab(event.nativeEvent);
     if (!link || !event.defaultPrevented) return;
-    void followedLink(link, { refresh: router.refresh, loadAgain });
+    void followedLink(link, { refresh: router.refresh, loadAgain }, leavesAdminPanel(link) && notFoundIsShown());
     if ((event.target as Element).closest("button") || link.pathname === pathname) return;
     const to = link.pathname;
     timer.current = window.setTimeout(() => setWaiting((now) => (now.place === place ? { place, to } : now)), WAITING_AFTER_MS);

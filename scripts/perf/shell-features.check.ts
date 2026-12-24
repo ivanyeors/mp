@@ -303,24 +303,33 @@ async function serverShell(browser: Browser, app: string, route: string) {
           .filter((el) => el.tagName !== "TEMPLATE")
           .map((el) => {
             const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("");
-            const attributes = [...el.attributes].map((a) => `${a.name}=${a.value}`).sort();
+            const file = el.matches("img[alt=Mpillow]") ? ["src", "srcset", "sizes", "fetchpriority"] : [];
+            const attributes = [...el.attributes].filter((a) => !file.includes(a.name)).map((a) => `${a.name}=${a.value}`).sort();
             return `${el.tagName} ${attributes.join(" ")} ${text}`;
           }),
       ),
     [HEADER, DOCK] as const,
   );
   await ctx.close();
-  return parts.map((part) => part.map((line) => line.replaceAll(app, "<origin>").replace(/id=(radix-)?_R_\w+_/g, "id=_R_")));
+  return parts.map((part) => part.map((line) => line.replaceAll(app, "<origin>").replace(/(radix-)?_R_[a-z0-9]+_/g, "_R_")));
 }
 
 function recordShellStates(page: Page) {
   return page.addInitScript(
     ([header, dock]) => {
-      const w = window as unknown as { __shell: string[]; __cls: number };
+      const w = window as unknown as { __shell: string[]; __cls: number; __moved: string[] };
       w.__shell = [];
       w.__cls = 0;
+      w.__moved = [];
       new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) w.__cls += (entry as unknown as { value: number }).value;
+        type Moved = { node: Node | null; previousRect: DOMRect; currentRect: DOMRect };
+        for (const entry of list.getEntries() as unknown as { value: number; startTime: number; sources: Moved[] }[]) {
+          w.__cls += entry.value;
+          for (const { node, previousRect: from, currentRect: to } of entry.sources) {
+            const el = node instanceof Element ? node : node?.parentElement;
+            w.__moved.push(`${entry.value.toFixed(4)} at ${Math.round(entry.startTime)} ms: ${el?.tagName}.${el?.className} y ${from.y} to ${to.y}, height ${from.height} to ${to.height}`);
+          }
+        }
       }).observe({ type: "layout-shift", buffered: true });
       const look = () => {
         const state = [header, dock, "footer"]
@@ -408,7 +417,7 @@ async function leaveAndAnswer(page: Page) {
 }
 
 const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
-  "server HTML of the header, footer, dock and chat button matches the baseline": async (browser) => {
+  "server HTML of the header, footer, dock and chat button matches the baseline, but for which file the logo is": async (browser) => {
     const baseline = needsBaseline();
     const routes = ["/en-sg", "/zh-sg", "/en-sg/faq", "/en-sg/shop", "/en-sg/mp-config", "/en-sg/account/login", "/en-sg/settings"];
     let compared = 0;
@@ -432,8 +441,8 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
           visitWith(open(browser, route, { ...context, app, before: recordShellStates }), async ({ page }) => {
             await page.waitForTimeout(4000);
             return page.evaluate(() => {
-              const w = window as unknown as { __shell: string[]; __cls: number };
-              return { looks: w.__shell, shift: Number(w.__cls.toFixed(4)) };
+              const w = window as unknown as { __shell: string[]; __cls: number; __moved: string[] };
+              return { looks: w.__shell, shift: Number(w.__cls.toFixed(4)), moved: w.__moved };
             });
           });
         const is: Awaited<ReturnType<typeof watch>>[] = [];
@@ -452,7 +461,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
         const [middle, middleWas] = [median(shifts(is)), median(shifts(was))];
         const [worst, worstWas] = [Math.max(...shifts(is)), Math.max(...shifts(was))];
         assert.ok(middle <= middleWas + 0.001, `median shift on ${route} (${size}): ${middle}, was ${middleWas}`);
-        assert.ok(worst <= worstWas + 0.002, `worst shift on ${route} (${size}): ${worst}, was ${worstWas}`);
+        assert.ok(worst <= worstWas + 0.002, `worst shift on ${route} (${size}): ${worst}, was ${worstWas}; ${is.find(({ shift }) => shift === worst)?.moved.join("; ")}`);
         seen.push(`${size} ${route}: median ${middle}, was ${middleWas}, worst ${worst}, was ${worstWas}`);
       }
     }

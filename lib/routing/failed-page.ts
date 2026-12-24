@@ -13,6 +13,7 @@ const TAB_KEEPS_COPY_MS = 30_000;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const shownFailure = () => document.querySelector<HTMLElement>("[data-failed-page]");
+export const notFoundIsShown = () => shownFailure()?.dataset.failedPage === "not-found";
 const isOpen = (at: Address) => window.location.pathname === at.pathname && window.location.search === at.search;
 
 let latestMove = 0;
@@ -66,12 +67,14 @@ export async function wentBack(browser: Browser): Promise<void> {
   await moved(openPage ?? to, to, browser);
 }
 
-export async function followedLink({ pathname, search }: Address, browser: Browser): Promise<void> {
+export async function followedLink({ pathname, search }: Address, browser: Browser, refreshOnceThere = false): Promise<void> {
   const from = currentAddress();
   const to = { pathname, search };
   if (isOpen(to)) return;
   const move = await moved(from, to, browser);
-  if (move === null || !isSavedAddress(to)) return;
+  if (move === null) return;
+  if (refreshOnceThere) browser.refresh();
+  if (!isSavedAddress(to)) return;
 
   await pause(SERVER_KEEPS_FAILURE_MS);
   if (move !== latestMove || !shownFailure()) return;

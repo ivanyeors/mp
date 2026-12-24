@@ -121,6 +121,17 @@ describe("Staff leaving the Admin Panel by a link", () => {
     expect(at.refresh).not.toHaveBeenCalled();
   });
 
+  it("waits for the next page when it leaves a 404: refreshing a 404 loads that address again and loses the click", async () => {
+    vi.useRealTimers();
+    at.pathname = "/en-sg/settings/no-such-page";
+    open(at.pathname);
+    const html = '<div data-failed-page="not-found"></div><a href="/en-sg/account">Account</a>';
+    click(html);
+    expect(at.refresh).not.toHaveBeenCalled();
+    open("/en-sg/account", null);
+    await vi.waitFor(() => expect(at.refresh).toHaveBeenCalledOnce());
+  });
+
   it("asks for nothing when a visitor follows a link on a public page", () => {
     open("/en-sg/shop", null);
     click(POUCH);
