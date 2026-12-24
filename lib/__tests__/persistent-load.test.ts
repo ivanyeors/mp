@@ -51,24 +51,50 @@ describe("persistently, in the background", () => {
     expect(done).toHaveBeenCalledWith("part");
   });
 
-  it("stops after five retries when the file is gone for good", async () => {
+  it("goes on once a minute after five quick retries", async () => {
     const load = failing(GONE);
     void persistently(load)();
-    await pass(HOUR);
-    for (let i = 0; i < 20; i++) {
-      for (const event of ["focus", "pointerdown", "keydown"]) await fire(window, event);
-      await fire(document, "visibilitychange");
-    }
+    await pass(1000 + 2000 + 4000 + 8000 + 16_000);
     expect(load).toHaveBeenCalledTimes(1 + 5);
+    await pass(59_999);
+    expect(load).toHaveBeenCalledTimes(1 + 5);
+    await pass(1);
+    expect(load).toHaveBeenCalledTimes(1 + 5 + 1);
+    await pass(10 * 60_000);
+    expect(load).toHaveBeenCalledTimes(1 + 5 + 1 + 10);
   });
 
-  it("tries once more each time the browser comes back online after that", async () => {
+  it("tries at once when the browser comes back online", async () => {
     const load = failing(6);
     const done = vi.fn();
     void persistently(load)().then(done);
-    await pass(HOUR);
+    await pass(31_000);
+    expect(load).toHaveBeenCalledTimes(6);
     await fire(window, "online");
     expect(done).toHaveBeenCalledWith("part");
+  });
+
+  it.each(["focus", "pointerdown", "keydown"])("a burst of %s is one try, and none right after another", async (event) => {
+    const load = failing(GONE);
+    void persistently(load)();
+    await pass(31_000);
+    for (let i = 0; i < 20; i++) await fire(window, event);
+    expect(load).toHaveBeenCalledTimes(6);
+    await pass(20_000);
+    for (let i = 0; i < 20; i++) await fire(window, event);
+    expect(load).toHaveBeenCalledTimes(7);
+  });
+
+  it("asks a handful of times a minute at most, however much the visitor presses", async () => {
+    const load = failing(GONE);
+    void persistently(load)();
+    await pass(31_000);
+    load.mockClear();
+    for (let second = 0; second < 60; second++) {
+      for (const event of ["focus", "pointerdown", "keydown"]) await fire(window, event);
+      await pass(1000);
+    }
+    expect(load.mock.calls.length).toBeLessThanOrEqual(3);
   });
 
   it("does not try while the tab is hidden, and does when it is shown", async () => {
@@ -95,15 +121,6 @@ describe("persistently, in the background", () => {
     await fire(window, "online");
     expect(load).toHaveBeenCalledTimes(2);
   });
-
-  it("does not ask again because the visitor types or taps", async () => {
-    const load = failing(GONE);
-    void persistently(load)();
-    await pass();
-    await fire(window, "keydown");
-    await fire(window, "pointerdown");
-    expect(load).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("persistently, asked for directly", () => {
@@ -111,10 +128,19 @@ describe("persistently, asked for directly", () => {
     const load = failing(7);
     const part = persistently(load);
     void part();
-    await pass(HOUR);
+    await pass(31_000);
     await expect(part.now()).rejects.toThrow("ChunkLoadError");
     await expect(part.now()).resolves.toBe("part");
     await expect(part()).resolves.toBe("part");
+  });
+
+  it("does not put off the next automatic try, however many presses fail", async () => {
+    const load = failing(GONE);
+    const part = persistently(load);
+    for (let i = 0; i < 8; i++) await part.now().catch(() => undefined);
+    load.mockClear();
+    await pass(30_000);
+    expect(load.mock.calls.length).toBeGreaterThanOrEqual(1);
   });
 
   it("does not start a second download beside one that is running", async () => {
@@ -124,5 +150,34 @@ describe("persistently, asked for directly", () => {
     void part.now();
     void part.now();
     expect(load).toHaveBeenCalledOnce();
+  });
+});
+
+describe("persistently, late", () => {
+  it("says so once, after the quick retries, and at once to whoever asks later", async () => {
+    const part = persistently(failing(GONE));
+    const tell = vi.fn();
+    part.whenLate(tell);
+    void part();
+    await pass(30_999);
+    expect(tell).not.toHaveBeenCalled();
+    await pass(HOUR);
+    expect(tell).toHaveBeenCalledOnce();
+    const later = vi.fn();
+    part.whenLate(later);
+    expect(later).toHaveBeenCalledOnce();
+  });
+
+  it("says nothing when the part came in time, or to one who stopped listening", async () => {
+    const part = persistently(failing(2));
+    const tell = vi.fn();
+    part.whenLate(tell);
+    void part();
+    await pass(HOUR);
+    const gone = persistently(failing(GONE));
+    gone.whenLate(tell)();
+    void gone();
+    await pass(HOUR);
+    expect(tell).not.toHaveBeenCalled();
   });
 });

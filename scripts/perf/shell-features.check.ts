@@ -67,15 +67,15 @@ const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.le
 
 const chunkName = (url: string) => new URL(url, APP).pathname.split("/").at(-1)!;
 
-async function chunksInHtml(route: string, cookies: { name: string; value: string }[] = []) {
+async function chunksInHtml(route: string, cookies: { name: string; value: string }[] = [], app = APP) {
   const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
-  const html = await (await fetch(APP + route, { headers: { cookie } })).text();
+  const html = await (await fetch(app + route, { headers: { cookie } })).text();
   return new Set([...html.matchAll(/static\/chunks\/([^"'\\?]+\.(?:js|css))/g)].map((match) => match[1]!));
 }
 
-async function chunkWith(marker: string, chunks: Iterable<string>) {
+async function chunkWith(marker: string, chunks: Iterable<string>, app = APP) {
   for (const name of [...chunks].filter((chunk) => chunk.endsWith(".js"))) {
-    const source = await (await fetch(`${APP}/_next/static/chunks/${name}`)).text();
+    const source = await (await fetch(`${app}/_next/static/chunks/${name}`)).text();
     if (source.includes(marker)) return name;
   }
   throw new Error(`no chunk in the HTML contains "${marker}"`);
@@ -110,8 +110,14 @@ async function chunksAskedFor(browser: Browser, route: string, signedIn = false)
   return names;
 }
 
-const adminDockChunk = async (browser: Browser) =>
-  chunkWith("stiffness:380,damping:32", await chunksAskedFor(browser, "/en-sg/settings", true));
+const ADMIN_DOCK_CODE = "stiffness:380,damping:32";
+const adminDockChunk = async (app = APP) =>
+  chunkWith(ADMIN_DOCK_CODE, await chunksInHtml("/en-sg/settings", await sessionCookies(app), app), app);
+
+const inJson = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+const NOT_A_NUMBER = { toString: 1, valueOf: 1 };
+const breakLayout = (page: Page) =>
+  page.route("**/api/results/queue-counts", (r) => r.fulfill(inJson({ counts: { to_do: NOT_A_NUMBER, waiting: 1 } })));
 
 async function noErrorScreen(page: Page) {
   assert.equal(await page.getByText("Something went wrong").count(), 0, "no error screen");
@@ -171,10 +177,13 @@ type FailingPart = {
   cookie?: { name: string; value: string };
   ask: (page: Page) => Promise<unknown>;
   worked: (page: Page) => Locator;
+  askAgain?: (page: Page) => Promise<unknown>;
+  says?: RegExp;
   askedByVisitor?: false;
 };
 
-const failedNotice = (page: Page) => page.getByText("This part of the page didn't load.");
+const failedNotice = (page: Page) => page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Reload page" }) });
+const BOOKING_CODE = '"BookAppointmentDialog"';
 
 const wake = (page: Page) => page.evaluate(() => void window.dispatchEvent(new Event("online")));
 
@@ -223,6 +232,8 @@ const LAZY_PARTS: Record<string, FailingPart> = {
   "cart popover": {
     route: "/en-sg/shop",
     ask: (page) => page.getByRole("button", { name: /^Quick add/ }).first().click(),
+    askAgain: (page) => page.getByRole("button", { name: /^Shopping cart|^Quick add/ }).first().click(),
+    says: /^The item is in your cart, but the cart couldn't be shown\.$/,
     worked: (page) => page.getByRole("dialog", { name: /cart/i }),
   },
   "toasts and the sign-up notice": {
@@ -401,7 +412,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     return `${compared} elements on ${routes.length} routes`;
   },
 
-  "nothing in the shell pops in or shifts (9 visits: no look the baseline never has, no shift over its worst + 0.001)": async (
+  "nothing in the shell pops in or shifts (9 visits: each ends in the baseline's final look, none has a look it never has, median and worst shift within 0.001 of its own)": async (
     browser,
   ) => {
     const baseline = needsBaseline();
@@ -425,11 +436,15 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
         }
         const known = new Set(was.flatMap(({ looks }) => looks));
         assert.deepEqual(is.flatMap(({ looks }) => looks).filter((look) => !known.has(look)), [], `new looks on ${route} (${size})`);
-        assert.deepEqual(is.at(-1)!.looks.at(-1), was.at(-1)!.looks.at(-1), `the shell's final look on ${route} (${size})`);
-        const worst = (visits: typeof is) => Math.max(...visits.map(({ shift }) => shift));
-        const over = is.filter(({ shift }) => shift > worst(was) + 0.001).length;
-        assert.equal(over, 0, `${over} of 9 visits to ${route} (${size}) shift more than the baseline's worst: ${worst(is)}, was ${worst(was)}`);
-        seen.push(`${size} ${route}: worst ${worst(is)}, was ${worst(was)}`);
+        const finals = (visits: typeof is) => [...new Set(visits.map(({ looks }) => looks.at(-1)))];
+        assert.equal(finals(was).length, 1, `the baseline always ends in one look on ${route} (${size})`);
+        assert.deepEqual(finals(is), finals(was), `the final look of every visit to ${route} (${size})`);
+        const shifts = (visits: typeof is) => visits.map(({ shift }) => shift);
+        const [middle, middleWas] = [median(shifts(is)), median(shifts(was))];
+        const [worst, worstWas] = [Math.max(...shifts(is)), Math.max(...shifts(was))];
+        assert.ok(middle <= middleWas + 0.001, `median shift on ${route} (${size}): ${middle}, was ${middleWas}`);
+        assert.ok(worst <= worstWas + 0.001, `worst shift on ${route} (${size}): ${worst}, was ${worstWas}`);
+        seen.push(`${size} ${route}: median ${middle}, was ${middleWas}, worst ${worst}, was ${worstWas}`);
       }
     }
     return seen.join("; ");
@@ -527,6 +542,29 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
       assert.equal(((await sent).postDataJSON() as { message: string }).message, text);
       return "POST /api/support/chat";
     });
+  },
+
+  "support chat: saving chats to an account asks for a sign-in code, and says so when that cannot load": async (browser) => {
+    for (const blocked of [false, true]) {
+      await visitWith(open(browser, "/en-sg/faq"), async ({ page }) => {
+        await page.waitForTimeout(3000);
+        const otp: string[] = [];
+        await page.route("**/auth/v1/otp**", (r) => {
+          otp.push((r.request().postDataJSON() as { email: string }).email);
+          return r.fulfill(inJson({}));
+        });
+        if (blocked) await failLazyChunks(page, new Set(), true, "GoTrueClient");
+        await page.getByRole("button", { name: "Chat with us" }).click();
+        await page.locator("textarea[placeholder^='Type your question']").fill("Hello");
+        await page.getByRole("button", { name: "Send message" }).first().click();
+        await page.getByRole("switch", { name: /Save my chats/ }).click();
+        await page.getByRole("textbox", { name: "Email", exact: true }).fill("visitor@example.com");
+        await page.getByRole("textbox", { name: "Email", exact: true }).press("Enter");
+        if (blocked) await page.getByRole("log", { name: "Messages" }).or(page.locator("form")).getByRole("alert").first().waitFor();
+        else await page.getByText("Enter your code").waitFor();
+        assert.deepEqual(otp, blocked ? [] : ["visitor@example.com"]);
+      });
+    }
   },
 
   "dock: Menu and Customise open, switch and close": async (browser) =>
@@ -923,67 +961,194 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     );
   },
 
-  "Admin Panel dock: a failed download leaves the dock and its links, which animate later": async (browser) => {
-    const all = await chunksInHtml("/en-sg/settings", await sessionCookies(APP));
-    const dockChunk = await adminDockChunk(browser);
-    const needed = new Set([...all].filter((name) => name !== dockChunk));
-    let network!: Network;
-    await visitWith(
-      open(browser, "/en-sg/settings", {
-        signedIn: true,
-        before: async (page) => {
-          network = await failLazyChunks(page, needed, true);
-        },
-      }),
-      async ({ page }) => {
-        const home = page.locator(DOCK).getByRole("toolbar").getByRole("link").first();
-        await stillUp(page, network);
-        await page.mouse.wheel(0, 200);
-        await page.mouse.wheel(0, -200);
-        await page.waitForTimeout(500);
-        assert.ok(await home.isVisible(), "the dock's links are still there");
-        const width = () => home.evaluate((el) => el.getBoundingClientRect().width);
-        const resting = await width();
-        network.down = false;
-        await wake(page);
-        await page.waitForTimeout(1500);
-        await page.mouse.move(5, 5);
-        await home.hover();
-        await page.waitForTimeout(700);
-        assert.ok((await width()) > resting + 5, "it magnifies once its code has arrived");
-        await noErrorScreen(page);
+  "Admin Panel dock: one, with the baseline's items, on a page and on every page that stands in for one": async (browser) => {
+    const baseline = needsBaseline();
+    const orders = { route: "/settings/orders", says: /^Orders$/ };
+    const cases: Record<string, { route: string; says: RegExp; signedIn?: false; before?: (page: Page) => Promise<unknown>; act?: (page: Page) => Promise<unknown> }> = {
+      "a page": orders,
+      "an unknown path": { route: "/settings/no-such-page", says: /404/ },
+      "an unknown path, signed out": { route: "/settings/no-such-page", says: /404/, signedIn: false },
+      "a page that is not found": { route: "/settings/rma/00000000-0000-4000-8000-000000000999", says: /404/ },
+      "a page that throws": {
+        route: "/settings/orders",
+        says: /Something went wrong/,
+        before: (page) => page.route("**/api/shop/orders?**", (r) => r.fulfill(inJson({ rows: [null], total: 1 }))),
+        act: (page) => page.getByPlaceholder(/search/i).first().fill("zz"),
       },
-    );
+      "a layout that throws": { route: "/settings/orders", says: /Something went wrong/, before: breakLayout },
+    };
+    const notes: string[] = [];
+    for (const [name, { route, says, signedIn = true, before, act }] of Object.entries(cases)) {
+      for (const context of [DESKTOP, PHONE]) {
+        const items = async (app: string) => {
+          const o = await open(browser, `/en-sg${route}`, { ...context, signedIn, app, before });
+          try {
+            await act?.(o.page);
+            await o.page.locator("h1, h2").filter({ hasText: says }).first().waitFor();
+            await o.page.locator(DOCK).getByRole("toolbar").waitFor();
+            assert.equal(await o.page.locator(DOCK).count(), 1, `${name}: one dock`);
+            return await o.page.locator(DOCK).locator("a, button").evaluateAll((els) =>
+              els.map((el) => `${el.tagName} ${el.getAttribute("href") ?? el.getAttribute("aria-label")}`),
+            );
+          } finally {
+            await o.ctx.close();
+          }
+        };
+        const [is, was] = [await items(APP), await items(baseline)];
+        assert.deepEqual(is, was, `${name}: the dock's items`);
+        notes.push(`${is.length}`);
+      }
+    }
+    return `${Object.keys(cases).join(", ")}; items on desktop and phone: ${notes.join(" ")}`;
   },
 
-  "Admin Panel dock: while its download fails, the page around it responds": async (browser) => {
-    const dockChunk = await adminDockChunk(browser);
-    const blocked = { signedIn: true, before: (page: Page) => page.route(`**/${dockChunk}*`, (r) => r.abort("connectionfailed")) };
-    const failures: string[] = [];
-    const attempt = (how: string, run: () => Promise<unknown>) =>
-      run().catch((error: Error) => failures.push(`${how}: ${error.message.split("\n")[0]}`));
-    for (const route of ["/en-sg/settings", "/en-sg/settings/orders"]) {
-      await attempt(`hard load of ${route}`, () =>
-        visitWith(open(browser, route, blocked), async ({ page }) => {
-          await page.waitForTimeout(2000);
-          await noErrorScreen(page);
-          await pageResponds(page);
-          await page.locator(DOCK).getByRole("link").first().click();
-          await page.waitForURL((url) => url.pathname === "/en-sg");
-        }),
-      );
+  "Admin Panel dock: on a 404 a failed download costs only the dock, which comes later": async (browser) => {
+    const withoutDock = (page: Page) => failLazyChunks(page, new Set(), true, ADMIN_DOCK_CODE);
+    for (const route of ["/en-sg/settings/no-such-page"]) {
+      for (const context of [DESKTOP, PHONE]) {
+        let network!: Network;
+        await visitWith(open(browser, route, { ...context, signedIn: true, before: async (page) => (network = await withoutDock(page)) }), async ({ page }) => {
+          await page.waitForTimeout(3000);
+          assert.ok(network.failed.size > 0, `${route}: the dock's download failed`);
+          assert.equal(await page.locator(DOCK).count(), 0);
+          assert.equal(await failedNotice(page).count(), 0, "nobody pressed for it");
+          network.down = false;
+          await wake(page);
+          await page.locator(DOCK).getByRole("toolbar").waitFor();
+        });
+        await visitWith(open(browser, route, { ...context, signedIn: true, before: withoutDock }), async ({ page }) => {
+          await page.waitForTimeout(3000);
+          await page.evaluate(() => ((window as unknown as { __same: boolean }).__same = true));
+          await page.getByRole("link", { name: "Go Home" }).click();
+          await page.waitForURL("**/en-sg");
+          assert.ok(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same), "it answers while the dock is missing");
+        });
+      }
     }
-    await attempt("Admin Panel pressed on /en-sg/faq", () =>
-      visitWith(open(browser, "/en-sg/faq", blocked), async ({ page }) => {
-        await page.locator(HEADER).getByRole("link", { name: "Account" }).waitFor();
-        await dockButton(page, "Menu").click();
-        await page.getByRole("menuitem", { name: "Admin Panel" }).click();
-        await page.waitForURL("**/en-sg/settings", { timeout: 8000 });
-        await pageResponds(page);
-      }),
-    );
-    assert.deepEqual(failures, []);
-    return "2 hard loads, 1 soft navigation";
+    return "desktop and phone";
+  },
+
+  "Admin Panel dock: it is a page's own code, so blocking that does what it does on the baseline": async (browser) => {
+    const baseline = needsBaseline();
+    const blockedVisit = async (app: string, route: string) => {
+      const name = await adminDockChunk(app);
+      return visitWith(
+        open(browser, route, { signedIn: true, app, before: (page) => page.route(`**/${name}*`, (r) => r.abort("connectionfailed")) }),
+        async ({ page }) => {
+          await page.waitForTimeout(2000);
+          return {
+            dockInHtml: await page.locator(DOCK).locator("a, form button").count(),
+            responds: route in PAGE_CONTROLS && (await pageResponds(page).then(() => true, () => false)),
+            linkWorks: await page
+              .locator(DOCK)
+              .getByRole("link")
+              .first()
+              .click({ timeout: 3000 })
+              .then(() => page.waitForURL((url) => url.pathname === "/en-sg", { timeout: 25_000 }))
+              .then(() => true, () => false),
+          };
+        },
+      );
+    };
+    const notes: string[] = [];
+    for (const route of ["/en-sg/settings", "/en-sg/settings/orders", "/en-sg/settings/rma/00000000-0000-4000-8000-000000000999"]) {
+      const [is, was] = [await blockedVisit(APP, route), await blockedVisit(baseline, route)];
+      assert.deepEqual(is, was, route);
+      notes.push(`${route} ${JSON.stringify(is)}`);
+    }
+    return notes.join("; ");
+  },
+
+  "Admin Panel pressed on a public page while its code cannot load: the public page still responds": async (browser) => {
+    const name = await adminDockChunk();
+    const o = await open(browser, "/en-sg/faq", { signedIn: true, before: (page) => page.route(`**/${name}*`, (r) => r.abort("connectionfailed")) });
+    try {
+      await o.page.locator(HEADER).getByRole("link", { name: "Account" }).waitFor();
+      await pageResponds(o.page);
+      await dockButton(o.page, "Menu").click();
+      await o.page.getByRole("menuitem", { name: "Admin Panel" }).click();
+      await o.page.waitForTimeout(5000);
+      const at = new URL(o.page.url()).pathname;
+      if (at === "/en-sg/faq") await pageResponds(o.page);
+      return `then at ${at}, ${await o.page.locator(DOCK).count()} dock(s), "${(await o.page.locator("h1, h2").first().innerText().catch(() => "")).slice(0, 40)}"`;
+    } finally {
+      await o.ctx.close();
+    }
+  },
+
+  "a toast reaches the visitor though nothing but the page's own code can load": async (browser) => {
+    const failing = "/en-sg/settings/results/00000000-0000-4000-8000-000000000999";
+    const routes = [failing, "/en-sg/settings/orders", "/en-sg/settings/general", "/en-sg/shop", "/en-sg/mp-maker", "/en-sg/mp-config"];
+    const notes: string[] = [];
+    for (const route of routes) {
+      const signedIn = route.includes("/settings");
+      const needed = await chunksInHtml(route, signedIn ? await sessionCookies(APP) : []);
+      let network!: Network;
+      const o = await open(browser, route, {
+        signedIn,
+        before: async (page) => {
+          network = await failLazyChunks(page, needed, true);
+          await page.route(/\/api\/(?!admin|analytics)/, (r) => r.fulfill({ status: 500, body: "{}" }));
+        },
+      });
+      try {
+        const region = o.page.locator("section[aria-label^=Notifications]");
+        await region.waitFor({ state: "attached", timeout: 10_000 }).catch(() => assert.fail(`${route}: nowhere for a toast to show`));
+        if (route === failing) await region.getByText("Couldn't load the result.").waitFor();
+        notes.push(`${route.slice("/en-sg".length)} ${network.failed.size}`);
+      } finally {
+        await o.ctx.close();
+      }
+    }
+    return `other downloads that failed: ${notes.join(", ")}`;
+  },
+
+  "a page left alone fetches no more JavaScript than the baseline, and a public one none of the Admin Panel dock's": async (browser) => {
+    const baseline = needsBaseline();
+    const routes = ["/en-sg", "/en-sg/faq", "/en-sg/shop", "/en-sg/mp-config", "/en-sg/mp-maker", "/en-sg/account/login", "/en-sg/settings", "/en-sg/settings/orders"];
+    const fetched = async (app: string, route: string, context: BrowserContextOptions) => {
+      const bodies = new Map<string, Promise<{ size: number; dock: boolean }>>();
+      const own = route.includes("/settings");
+      const o = await open(browser, route, {
+        ...context,
+        app,
+        signedIn: own,
+        before: async (page) =>
+          page.on("response", (response) => {
+            const url = new URL(response.url());
+            if (url.origin !== app || !url.pathname.endsWith(".js") || response.status() !== 200) return;
+            bodies.set(
+              url.pathname,
+              Promise.all([response.request().sizes(), response.text()]).then(
+                ([sizes, text]) => ({ size: sizes.responseBodySize, dock: text.includes(ADMIN_DOCK_CODE) }),
+                () => ({ size: 0, dock: false }),
+              ),
+            );
+          }),
+      });
+      try {
+        await o.page.waitForLoadState("networkidle");
+        await o.page.waitForTimeout(8000);
+        const all = await Promise.all(bodies.values());
+        assert.ok(all.every(({ size }) => size > 0), `every script of ${route} was measured`);
+        return { kb: all.reduce((sum, { size }) => sum + size, 0) / 1024, dock: all.some(({ dock }) => dock) };
+      } finally {
+        await o.ctx.close();
+      }
+    };
+    const notes: string[] = [];
+    const over: string[] = [];
+    for (const [size, context] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
+      for (const route of routes) {
+        const [is, was] = await Promise.all([fetched(APP, route, context), fetched(baseline, route, context)]);
+        const note = `${size} ${route} ${is.kb.toFixed(1)} KB, was ${was.kb.toFixed(1)}`;
+        notes.push(note);
+        if (is.kb > was.kb) over.push(note);
+        if (is.dock !== route.includes("/settings")) over.push(`${size} ${route}: the dock's code ${is.dock ? "is" : "is not"} there`);
+      }
+    }
+    assert.deepEqual(over, [], notes.join("\n"));
+    return `\n      ${notes.join("\n      ")}\n     `;
   },
 
   "no lazy chunk can take the page down by itself": async (browser) => {
@@ -1059,6 +1224,149 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     );
   },
 
+  "a part asked for never opens once the visitor scrolls on, or after 5 seconds": async (browser) => {
+    const needed = await chunksInHtml("/en-sg/faq");
+    for (const [what, meanwhile] of [
+      ["a turn of the wheel", (page: Page) => page.mouse.wheel(0, 400)],
+      ["6 seconds of nothing", (page: Page) => page.waitForTimeout(6000)],
+    ] as const) {
+      let network!: Network;
+      await visitWith(
+        open(browser, "/en-sg/faq", { before: async (page) => (network = await failLazyChunks(page, needed, true)) }),
+        async ({ page }) => {
+          await interactive(page);
+          await dockButton(page, "Schedule").click();
+          await page.waitForTimeout(500);
+          await meanwhile(page);
+          network.down = false;
+          await wake(page);
+          await page.waitForTimeout(4000);
+          assert.equal(await page.getByRole("dialog").count(), 0, `${what}: the dialog stays closed`);
+          assert.equal(await failedNotice(page).count(), 0, `${what}: the notice goes when the part arrives`);
+        },
+      );
+    }
+  },
+
+  "the notice of a failed part does not come back with Back": async (browser) => {
+    const needed = await chunksInHtml("/en-sg/faq");
+    for (const name of await chunksInHtml("/en-sg/country")) needed.add(name);
+    let network!: Network;
+    await visitWith(
+      open(browser, "/en-sg/faq", { before: async (page) => (network = await failLazyChunks(page, needed, true)) }),
+      async ({ page }) => {
+        await interactive(page);
+        await dockButton(page, "Menu").click();
+        await failedNotice(page).waitFor();
+        await page.locator(`${HEADER} a[href*="/country"]`).click();
+        await page.waitForURL("**/country**");
+        assert.equal(await failedNotice(page).count(), 0);
+        await page.goBack();
+        await page.waitForURL("**/faq");
+        await page.waitForTimeout(500);
+        assert.equal(await failedNotice(page).count(), 0, "nothing failed since");
+        assert.ok(network.failed.size > 0);
+      },
+    );
+  },
+
+  "Schedule fails inside a learn-more sheet: the notice is announced, takes the focus and closes without the sheet": async (browser) => {
+    for (const [size, context] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
+      let network!: Network;
+      await visitWith(
+        open(browser, "/en-sg/faq", { ...context, before: async (page) => (network = await failLazyChunks(page, new Set(), true, BOOKING_CODE)) }),
+        async ({ page }) => {
+          await interactive(page);
+          await page.waitForTimeout(2500);
+          await dockButton(page, "Menu").click();
+          await page.getByRole("menuitem", { name: "Basic Mpillow", exact: true }).click();
+          const sheet = page.locator("[data-slot=sheet-content]");
+          await sheet.waitFor();
+          await page.waitForTimeout(1200);
+          const book = sheet.locator("button").filter({ hasText: /book/i }).last();
+          const fail = async () => {
+            await book.click();
+            await failedNotice(page).waitFor();
+            await page.waitForTimeout(300);
+          };
+          const focusIn = () => page.evaluate(() => document.activeElement?.closest("[role=alert]") !== null);
+          await fail();
+          assert.ok(network.failed.size > 0, "the booking code failed");
+          await shot(page, `failed-in-sheet-${size}`);
+          assert.ok(await focusIn(), "the focus is on the notice");
+          assert.equal(await failedNotice(page).evaluate((el) => el.closest("[aria-hidden=true],[inert]") === null), true, "not hidden from a screen reader");
+          await page.keyboard.press("Tab");
+          assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Reload page");
+          await page.keyboard.press("Tab");
+          assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Close");
+          await page.keyboard.press("Escape");
+          await failedNotice(page).waitFor({ state: "detached" });
+          await page.waitForTimeout(700);
+          assert.ok(await sheet.isVisible(), "Escape closes the notice, not the sheet");
+          assert.ok(await book.evaluate((el) => el === document.activeElement), "the focus is back on the button");
+          await fail();
+          await failedNotice(page).locator("p").click();
+          await page.waitForTimeout(700);
+          assert.ok((await failedNotice(page).count()) === 1 && (await sheet.isVisible()), "a press on the notice closes nothing");
+          await failedNotice(page).getByRole("button", { name: "Close" }).click();
+          await failedNotice(page).waitFor({ state: "detached" });
+          await page.waitForTimeout(700);
+          assert.ok(await sheet.isVisible(), "its Close closes only the notice");
+          await page.keyboard.press("Escape");
+          await sheet.waitFor({ state: "detached" });
+        },
+      );
+    }
+    return "desktop and phone";
+  },
+
+  "parts nobody pressed for: the page says some are missing, asks a few times a minute, and has them within a minute of the network": async (
+    browser,
+  ) => {
+    const notes: string[] = [];
+    for (const [route, message] of [["/en-sg/shop", "Some of this page didn't load."], ["/zh-sg/shop", "页面的部分内容没有加载成功"]] as const) {
+      const needed = await chunksInHtml(route);
+      const asked: string[] = [];
+      let gone = true;
+      await visitWith(
+        open(browser, route, {
+          before: async (page) => {
+            await page.clock.install();
+            await page.route("**/_next/static/chunks/**", (r) => {
+              const name = chunkName(r.request().url());
+              if (!gone || needed.has(name)) return r.continue();
+              asked.push(name);
+              return r.fulfill({ status: 404, body: "not found" });
+            });
+          },
+        }),
+        async ({ page }) => {
+          const tick = async (seconds: number) => {
+            for (let i = 0; i < seconds; i += 1) {
+              await page.clock.runFor(1000);
+              await page.waitForTimeout(15);
+            }
+          };
+          await tick(45);
+          await page.getByText(message).waitFor();
+          await shot(page, `late-${route.slice(1, 3)}`);
+          asked.length = 0;
+          await tick(180);
+          const most = Math.max(...[...new Set(asked)].map((name) => asked.filter((other) => other === name).length));
+          assert.ok(asked.length > 0, "it keeps trying");
+          assert.ok(most <= 3 * 2 * 2, `one chunk was asked for ${most} times in 3 minutes`);
+          notes.push(`${most} requests in 3 minutes for the most wanted chunk`);
+          gone = false;
+          await tick(61);
+          await page.locator(`${HEADER} [aria-label^="Shopping cart"]`).waitFor();
+          await page.locator(`${HEADER} [aria-label=Currency], ${HEADER} [data-slot=dropdown-menu-trigger]`).first().waitFor();
+          await page.getByText(message).waitFor({ state: "detached" });
+        },
+      );
+    }
+    return notes.join(", ");
+  },
+
   "a second tap opens a part that arrives between the press and the click": async (browser) => {
     const taps: Record<string, { route: string; button: (page: Page) => Locator; opened: (page: Page) => Locator }> = {
       "dock menu": {
@@ -1107,7 +1415,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
     return Object.keys(taps).join(", ");
   },
 
-  "a part that no longer exists: the visitor is told in their language and can reload, and it is not asked for endlessly": async (
+  "a part that no longer exists: whoever presses for it is told in their language and can reload": async (
     browser,
   ) => {
     for (const [route, menu, message, reload] of [
@@ -1138,12 +1446,6 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
           };
           await tick(150);
           const settled = asked.length;
-          await tick(300);
-          await page.evaluate(() => {
-            for (const type of ["focus", "keydown", "pointerdown"]) window.dispatchEvent(new Event(type));
-          });
-          await tick(60);
-          assert.equal(asked.length, settled, "no more requests once the retries are used up");
           await dockButton(page, menu).click();
           await tick(5);
           await page.getByText(message).waitFor();
@@ -1176,7 +1478,7 @@ const checks: Record<string, (browser: Browser) => Promise<string | void>> = {
       for (const name of loaded) if (name.endsWith(".js") && !counted.has(name)) missed.push(`${route || "/"} ${name}`);
     }
     assert.deepEqual(missed, []);
-    return `${routes.length} routes`;
+    return `other downloads that failed: ${notes.join(", ")}`;
   },
 };
 
@@ -1200,11 +1502,11 @@ for (const [name, part] of Object.entries(LAZY_PARTS)) {
       assert.equal(await part.worked(page).count(), 0, "it cannot work without its code");
       const asked = part.askedByVisitor !== false;
       assert.equal(await failedNotice(page).count(), asked ? 1 : 0, "the visitor is told about a part they asked for");
-      if (asked) assert.ok(await page.getByRole("button", { name: "Reload page" }).isVisible());
+      if (asked) assert.match(await failedNotice(page).locator("p").innerText(), part.says ?? /^This part of the page didn't load\. Try again/);
       await shot(page, `failed-${part.route.split("/").at(-1)}`);
       await pageResponds(page);
       network.down = false;
-      await part.ask(page);
+      await (part.askAgain ?? part.ask)(page);
       await part.worked(page).first().waitFor({ timeout: 10_000 });
       await page.waitForTimeout(700);
       assert.ok(await part.worked(page).first().isVisible(), "and it stays");

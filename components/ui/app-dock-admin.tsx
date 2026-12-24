@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Home, LogOut, Menu } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
 import { Dock, DockIcon, DockItem, DockLabel } from "@/components/ui/shadcn-io/dock";
+import { DockFrame } from "@/components/ui/app-dock-frame";
 import { toolsFor, useDockTools } from "@/components/ui/app-dock-actions";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { openAdminPanelMenu } from "@/lib/auth/admin-panel-menu";
+import { isAdminPanelDockPath } from "@/lib/auth/dock-chrome";
+import { getLocaleOrDefault, stripLocale, withLocale } from "@/lib/i18n/routing";
 
 // Page tools grow in from zero width, so the pill itself stretches/shrinks and its
 // neighbours glide. marginLeft cancels the Dock's gap-4 while collapsed; no
@@ -24,9 +28,20 @@ const dockToolMotion = {
 const dockTouchWrapClassName =
   "flex flex-col items-center max-md:min-h-11 max-md:min-w-11 max-md:justify-center";
 
-// The Admin Panel's icon dock, in its own file so that the public site does not
+// The Admin Panel's icon dock. Its layout mounts it, so the public site does not
 // download the animation library for it.
-export function AdminDock({ basePathname, homeHref }: { basePathname: string; homeHref: string }) {
+export function AdminPanelDock() {
+  const pathname = usePathname() ?? "/";
+  const basePathname = stripLocale(pathname);
+  if (!isAdminPanelDockPath(basePathname)) return null;
+  return (
+    <DockFrame>
+      <AdminDock basePathname={basePathname} homeHref={withLocale("/", getLocaleOrDefault(pathname))} />
+    </DockFrame>
+  );
+}
+
+function AdminDock({ basePathname, homeHref }: { basePathname: string; homeHref: string }) {
   const isMobile = useIsMobile();
   const pageActions = toolsFor(useDockTools(), basePathname);
   const toolTransition = useReducedMotion() ? { duration: 0 } : dockToolMotion.transition;

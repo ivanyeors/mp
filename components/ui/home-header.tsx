@@ -3,6 +3,7 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
+import { tellIfLate } from "@/lib/failed-part";
 import { persistently } from "@/lib/persistent-load";
 import { loadCartButton } from "@/lib/shop/cart-parts";
 import { LOGO_SRC } from "@/lib/brand-logo";
@@ -22,10 +23,10 @@ import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
 // there, enough to blow the settings budget. Split them out: both only ever
 // render on a storefront route, and the cart is client-only anyway.
 const CartButton = dynamic(loadCartButton, { ssr: false });
-const CurrencySelector = dynamic(
-  persistently(() => import("@/components/shop/currency-selector").then((m) => m.CurrencySelector)),
-  { ssr: false },
+const loadCurrencySelector = persistently(() =>
+  import("@/components/shop/currency-selector").then((m) => m.CurrencySelector),
 );
+const CurrencySelector = dynamic(loadCurrencySelector, { ssr: false });
 
 export function HomeHeader() {
   const pathname = usePathname() ?? "/";
@@ -60,7 +61,12 @@ export function HomeHeader() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  if (!isMarketingRoute(basePathname)) return null;
+  const marketing = isMarketingRoute(basePathname);
+  const showCurrency = basePathname.startsWith("/shop");
+  React.useEffect(() => (marketing && showCart ? tellIfLate(loadCartButton) : undefined), [marketing, showCart]);
+  React.useEffect(() => (showCurrency ? tellIfLate(loadCurrencySelector) : undefined), [showCurrency]);
+
+  if (!marketing) return null;
 
   return (
     <>
@@ -123,7 +129,7 @@ export function HomeHeader() {
                 ~150px each on a phone and the right one is already full, so a
                 fourth control there overflows leftwards under the logo.
               */}
-              {basePathname.startsWith("/shop") && <CurrencySelector />}
+              {showCurrency && <CurrencySelector />}
             </div>
             <div className="flex justify-center">
               <Link href={homeHref} className="shrink-0" aria-label="Mpillow home">

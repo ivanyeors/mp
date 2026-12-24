@@ -1,3 +1,4 @@
+import { tellIfLate } from "@/lib/failed-part";
 import { persistently } from "@/lib/persistent-load";
 import type { createSupabaseBrowserClient } from "./browser";
 
@@ -53,7 +54,10 @@ function listen() {
 
 const loadBrowser = persistently(() => import("@/lib/supabase/browser"));
 
-if (hasSessionCookie()) void loadBrowser();
+if (hasSessionCookie()) {
+  void loadBrowser();
+  tellIfLate(loadBrowser);
+}
 
 export function watchSession(start: (client: BrowserClient) => (() => void) | void): () => void {
   let cancelled = false;

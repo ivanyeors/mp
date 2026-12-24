@@ -2,7 +2,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { openWhenLoaded } from "@/lib/open-when-loaded";
-import { loadCartBody, loadCartButton } from "@/lib/shop/cart-parts";
+import type { FailedPartText } from "@/lib/failed-part";
+import { stripLocale } from "@/lib/i18n/routing";
+import { isMarketingRoute } from "@/lib/routing/is-marketing-route";
+import { CART_PARTS } from "@/lib/shop/cart-parts";
 import type { CartItemClient } from "@/lib/types/ecommerce";
 
 const STORAGE_KEY = "mp_cart";
@@ -214,10 +217,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     };
   }, [state.items, state.customerEmail, hydrated]);
 
-  const showCart = useCallback(() => {
+  const showCart = useCallback((textIfNot?: FailedPartText) => {
     const open = () => setState((prev) => ({ ...prev, isOpen: true }));
-    if (window.matchMedia("(max-width: 767.98px)").matches) open();
-    else openWhenLoaded([loadCartButton, loadCartBody], open);
+    const hasPopover =
+      !window.matchMedia("(max-width: 767.98px)").matches && isMarketingRoute(stripLocale(window.location.pathname));
+    if (hasPopover) openWhenLoaded(CART_PARTS, open, textIfNot);
+    else open();
   }, []);
 
   const addItem = useCallback((item: CartItemClient) => {
@@ -238,7 +243,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       }
       return { ...prev, items: [...prev.items, item] };
     });
-    showCart();
+    showCart("inCart");
   }, [showCart]);
 
   const removeItem = useCallback((variantId: string, customizationId?: string) => {

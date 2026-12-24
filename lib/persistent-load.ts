@@ -1,17 +1,21 @@
-const FIRST_WAIT_MS = 1000;
-const BACKGROUND_TRIES = 5;
+const QUICK_WAITS_MS = [1000, 2000, 4000, 8000, 16_000];
+const STEADY_WAIT_MS = 60_000;
+const NUDGE_GAP_MS = 20_000;
+const NUDGES = ["focus", "pointerdown", "keydown"] as const;
 
 export type PersistentLoad<T> = (() => Promise<T>) & {
   readonly value: T | undefined;
   now(): Promise<T>;
+  whenLate(tell: () => void): () => void;
 };
 
 export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
   let value: T | undefined;
   let trying: Promise<T> | null = null;
+  let triedAt = 0;
+  let quickTries = 0;
   let stopWaiting: (() => void) | null = null;
-  let triesLeft = BACKGROUND_TRIES;
-  let wait = FIRST_WAIT_MS;
+  const toTell = new Set<() => void>();
   let arrive: (value: T) => void = () => undefined;
   const arrived = new Promise<T>((resolve) => {
     arrive = resolve;
@@ -19,9 +23,11 @@ export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
 
   const now = () => {
     stopWaiting?.();
+    if (!trying) triedAt = Date.now();
     trying ??= load().then(
       (loaded) => {
         value = loaded;
+        toTell.clear();
         arrive(loaded);
         return loaded;
       },
@@ -34,27 +40,36 @@ export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
     return trying;
   };
   const inBackground = () => void now().catch(() => undefined);
+  const isLate = () => quickTries === QUICK_WAITS_MS.length && value === undefined;
 
   const waitToRetry = () => {
-    const gaveUp = triesLeft === 0;
+    if (isLate()) {
+      const due = [...toTell];
+      toTell.clear();
+      for (const tell of due) tell();
+    }
+    let overdue = false;
     const retry = () => {
-      if (document.hidden || !navigator.onLine) return;
-      if (!gaveUp) triesLeft -= 1;
+      if (document.hidden || !navigator.onLine) {
+        overdue = true;
+        return;
+      }
+      if (!isLate()) quickTries += 1;
       inBackground();
     };
-    const timer = gaveUp ? undefined : window.setTimeout(retry, wait);
-    wait *= 2;
+    const nudge = () => {
+      if (overdue || Date.now() - triedAt >= NUDGE_GAP_MS) retry();
+    };
+    const timer = window.setTimeout(retry, QUICK_WAITS_MS[quickTries] ?? STEADY_WAIT_MS);
     window.addEventListener("online", retry);
-    if (!gaveUp) {
-      window.addEventListener("focus", retry);
-      document.addEventListener("visibilitychange", retry);
-    }
+    document.addEventListener("visibilitychange", nudge);
+    for (const type of NUDGES) window.addEventListener(type, nudge, true);
     stopWaiting = () => {
       stopWaiting = null;
       window.clearTimeout(timer);
       window.removeEventListener("online", retry);
-      window.removeEventListener("focus", retry);
-      document.removeEventListener("visibilitychange", retry);
+      document.removeEventListener("visibilitychange", nudge);
+      for (const type of NUDGES) window.removeEventListener(type, nudge, true);
     };
   };
 
@@ -63,5 +78,10 @@ export function persistently<T>(load: () => Promise<T>): PersistentLoad<T> {
     if (!trying && !stopWaiting) inBackground();
     return arrived;
   };
-  return Object.defineProperty(Object.assign(ask, { now }), "value", { get: () => value }) as PersistentLoad<T>;
+  const whenLate = (tell: () => void) => {
+    if (isLate()) tell();
+    else if (value === undefined) toTell.add(tell);
+    return () => void toTell.delete(tell);
+  };
+  return Object.defineProperty(Object.assign(ask, { now, whenLate }), "value", { get: () => value }) as PersistentLoad<T>;
 }

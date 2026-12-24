@@ -2,7 +2,9 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { tellIfLate } from "@/lib/failed-part";
 import { persistently } from "@/lib/persistent-load";
+import { loadToaster } from "@/lib/toaster";
 import { SIGN_UP_NOTICE_COOKIE, SIGN_UP_NOTICES, type SignUpNotice } from "@/lib/auth/sign-in-intent";
 
 const loadToast = persistently(() => import("./sign-up-notice-toast"));
@@ -25,9 +27,11 @@ export function SignUpNoticeToast() {
   useEffect(() => {
     if (!noticeWaiting()) return;
     void loadToast().then((m) => {
+      void loadToaster.now().catch(() => undefined);
       const notice = takeNotice();
       if (notice) m.showSignUpNotice(notice);
     });
+    return tellIfLate(loadToast);
   }, [pathname]);
 
   return null;
