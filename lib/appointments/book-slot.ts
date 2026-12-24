@@ -18,6 +18,7 @@ import {
   homeVisitWithTravel,
   partyFits,
   partySpanMs,
+  sgtDayBounds,
   type BookedHomeVisit,
   type Occupancy,
 } from "@/lib/appointments/slots";
@@ -83,9 +84,10 @@ export async function hasRoomForHomeVisit(
   const startMs = Date.parse(startIso);
   const trip = homeVisitWithTravel(startMs, party, settings, moving);
   const slotMs = Math.max(1, settings.durationMinutes) * 60_000;
+  const day = sgtDayBounds(startMs);
   const occ = await loadOccupancy(
-    new Date(trip.startMs - slotMs).toISOString(),
-    new Date(trip.endMs + slotMs).toISOString(),
+    new Date(Math.min(trip.startMs - slotMs, day.startMs)).toISOString(),
+    new Date(Math.max(trip.endMs + slotMs, day.endMs)).toISOString(),
     settings,
     opts,
   );

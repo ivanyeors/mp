@@ -103,6 +103,8 @@ describe("Home visits tab", () => {
     typeField(field("home-visit-homeVisitTravelMinutes"), "0");
     typeField(field("home-visit-homeVisitLeadDays"), "0");
     typeField(field("home-visit-homeVisitSeats"), "2");
+    expect(field("home-visit-homeVisitsPerDay").value).toBe("1");
+    typeField(field("home-visit-homeVisitsPerDay"), "3");
     await press("Save");
     const home = {
       homeVisitsEnabled: false,
@@ -111,6 +113,7 @@ describe("Home visits tab", () => {
       homeVisitTravelMinutes: 0,
       homeVisitLeadDays: 0,
       homeVisitSeats: 2,
+      homeVisitsPerDay: 3,
       homeVisitExcludedSectors: ["05"],
     };
     expect(puts).toEqual([expect.objectContaining(home)]);
@@ -128,6 +131,8 @@ describe("Home visits tab", () => {
     ["homeVisitMinutes", "", "Enter a whole number from 30 to 240."],
     ["homeVisitExtraPersonMinutes", "121", "Enter a whole number from 0 to 120."],
     ["homeVisitTravelMinutes", "-1", "Enter a whole number from 0 to 120."],
+    ["homeVisitsPerDay", "0", "Enter a whole number from 1 to 10."],
+    ["homeVisitsPerDay", "11", "Enter a whole number from 1 to 10."],
     ["homeVisitTravelMinutes", "15.5", "Enter a whole number from 0 to 120."],
     ["homeVisitLeadDays", "31", "Enter a whole number from 0 to 30."],
     ["homeVisitSeats", "0", "Enter a whole number from 1 to 2."],
@@ -159,10 +164,10 @@ describe("Home visits tab", () => {
 
   it("recomputes the worked example as the numbers change", async () => {
     await openTab(DEFAULT_APPOINTMENT_SETTINGS);
-    expect(text()).toContain("2 people: 2 h visit, 3 h kept free on the calendar.");
+    expect(text()).toContain("2 people: 3 h visit, 4 h kept free on the calendar.");
     typeField(field("home-visit-homeVisitExtraPersonMinutes"), "45");
     typeField(field("home-visit-homeVisitTravelMinutes"), "20");
-    expect(text()).toContain("2 people: 2 h 15 min visit, 2 h 55 min kept free on the calendar.");
+    expect(text()).toContain("2 people: 3 h 45 min visit, 4 h 25 min kept free on the calendar.");
   });
 
   it("says what the switch and the travel time do to visits already booked", async () => {
@@ -220,7 +225,7 @@ describe("Home visits tab", () => {
     await openTab(STORED, false);
     expect(field("home-visit-homeVisitMinutes").value).toBe("100");
     const controls = document.querySelectorAll("[role='tabpanel'][data-state='active'] :is(input, [role='switch'])");
-    expect(controls).toHaveLength(6);
+    expect(controls).toHaveLength(7);
     expect([...controls].every((c) => c.matches(":disabled"))).toBe(true);
     expect(areas()).toEqual(["05"]);
     expect(button("Remove area 05")).toBeUndefined();

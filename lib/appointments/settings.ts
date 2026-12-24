@@ -32,6 +32,7 @@ export type AppointmentSettings = {
   homeVisitTravelMinutes: number;
   homeVisitLeadDays: number;
   homeVisitSeats: number;
+  homeVisitsPerDay: number;
   homeVisitExcludedSectors: string[];
 };
 
@@ -41,6 +42,7 @@ export const HOME_VISIT_BOUNDS = {
   homeVisitTravelMinutes: { min: 0, max: 120 },
   homeVisitLeadDays: { min: 0, max: 30 },
   homeVisitSeats: { min: 1, max: 4 },
+  homeVisitsPerDay: { min: 1, max: 10 },
 } as const;
 
 export const DEFAULT_AVAILABILITY_WINDOW: AvailabilityWindow = { start: "10:00", end: "19:00" };
@@ -70,11 +72,12 @@ export const DEFAULT_APPOINTMENT_SETTINGS: AppointmentSettings = {
   blockedRanges: [],
   showCancelled: false,
   homeVisitsEnabled: false,
-  homeVisitMinutes: 90,
-  homeVisitExtraPersonMinutes: 30,
+  homeVisitMinutes: 180,
+  homeVisitExtraPersonMinutes: 0,
   homeVisitTravelMinutes: 30,
   homeVisitLeadDays: 2,
   homeVisitSeats: 1,
+  homeVisitsPerDay: 1,
   homeVisitExcludedSectors: [],
 };
 
@@ -101,6 +104,7 @@ export const APPOINTMENT_SETTING_KEYS = [
   "appointments_home_visit_travel_minutes",
   "appointments_home_visit_lead_days",
   "appointments_home_visit_seats",
+  "appointments_home_visits_per_day",
   "appointments_home_visit_excluded_sectors",
 ] as const;
 
@@ -340,6 +344,7 @@ export function parseAppointmentSettings(
     ),
     homeVisitLeadDays: parseHomeVisitNumber(stored.appointments_home_visit_lead_days, "homeVisitLeadDays"),
     homeVisitSeats: parseHomeVisitNumber(stored.appointments_home_visit_seats, "homeVisitSeats"),
+    homeVisitsPerDay: parseHomeVisitNumber(stored.appointments_home_visits_per_day, "homeVisitsPerDay"),
     homeVisitExcludedSectors: normalizeSectors((stored.appointments_home_visit_excluded_sectors ?? "").split(",")),
   };
 }
@@ -370,6 +375,7 @@ export function appointmentSettingsToStored(
     appointments_home_visit_travel_minutes: String(s.homeVisitTravelMinutes),
     appointments_home_visit_lead_days: String(s.homeVisitLeadDays),
     appointments_home_visit_seats: String(s.homeVisitSeats),
+    appointments_home_visits_per_day: String(s.homeVisitsPerDay),
     appointments_home_visit_excluded_sectors: s.homeVisitExcludedSectors.join(","),
   };
 }

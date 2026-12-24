@@ -60,6 +60,7 @@ const PutSchema = z.object({
   homeVisitTravelMinutes: homeVisitNumber("homeVisitTravelMinutes"),
   homeVisitLeadDays: homeVisitNumber("homeVisitLeadDays"),
   homeVisitSeats: homeVisitNumber("homeVisitSeats"),
+  homeVisitsPerDay: homeVisitNumber("homeVisitsPerDay"),
   homeVisitExcludedSectors: z
     .array(z.string().refine(isSgPostalSector, "not a Singapore postal sector"))
     .max(100)
@@ -133,6 +134,7 @@ export async function PUT(req: Request) {
         homeVisitTravelMinutes: input.homeVisitTravelMinutes,
         homeVisitLeadDays: input.homeVisitLeadDays,
         homeVisitSeats: input.homeVisitSeats,
+        homeVisitsPerDay: input.homeVisitsPerDay,
         homeVisitExcludedSectors: input.homeVisitExcludedSectors,
       }).filter(([, v]) => v !== undefined),
     ),

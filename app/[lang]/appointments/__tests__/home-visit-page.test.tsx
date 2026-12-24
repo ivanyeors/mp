@@ -88,8 +88,8 @@ describe("/appointments?visit=home", () => {
 describe("loadHomeVisitBooking", () => {
   it("carries what the form needs, with no fee label at zero", async () => {
     expect(await loadHomeVisitBooking()).toEqual({
-      homeVisitMinutes: 90,
-      homeVisitExtraPersonMinutes: 30,
+      homeVisitMinutes: 180,
+      homeVisitExtraPersonMinutes: 0,
       homeVisitExcludedSectors: ["62"],
       leadDays: 2,
       feeLabel: null,

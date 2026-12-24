@@ -78,7 +78,7 @@ export const APPOINTMENTS_PAGE_GUIDE: PageGuide = {
           shot: {
             id: "appointments-home-visit-settings",
             path: "/settings/appointments",
-            alt: "The Home visits tab of Appointment settings, with the Offer home visits switch and the visit length, extra person and travel times.",
+            alt: "The Home visits tab of Appointment settings, with the Offer home visits switch, the visit length, extra person and travel times, and the home visits per day.",
             clicks: ["Appointment settings", "Home visits"],
             crop: "dialog",
             tolerate: NO_CALENDAR,
@@ -86,6 +86,7 @@ export const APPOINTMENTS_PAGE_GUIDE: PageGuide = {
         },
         { text: "Switch Offer home visits on. The home page section, the home fitting page and the choice in booking appear together. Switching it off only stops new bookings. Visits already booked stay and can still be moved." },
         { text: "Set Visit length, Each extra person and Travel time kept free before and after. The example below the numbers shows what a visit for 2 people comes to. A new travel time also applies to visits already booked." },
+        { text: "Set Home visits per day: the most home visits customers can book for one day. With 1, a day that has a home visit shows no more home visit times. Studio bookings are not counted." },
         { text: "Set Earliest booking (days ahead), and Team members on a home visit: how many fewer people the studio takes while they are out. It cannot be more than People per time slot." },
         { text: "Under Areas we don't visit, type the first two digits of a postal code and press Add area. Press the cross on an area to visit it again." },
         { text: "Press Save." },

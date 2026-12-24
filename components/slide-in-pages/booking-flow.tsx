@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n/use-i18n";
 import { monthKey, useOpenBookingDays } from "@/hooks/use-open-booking-days";
 import { type ApptType } from "@/lib/appointments/appt-type";
+import { durationPhrase } from "@/lib/appointments/duration";
 import {
   HOME_VISIT_PLACE_LABEL,
   formatHomeAddress,
@@ -157,10 +158,7 @@ export function BookingFlow({
   const rt = m.slides.bookAppointment.readjust;
   const typeLabel = type === "customisation" ? t.customisation : t.readjustment;
   const peopleLabel = (n: number) => (n === 1 ? t.personOne : t.peopleMany.replace("{n}", String(n)));
-  const spanLabel = (minutes: number) =>
-    minutes % 60 === 0 && minutes > 60
-      ? t.hoursMany.replace("{n}", String(minutes / 60))
-      : t.minutesMany.replace("{n}", String(minutes));
+  const spanLabel = (minutes: number) => durationPhrase(minutes, t);
   const languageLabel: Record<LanguagePreference, string> = {
     english: t.languageEnglish,
     mandarin: t.languageMandarin,

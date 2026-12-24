@@ -163,7 +163,7 @@ describe("GET /api/appointments/slots — visit=home", () => {
   it("lists home visit times by party, and none without visit=home changes", async () => {
     h.stored = ON;
     const home = await (await get("date=2026-11-27&visit=home&party=2")).json();
-    expect(home.slots.map(minutes)).toEqual(Array(8).fill(120));
+    expect(home.slots.map(minutes)).toEqual(Array(7).fill(180));
     const studio = await (await get("date=2026-11-27&party=2")).json();
     expect(studio.slots.map(minutes)).toEqual(Array(9).fill(60));
   });

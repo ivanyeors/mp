@@ -220,6 +220,22 @@ export function homeVisitWithTravel(
   return widenByTravel({ startMs, endMs: startMs + span * 60_000 }, settings);
 }
 
+export function sgtDayBounds(ms: number): BusyInterval {
+  const { y, m, d } = sgtParts(ms);
+  const next = addSgtDays(y, m, d, 1);
+  return { startMs: sgtLocalToUtcMs(y, m, d, 0, 0), endMs: sgtLocalToUtcMs(next.y, next.m, next.d, 0, 0) };
+}
+
+export function homeVisitsOnDay(
+  homeVisits: readonly BusyInterval[],
+  dayOfMs: number,
+  settings: Pick<AppointmentSettings, "homeVisitTravelMinutes">,
+): number {
+  const day = sgtDayBounds(dayOfMs);
+  const travelMs = settings.homeVisitTravelMinutes * 60_000;
+  return homeVisits.filter((v) => v.startMs + travelMs >= day.startMs && v.startMs + travelMs < day.endMs).length;
+}
+
 export function homeVisitFits(
   taken: BusyOrOccupancy,
   settings: AppointmentSettings,
@@ -228,6 +244,7 @@ export function homeVisitFits(
   moving?: BookedHomeVisit,
 ): boolean {
   const { blocks, seats, homeVisits } = toOccupancy(taken);
+  if (homeVisitsOnDay(homeVisits, startMs, settings) >= settings.homeVisitsPerDay) return false;
   const trip = homeVisitWithTravel(startMs, party, settings, moving);
   if (overlaps(trip.startMs, trip.endMs, blocks) || overlaps(trip.startMs, trip.endMs, homeVisits)) return false;
 

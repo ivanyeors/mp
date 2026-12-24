@@ -6,6 +6,7 @@ import { HomeFittingSlideIn } from "@/components/slide-in-pages/home-fitting-sli
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { durationPhrase } from "@/lib/appointments/duration";
 import { HomeFittingTermsProvider } from "@/hooks/use-home-fitting-copy";
 import { ServiceCopyProvider } from "@/hooks/use-service-copy";
 import { homeFittingFaqIn } from "@/lib/home-fitting/faq";
@@ -77,7 +78,7 @@ export function HomeFittingSection({
                       <div>
                         <h3 className="font-semibold">{title}</h3>
                         <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">
-                          {line.replace("{minutes}", String(terms.visitMinutes))}
+                          {line.replace("{duration}", durationPhrase(terms.visitMinutes, m.slides.bookAppointment.flow))}
                         </p>
                       </div>
                     </li>

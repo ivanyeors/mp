@@ -1,3 +1,4 @@
+import { durationPhrase } from "@/lib/appointments/duration";
 import { DEFAULT_APPOINTMENT_SETTINGS } from "@/lib/appointments/settings";
 import type { Messages } from "@/lib/i18n/messages/types";
 import { copyMoney, mapCopyDeep } from "@/lib/pricing/service-copy";
@@ -36,6 +37,7 @@ function leadTimePhrase(leadDays: number, phrases: HomeFittingPhrases): string {
 
 export function fillHomeFittingCopy<T>(copy: T, terms: HomeFittingTerms, phrases: HomeFittingPhrases): T {
   const visitLength = terms.extraPersonMinutes > 0 ? phrases.visitLengthPerPerson : phrases.visitLengthAnyParty;
+  const visitDuration = durationPhrase(terms.visitMinutes, phrases);
   const values: Record<string, string> = {
     homeVisitFeeLine: pickFeeLine(terms.fee, {
       charged: phrases.feeCharged,
@@ -45,9 +47,9 @@ export function fillHomeFittingCopy<T>(copy: T, terms: HomeFittingTerms, phrases
     homeVisitFee: copyMoney(terms.fee ?? 0),
     leadTime: leadTimePhrase(terms.leadDays, phrases),
     visitLength: visitLength
-      .replaceAll("{visitMinutes}", String(terms.visitMinutes))
-      .replaceAll("{extraPersonMinutes}", String(terms.extraPersonMinutes)),
-    visitMinutes: String(terms.visitMinutes),
+      .replaceAll("{visitDuration}", visitDuration)
+      .replaceAll("{extraPersonDuration}", durationPhrase(terms.extraPersonMinutes, phrases)),
+    visitDuration,
   };
   return mapCopyDeep(copy, (text) =>
     text.replace(/\{(\w+)\}/g, (placeholder, key: string) => values[key] ?? placeholder),

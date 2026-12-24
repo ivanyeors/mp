@@ -48,9 +48,18 @@ describe("home fitting copy", () => {
 
   it("takes the visit length and lead time from Settings", () => {
     const en = shown(enUS, { visitMinutes: 75, extraPersonMinutes: 20, leadDays: 5 });
-    expect(en).toContain("A visit takes about 75 minutes for one person.");
+    expect(en).toContain("A visit takes about 75 minutes.");
     expect(en).toContain("About 75 minutes for one person, and around 20 minutes more for each extra person.");
     expect(en).toContain("Home visits can be booked from 5 days ahead.");
+  });
+
+  it("gives whole hours as hours, in both languages", () => {
+    const en = shown(enUS, { visitMinutes: 180, extraPersonMinutes: 0 });
+    expect(en).toContain("A visit takes about 3 hours.");
+    expect(en).toContain("About 3 hours, for one person or a group.");
+    expect(en).not.toContain("180");
+    const zh = shown(zhCN, { visitMinutes: 180, extraPersonMinutes: 60 });
+    expect(zh).toContain("一人约 3 小时，每增加一人约多 60 分钟");
   });
 
   it("reads naturally when Settings adds no time per person or no lead time", () => {
