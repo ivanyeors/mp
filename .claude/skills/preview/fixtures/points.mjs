@@ -251,6 +251,14 @@ export default function points({ scenario, now }) {
         { available: sum(tables?.points_ledger ?? ledger, (r) => r.customer_id === p_customer_id), pending: pending(p_customer_id) },
       ],
       is_partner_customer: () => false,
+      // 20261021140000_points_spending.sql, its happy path and its balance check: Staff use a customer's points on
+      // an order they make (ADR 0080).
+      reserve_points: ({ p_customer_id, p_order_id, p_points }, { tables }) => {
+        const rows = (tables.points_ledger ??= []);
+        if (sum(rows, (r) => r.customer_id === p_customer_id) < p_points) return "insufficient";
+        rows.push(entry(`pts-spend-${rows.length}`, p_customer_id, "spend", -p_points, 0, { order_id: p_order_id }));
+        return "reserved";
+      },
       // 20261219120000_points_activity.sql: each pays its kind once, by activity_key, at the amount saved.
       record_care_tick: ({ p_customer_id, p_task, p_due_on, p_pillows }, { tables }) => {
         const ticks = (tables.care_ticks ??= []);

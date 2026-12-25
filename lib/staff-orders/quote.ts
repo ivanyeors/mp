@@ -13,6 +13,7 @@ import { quoteShippingMethods } from "@/lib/shipping/quote";
 import { collectionAddress, isSelfCollect, methodDeliversTo } from "@/lib/shipping/self-collect";
 import { readShippingSettings } from "@/lib/shipping/settings";
 import type { Product, ShippingMethod } from "@/lib/types/ecommerce";
+import { quoteOrderPoints } from "@/lib/staff-orders/order-points";
 import { BUILT_TO_ORDER, quoteBuilds, type BuildInput, type QuotedBuild } from "@/lib/staff-orders/builds";
 import {
   MIN_CHARGE,
@@ -118,7 +119,11 @@ export async function loadStaffOrderCustomer(
   };
 }
 
-export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDraft): Promise<QuoteOutcome> {
+export async function quoteStaffOrder(
+  admin: SupabaseClient,
+  draft: StaffOrderDraft,
+  now: Date = new Date(),
+): Promise<QuoteOutcome> {
   const customer = await loadStaffOrderCustomer(admin, draft.customer_id);
   if (!customer) return refuse(404, "Customer not found");
 
@@ -282,7 +287,17 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
     discountCode = coupon.code;
     freeShipping = checked.coupon?.discount_type === "free_shipping";
   }
-  const discountAmount = round2(lineOff.all + codeDiscount);
+  const onPoints = await quoteOrderPoints(admin, {
+    customerId: customer.id,
+    customerName: customerDisplayName(customer),
+    asked: draft.points,
+    lines,
+    codeDiscount,
+    now,
+  });
+  if (!onPoints.ok) return refuse(onPoints.status, onPoints.error);
+  const pointsDiscount = onPoints.points?.discount ?? 0;
+  const discountAmount = round2(lineOff.all + codeDiscount + pointsDiscount);
 
   const recipient = [customer.firstName, customer.lastName].filter(Boolean).join(" ").trim() || customer.email;
   let shippingAmount = 0;
@@ -383,7 +398,12 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
   const taxAmount = tax.mode === "exclusive" ? round2(tax.taxAmount) : 0;
 
   if (!isFreeTotal(total) && total < MIN_CHARGE) {
-    const how = lineOff.all > 0 ? "Take less off a line, or add something." : "Add something or drop the code.";
+    const how =
+      pointsDiscount > 0
+        ? "Use fewer points, or add something."
+        : lineOff.all > 0
+          ? "Take less off a line, or add something."
+          : "Add something or drop the code.";
     return refuse(400, `Stripe can't take less than SGD ${MIN_CHARGE.toFixed(2)}. ${how}`);
   }
 
@@ -400,6 +420,7 @@ export async function quoteStaffOrder(admin: SupabaseClient, draft: StaffOrderDr
       lineDiscountAmount: lineOff.all,
       codeDiscountAmount: codeDiscount,
       discountCode,
+      points: onPoints.points,
       taxAmount,
       taxLabel: taxAmount > 0 ? `${tax.name} (${round2(tax.rate * 100)}%)` : null,
       total,
@@ -431,6 +452,7 @@ export function quoteView(quote: StaffOrderQuote): StaffOrderQuoteView {
     lineDiscountAmount: quote.lineDiscountAmount,
     codeDiscountAmount: quote.codeDiscountAmount,
     discountCode: quote.discountCode,
+    points: quote.points,
     taxAmount: quote.taxAmount,
     taxLabel: quote.taxLabel,
     total: quote.total,

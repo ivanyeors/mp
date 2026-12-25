@@ -698,7 +698,7 @@ export function CustomerDetailClient({
                             </RailRow>
 
                             <RailRow icon={Gift} label="Points" summary="Balance and history">
-                                <PointsCard customerId={customer.id} canEdit={canEdit} />
+                                <PointsCard key={journeyReload} customerId={customer.id} canEdit={canEdit} />
                             </RailRow>
 
                             {initialData?.entry ? (

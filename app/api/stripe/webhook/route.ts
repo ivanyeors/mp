@@ -11,6 +11,7 @@ import { createMpConfigFromCustomization } from "@/lib/ecommerce/mp-config-sync"
 import { updateCustomerStats } from "@/lib/ecommerce/customers";
 import { recordLedgerEntry, rollupOrderMoney } from "@/lib/ecommerce/money-ledger";
 import { stripeEventTime, stripeTime } from "@/lib/stripe/money-time";
+import { pointsAreHeld } from "@/lib/staff-orders/points";
 import { applyRmaTransition } from "@/lib/rma/transition";
 import {
   createHeldCommissionsForOrder,
@@ -156,17 +157,6 @@ async function recordWebhookFailure(
 }
 
 const CONFIRMABLE_STATUSES = new Set(["pending", "payment_failed"]);
-
-async function pointsWereReleased(admin: SupabaseClient, orderId: string): Promise<boolean> {
-  const { data, error } = await admin
-    .from("points_ledger")
-    .select("id")
-    .eq("order_id", orderId)
-    .eq("kind", "spend_release")
-    .limit(1);
-  if (error) throw new Error(`Points ledger read failed for ${orderId}: ${error.message}`);
-  return (data?.length ?? 0) > 0;
-}
 
 async function flagOrder(
   admin: SupabaseClient,
@@ -484,12 +474,12 @@ export async function POST(req: Request) {
           break;
         }
 
-        if (!order.paid_at && Number(order.points_spent ?? 0) > 0 && (await pointsWereReleased(admin, orderId))) {
+        if (!order.paid_at && Number(order.points_spent ?? 0) > 0 && !(await pointsAreHeld(admin, orderId))) {
           await flagOrder(
             admin,
             orderId,
             "points_returned_before_payment",
-            `The ${order.points_spent} points used on this order were returned before it was paid. Recover them or the discount.`,
+            `The ${order.points_spent} points used on this order were not held when it was paid: returned, or never taken. Recover them or the discount.`,
             { points_spent: order.points_spent },
           );
         }

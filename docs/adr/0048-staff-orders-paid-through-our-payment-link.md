@@ -10,6 +10,8 @@ Amended 2026-11-23 by ADR 0056: Staff may also mark a Staff order paid, by a Str
 pick or as paid outside Stripe, instead of sending its link.
 Amended 2026-12-21 by [ADR 0072](0072-a-free-staff-order-skips-stripe.md): a Staff order that
 comes to S$0.00 is confirmed when it is made and never goes through its link or Stripe.
+Amended 2026-12-25 by [ADR 0080](0080-staff-use-a-customers-points-on-a-staff-order.md): Staff may use the
+Customer's points on the order as they make it.
 Amended 2026-11-23 by ADR 0057: a Staff order may hold a pillow or bolster, added with the
 fillings Staff choose. *Which goods* below and the rejected option *Making every Staff sale a
 Result* are read with it: a pillow is still not a Result here, and is no longer refused.

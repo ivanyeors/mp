@@ -3,6 +3,7 @@ import { addressBlock, card, dataTable, paragraph, statusPill } from "./componen
 import { defaultEmailCopy, defineEmailCopy, fillCopy, type EmailCopy } from "./copy";
 import { formatSgDateTime, money, negativeMoney } from "./format";
 import type { RenderedEmail } from "./types";
+import { splitOrderDiscount } from "@/lib/points/order-lines";
 
 export const PAYMENT_REQUEST_EMAIL_COPY = defineEmailCopy({
   id: "order.payment_request",
@@ -79,6 +80,7 @@ export type PaymentRequestEmailData = {
   subtotal: number;
   shippingAmount: number;
   discountAmount: number;
+  pointsSpent?: number;
   taxAmount: number;
   total: number;
   deliveryHeading: string;
@@ -95,7 +97,9 @@ function totalsRows(p: PaymentRequestEmailData): Array<{ label: string; value: s
     { label: "Subtotal", value: money(p.subtotal, p.currency) },
   ];
   if (p.shippingAmount > 0) rows.push({ label: "Shipping", value: money(p.shippingAmount, p.currency) });
-  if (p.discountAmount > 0) rows.push({ label: "Discount", value: negativeMoney(p.discountAmount, p.currency) });
+  const { discount, pointsUsed } = splitOrderDiscount(p.discountAmount, p.pointsSpent);
+  if (discount > 0) rows.push({ label: "Discount", value: negativeMoney(discount, p.currency) });
+  if (pointsUsed) rows.push({ label: pointsUsed.label, value: negativeMoney(pointsUsed.dollars, p.currency) });
   if (p.taxAmount > 0) rows.push({ label: "Tax", value: money(p.taxAmount, p.currency) });
   rows.push({ label: "Total", value: money(p.total, p.currency), strong: true });
   return rows;

@@ -2,6 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isUnpaidOrderStatus } from "@/lib/ecommerce/sold-status";
 import { isResultOrderBuildSnapshot } from "@/lib/results/order-build-snapshot";
+import { pointsAreHeld } from "@/lib/staff-orders/points";
+
+async function pointsNotHeld(admin: SupabaseClient, orderId: string): Promise<boolean> {
+  const { data, error } = await admin.from("orders").select("points_spent").eq("id", orderId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return Number(data?.points_spent ?? 0) > 0 && !(await pointsAreHeld(admin, orderId));
+}
 
 export async function whyStatusChangeRefused(
   admin: SupabaseClient,
@@ -10,6 +17,9 @@ export async function whyStatusChangeRefused(
   to: string,
 ): Promise<string | null> {
   if (!from || from === to) return null;
+  if (from === "cancelled" && (await pointsNotHeld(admin, orderId))) {
+    return "The points used on this order went back to the customer, so it can't be re-opened. Make a new order.";
+  }
   const { data: lines, error: linesErr } = await admin
     .from("order_items")
     .select("customization_snapshot")
@@ -24,16 +34,6 @@ export async function whyStatusChangeRefused(
     return "This order is paid by its Payment link or Mark as paid, not by changing its status. Cancel it to free the customisation.";
   }
   if (from !== "cancelled") return null;
-
-  const [{ data: spent, error: spentErr }, { data: returned, error: returnedErr }] = await Promise.all([
-    admin.from("orders").select("points_spent").eq("id", orderId).maybeSingle(),
-    admin.from("points_ledger").select("id").eq("order_id", orderId).eq("kind", "spend_release").limit(1),
-  ]);
-  if (spentErr) throw new Error(spentErr.message);
-  if (returnedErr) throw new Error(returnedErr.message);
-  if (Number(spent?.points_spent ?? 0) > 0 && (returned?.length ?? 0) > 0) {
-    return "The points used on this order went back to the customer when it was cancelled, so it can't be re-opened. Make a new order.";
-  }
 
   const { data: results, error } = await admin
     .from("mp_config_responses")

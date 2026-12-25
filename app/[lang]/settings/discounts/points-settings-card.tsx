@@ -28,9 +28,9 @@ function fromSgInput(value: string): string | null {
 
 function inPersonNoticeHint(noticeAt: string | null): string {
     const from = inPersonPointsFrom({ inPersonNoticeAt: noticeAt });
-    if (!from) return "Empty: no points on an in-person Order's pay page. Set the day the updated terms were sent.";
+    if (!from) return "Empty: no points on an in-person Order's pay page, or on a pillow or bolster in an order Staff make. Set the day the updated terms were sent.";
     const day = new Intl.DateTimeFormat("en-SG", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Singapore" }).format(from);
-    return `Customers can use points on an in-person Order's pay page from ${day}, 30 days after this.`;
+    return `Points can be used on an in-person Order's pay page, and on a pillow or bolster in an order Staff make, from ${day}, 30 days after this.`;
 }
 
 const OFF = "0 pays none and takes it off the customer's account page.";
@@ -247,7 +247,8 @@ export function PointsSettingsCard({ canEdit }: { canEdit: boolean }) {
                             Customers earn points on what they pay and spend them as money off a shop order. 100 points
                             are S$1, always, and they never expire. A pillow customised online earns points but
                             can&apos;t take them; an in-person Order paid by Pay can, on its pay page, from 30 days after
-                            the notice date below. Points used are never refunded.
+                            the notice date below. Staff can use a customer&apos;s points on an order they make. Points used
+                            are never refunded.
                         </p>
                         <p>Partners neither earn nor spend points: they have their own milestone tiers.</p>
                     </InfoTip>
