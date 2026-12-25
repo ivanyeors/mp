@@ -10,7 +10,7 @@ export const POINTS_GUIDE: DocGuide = {
   title: "Mpillow Points",
   summary:
     "How customers earn and use points, the Claim bonus, points for past purchases, bonus milestones, refunds, what customers and Staff see, what it costs, and how to launch.",
-  updated: "8 November 2026",
+  updated: "25 December 2026",
 };
 
 const DISCOUNTS = { label: "Discounts → Points", href: "/settings/discounts" };
@@ -63,7 +63,7 @@ export function pointsGuideSections(s: PointsSettings, now: Date = new Date()): 
           kind: "list",
           items: [
             "Points are not money: they can't be cashed out, given to someone else, or bought.",
-            "They can't be used on a pillow customised online, re-adjustment fees or orders Staff make, only on shop orders, with one exception: the Order that Pay makes for a customisation on a Staff device (see below).",
+            "They can be used on shop orders, on an order you make for a customer with Create order, and on the Order that Pay makes for a customisation on a Staff device (see below). Never on a pillow customised online or on a service fee, such as re-adjustment.",
             "Points used are never refunded. A refund is money only, up to the money paid.",
             "Points never expire. A balance stays however long it is between orders, and no reminder is sent about it.",
             "Partners neither earn nor use points. Their reward is the partner milestone tiers.",
@@ -194,7 +194,7 @@ export function pointsGuideSections(s: PointsSettings, now: Date = new Date()): 
           kind: "list",
           items: [
             "Signed in, checking out with their own account email, and not a partner.",
-            `On shop orders only, in S$1 steps, from ${min}, up to ${share} of the products' price after any discount code. Never on shipping.`,
+            `On a shop order, in S$1 steps, from ${min}, up to ${share} of the products' price after any discount code. Never on shipping.`,
             "The points are held when checkout opens. If the customer leaves without paying, or the payment fails, they come back. The daily job catches any the payment service didn't report.",
             "Free shipping and a discount code's minimum are judged before points, so using points never loses either.",
           ],
@@ -248,6 +248,27 @@ export function pointsGuideSections(s: PointsSettings, now: Date = new Date()): 
         {
           kind: "p",
           text: `If a refund lands after an order's points were added, ${perDollar} per S$1 refunded are taken back, no more than the order earned and no more than the customer holds. Anything short is noted on the entry, not chased.`,
+        },
+      ],
+    },
+    {
+      id: "staff-orders",
+      heading: "Points on an order you make",
+      blocks: [
+        {
+          kind: "p",
+          text: `Create order has a Points field under the discount code. It shows what the customer has and the most this order can take. Press Use, or type a number and press Apply. The rules are the shop's: S$1 steps, from ${min}, up to ${share} of the products after any discount. Service fees and delivery are left out.`,
+        },
+        {
+          kind: "list",
+          items: [
+            "Use them only when the customer asks. Your name and the number are kept on the order's timeline and in the Audit log, and the customer sees them on the payment page, in their emails and in their account.",
+            "They are held as soon as the order is created, whether you send a link or choose Already paid.",
+            "They come back if the order is cancelled or its link expires unpaid. To change them, cancel the order and make a new one. A cancelled order whose points went back can't be re-opened.",
+            s.inPersonNoticeAt
+              ? "A pillow or bolster built to order counts from 30 days after the in-person points notice. Before that, only the other products on the order do."
+              : "A pillow or bolster built to order doesn't count until the in-person points notice is set and 30 days have passed.",
+          ],
         },
       ],
     },

@@ -283,14 +283,19 @@ export async function releaseCancelledOrderPoints(admin: SupabaseClient, orderId
     return;
   }
   if (released.released) {
-    await addOrderTimelineEvent(orderId, "points_released", "Points reserved on the pay page returned to the customer", {}).catch(
+    await addOrderTimelineEvent(orderId, "points_released", "Points used on this order returned to the customer", {}).catch(
       () => undefined,
     );
   }
 }
 
-export async function pointsWereReturned(admin: SupabaseClient, orderId: string): Promise<boolean> {
-  const { data, error } = await admin.from("points_ledger").select("id").eq("order_id", orderId).eq("kind", "spend_release").limit(1);
+export async function pointsAreHeld(admin: SupabaseClient, orderId: string): Promise<boolean> {
+  const { data, error } = await admin
+    .from("points_ledger")
+    .select("kind")
+    .eq("order_id", orderId)
+    .in("kind", ["spend", "spend_release"]);
   if (error) throw new Error(`Points ledger read failed for ${orderId}: ${error.message}`);
-  return (data?.length ?? 0) > 0;
+  const kinds = (data ?? []).map((r) => r.kind);
+  return kinds.includes("spend") && !kinds.includes("spend_release");
 }

@@ -35,6 +35,7 @@ import { buildLineUnitPrice, quoteOfThisBuild } from "./build-line-price";
 import { LineDiscountEditor } from "@/components/line-discount/line-discount-editor";
 import { DiscountedLinePrice, LineDiscountMenu, LineDiscountNote } from "@/components/line-discount/line-discount-menu";
 import { OrderBuildDialog, type OrderBuild } from "./order-build-dialog";
+import { OrderPointsField } from "./order-points-field";
 import {
     addressCanBeSaved,
     addressFromSaved,
@@ -163,6 +164,8 @@ export function CreateOrderDialog({
     const [draftError, setDraftError] = useState<string | null>(null);
     const [codeInput, setCodeInput] = useState(start.codeInput);
     const [code, setCode] = useState(start.code);
+    const [pointsInput, setPointsInput] = useState(start.pointsInput);
+    const [points, setPoints] = useState(start.points);
     const [note, setNote] = useState(start.note);
     const [internalNote, setInternalNote] = useState(start.internalNote);
     const [sendEmail, setSendEmail] = useState(start.sendEmail);
@@ -274,10 +277,11 @@ export function CreateOrderDialog({
             services,
             delivery,
             code: code || undefined,
+            points: points || undefined,
             note: note.trim() || undefined,
             internal_note: internalNote.trim() || undefined,
         };
-    }, [lines, effectiveDelivery, studioId, methodId, address, code, note, internalNote, customerId]);
+    }, [lines, effectiveDelivery, studioId, methodId, address, code, points, note, internalNote, customerId]);
 
     const priceKey = useMemo(
         () => (draft ? JSON.stringify({ ...draft, note: undefined, internal_note: undefined }) : null),
@@ -325,13 +329,15 @@ export function CreateOrderDialog({
             saveAddress,
             codeInput,
             code,
+            pointsInput,
+            points,
             note,
             internalNote,
             sendEmail,
             payBy,
             paidDraft,
         }),
-        [lines, deliveryKind, studioId, methodId, addressChoice, address, saveAddress, codeInput, code, note, internalNote, sendEmail, payBy, paidDraft],
+        [lines, deliveryKind, studioId, methodId, addressChoice, address, saveAddress, codeInput, code, pointsInput, points, note, internalNote, sendEmail, payBy, paidDraft],
     );
     const saved = useMemo<OrderDraft>(
         () => ({ v: 1, customer: { id: customerId, name: customerName, email: customerEmail }, form }),
@@ -427,6 +433,8 @@ export function CreateOrderDialog({
         setSearch("");
         setCodeInput("");
         setCode("");
+        setPointsInput("");
+        setPoints(0);
         setNote("");
         setInternalNote("");
         setSendEmail(true);
@@ -1066,6 +1074,23 @@ export function CreateOrderDialog({
                                             Comes off the products only, after any line discount, never a service fee.
                                         </p>
                                     </div>
+                                    <OrderPointsField
+                                        customerName={customerName}
+                                        balance={options.points ?? null}
+                                        max={shownQuote?.points?.max ?? null}
+                                        hasBuild={lines.some((l) => l.kind === "build")}
+                                        input={pointsInput}
+                                        applied={points}
+                                        onInput={setPointsInput}
+                                        onApply={(n) => {
+                                            setPoints(n);
+                                            setPointsInput(String(n));
+                                        }}
+                                        onRemove={() => {
+                                            setPoints(0);
+                                            setPointsInput("");
+                                        }}
+                                    />
                                     <div className="grid gap-3 sm:grid-cols-2">
                                         <div className="space-y-1.5">
                                             <Label htmlFor="staff-order-note">Note for the customer (optional)</Label>
@@ -1255,6 +1280,12 @@ function QuoteSummary({ quote, stale }: { quote: StaffOrderQuoteView; stale: boo
                 <SummaryRow
                     label={`Discount${quote.discountCode ? ` (${quote.discountCode})` : ""}`}
                     value={`− ${money(quote.codeDiscountAmount)}`}
+                />
+            ) : null}
+            {quote.points && quote.points.spent > 0 ? (
+                <SummaryRow
+                    label={`Points used (${quote.points.spent.toLocaleString("en-SG")})`}
+                    value={`− ${money(quote.points.discount)}`}
                 />
             ) : null}
             {quote.taxAmount > 0 ? <SummaryRow label={quote.taxLabel ?? "Tax"} value={money(quote.taxAmount)} /> : null}

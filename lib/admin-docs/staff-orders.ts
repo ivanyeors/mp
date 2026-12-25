@@ -7,7 +7,7 @@ export const STAFF_ORDERS_GUIDE: DocGuide = {
   title: "Selling from the Customer or Orders page",
   summary:
     "Make an order for a customer with pillows, bolsters, products and services, send them a link to pay on their own phone, and see it through to paid.",
-  updated: "23 December 2026",
+  updated: "25 December 2026",
 };
 
 const CUSTOMERS = { label: "Customers", href: "/settings/customers" };
@@ -32,7 +32,7 @@ export function staffOrdersGuideSections(): DocSection[] {
             "Products are charged at their shop price, services at their price in Costings. You choose what and how many, never the price.",
             "An Mpillow Basic, Mpillow Premium or Mbolster is built to order: you choose its fillings, and its cover and case, when you add it (see below). Its price comes from Costings and does not change with the fillings. A different cover or case changes it only where Costings prices that one differently. Each Ear Comfort Pad you place inside is charged on top, at its own price.",
             "A customer who still needs measuring is a customisation (a Result), not an order here. Start one with your Assist link, then use Request payment on the Result.",
-            "Points and partner referral codes do not apply. A discount code made in Discounts does, on the products only.",
+            "A discount code made in Discounts and the customer's points can come off, on the products only. Partner referral codes do not apply.",
           ],
         },
         { kind: "links", items: [COSTINGS, DISCOUNTS] },
@@ -55,6 +55,7 @@ export function staffOrdersGuideSections(): DocSection[] {
             "For a pillow or bolster, the row opens Choose build instead (see the next section).",
             "Choose where it goes: At a studio (handed over or done there, no shipping charge, no courier label), or Deliver to an address, with one of their saved addresses or a new one and a delivery method (see Deliver to an address, below).",
             "Type a discount code if they have one, and press Apply.",
+            "If they want to use points, press Use under Points for the most the order can take, or type a number and press Apply. The points are held when you create the order.",
             "Add a note for the customer if you like (it shows in the email and on the payment page), and an internal note for the team.",
             "Under Payment, leave Send a payment link, or choose Already paid if they have paid you (see below).",
             "Check the total, which is worked out by the server as you go, and press Create order.",
@@ -227,8 +228,8 @@ export function staffOrdersGuideSections(): DocSection[] {
             ["They collect it at the studio", "Press Mark as collected on the order and confirm. It becomes Delivered now, with a line on its timeline saying where it was collected. No tracking number is asked for and no email is sent. A Self-collect order never shows Mark as shipped."],
             ["They pay you another way", "Press Mark paid another way on the order. It is confirmed the same way, and the link stops working."],
             ["They open the payment and leave", "Nothing changes. The link still works."],
-            [`${PAY_LINK_LIFETIME_DAYS} days pass unpaid`, "The daily job cancels it. Email the link again before then to give it more time."],
-            ["You cancel it", "Use Cancel on the order. The link stops working at once."],
+            [`${PAY_LINK_LIFETIME_DAYS} days pass unpaid`, "The daily job cancels it, and any points used go back to the customer. Email the link again before then to give it more time."],
+            ["You cancel it", "Use Cancel on the order. The link stops working at once, and any points used go back to the customer."],
           ],
         },
         {

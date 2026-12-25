@@ -31,6 +31,8 @@ export type OrderForm = {
     saveAddress: boolean;
     codeInput: string;
     code: string;
+    pointsInput: string;
+    points: number;
     note: string;
     internalNote: string;
     sendEmail: boolean;
@@ -72,6 +74,8 @@ export function emptyOrderForm(customerName: string): OrderForm {
         saveAddress: true,
         codeInput: "",
         code: "",
+        pointsInput: "",
+        points: 0,
         note: "",
         internalNote: "",
         sendEmail: true,
@@ -84,6 +88,7 @@ export function orderFormHasContent(form: OrderForm): boolean {
     return (
         form.lines.length > 0 ||
         form.codeInput.trim() !== "" ||
+        form.pointsInput.trim() !== "" ||
         form.note.trim() !== "" ||
         form.internalNote.trim() !== "" ||
         (form.addressChoice === NEW_ADDRESS && form.address.line1.trim() !== "")
@@ -133,7 +138,9 @@ function isLine(v: unknown): v is OrderLine {
 
 const ADDRESS_FIELDS = ["recipient", "line1", "line2", "city", "postal_code", "country", "phone"] as const;
 
-type KeptForm = Omit<OrderForm, "address" | "saveAddress"> & {
+type KeptForm = Omit<OrderForm, "address" | "saveAddress" | "pointsInput" | "points"> & {
+    pointsInput?: unknown;
+    points?: unknown;
     address: Omit<AddressForm, "state"> & { state?: unknown };
     saveAddress?: unknown;
 };
@@ -165,7 +172,7 @@ export function parseOrderDraft(v: unknown): OrderDraft | null {
     if (!isShape(v) || v.v !== 1 || !isForm(v.form)) return null;
     const customer = parseCustomer(v.customer);
     if (!customer) return null;
-    const { address, saveAddress, ...rest } = v.form;
+    const { address, saveAddress, pointsInput, points, ...rest } = v.form;
     return {
         v: 1,
         customer,
@@ -173,6 +180,8 @@ export function parseOrderDraft(v: unknown): OrderDraft | null {
             ...rest,
             address: { ...address, state: isString(address.state) ? address.state : "" },
             saveAddress: saveAddress !== false,
+            pointsInput: isString(pointsInput) ? pointsInput : "",
+            points: inRange(points, 10_000_000) ? (points as number) : 0,
         },
     };
 }

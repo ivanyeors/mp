@@ -484,9 +484,11 @@ describe("after an order is created", () => {
 describe("parseOrderDraft", () => {
     const good = { v: 1, customer: MEI, form: emptyOrderForm(MEI.name) };
 
-    it("reads a draft kept before the state field and the save tick were there", () => {
-        const older = structuredClone(good) as { form: { saveAddress?: boolean; address: { state?: string } } };
+    it("reads a draft kept before the state field, the save tick and the points were there", () => {
+        const older = structuredClone(good) as { form: { saveAddress?: boolean; points?: number; pointsInput?: string; address: { state?: string } } };
         delete older.form.saveAddress;
+        delete older.form.points;
+        delete older.form.pointsInput;
         delete older.form.address.state;
         expect(parseOrderDraft(older)).toEqual(good);
     });

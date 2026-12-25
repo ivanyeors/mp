@@ -5,6 +5,8 @@ Status: Accepted (PRD `loyalty-points`, 2026-10-21). Amended by [ADR 0065](0065-
 is this for?* in their account; it does not count toward the Milestone bonus (t). Amended by
 [ADR 0066](0066-in-person-customisation-paid-at-the-counter.md) (2026-12-16): points may be spent
 on an in-person customisation's Order, on its pay page after sign-in, never by *Pay in-store*.
+Amended by [ADR 0080](0080-staff-use-a-customers-points-on-a-staff-order.md) (2026-12-25): Staff may use
+a Customer's points on a **Staff order** they make.
 Amended by [ADR 0071](0071-star-catch-server-replayed-scoring.md) (2026-12-20): the Explore
 page loses its hero text and "Enter Mpillow" moves to the header (decision 23).
 

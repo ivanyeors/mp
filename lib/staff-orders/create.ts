@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { orderLinesCosts } from "@/lib/ecommerce/order-line-cost";
+import { addOrderTimelineEvent } from "@/lib/ecommerce/orders";
+import { reservePoints } from "@/lib/points/spend";
+import { formatPoints } from "@/lib/points/value";
+import { staffReserveRefusal } from "@/lib/staff-orders/order-points";
+import { releaseCancelledOrderPoints } from "@/lib/staff-orders/points";
 import type { StaffOrderQuote } from "@/lib/staff-orders/quote";
 import {
   discountsNote,
@@ -29,6 +34,22 @@ function lineName(line: StaffOrderLine): string {
 
 export function lineDiscountsNote(lines: readonly StaffOrderLine[]): ReturnType<typeof discountsNote> {
   return discountsNote(lines.flatMap((l) => (l.discount ? [{ name: lineName(l), discount: l.discount }] : [])));
+}
+
+async function abandonUnsureOrder(admin: SupabaseClient, orderId: string, now: Date): Promise<void> {
+  const { error } = await admin
+    .from("orders")
+    .update({ status: "cancelled", cancelled_at: now.toISOString() })
+    .eq("id", orderId)
+    .is("paid_at", null);
+  if (error) {
+    console.error(`[staff-order] Could not cancel ${orderId} after its points failed; its link's expiry will:`, error.message);
+    return;
+  }
+  await releaseCancelledOrderPoints(admin, orderId);
+  await addOrderTimelineEvent(orderId, "cancelled", "Cancelled as it was made: the customer's points could not be used.", {}).catch(
+    () => undefined,
+  );
 }
 
 export async function createStaffOrder(
@@ -83,6 +104,7 @@ export async function createStaffOrder(
     return { ok: false, status: 500, error: err instanceof Error ? err.message : "Failed to load item costs" };
   }
 
+  const pointsSpent = quote.points?.spent ?? 0;
   const { data: order, error: orderError } = await admin
     .from("orders")
     .insert({
@@ -96,6 +118,7 @@ export async function createStaffOrder(
       shipping_amount: quote.shippingAmount,
       tax_amount: quote.taxAmount,
       discount_amount: quote.discountAmount,
+      ...(pointsSpent > 0 ? { points_spent: pointsSpent, points_discount: quote.points?.discount ?? 0 } : {}),
       total: quote.total,
       shipping_address: quote.shippingAddress,
       shipping_method_id: quote.shippingMethodId,
@@ -182,6 +205,15 @@ export async function createStaffOrder(
     .single();
   if (linkError || !link) return undo(linkError?.message ?? "Failed to create the payment link");
 
+  if (pointsSpent > 0) {
+    const reserved = await reservePoints(admin, { customerId: quote.customer.id, orderId, points: pointsSpent });
+    if (reserved === "error") {
+      await abandonUnsureOrder(admin, orderId, now);
+      return { ok: false, status: 500, error: staffReserveRefusal(reserved) };
+    }
+    if (reserved !== "reserved") return undo(staffReserveRefusal(reserved), 409);
+  }
+
   const discounts = lineDiscountsNote(quote.lines);
   await admin.from("order_timeline").insert({
     order_id: orderId,
@@ -190,11 +222,12 @@ export async function createStaffOrder(
       isFreeTotal(quote.total) ? "It is free, so there is nothing to pay." : "Awaiting payment through its payment link."
     }${
       discounts ? ` Line discounts: ${discounts.text}.` : ""
-    }`,
+    }${pointsSpent > 0 ? ` ${actor.email} used ${formatPoints(pointsSpent)} of the customer's points.` : ""}`,
     metadata: {
       source: "staff_order",
       created_by: actor.email,
       ...(discounts ? { line_discounts: discounts.metadata } : {}),
+      ...(pointsSpent > 0 ? { points: pointsSpent } : {}),
     },
   });
 

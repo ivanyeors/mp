@@ -63,6 +63,7 @@ export async function paymentRequestEmailData(
     subtotal: loaded.order.subtotal,
     shippingAmount: loaded.order.shipping_amount,
     discountAmount: loaded.order.discount_amount,
+    pointsSpent: loaded.order.points_spent,
     taxAmount: loaded.order.tax_amount,
     total: loaded.order.total,
     deliveryHeading: delivery.heading,

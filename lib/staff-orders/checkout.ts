@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { withPointsLabel } from "@/lib/points/spend";
 import { getStripe } from "@/lib/stripe/client";
+import { pointsAreHeld } from "@/lib/staff-orders/points";
 import { checkoutState, retrieveCheckout } from "@/lib/stripe/close-checkout";
 import { SHOP_CHECKOUT_LIFETIME_MS } from "@/lib/stripe/checkout-lifetime";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/lib/i18n/locales";
@@ -67,6 +68,10 @@ export async function openStaffOrderCheckout(
   if (state !== "payable") return { ok: false, status: 409, error: stateMessage(state), state };
   if (isFreeTotal(Number(order.total))) {
     return { ok: false, status: 409, error: "There's nothing to pay on this order. Please contact us and we'll confirm it." };
+  }
+
+  if (order.points_spent > 0 && !(await pointsAreHeld(admin, order.id))) {
+    return { ok: false, status: 409, error: "The points on this order need checking. Please contact us before you pay." };
   }
 
   const stripe = getStripe();

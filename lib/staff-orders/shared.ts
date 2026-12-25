@@ -132,6 +132,7 @@ const DraftFields = z.object({
     }),
   ]),
   code: z.string().trim().max(64).optional(),
+  points: z.number().int("Use whole points").positive("Use at least one point").max(10_000_000).optional(),
   note: z.string().trim().max(NOTE_MAX).optional(),
   internal_note: z.string().trim().max(INTERNAL_NOTE_MAX).optional(),
 });
@@ -289,6 +290,29 @@ export type StaffOrderDeliverySummary =
   | { kind: "studio"; locationId: string; locationName: string }
   | { kind: "ship"; methodId: string; label: string };
 
+export type StaffOrderPointsBalance = {
+  available: number;
+  partner: boolean;
+  minRedeem: number;
+  maxShare: number;
+  buildsLive: boolean;
+  buildsFrom: string | null;
+};
+
+export type StaffOrderPoints = { spent: number; discount: number; max: number };
+
+export function buildsPointsNote(p: Pick<StaffOrderPointsBalance, "buildsLive" | "buildsFrom">): string | null {
+  if (p.buildsLive) return null;
+  if (!p.buildsFrom) return "Points can't be used on a pillow or bolster built to order.";
+  const from = new Intl.DateTimeFormat("en-SG", {
+    timeZone: "Asia/Singapore",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(p.buildsFrom));
+  return `Points can't be used on a pillow or bolster built to order until ${from}, the day our points terms give.`;
+}
+
 export type StaffOrderQuoteView = {
   currency: "SGD";
   lines: StaffOrderLine[];
@@ -300,6 +324,7 @@ export type StaffOrderQuoteView = {
   lineDiscountAmount: number;
   codeDiscountAmount: number;
   discountCode: string | null;
+  points: StaffOrderPoints | null;
   taxAmount: number;
   taxLabel: string | null;
   total: number;

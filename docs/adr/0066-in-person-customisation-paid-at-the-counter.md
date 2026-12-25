@@ -8,6 +8,8 @@ Status: Accepted (owner, 2026-12-16; PRD `in-person-customisation-payment`).
 
 *Amended 2026-12-17 (owner: "in store, stock can go negative"; PRD `in-store-collection`): making the Order no longer checks the stock count. A Self-collect Order is handed over at payment unless its **Result** was saved as a **Pre-order**, which the count still decides when the Result is saved (a chosen cover or case at zero or below, or a build the stock cannot make). A Pre-order is marked delivered with *Mark as collected* on the Order page. See the Self-collect decision below.*
 
+*Amended by [ADR 0080](0080-staff-use-a-customers-points-on-a-staff-order.md) (2026-12-25): Staff may also use a Customer's points on a **Staff order** they make on the Create order dialog. This Order's own rules are unchanged.*
+
 Amends ADR 0002 (who gets an **Authorization hold**), ADR 0056 (*Still not possible*: marking a
 **Result** paid), ADR 0057 (a Staff order build has no `result_id`), and ADR 0030 and ADR 0048 (no
 points on a customisation or a **Staff order**). Makes an exception to the rule that a **Result**

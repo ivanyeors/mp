@@ -6,7 +6,9 @@ import { itemsNotSoldAlone } from "@/lib/ecommerce/sold-on-its-own";
 import { SERVICE_KEYS, SERVICE_LABELS, isServiceOffered, loadServicePrices, type ServiceKey } from "@/lib/pricing/service-prices";
 import { isSelfCollect } from "@/lib/shipping/self-collect";
 import { BUILT_TO_ORDER } from "@/lib/staff-orders/builds";
+import { readStaffOrderPoints } from "@/lib/staff-orders/order-points";
 import { productTitle } from "@/lib/staff-orders/quote";
+import type { StaffOrderPointsBalance } from "@/lib/staff-orders/shared";
 import type { CustomerAddress, Product, ShippingMethod } from "@/lib/types/ecommerce";
 
 export type StaffOrderProductOption = {
@@ -46,6 +48,7 @@ export type StaffOrderOptions = {
   methods: StaffOrderMethodOption[];
   studios: StaffOrderStudioOption[];
   addresses: StaffOrderAddressOption[];
+  points: StaffOrderPointsBalance | null;
 };
 
 const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "SHORT", "MEDIUM", "LONG"];
@@ -68,7 +71,7 @@ type VariantRow = {
 };
 
 export async function loadStaffOrderOptions(admin: SupabaseClient, customerId: string): Promise<StaffOrderOptions> {
-  const [variantsRes, methodsRes, addressesRes, studios, services] = await Promise.all([
+  const [variantsRes, methodsRes, addressesRes, studios, services, points] = await Promise.all([
     admin
       .from("product_variants")
       .select("id, item_id, sku, title, price, currency, image_url, products!inner(slug, content, product_type, status)")
@@ -85,6 +88,10 @@ export async function loadStaffOrderOptions(admin: SupabaseClient, customerId: s
       (prices) => ({ prices, error: null as string | null }),
       (err: unknown) => ({ prices: null, error: err instanceof Error ? err.message : "Service prices unavailable" }),
     ),
+    readStaffOrderPoints(admin, customerId).catch((err: unknown) => {
+      console.error(`[staff-order] Could not read the points of ${customerId}:`, err);
+      return null;
+    }),
   ]);
   if (variantsRes.error) throw new Error(variantsRes.error.message);
   if (addressesRes.error) throw new Error(addressesRes.error.message);
@@ -160,5 +167,6 @@ export async function loadStaffOrderOptions(admin: SupabaseClient, customerId: s
       .filter((s) => s.address?.trim())
       .map((s) => ({ id: s.id, name: s.name, address: [s.address, s.postalCode].filter(Boolean).join(" ") })),
     addresses: (addressesRes.data ?? []) as StaffOrderAddressOption[],
+    points,
   };
 }

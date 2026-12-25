@@ -224,4 +224,31 @@ do $$ begin
   assert not release_points('06060606-1000-4000-8000-000000000011'), 'never released once paid';
 end $$;
 
+-- A Staff order with no Result (ADR 0080): Staff use the customer's points as
+-- they make it, through reserve_points, so its payment link is already there.
+-- S$100 of goods with S$10 off the line, a S$40 Service fee, S$20 of points.
+insert into orders (id, order_number, customer_id, email, status, currency, subtotal, discount_amount, tax_amount, total, points_spent, points_discount, shipping_address) values
+  ('06060606-1000-4000-8000-000000000020', 'IPP-STAFF', '06060606-0000-4000-8000-000000000001', 'ann@assertinperson.test', 'pending', 'SGD', 140, 30, 0, 110, 2000, 20, '{}');
+insert into order_items (order_id, sku, product_title, quantity, unit_price, total_price, discount_amount, kind) values
+  ('06060606-1000-4000-8000-000000000020', 'EAR', 'Ear pad', 1, 100, 100, 10, 'goods');
+insert into order_items (order_id, sku, product_title, quantity, unit_price, total_price, kind, service_key)
+select '06060606-1000-4000-8000-000000000020', 'SVC', 'Measurement service', 1, 40, 40, 'service', (select key from service_prices order by key limit 1);
+insert into order_payment_links (order_id, expires_at) values ('06060606-1000-4000-8000-000000000020', now() + interval '7 days');
+
+do $$
+declare
+  ann constant uuid := '06060606-0000-4000-8000-000000000001';
+  o   constant uuid := '06060606-1000-4000-8000-000000000020';
+  had integer := pg_temp.balance('06060606-0000-4000-8000-000000000001');
+begin
+  assert reserve_points(ann, o, 2000) = 'reserved', 'a Staff order reserves with its link already made';
+  assert reserve_points(ann, o, 2000) = 'reserved', 'asked again, it writes nothing';
+  assert pg_temp.balance(ann::text) = had - 2000, 'spent once';
+  assert not release_points(o), 'kept while it can still be paid';
+  update orders set status = 'cancelled', cancelled_at = now() where id = o;
+  assert release_points(o), 'returned on cancel';
+  assert not release_points(o), 'once';
+  assert pg_temp.balance(ann::text) = had, 'and the balance is whole again';
+end $$;
+
 select 'in-person points ok';
