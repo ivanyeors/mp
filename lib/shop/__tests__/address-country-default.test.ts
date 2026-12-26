@@ -66,6 +66,22 @@ describe("the country default is SG", () => {
     expect(h.db.customer_addresses).toEqual([expect.objectContaining({ country: "MY" })]);
   });
 
+  it("asks for a postal code only where the country has one", async () => {
+    const post = (country: string) =>
+      addresses.POST(
+        new Request("https://x.test/api/shop/customers/c1/addresses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...ADDRESS, postal_code: "", country }),
+        }),
+        { params: Promise.resolve({ id: "c1" }) },
+      );
+    const refused = await post("SG");
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error.fieldErrors.postal_code).toEqual(["Postal code is required"]);
+    expect((await post("HK")).status).toBe(200);
+  });
+
   it("in the account address form, which always sends its starting value", () => {
     const src = readFileSync(join(process.cwd(), "app/[lang]/account/addresses/addresses-client.tsx"), "utf8");
     const emptyForm = src.slice(src.indexOf("function emptyForm"), src.indexOf("function toForm"));

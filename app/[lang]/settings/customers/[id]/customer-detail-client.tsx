@@ -40,7 +40,7 @@ import type { Customer, CustomerAddress } from "@/lib/types/ecommerce";
 import { CountryPicker } from "@/components/shop/country-picker";
 import { MobileInput } from "@/components/ui/mobile-input";
 import { internationalPhone } from "@/lib/appointments/phone-country";
-import { COUNTRY_CODES } from "@/lib/shipping/countries";
+import { COUNTRY_CODES, usesPostalCode } from "@/lib/shipping/countries";
 import { getApiErrorMessage } from "@/lib/utils";
 import { formatAdminDateMY } from "@/lib/format/admin-date";
 import { useSettingsBreadcrumbDetail } from "@/components/settings/settings-breadcrumb-context";
@@ -644,7 +644,8 @@ export function CustomerDetailClient({
                                                 <p className="text-muted-foreground">
                                                     {addr.line1}
                                                     {addr.line2 && `, ${addr.line2}`}, {addr.city}
-                                                    {addr.state && `, ${addr.state}`} {addr.postal_code}, {addr.country}
+                                                    {addr.state && `, ${addr.state}`}
+                                                    {addr.postal_code && ` ${addr.postal_code}`}, {addr.country}
                                                 </p>
                                                 {addr.phone && <p className="text-muted-foreground">{addr.phone}</p>}
                                             </div>
@@ -670,7 +671,7 @@ export function CustomerDetailClient({
                                                 <AddressField className="col-span-2" label="Address line 2" optional value={addressForm.line2} onChange={(v) => setAddressForm((f) => ({ ...f, line2: v }))} />
                                                 <AddressField label="City" value={addressForm.city} onChange={(v) => setAddressForm((f) => ({ ...f, city: v }))} />
                                                 <AddressField label="State" value={addressForm.state} onChange={(v) => setAddressForm((f) => ({ ...f, state: v }))} />
-                                                <AddressField label="Postal code" value={addressForm.postal_code} onChange={(v) => setAddressForm((f) => ({ ...f, postal_code: v }))} />
+                                                <AddressField label="Postal code" optional={!usesPostalCode(addressForm.country)} value={addressForm.postal_code} onChange={(v) => setAddressForm((f) => ({ ...f, postal_code: v }))} />
                                                 <div className="min-w-0 space-y-1.5">
                                                     <Label htmlFor="new-address-country">Country</Label>
                                                     <CountryPicker
@@ -705,7 +706,7 @@ export function CustomerDetailClient({
                                                         !addressForm.recipient.trim() ||
                                                         !addressForm.line1.trim() ||
                                                         !addressForm.city.trim() ||
-                                                        !addressForm.postal_code.trim()
+                                                        (usesPostalCode(addressForm.country) && !addressForm.postal_code.trim())
                                                     }
                                                 >
                                                     {savingAddress ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}

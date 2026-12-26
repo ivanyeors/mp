@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/admin";
+import { usesPostalCode } from "@/lib/shipping/countries";
 
 export const runtime = "nodejs";
 
@@ -12,10 +13,13 @@ const CreateAddressSchema = z.object({
   line2: z.string().trim().optional(),
   city: z.string().trim().min(1),
   state: z.string().trim().optional(),
-  postal_code: z.string().trim().min(1),
+  postal_code: z.string().trim().default(""),
   country: z.string().trim().toUpperCase().length(2, "Use a 2-letter country code").default("SG"),
   phone: z.string().trim().optional(),
   is_default: z.boolean().optional().default(false),
+}).refine((a) => !usesPostalCode(a.country) || a.postal_code.length > 0, {
+  message: "Postal code is required",
+  path: ["postal_code"],
 });
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
