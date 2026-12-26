@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { COUNTRY_CODES } from "@/lib/shipping/countries";
 import { normalizePhone } from "@/lib/appointments/phone";
-import { flagEmoji, phoneCountry } from "@/lib/appointments/phone-country";
+import { dialCountry, flagEmoji, internationalPhone, phoneCountry } from "@/lib/appointments/phone-country";
 
 describe("phoneCountry", () => {
   it("reads the country from the calling code typed after +", () => {
@@ -35,5 +36,35 @@ describe("phoneCountry", () => {
 
   it("builds a flag from any ISO code", () => {
     expect(flagEmoji("jp")).toBe("🇯🇵");
+  });
+
+  it("reads a number with no + as the given country's, and a typed code over it", () => {
+    expect(phoneCountry("12 345 6789", "MY")).toMatchObject({ iso: "MY", dialCode: "60" });
+    expect(phoneCountry("+44 7700 900123", "MY")).toMatchObject({ iso: "GB" });
+    expect(phoneCountry("416 555 0100", "CA")).toMatchObject({ iso: "CA", dialCode: "1" });
+  });
+
+  it("knows the calling code of every country an address can be in", () => {
+    expect(COUNTRY_CODES.filter((code) => !dialCountry(code))).toEqual([]);
+  });
+});
+
+describe("internationalPhone", () => {
+  it.each([
+    ["8780 5311", "SG", "+6587805311"],
+    ["6587805311", "SG", "+6587805311"],
+    ["012-345 6789", "MY", "+60123456789"],
+    ["12 345 6789", "MY", "+60123456789"],
+    ["07700 900123", "GB", "+447700900123"],
+    ["1 415 555 0100", "US", "+14155550100"],
+    ["416 555 0100", "CA", "+14165550100"],
+    ["06 1234 5678", "IT", "+390612345678"],
+    ["+44 7700 900123", "MY", "+447700900123"],
+  ])("%s in %s is %s", (typed, home, saved) => {
+    expect(internationalPhone(typed, home)).toBe(saved);
+  });
+
+  it.each([["", "SG"], ["12", "MY"], ["1234 5678", "SG"], ["call me", "MY"]])("%j in %s is no number", (typed, home) => {
+    expect(internationalPhone(typed, home)).toBeNull();
   });
 });

@@ -290,6 +290,8 @@ export const COUNTRIES: Country[] = REGIONS.flatMap(({ key }) =>
   ROWS[key].map(([code, name, city, postal]) => ({ code, name, region: key, city, postal })),
 );
 
+export const COUNTRY_CODES: string[] = COUNTRIES.map((c) => c.code);
+
 const BY_CODE = new Map(COUNTRIES.map((c) => [c.code, c]));
 
 export function findCountry(code: string | null | undefined): Country | undefined {
