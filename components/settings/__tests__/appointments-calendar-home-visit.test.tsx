@@ -219,3 +219,17 @@ describe("Everything else on the Appointments calendar", () => {
     expect(Object.keys(rows())).toEqual(["When", "Location"]);
   });
 });
+
+describe("The day the calendar opens on", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("is Singapore's, when the browser's clock is still on Saturday of the week before", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-26T17:00:00Z"));
+    await render([{ ...HOME, startsAt: "2026-12-27T14:00:00+08:00", endsAt: "2026-12-27T16:00:00+08:00" }]);
+    expect(await chip("Ada Tan")).toBeTruthy();
+    expect(document.querySelector("td.fc-day-today")?.getAttribute("data-date")).toBe("2026-12-27");
+  });
+});

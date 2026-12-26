@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { Check, Copy, Loader2, Minus, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -270,7 +271,7 @@ export function CreateOrderDialog({
                     state: address.state.trim() || undefined,
                     postal_code: address.postal_code.trim(),
                     country: (address.country.trim() || "SG").toUpperCase(),
-                    phone: internationalPhone(address.phone, address.country) ?? (address.phone.trim() || undefined),
+                    phone: internationalPhone(address.phone, address.country) ?? undefined,
                 },
             };
         }
@@ -462,6 +463,9 @@ export function CreateOrderDialog({
         addressChosen.current = false;
     };
 
+    const phoneWrong =
+        effectiveDelivery === "ship" && address.phone.trim() !== "" && internationalPhone(address.phone, address.country) === null;
+
     const editAddress = (key: keyof AddressForm, value: string) => {
         addressChosen.current = true;
         setAddressGone(false);
@@ -491,7 +495,7 @@ export function CreateOrderDialog({
                     state: address.state.trim() || undefined,
                     postal_code: address.postal_code.trim(),
                     country: address.country.trim().toUpperCase(),
-                    phone: internationalPhone(address.phone, address.country) ?? (address.phone.trim() || undefined),
+                    phone: internationalPhone(address.phone, address.country) ?? undefined,
                     is_default: savedAddresses.length === 0,
                 }),
             });
@@ -512,7 +516,7 @@ export function CreateOrderDialog({
     };
 
     const create = async () => {
-        if (!draft || !quote) return;
+        if (!draft || !quote || phoneWrong) return;
         if (askPaid && !paidHow) return;
         setCreating(true);
         setCreateError(null);
@@ -550,6 +554,7 @@ export function CreateOrderDialog({
                 void saveAddressToCustomer().then((addressSaved) => {
                     setCreated((c) => (c && c.orderId === orderId ? { ...c, addressSaved } : c));
                     if (addressSaved) onAddressSaved?.();
+                    else toast.error(`The order is made, but its address could not be saved to ${customerName}.`);
                 });
             }
         } catch {
@@ -1016,14 +1021,23 @@ export function CreateOrderDialog({
                                                                 onChange={(code) => editAddress("country", code)}
                                                             />
                                                         ) : key === "phone" ? (
-                                                            <MobileInput
-                                                                id="addr-phone"
-                                                                autoComplete="off"
-                                                                maxLength={40}
-                                                                country={address.country}
-                                                                value={address.phone}
-                                                                onChange={(e) => editAddress("phone", e.target.value)}
-                                                            />
+                                                            <>
+                                                                <MobileInput
+                                                                    id="addr-phone"
+                                                                    autoComplete="off"
+                                                                    maxLength={40}
+                                                                    country={address.country}
+                                                                    value={address.phone}
+                                                                    aria-invalid={phoneWrong || undefined}
+                                                                    aria-describedby={phoneWrong ? "addr-phone-wrong" : undefined}
+                                                                    onChange={(e) => editAddress("phone", e.target.value)}
+                                                                />
+                                                                {phoneWrong ? (
+                                                                    <p id="addr-phone-wrong" className="text-xs text-destructive">
+                                                                        Check the number and its country code, or clear it.
+                                                                    </p>
+                                                                ) : null}
+                                                            </>
                                                         ) : (
                                                             <Input
                                                                 id={`addr-${key}`}
@@ -1259,7 +1273,7 @@ export function CreateOrderDialog({
                                 <Button
                                     type="button"
                                     onClick={() => void create()}
-                                    disabled={!options || !quote || quoting || creating || !!quoteError || (askPaid && !paidHow)}
+                                    disabled={!options || !quote || quoting || creating || phoneWrong || !!quoteError || (askPaid && !paidHow)}
                                 >
                                     {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                                     {free ? "Create free order" : payBy === "paid" ? "Create paid order" : "Create order"}

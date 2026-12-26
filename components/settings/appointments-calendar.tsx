@@ -325,6 +325,8 @@ function LegendSwatch({ className }: { className: string }) {
   return <span className={cn("inline-block size-2.5 shrink-0 rounded-sm", className)} />;
 }
 
+const singaporeNow = () => instantToCalendarWall(new Date().toISOString());
+
 export function AppointmentsCalendar({
   canEdit,
   settings,
@@ -968,6 +970,7 @@ export function AppointmentsCalendar({
           views={isMobile ? MOBILE_VIEWS : DESKTOP_VIEWS}
           headerToolbar={false}
           timeZone="Asia/Singapore"
+          now={singaporeNow}
           locale="en-gb"
           firstDay={0}
           slotMinTime="00:00:00"

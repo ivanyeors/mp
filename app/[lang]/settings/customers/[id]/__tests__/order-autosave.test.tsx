@@ -13,6 +13,8 @@ import {
     type OrderDraft,
 } from "../order-draft";
 
+const toasts = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock("sonner", () => ({ toast: toasts }));
 vi.mock("@/components/ui/select", () => ({
     Select: ({ value, onValueChange, children }: { value: string; onValueChange: (v: string) => void; children: ReactNode }) => (
         <select value={value} onChange={(e) => onValueChange(e.target.value)}>
@@ -101,6 +103,7 @@ let options: typeof OPTIONS;
 let savedAddresses: Array<Record<string, unknown>>;
 let addressSaveFails: boolean;
 let addressSaveHangs: boolean;
+let failAddressSave: () => void;
 let optionsAnswer: "ok" | "fail" | "hang";
 let addressCalls: number;
 const opened = vi.fn();
@@ -155,6 +158,7 @@ beforeEach(() => {
     optionsAnswer = "ok";
     addressCalls = 0;
     opened.mockClear();
+    toasts.error.mockClear();
     vi.stubGlobal(
         "fetch",
         vi.fn((url: string, init?: RequestInit) => {
@@ -165,7 +169,10 @@ beforeEach(() => {
             }
             if (url === `/api/shop/customers/${MEI.id}/addresses` && init?.method === "POST") {
                 addressCalls += 1;
-                if (addressSaveHangs) return new Promise(() => {});
+                if (addressSaveHangs)
+                    return new Promise((resolve) => {
+                        failAddressSave = () => resolve({ ok: false, status: 500, json: async () => ({ error: "no" }) });
+                    });
                 if (addressSaveFails) return Promise.resolve({ ok: false, status: 403, json: async () => ({ error: "no" }) });
                 savedAddresses.push(JSON.parse(String(init.body)));
                 return json({ ok: true, row: { id: "a-new" } });
@@ -451,6 +458,70 @@ describe("the customer's saved addresses", () => {
         expect(localStorage.getItem(STORED)).toBeNull();
         expect(sessionStorage.getItem(ORDER_OPEN_MARKER)).toBeNull();
         expect(document.body.textContent).not.toContain("saved to Mei Tan");
+    });
+});
+
+describe("the country and phone of an order's address", () => {
+    const phone = () => document.querySelector<HTMLInputElement>("#addr-phone")!;
+    const anyCreate = () => [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Create order"))!;
+
+    async function pickCountry(name: string) {
+        await click(document.querySelector<HTMLElement>("#addr-country")!);
+        const search = await until(() => document.querySelector<HTMLInputElement>('[aria-label="Search country"]'));
+        await typeField(search, name);
+        await click(await until(() => document.querySelector<HTMLElement>('[role="option"]')));
+    }
+
+    it("sends the country picked by name, and the number typed with that country's code", async () => {
+        options = { ...OPTIONS, canSaveAddress: true };
+        keep({ ...SHIPPED, address: TYPED });
+        mount();
+        await until(saveTick);
+        await pickCountry("malay");
+        await typeField(phone(), "012-345 6789");
+        await click(await createButton());
+        await until(() => savedAddresses.length > 0);
+        expect(created[0].delivery.address).toMatchObject({ country: "MY", phone: "+60123456789" });
+        expect(savedAddresses[0]).toMatchObject({ country: "MY", phone: "+60123456789" });
+    });
+
+    it.each([
+        ["MY", "+6591234567", "+6591234567"],
+        ["HK", "9123 4567", "+85291234567"],
+    ])("reads a saved 9123 4567 on an address in %s as %s, and sends %s", async (country, shown, sent) => {
+        options = { ...OPTIONS, addresses: [{ ...OPTIONS.addresses[1], label: null, state: "", country, phone: "9123 4567", is_default: true }] };
+        keep({ ...SHIPPED, addressChoice: "a-us" });
+        mount();
+        await until(() => phone()?.value === shown);
+        await click(await createButton());
+        await until(() => created.length > 0);
+        expect(created[0].delivery.address).toMatchObject({ country, phone: sent });
+    });
+
+    it("cannot be created with a number that can't be one, and says so", async () => {
+        keep({ ...SHIPPED, address: TYPED });
+        mount();
+        await createButton();
+        await typeField(phone(), "12");
+        await until(() => document.querySelector("#addr-phone-wrong"));
+        await settle(500);
+        expect(anyCreate().disabled).toBe(true);
+        await typeField(phone(), "");
+        expect(document.querySelector("#addr-phone-wrong")).toBeNull();
+        await createButton();
+    });
+
+    it("says the address was not saved even after the created order is closed", async () => {
+        options = { ...OPTIONS, canSaveAddress: true };
+        addressSaveHangs = true;
+        keep({ ...SHIPPED, address: TYPED });
+        mount();
+        await until(saveTick);
+        await click(await createButton());
+        await click(await button("Done"));
+        failAddressSave();
+        await settle();
+        expect(toasts.error).toHaveBeenCalledWith(expect.stringContaining("could not be saved to Mei Tan"));
     });
 });
 

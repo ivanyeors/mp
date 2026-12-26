@@ -79,3 +79,14 @@ export function internationalPhone(raw: string | null | undefined, home: string)
     from.dialCode === "1" ? digits.replace(/^1/, "") : KEEPS_LEADING_ZERO.has(from.iso) ? digits : digits.replace(/^0/, "");
   return normalizePhone(`+${from.dialCode}${national}`);
 }
+
+const EIGHT_DIGIT_NUMBERS = new Set(
+  ("HK MO MN LA KH TL BT DK NO LV LT EE SI MD CY MT AL MK ME BA RS HR HU BG LU GT SV HN NI CR PA CU HT BO UY " +
+    "TN QA KW BH OM LB TM AM MU DJ BF NE TG BJ ML MR GA TD CF LS SZ BW NA SL PG PF KI").split(" "),
+);
+
+export function savedPhone(raw: string | null | undefined, home: string): string {
+  const typed = raw?.trim() ?? "";
+  const bareLocal = /^\d{8}$/.test(typed.replace(/[\s().-]/g, "")) && EIGHT_DIGIT_NUMBERS.has(home.trim().toUpperCase());
+  return bareLocal ? typed : (normalizePhone(typed) ?? typed);
+}
