@@ -47,6 +47,25 @@ describe("the country default is SG", () => {
     expect(h.db.customer_addresses).toEqual([expect.objectContaining({ customer_id: "c1", country: "SG" })]);
   });
 
+  it("in the Staff route, which stores a code in capitals and says what is wrong with a name", async () => {
+    const post = (country: string) =>
+      addresses.POST(
+        new Request("https://x.test/api/shop/customers/c1/addresses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...ADDRESS, country }),
+        }),
+        { params: Promise.resolve({ id: "c1" }) },
+      );
+    const named = await post("Singapore");
+    expect(named.status).toBe(400);
+    expect((await named.json()).error.fieldErrors.country).toEqual(["Use a 2-letter country code"]);
+    expect(h.db.customer_addresses).toEqual([]);
+
+    expect((await post("my")).status).toBe(200);
+    expect(h.db.customer_addresses).toEqual([expect.objectContaining({ country: "MY" })]);
+  });
+
   it("in the account address form, which always sends its starting value", () => {
     const src = readFileSync(join(process.cwd(), "app/[lang]/account/addresses/addresses-client.tsx"), "utf8");
     const emptyForm = src.slice(src.indexOf("function emptyForm"), src.indexOf("function toForm"));

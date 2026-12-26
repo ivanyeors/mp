@@ -33,10 +33,13 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import type { Customer, CustomerAddress } from "@/lib/types/ecommerce";
+import { COUNTRIES } from "@/lib/shipping/countries";
+import { getApiErrorMessage } from "@/lib/utils";
 import { formatAdminDateMY } from "@/lib/format/admin-date";
 import { useSettingsBreadcrumbDetail } from "@/components/settings/settings-breadcrumb-context";
 import { toast } from "sonner";
@@ -132,7 +135,7 @@ const emptyAddress: AddressFormState = {
     city: "",
     state: "",
     postal_code: "",
-    country: "",
+    country: "SG",
     phone: "",
 };
 
@@ -213,10 +216,11 @@ export function CustomerDetailClient({
         setAddressesLoading(true);
         try {
             const res = await fetch(`/api/shop/customers/${customerId}/addresses`);
-            const json = await res.json();
-            setAddresses(res.ok && Array.isArray(json?.rows) ? json.rows : []);
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !Array.isArray(json?.rows)) throw new Error("Couldn't load the addresses.");
+            setAddresses(json.rows);
         } catch {
-            setAddresses([]);
+            toast.error("Couldn't refresh the addresses. Reload the page to see the latest.");
         } finally {
             setAddressesLoading(false);
         }
@@ -279,14 +283,23 @@ export function CustomerDetailClient({
     const saveAddress = async () => {
         setSavingAddress(true);
         try {
-            await fetch(`/api/shop/customers/${customerId}/addresses`, {
+            const res = await fetch(`/api/shop/customers/${customerId}/addresses`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(addressForm),
             });
+            const payload = await res.json().catch(() => null);
+            if (!res.ok || !payload?.row) {
+                toast.error(getApiErrorMessage(payload?.error, "Couldn't save the address."));
+                return;
+            }
+            const row = payload.row as CustomerAddress;
+            setAddresses((prev) => defaultFirstThenNewest([row, ...prev]));
             setAddAddressOpen(false);
             setAddressForm(emptyAddress);
-            await fetchAddresses();
+            toast.success("Address added");
+        } catch {
+            toast.error("Couldn't save the address. Check your connection and try again.");
         } finally {
             setSavingAddress(false);
         }
@@ -651,7 +664,21 @@ export function CustomerDetailClient({
                                                 <AddressField label="City" value={addressForm.city} onChange={(v) => setAddressForm((f) => ({ ...f, city: v }))} />
                                                 <AddressField label="State" value={addressForm.state} onChange={(v) => setAddressForm((f) => ({ ...f, state: v }))} />
                                                 <AddressField label="Postal code" value={addressForm.postal_code} onChange={(v) => setAddressForm((f) => ({ ...f, postal_code: v }))} />
-                                                <AddressField label="Country" value={addressForm.country} onChange={(v) => setAddressForm((f) => ({ ...f, country: v }))} />
+                                                <div className="min-w-0 space-y-1.5">
+                                                    <Label htmlFor="new-address-country">Country</Label>
+                                                    <Select value={addressForm.country} onValueChange={(v) => setAddressForm((f) => ({ ...f, country: v }))}>
+                                                        <SelectTrigger id="new-address-country" className="w-full min-w-0">
+                                                            <SelectValue />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {COUNTRIES.map((c) => (
+                                                                <SelectItem key={c.code} value={c.code}>
+                                                                    {c.name}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                </div>
                                                 <AddressField className="col-span-2" label="Phone" optional value={addressForm.phone} onChange={(v) => setAddressForm((f) => ({ ...f, phone: v }))} />
                                             </div>
                                             <DialogFooter>
@@ -665,8 +692,7 @@ export function CustomerDetailClient({
                                                         !addressForm.recipient.trim() ||
                                                         !addressForm.line1.trim() ||
                                                         !addressForm.city.trim() ||
-                                                        !addressForm.postal_code.trim() ||
-                                                        !addressForm.country.trim()
+                                                        !addressForm.postal_code.trim()
                                                     }
                                                 >
                                                     {savingAddress ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
