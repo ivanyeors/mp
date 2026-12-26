@@ -485,14 +485,17 @@ describe("the country and phone of an order's address", () => {
         expect(savedAddresses[0]).toMatchObject({ country: "MY", phone: "+60123456789" });
     });
 
-    it("keeps a saved Singapore mobile Singaporean on an address abroad", async () => {
-        options = { ...OPTIONS, addresses: [{ ...OPTIONS.addresses[1], label: null, state: "", country: "MY", phone: "9123 4567", is_default: true }] };
+    it.each([
+        ["MY", "+6591234567", "+6591234567"],
+        ["HK", "9123 4567", "+85291234567"],
+    ])("reads a saved 9123 4567 on an address in %s as %s, and sends %s", async (country, shown, sent) => {
+        options = { ...OPTIONS, addresses: [{ ...OPTIONS.addresses[1], label: null, state: "", country, phone: "9123 4567", is_default: true }] };
         keep({ ...SHIPPED, addressChoice: "a-us" });
         mount();
-        await until(() => phone()?.value === "+6591234567");
+        await until(() => phone()?.value === shown);
         await click(await createButton());
         await until(() => created.length > 0);
-        expect(created[0].delivery.address).toMatchObject({ country: "MY", phone: "+6591234567" });
+        expect(created[0].delivery.address).toMatchObject({ country, phone: sent });
     });
 
     it("cannot be created with a number that can't be one, and says so", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COUNTRY_CODES } from "@/lib/shipping/countries";
 import { normalizePhone } from "@/lib/appointments/phone";
-import { dialCountry, flagEmoji, internationalPhone, phoneCountry } from "@/lib/appointments/phone-country";
+import { dialCountry, flagEmoji, internationalPhone, phoneCountry, savedPhone } from "@/lib/appointments/phone-country";
 
 describe("phoneCountry", () => {
   it("reads the country from the calling code typed after +", () => {
@@ -66,5 +66,20 @@ describe("internationalPhone", () => {
 
   it.each([["", "SG"], ["12", "MY"], ["1234 5678", "SG"], ["call me", "MY"]])("%j in %s is no number", (typed, home) => {
     expect(internationalPhone(typed, home)).toBeNull();
+  });
+});
+
+describe("savedPhone", () => {
+  it.each([
+    ["9123 4567", "SG", "+6591234567"],
+    ["9123 4567", "MY", "+6591234567"],
+    ["9123 4567", "HK", "9123 4567"],
+    ["6123-4567", "MO", "6123-4567"],
+    ["+65 9123 4567", "HK", "+6591234567"],
+    ["6591234567", "HK", "+6591234567"],
+    ["012-345 6789", "MY", "012-345 6789"],
+    [null, "HK", ""],
+  ])("%j on an address in %s loads as %j", (stored, home, shown) => {
+    expect(savedPhone(stored, home)).toBe(shown);
   });
 });

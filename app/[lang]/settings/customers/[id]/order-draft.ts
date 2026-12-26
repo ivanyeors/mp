@@ -1,7 +1,7 @@
 import type { PaidHowDraft } from "@/components/settings/paid-how-fields";
 import { readSessionMarker } from "@/hooks/use-session-marker";
 import { browserDraftStore, readDraft, type DraftStore } from "@/lib/editor-drafts";
-import { normalizePhone } from "@/lib/appointments/phone";
+import { savedPhone } from "@/lib/appointments/phone-country";
 import { usesPostalCode } from "@/lib/shipping/countries";
 import type { ServiceKey } from "@/lib/pricing/service-prices";
 import { LineDiscountSchema, MAX_GOODS_QUANTITY, MAX_SERVICE_QUANTITY, type LineDiscount } from "@/lib/staff-orders/shared";
@@ -209,7 +209,7 @@ export function addressFromSaved(a: SavedAddress): AddressForm {
         state: a.state ?? "",
         postal_code: a.postal_code ?? "",
         country: (a.country ?? "SG").toUpperCase(),
-        phone: normalizePhone(a.phone) ?? a.phone ?? "",
+        phone: savedPhone(a.phone, a.country ?? "SG"),
     };
 }
 
