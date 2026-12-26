@@ -27,7 +27,7 @@ const respond = ({ status, body }: { status: number; body: unknown }) =>
 
 const fill = (label: string, value: string) => {
   const input = [...document.querySelectorAll<HTMLElement>('[role="dialog"] label')]
-    .find((l) => l.textContent === label)!
+    .find((l) => l.textContent!.replace(" (optional)", "") === label)!
     .parentElement!.querySelector("input")!;
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
@@ -35,7 +35,24 @@ const fill = (label: string, value: string) => {
   });
 };
 
-async function addAddress() {
+const press = (el: HTMLElement, key: string) =>
+  act(async () => {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+
+async function typeCountry(name: string) {
+  await press(document.getElementById("new-address-country")!, name[0]!);
+  const search = await until(() => document.querySelector<HTMLInputElement>('[aria-label="Search country"]'));
+  expect(search.value).toBe(name[0]);
+  expect([document.activeElement, search.selectionStart, search.selectionEnd]).toEqual([search, 1, 1]);
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, name);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await press(search, "Enter");
+}
+
+async function addAddress(more: () => void | Promise<void> = () => {}) {
   if (!byLabel("Add address")) await click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Addresses"))!);
   await click(await until(() => byLabel("Add address")));
   await until(() => document.querySelector('[role="dialog"]'));
@@ -43,6 +60,7 @@ async function addAddress() {
   fill("Address line 1", "1 Test Road");
   fill("City", "Singapore");
   fill("Postal code", "123456");
+  await more();
   const save = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === "Add address")!;
   expect(save.disabled).toBe(false);
   await click(save);
@@ -97,5 +115,25 @@ describe("Staff add an address on the Customer page", () => {
     expect(h.success).not.toHaveBeenCalled();
     const typed = [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')].map((i) => i.value);
     expect(typed).toContain("1 Test Road");
+  });
+
+  const saved = () => ({ status: 200, body: { ok: true, row: { ...posted[0], id: "a1", is_default: false, created_at: "2026-12-26T00:00:00Z" } } });
+
+  it("lets Staff type the country, and gives a local phone number that country's code", async () => {
+    answer = saved;
+    await addAddress(async () => {
+      await typeCountry("malay");
+      fill("Phone", "012-345 6789");
+      expect(document.querySelector('[data-phone-country="MY"]')?.textContent).toContain("+60");
+    });
+    expect(posted).toEqual([expect.objectContaining({ country: "MY", phone: "+60123456789" })]);
+  });
+
+  it("does not send a phone number that can't be one", async () => {
+    answer = saved;
+    await addAddress(() => fill("Phone", "12"));
+    expect(posted).toEqual([]);
+    expect(h.error).toHaveBeenCalledWith(expect.stringContaining("phone number"));
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 });

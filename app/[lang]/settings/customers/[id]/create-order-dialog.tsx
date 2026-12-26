@@ -17,9 +17,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MobileInput } from "@/components/ui/mobile-input";
 import { QrSvg } from "@/components/ui/qr-svg";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { CountryPicker } from "@/components/shop/country-picker";
+import { internationalPhone } from "@/lib/appointments/phone-country";
+import { COUNTRY_CODES } from "@/lib/shipping/countries";
 import { EMPTY_PAID_HOW, PaidHowFields, paidHowFromDraft, type PaidHowDraft } from "@/components/settings/paid-how-fields";
 import { DraftNotice, DraftSavedHint } from "@/components/spatial/draft-notice";
 import { useAutosaveDraft } from "@/hooks/use-autosave-draft";
@@ -106,7 +110,7 @@ const ADDRESS_INPUTS: Array<[keyof AddressForm, string]> = [
     ["city", "City"],
     ["state", "State or province (optional)"],
     ["postal_code", "Postal code"],
-    ["country", "Country code"],
+    ["country", "Country"],
 ];
 
 const money = (n: number) =>
@@ -266,7 +270,7 @@ export function CreateOrderDialog({
                     state: address.state.trim() || undefined,
                     postal_code: address.postal_code.trim(),
                     country: (address.country.trim() || "SG").toUpperCase(),
-                    phone: address.phone.trim() || undefined,
+                    phone: internationalPhone(address.phone, address.country) ?? (address.phone.trim() || undefined),
                 },
             };
         }
@@ -458,6 +462,13 @@ export function CreateOrderDialog({
         addressChosen.current = false;
     };
 
+    const editAddress = (key: keyof AddressForm, value: string) => {
+        addressChosen.current = true;
+        setAddressGone(false);
+        pickAddress(NEW_ADDRESS);
+        setAddress((a) => ({ ...a, [key]: value }));
+    };
+
     const saveAsDraft = () => {
         if (autosave.saveNow() === null) {
             setDraftError("This browser could not keep the draft. Check that it allows this site to store data, then try again.");
@@ -480,7 +491,7 @@ export function CreateOrderDialog({
                     state: address.state.trim() || undefined,
                     postal_code: address.postal_code.trim(),
                     country: address.country.trim().toUpperCase(),
-                    phone: address.phone.trim() || undefined,
+                    phone: internationalPhone(address.phone, address.country) ?? (address.phone.trim() || undefined),
                     is_default: savedAddresses.length === 0,
                 }),
             });
@@ -997,17 +1008,30 @@ export function CreateOrderDialog({
                                                 {ADDRESS_INPUTS.map(([key, label]) => (
                                                     <div key={key} className="min-w-0 space-y-1.5">
                                                         <Label htmlFor={`addr-${key}`}>{label}</Label>
-                                                        <Input
-                                                            id={`addr-${key}`}
-                                                            value={address[key]}
-                                                            maxLength={key === "country" ? 2 : 200}
-                                                            onChange={(e) => {
-                                                                addressChosen.current = true;
-                                                                setAddressGone(false);
-                                                                pickAddress(NEW_ADDRESS);
-                                                                setAddress((a) => ({ ...a, [key]: e.target.value }));
-                                                            }}
-                                                        />
+                                                        {key === "country" ? (
+                                                            <CountryPicker
+                                                                id="addr-country"
+                                                                value={address.country.trim().toUpperCase()}
+                                                                codes={COUNTRY_CODES}
+                                                                onChange={(code) => editAddress("country", code)}
+                                                            />
+                                                        ) : key === "phone" ? (
+                                                            <MobileInput
+                                                                id="addr-phone"
+                                                                autoComplete="off"
+                                                                maxLength={40}
+                                                                country={address.country}
+                                                                value={address.phone}
+                                                                onChange={(e) => editAddress("phone", e.target.value)}
+                                                            />
+                                                        ) : (
+                                                            <Input
+                                                                id={`addr-${key}`}
+                                                                value={address[key]}
+                                                                maxLength={200}
+                                                                onChange={(e) => editAddress(key, e.target.value)}
+                                                            />
+                                                        )}
                                                     </div>
                                                 ))}
                                             </div>
@@ -1025,7 +1049,7 @@ export function CreateOrderDialog({
                                                     </label>
                                                     <p className="text-xs text-muted-foreground">
                                                         {saveAddress && !addressCanBeSaved(address)
-                                                            ? "It needs a recipient, address line 1, city, postal code and a 2-letter country code to be saved."
+                                                            ? "It needs a recipient, address line 1, city, postal code and country to be saved."
                                                             : "It is saved when the order is created, so the next order can pick it."}
                                                     </p>
                                                 </div>

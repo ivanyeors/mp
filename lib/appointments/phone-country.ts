@@ -1,3 +1,5 @@
+import { normalizePhone } from "@/lib/appointments/phone";
+
 const DIAL_CODES =
   "1US 7RU 20EG 27ZA 30GR 31NL 32BE 33FR 34ES 36HU 39IT 40RO 41CH 43AT 44GB 45DK 46SE 47NO 48PL 49DE " +
   "51PE 52MX 53CU 54AR 55BR 56CL 57CO 58VE 60MY 61AU 62ID 63PH 64NZ 65SG 66TH 81JP 82KR 84VN 86CN " +
@@ -17,6 +19,22 @@ const ISO_BY_DIAL_CODE = new Map(
   DIAL_CODES.split(" ").map((entry) => [entry.slice(0, -2), entry.slice(-2)] as const),
 );
 
+const DIAL_CODE_BY_ISO = new Map([
+  ...[...ISO_BY_DIAL_CODE].map(([dialCode, iso]) => [iso, dialCode] as const),
+  ..."GU MP AS CA BM PR DO JM BS BB TT AG DM GD KN LC VC SX KY VG VI AI MS TC".split(" ").map((iso) => [iso, "1"] as const),
+  ["KZ", "7"],
+  ["VA", "39"],
+  ["JE", "44"],
+  ["GG", "44"],
+  ["IM", "44"],
+  ["BQ", "599"],
+  ["MF", "590"],
+  ["BL", "590"],
+  ["YT", "262"],
+] as const);
+
+const KEEPS_LEADING_ZERO = new Set(["IT", "SM", "VA", "CG", "CI", "GA"]);
+
 export type PhoneCountry = { iso: string; dialCode: string; flag: string; name: string };
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
@@ -31,11 +49,17 @@ function country(dialCode: string, iso: string): PhoneCountry {
 
 export const DEFAULT_PHONE_COUNTRY: PhoneCountry = country("65", "SG");
 
+export function dialCountry(iso: string): PhoneCountry | null {
+  const code = iso.trim().toUpperCase();
+  const dialCode = DIAL_CODE_BY_ISO.get(code);
+  return dialCode ? country(dialCode, code) : null;
+}
+
 // ponytail: one flag per calling code, so +1 is always the US (never Canada) and +7 always Russia
 // (never Kazakhstan). Upgrade path: an area-code table for those two codes.
-export function phoneCountry(raw: string | null | undefined): PhoneCountry | null {
+export function phoneCountry(raw: string | null | undefined, home?: string): PhoneCountry | null {
   const typed = raw?.trim() ?? "";
-  if (!typed.startsWith("+")) return DEFAULT_PHONE_COUNTRY;
+  if (!typed.startsWith("+")) return home ? dialCountry(home) : DEFAULT_PHONE_COUNTRY;
   const digits = typed.replace(/\D/g, "");
   for (const length of [1, 2, 3]) {
     const dialCode = digits.slice(0, length);
@@ -43,4 +67,15 @@ export function phoneCountry(raw: string | null | undefined): PhoneCountry | nul
     if (iso) return country(dialCode, iso);
   }
   return null;
+}
+
+export function internationalPhone(raw: string | null | undefined, home: string): string | null {
+  const typed = raw?.trim() ?? "";
+  const from = dialCountry(home);
+  if (typed.startsWith("+") || !from || from.iso === "SG") return normalizePhone(typed);
+  const digits = typed.replace(/\D/g, "");
+  if (!digits) return null;
+  const national =
+    from.dialCode === "1" ? digits.replace(/^1/, "") : KEEPS_LEADING_ZERO.has(from.iso) ? digits : digits.replace(/^0/, "");
+  return normalizePhone(`+${from.dialCode}${national}`);
 }

@@ -33,12 +33,14 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getLocaleFromPathname, withLocale } from "@/lib/i18n/routing";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import type { Customer, CustomerAddress } from "@/lib/types/ecommerce";
-import { COUNTRIES } from "@/lib/shipping/countries";
+import { CountryPicker } from "@/components/shop/country-picker";
+import { MobileInput } from "@/components/ui/mobile-input";
+import { internationalPhone } from "@/lib/appointments/phone-country";
+import { COUNTRY_CODES } from "@/lib/shipping/countries";
 import { getApiErrorMessage } from "@/lib/utils";
 import { formatAdminDateMY } from "@/lib/format/admin-date";
 import { useSettingsBreadcrumbDetail } from "@/components/settings/settings-breadcrumb-context";
@@ -281,12 +283,17 @@ export function CustomerDetailClient({
     };
 
     const saveAddress = async () => {
+        const mobile = internationalPhone(addressForm.phone, addressForm.country);
+        if (addressForm.phone.trim() && !mobile) {
+            toast.error("That phone number doesn't look right. Check the number and its country code.");
+            return;
+        }
         setSavingAddress(true);
         try {
             const res = await fetch(`/api/shop/customers/${customerId}/addresses`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(addressForm),
+                body: JSON.stringify({ ...addressForm, phone: mobile ?? undefined }),
             });
             const payload = await res.json().catch(() => null);
             if (!res.ok || !payload?.row) {
@@ -666,20 +673,26 @@ export function CustomerDetailClient({
                                                 <AddressField label="Postal code" value={addressForm.postal_code} onChange={(v) => setAddressForm((f) => ({ ...f, postal_code: v }))} />
                                                 <div className="min-w-0 space-y-1.5">
                                                     <Label htmlFor="new-address-country">Country</Label>
-                                                    <Select value={addressForm.country} onValueChange={(v) => setAddressForm((f) => ({ ...f, country: v }))}>
-                                                        <SelectTrigger id="new-address-country" className="w-full min-w-0">
-                                                            <SelectValue />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {COUNTRIES.map((c) => (
-                                                                <SelectItem key={c.code} value={c.code}>
-                                                                    {c.name}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
+                                                    <CountryPicker
+                                                        id="new-address-country"
+                                                        value={addressForm.country}
+                                                        codes={COUNTRY_CODES}
+                                                        onChange={(v) => setAddressForm((f) => ({ ...f, country: v }))}
+                                                    />
                                                 </div>
-                                                <AddressField className="col-span-2" label="Phone" optional value={addressForm.phone} onChange={(v) => setAddressForm((f) => ({ ...f, phone: v }))} />
+                                                <div className="col-span-2 space-y-1.5">
+                                                    <Label htmlFor="new-address-phone">
+                                                        Phone
+                                                        <span className="text-muted-foreground font-normal"> (optional)</span>
+                                                    </Label>
+                                                    <MobileInput
+                                                        id="new-address-phone"
+                                                        autoComplete="off"
+                                                        country={addressForm.country}
+                                                        value={addressForm.phone}
+                                                        onChange={(e) => setAddressForm((f) => ({ ...f, phone: e.target.value }))}
+                                                    />
+                                                </div>
                                             </div>
                                             <DialogFooter>
                                                 <Button variant="outline" onClick={() => setAddAddressOpen(false)}>
